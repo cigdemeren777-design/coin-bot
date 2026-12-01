@@ -90,18 +90,13 @@ class ServiceTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 Config.from_env()
 
-    def test_settings_require_password_and_persist(self):
+    def test_settings_save_without_password_and_persist(self):
         request = urllib.request.Request(self.url + "/api/settings", data=b'{"stake":75}', headers={"Content-Type":"application/json"})
+        with urllib.request.urlopen(request) as response:
+            self.assertTrue(json.load(response)["ok"])
+        self.assertEqual(self.store.snapshot()["settings"]["stake"],75)
+        invalid=urllib.request.Request(self.url+"/api/settings",data=b'{"max_positions":999}')
         with self.assertRaises(urllib.error.HTTPError) as ctx:
-            urllib.request.urlopen(request)
-        self.assertEqual(ctx.exception.code, 401)
-        with patch.dict("os.environ", {"COINBOT_ADMIN_PASSWORD":"test-password"}):
-            request.add_header("Authorization", "Bearer test-password")
-            with urllib.request.urlopen(request) as response:
-                self.assertTrue(json.load(response)["ok"])
-            self.assertEqual(self.store.snapshot()["settings"]["stake"],75)
-            invalid=urllib.request.Request(self.url+"/api/settings",data=b'{"max_positions":999}',headers={"Authorization":"Bearer test-password"})
-            with self.assertRaises(urllib.error.HTTPError) as ctx:
-                urllib.request.urlopen(invalid)
-            self.assertEqual(ctx.exception.code,400)
-            self.assertEqual(self.store.snapshot()["settings"],{"stake":75})
+            urllib.request.urlopen(invalid)
+        self.assertEqual(ctx.exception.code,400)
+        self.assertEqual(self.store.snapshot()["settings"],{"stake":75})

@@ -3,7 +3,6 @@ from dataclasses import asdict, replace
 import fcntl
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
-import hmac
 import logging
 import os
 from pathlib import Path
@@ -61,11 +60,6 @@ def make_handler(store, cfg, chart_market=None):
         def do_POST(self):
             if self.path != "/api/settings":
                 self.send_error(404)
-                return
-            password = os.getenv("COINBOT_ADMIN_PASSWORD", "")
-            provided = self.headers.get("Authorization", "").removeprefix("Bearer ")
-            if not password or not hmac.compare_digest(provided.encode(), password.encode()):
-                self.chart_response({"error": "Ayarları kaydetmek için yönetici şifresi gerekli"}, 401)
                 return
             try:
                 length = int(self.headers.get("Content-Length", "0"))
