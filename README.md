@@ -43,9 +43,35 @@ docker compose logs -f
 
 Kalıcı veriler `coinbot-data` birimindedir. `docker compose down -v` verileri siler.
 Yedek için SQLite online backup API kullanın veya motoru durdurup veritabanını kopyalayın.
-Panel varsayılan olarak yalnızca sunucunun yerel adresine açılır. İnternete açmadan
-önce HTTPS ve kimlik doğrulamalı ters proxy kurun; bu ilk sürüm kullanıcı girişi içermez.
-Henüz bu depodan bir üretim yayını yapılmadı.
+Panel varsayılan olarak yalnızca sunucunun yerel adresine açılır. İnternete açılınca
+değişiklik yapan istekler `COINBOT_ADMIN_TOKEN` ile korunur; bakiye, pozisyon ve sinyaller
+ise adresi bilen herkes tarafından görüntülenebilir.
+
+## Railway'de yayın
+
+Depo kökündeki `railway.json` Dockerfile ile derlemeyi, tek kopya çalışmayı ve
+`/healthz` sağlık kontrolünü tanımlar.
+
+1. Railway'de **New Project → Deploy from GitHub repo** ile bu depoyu seçin.
+   Servis ayarlarında (**Settings → Source**) yayınlanacak dalı seçin.
+2. **Settings → Region**: Avrupa bölgesi seçin. Binance ABD IP'lerinden gelen
+   istekleri engelleyebilir.
+3. Servise sağ tıklayıp **Attach Volume** ile disk ekleyin, bağlama yolu: `/data`.
+   Sanal hesap ve tüm işlem kayıtları bu diskte kalıcı tutulur.
+4. **Variables** sekmesine ekleyin:
+   - `COINBOT_ADMIN_TOKEN`: en az 16 karakter gizli anahtar
+     (`python -c "import secrets;print(secrets.token_urlsafe(32))"`).
+   - `RAILWAY_RUN_UID=0`: Railway diskleri root sahipliğinde bağlar; bu olmadan
+     uygulama veritabanını açamaz ve çöker.
+   - İsteğe bağlı: `.env.example` içindeki diğer `COINBOT_*` değişkenleri.
+     `PORT` Railway tarafından verilir; elle eklemeyin.
+5. **Settings → Networking → Generate Domain** ile `https://...up.railway.app`
+   adresini alın. Panel bu adreste açılır; ilk ayar/alım/satışta anahtarı sorar.
+6. Kontrol: `/healthz` 200 dönmeli, `/readyz` piyasa verisi gelince 200 olur.
+   Loglarda `Cycle failed` sürekli tekrarlanıyorsa bölge veya ağ erişimini kontrol edin.
+
+Diski olan serviste yeniden yayın sırasında eski kopya durdurulup yenisi başlatılır;
+birkaç saniyelik kesinti olur. Açık pozisyonlar ve bakiye korunur.
 
 ## Davranış ve sınırlar
 
