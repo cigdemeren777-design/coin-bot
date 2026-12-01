@@ -56,7 +56,8 @@ class BinancePublic:
 
     def quotes(self, symbols):
         # bookTicker uses the buy ask / sell bid rather than the last trade.
-        raw = self.get("/api/v3/ticker/bookTicker", {"symbols": json.dumps(list(symbols))})
+        raw = self.get("/api/v3/ticker/bookTicker", {
+            "symbols": json.dumps(list(symbols), separators=(",", ":"))})
         observed = time.time()
         out = {}
         for row in raw:

@@ -8,10 +8,20 @@ import unittest
 
 from coinbot.config import Config
 from coinbot.market import validate_bars
+from coinbot.market import BinancePublic
+from unittest.mock import patch
 from coinbot.strategy import Candle, evaluate
 
 
 class MarketTests(unittest.TestCase):
+    def test_binance_symbols_parameter_has_no_whitespace(self):
+        market = BinancePublic()
+        with patch.object(market, "get", return_value=[
+            {"symbol": s, "bidPrice": "99", "askPrice": "100"}
+            for s in ("BTCUSDT", "ETHUSDT")]) as get:
+            market.quotes(("BTCUSDT", "ETHUSDT"))
+        self.assertEqual(get.call_args.args[1]["symbols"], '["BTCUSDT","ETHUSDT"]')
+
     def setUp(self):
         self.rows = [[i * 300000, "100", "102", "99", "101", "10", i * 300000 + 299999] for i in range(300)]
         self.now = 300 * 300000
