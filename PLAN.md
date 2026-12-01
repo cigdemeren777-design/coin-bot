@@ -42,3 +42,30 @@ Bu aşama henüz uygulanmadı. Önce Binance Spot Testnet adaptörü eklenir:
 
 Çalışan yazılım ile kârlı strateji farklı hedeflerdir. Test sonucu kabul edilebilir
 değilse gerçek para aşamasına geçilmez; başarı yüzdesi tek başına geçiş ölçütü değildir.
+
+## Analiz doğruluğu için önerilen sıra
+
+1. Likidite: tüm aktif USDT spot pariteleri tara; alım için 24 saatlik hacim,
+   bid/ask farkı ve emir defterindeki işlem tutarına uygun derinliği ayrıca ölç.
+   Yetersiz verili yeni pariteleri görünür biçimde işaretle.
+2. Çoklu zaman: 5dk giriş sinyalini 1sa trend ve BTC piyasa yönüyle teyit et.
+   Filtrelerin katkısını ayrı deneylerle ölç; koşul eklemeyi başarı sayma.
+3. Piyasa tipi: yükseliş, yatay ve yüksek oynaklık dönemlerini ayrı değerlendir.
+4. Portföy riski: aynı yönde hareket eden coinlerin toplam riskini sınırla;
+   sabit tutara ek olarak stop mesafesine göre pozisyon boyutlandırmayı test et.
+5. Geçmiş test: o tarihte işlem gören pariteler, gerçek maliyetler, bakiye,
+   eşzamanlı pozisyonlar ve günlük limitlerle olay sıralı simülasyon kur.
+   Eğitimde kullanılmayan dönem ve ileri yürüyen test kullan.
+6. Rapor: net getiri, maksimum düşüş, kâr faktörü, işlem başına beklenti,
+   maliyetler ve örnek sayısını birlikte izle. Puanı kazanma olasılığı diye sunma.
+7. Sanal ileri test: geçmiş testte iyi görünen kuralları canlı sanal hesapta
+   karşılaştır. Gerçek paraya geçişi tek başına başarı yüzdesine bağlama.
+
+Tarama kapsamı: aktif Binance USDT spot pariteleri. TRY/BTC/ETH kotasyonları,
+vadeli işlemler ve başka borsalar bu sürümün kapsamı dışındadır. Liste her turda
+keşfedilir; gruplar sırayla taranır. Sinyaller grup içinde puanla sıralanır,
+bütün evren için aynı anda küresel bir sıralama yapılmaz. Açık işlem limiti
+ayrı kalır. Veri eksikliği olan pariteler o tur atlanır. Tam tarama süresi
+parite sayısına ve Binance gecikmesine bağlıdır; her parite için her mumu
+kaçırmadan değerlendirme garantisi yoktur. Sonraki ölçekleme aşaması mum
+önbelleği ve WebSocket kapanış akışıdır.
