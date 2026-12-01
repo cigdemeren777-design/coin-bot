@@ -69,3 +69,31 @@ ayrı kalır. Veri eksikliği olan pariteler o tur atlanır. Tam tarama süresi
 parite sayısına ve Binance gecikmesine bağlıdır; her parite için her mumu
 kaçırmadan değerlendirme garantisi yoktur. Sonraki ölçekleme aşaması mum
 önbelleği ve WebSocket kapanış akışıdır.
+
+## Denetim raporu A1 — karar ve ayar izlenebilirliği (1 Aralık 2026)
+
+Uygulandı: içerik hash'iyle ayar sürümleri, strateji/veri sürümü, karar zamanı,
+mum başlangıç/kapanışı ve BTC kapanışı, girdi hash'i, puan/gerekçeler, işlem
+kararı ve kullanılan kotasyon. Olumsuz değerlendirmeler de `decisions`
+tablosunda tutulur. Giriş ve kapanış işlemleri ilk karar/ayar sürümüne bağlıdır;
+kapanışta kullanılan ayar sürümü ayrıca kaydedilir. Eski işlemlere bilinmeyen
+sürüm bilgisi geriye dönük uydurulmaz.
+
+Karar kimliği strateji + sembol + kapanış + yön üzerinden üretilir. Ayar
+değişmesi aynı mumun yeniden alımını mümkün kılmaz. Benzersiz DB anahtarı,
+mevcut `processed` kontrolüne ek korumadır. Karar, olay, ayar sürümü ve hesap
+aynı SQLite transaction'ında commit/rollback olur. UPDATE/DELETE tetikleyicileri
+normal SQL üzerinden denetim kayıtlarının değiştirilmesini engeller; bu,
+DB dosyasına yönetici erişimine karşı kriptografik değişmezlik değildir.
+
+31 test geçti: yeniden başlatma, sürüm bağlantıları, kaybolan processed
+işaretine rağmen tekrar alımı engelleme, olumsuz karar kaydı, atomik rollback
+ve kayıt değiştirme/silme engeli dahil.
+
+Sınırlar: girdi hash'i ham mum arşivi değildir; tek başına geçmişi yeniden
+oynatmaya yetmez. Küresel sıralama, WebSocket, geçmiş test ve gerçekleşmemiş
+zararı içeren günlük risk henüz uygulanmadı. Tüm olumsuz kararları kalıcı
+saklamak hacmi belirgin artırır (500 parite × 288 mum/gün = 144.000 kayıt/gün;
+gerçek boyut ölçülmelidir). Bu aşama üretime alınmadan önce 500 MB volume için
+arşivleme/kapasite ve disk doluluğu izleme tamamlanmalıdır. Üretimde halen
+10f8592 sürümü çalışır; A1 kaynak değişikliği ayrı incelenebilir durumdadır.

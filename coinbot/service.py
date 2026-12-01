@@ -124,9 +124,10 @@ def make_handler(store, cfg, chart_market=None):
                         raise ValueError("Tam sayı gerekli: " + key)
                 with store.transaction() as (state, event):
                     merged = {**state.get("settings", {}), **values}
-                    replace(cfg, **merged)
+                    effective = replace(cfg, **merged)
                     state["settings"] = merged
-                    event("SETTINGS_UPDATED", values)
+                    version = event.settings(effective)
+                    event("SETTINGS_UPDATED", {"changes": values, "settings_version": version})
                 self.chart_response({"ok": True, "settings": merged})
             except (ValueError, TypeError, json.JSONDecodeError) as exc:
                 self.chart_response({"error": str(exc)}, 400)

@@ -3,6 +3,7 @@ from dataclasses import asdict
 from datetime import datetime, timezone
 import math
 from .strategy import evaluate, btc_ok
+from .audit import STRATEGY_VERSION, DATA_VERSION, decision_identity, fingerprint
 
 
 class PaperEngine:
@@ -29,6 +30,10 @@ class PaperEngine:
                     trade = dict(symbol=symbol, entry=p["entry"], exit=fill, cost=p["cost"],
                                  proceeds=proceeds, pnl=proceeds - p["cost"],
                                  opened=p["opened"], closed=now, reason=reason)
+                    for key in ("signal_id", "settings_version", "strategy_version"):
+                        if key in p:
+                            trade[key] = p[key]
+                    trade["exit_settings_version"] = event.settings(self.cfg)
                     s["cash"] += proceeds
                     s["trades"].append(trade)
                     del s["positions"][symbol]
@@ -47,13 +52,23 @@ class PaperEngine:
             candidates.append((symbol, bars[-1].end, evaluate(bars, cfg, btc_ok(btc_bars))))
         candidates.sort(key=lambda c: (-c[2].score, c[0]))
         with self.store.transaction() as (s, event):
+            version = event.settings(cfg)
             for symbol, candle, sig in candidates:
                 if candle <= s["processed"].get(symbol, 0):
                     continue
                 s["processed"][symbol] = candle
-                result = dict(symbol=symbol, candle=candle, **asdict(sig))
+                result = dict(symbol=symbol, candle=candle, **asdict(sig),
+                              signal_id=decision_identity(symbol, candle),
+                              settings_version=version, strategy_version=STRATEGY_VERSION,
+                              data_version=DATA_VERSION, decision_time=now,
+                              bar_open=series[symbol][-1].time, bar_close=candle,
+                              btc_bar_close=btc_bars[-1].end, bar_closed=True,
+                              input_hash=fingerprint({"symbol": [asdict(b) for b in series[symbol]],
+                                                      "btc": [asdict(b) for b in btc_bars]}))
                 s["signals"][symbol] = result
                 if not sig.signal:
+                    result["action"] = "no_signal"
+                    event.decision(result)
                     continue
                 q = s["quotes"].get(symbol)
                 today = datetime.fromtimestamp(now, timezone.utc).date()
@@ -77,13 +92,19 @@ class PaperEngine:
                 elif s["cooldown"].get(symbol, 0) > now:
                     reason = "cooldown"
                 result["action"] = reason or "PAPER_BUY"
+                result["quote"] = dict(q) if q else None
+                if not event.decision(result):
+                    result["action"] = "duplicate_decision"
+                    continue
                 event("SIGNAL", result)
                 if reason:
                     continue
                 fill = q["ask"] * (1 + cfg.slippage)
                 p = dict(symbol=symbol, entry=fill, qty=cfg.stake / fill * (1 - cfg.fee),
                          cost=cfg.stake, stop=fill - sig.stop_dist,
-                         target=fill + sig.stop_dist * cfg.reward_ratio, opened=now)
+                         target=fill + sig.stop_dist * cfg.reward_ratio, opened=now,
+                         signal_id=result["signal_id"], settings_version=version,
+                         strategy_version=STRATEGY_VERSION)
                 s["positions"][symbol] = p
                 s["cash"] -= cfg.stake
                 event("PAPER_BUY", p)

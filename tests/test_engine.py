@@ -121,3 +121,65 @@ class EngineTests(unittest.TestCase):
         with patch('coinbot.engine.evaluate',return_value=Signal(90,True,100,1,['test'])):
             self.engine.process(self.series,NOW,symbols=['NEWUSDT'])
         self.assertIn('NEWUSDT',self.store.snapshot()['positions'])
+
+    def test_audit_versions_follow_entry_and_exit(self):
+        import json
+        self.buy()
+        position = self.store.snapshot()['positions']['BTCUSDT']
+        original_version = position['settings_version']
+        self.engine.cfg = replace(self.cfg, stake=75)
+        self.engine.update_quotes({'BTCUSDT': dict(bid=90, ask=90.1, observed=NOW+1)}, NOW+1)
+        trade = self.store.snapshot()['trades'][0]
+        self.assertEqual(trade['settings_version'], original_version)
+        self.assertEqual(trade['signal_id'], position['signal_id'])
+        self.assertNotEqual(trade['exit_settings_version'], original_version)
+        with self.store.connect() as db:
+            body = json.loads(db.execute('SELECT body FROM settings_versions WHERE version=?',
+                                        (original_version,)).fetchone()[0])
+            self.assertEqual(body['stake'], 50)
+            decision = json.loads(db.execute('SELECT body FROM decisions WHERE signal_id=?',
+                                            (position['signal_id'],)).fetchone()[0])
+            self.assertEqual(decision['btc_bar_close'], decision['bar_close'])
+            self.assertTrue(decision['bar_closed'])
+            self.assertEqual(decision['decision_time'], NOW)
+
+    def test_unique_decision_blocks_buy_even_if_processed_marker_is_lost(self):
+        self.buy()
+        with self.store.transaction() as (s, event):
+            s['processed'] = {}
+            s['positions'] = {}
+        self.engine.cfg = replace(self.cfg, stake=75)
+        self.buy()
+        self.assertEqual(self.store.snapshot()['cash'], 900)
+        self.assertEqual(self.store.snapshot()['positions'], {})
+        with self.store.connect() as db:
+            self.assertEqual(db.execute('SELECT count(*) FROM decisions').fetchone()[0], 2)
+
+    def test_negative_decisions_are_audited(self):
+        import json
+        with patch('coinbot.engine.evaluate', return_value=Signal(20, False, 100, 1, ['weak'])):
+            self.engine.process(self.series, NOW)
+        with self.store.connect() as db:
+            rows = db.execute('SELECT body FROM decisions').fetchall()
+            self.assertEqual(len(rows), 2)
+            self.assertTrue(all(json.loads(r[0])['action'] == 'no_signal' for r in rows))
+
+    def test_audit_is_immutable_and_rolls_back_with_account(self):
+        import sqlite3
+        with self.assertRaises(RuntimeError):
+            with self.store.transaction() as (s, event):
+                version = event.settings(self.cfg)
+                event.decision(dict(signal_id='rollback', settings_version=version))
+                s['cash'] = 1
+                raise RuntimeError('failure before commit')
+        with self.store.connect() as db:
+            self.assertEqual(db.execute('SELECT count(*) FROM decisions').fetchone()[0], 0)
+            self.assertEqual(db.execute('SELECT count(*) FROM settings_versions').fetchone()[0], 0)
+        self.buy()
+        Store(self.path)  # Additive schema is safe on restart with existing trades.
+        for table in ('events', 'settings_versions', 'decisions'):
+            with self.store.connect() as db:
+                with self.assertRaises(sqlite3.IntegrityError):
+                    db.execute(f'DELETE FROM {table}')
+                with self.assertRaises(sqlite3.IntegrityError):
+                    db.execute(f"UPDATE {table} SET body='{{}}'")

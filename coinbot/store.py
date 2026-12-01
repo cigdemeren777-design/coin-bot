@@ -3,7 +3,7 @@ from contextlib import closing, contextmanager
 import json
 from pathlib import Path
 import sqlite3
-import time
+from .audit import AuditWriter
 
 
 class Store:
@@ -16,6 +16,19 @@ class Store:
                 CREATE TABLE IF NOT EXISTS account (id INTEGER PRIMARY KEY CHECK(id=1), body TEXT NOT NULL);
                 CREATE TABLE IF NOT EXISTS events (id INTEGER PRIMARY KEY, time REAL NOT NULL, kind TEXT NOT NULL, body TEXT NOT NULL);
             """)
+            db.executescript("""
+                CREATE TABLE IF NOT EXISTS settings_versions (
+                    version TEXT PRIMARY KEY, body TEXT NOT NULL);
+                CREATE TABLE IF NOT EXISTS decisions (
+                    signal_id TEXT PRIMARY KEY,
+                    settings_version TEXT NOT NULL REFERENCES settings_versions(version),
+                    body TEXT NOT NULL);
+            """)
+            for table in ("events", "settings_versions", "decisions"):
+                for operation in ("UPDATE", "DELETE"):
+                    db.execute(f"CREATE TRIGGER IF NOT EXISTS {table}_no_{operation.lower()} "
+                               f"BEFORE {operation} ON {table} BEGIN "
+                               "SELECT RAISE(ABORT, 'audit records are immutable'); END")
             initial = dict(mode="paper", starting_cash=starting_cash, cash=starting_cash,
                            positions={}, trades=[], cooldown={}, processed={}, signals={},
                            quotes={}, paused=False, health={"status": "starting", "heartbeat": 0})
@@ -25,6 +38,7 @@ class Store:
     def connect(self):
         db = sqlite3.connect(self.path, timeout=10)
         db.row_factory = sqlite3.Row
+        db.execute("PRAGMA foreign_keys=ON")
         return db
 
     @contextmanager
@@ -33,9 +47,7 @@ class Store:
         try:
             db.execute("BEGIN IMMEDIATE")
             state = json.loads(db.execute("SELECT body FROM account WHERE id=1").fetchone()[0])
-            def event(kind, body):
-                db.execute("INSERT INTO events(time,kind,body) VALUES (?,?,?)",
-                           (time.time(), kind, json.dumps(body, allow_nan=False)))
+            event = AuditWriter(db)
             yield state, event
             db.execute("UPDATE account SET body=? WHERE id=1", (json.dumps(state, allow_nan=False),))
             db.commit()
