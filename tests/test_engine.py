@@ -201,3 +201,12 @@ class EngineTests(unittest.TestCase):
         self.engine.cfg = replace(self.cfg, max_minutes=5)
         self.engine.update_quotes({"BTCUSDT": dict(bid=99.9, ask=100, observed=NOW + 600)}, NOW + 600)
         self.assertIn("BTCUSDT", self.store.snapshot()["positions"])
+
+    def test_clock_stepping_back_does_not_freeze_stops(self):
+        self.buy()
+        # Quote stored at NOW + 30, then the system clock steps back to NOW + 5.
+        self.engine.update_quotes({"BTCUSDT": dict(bid=99.9, ask=100, observed=NOW + 30)}, NOW + 30)
+        self.engine.update_quotes({"BTCUSDT": dict(bid=90, ask=91, observed=NOW + 5)}, NOW + 5)
+        state = self.store.snapshot()
+        self.assertNotIn("BTCUSDT", state["positions"])
+        self.assertEqual(state["trades"][0]["reason"], "stop")

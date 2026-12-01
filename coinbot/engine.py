@@ -25,8 +25,10 @@ class PaperEngine:
             accepted = {}
             for symbol, quote in quotes.items():
                 previous = s["quotes"].get(symbol)
+                # A stored quote from the "future" (system clock stepped back) or an
+                # expired one must not block newer data, or stops would freeze.
                 if self.fresh(quote, now) and (
-                        previous is None or quote["observed"] > previous["observed"]):
+                        not self.fresh(previous, now) or quote["observed"] > previous["observed"]):
                     accepted[symbol] = quote
             s["quotes"].update(accepted)
             for symbol, p in list(s["positions"].items()):
