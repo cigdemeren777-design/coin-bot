@@ -31,6 +31,15 @@ def validate_bars(rows, server_ms):
 
 
 class BinancePublic:
+    def universe(self):
+        info = self.get("/api/v3/exchangeInfo", {"permissions": "SPOT"})
+        symbols = sorted({r["symbol"] for r in info["symbols"]
+                          if r.get("status") == "TRADING" and r.get("quoteAsset") == "USDT"
+                          and r.get("isSpotTradingAllowed", False)})
+        if not symbols:
+            raise ValueError("No active USDT spot symbols")
+        return symbols
+
     def chart(self, symbol, interval):
         rows = self.get("/api/v3/klines", {"symbol": symbol, "interval": interval, "limit": 500})
         bars = []
@@ -73,11 +82,13 @@ class BinancePublic:
 
     def quotes(self, symbols):
         # bookTicker uses the buy ask / sell bid rather than the last trade.
-        raw = self.get("/api/v3/ticker/bookTicker", {
-            "symbols": json.dumps(list(symbols), separators=(",", ":"))})
+        raw = self.get("/api/v3/ticker/bookTicker") if len(symbols) > 20 else self.get(
+            "/api/v3/ticker/bookTicker", {"symbols": json.dumps(list(symbols), separators=(",", ":"))})
         observed = time.time()
         out = {}
         for row in raw:
+            if row["symbol"] not in symbols:
+                continue
             bid, ask = float(row["bidPrice"]), float(row["askPrice"])
             if not all(math.isfinite(v) and v > 0 for v in (bid, ask)) or ask < bid:
                 raise ValueError("Invalid bid/ask")

@@ -35,11 +35,11 @@ class PaperEngine:
                     s["cooldown"][symbol] = now + self.cfg.cooldown_minutes * 60
                     event("PAPER_SELL", trade)
 
-    def process(self, series, now):
+    def process(self, series, now, symbols=None):
         cfg = self.cfg
         btc_bars = series["BTCUSDT"]
         candidates = []
-        for symbol in cfg.symbols:
+        for symbol in (cfg.symbols if symbols is None else symbols):
             bars = series[symbol]
             # Never evaluate against a different BTC candle or stale historical bars.
             if bars[-1].end != btc_bars[-1].end or not 0 <= now * 1000 - bars[-1].end < 300000:

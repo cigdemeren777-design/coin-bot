@@ -73,3 +73,13 @@ class StrategyParityTests(unittest.TestCase):
             self.assertEqual(actual.score, expected[i]["score"], f"case {i}")
             self.assertEqual(actual.signal, expected[i]["signal"], f"case {i}")
             self.assertAlmostEqual(actual.stop_dist, expected[i]["stop_dist"], places=10)
+
+class UniverseTests(unittest.TestCase):
+    def test_active_usdt_spot_discovery(self):
+        market = BinancePublic()
+        def row(symbol, quote='USDT', status='TRADING', spot=True):
+            return dict(symbol=symbol, quoteAsset=quote, status=status, isSpotTradingAllowed=spot)
+        with patch.object(market, 'get', return_value={'symbols':[
+            row('BTCUSDT'), row('NEWUSDT'), row('ETHTRY','TRY'),
+            row('OLDUSDT',status='BREAK'), row('FUTUSDT',spot=False)]}):
+            self.assertEqual(market.universe(), ['BTCUSDT','NEWUSDT'])

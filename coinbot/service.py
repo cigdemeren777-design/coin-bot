@@ -20,36 +20,80 @@ LOG = logging.getLogger("coinbot")
 PAGE = Path(__file__).with_name("dashboard.html")
 
 
+def scan_market(engine, stop, market):
+    from concurrent.futures import ThreadPoolExecutor
+    while not stop.is_set():
+        try:
+            symbols = market.universe()
+            with engine.store.transaction() as (state, event):
+                state["universe"] = symbols
+                state["scan_progress"] = {"done": 0, "total": len(symbols), "errors": 0}
+                state["signals"] = {k:v for k,v in state["signals"].items() if k in symbols}
+            errors = 0
+            with ThreadPoolExecutor(max_workers=4) as pool:
+                for start in range(0, len(symbols), 12):
+                    if stop.is_set():
+                        return
+                    state = engine.store.snapshot()
+                    cfg = replace(engine.cfg, **state.get("settings", {}))
+                    scanner = PaperEngine(engine.store, cfg)
+                    server_ms = market.server_time()
+                    if abs(time.time()*1000-server_ms) > 5000:
+                        raise ValueError("Clock out of sync")
+                    btc = market.bars("BTCUSDT", server_ms)
+                    batch = symbols[start:start+12]
+                    futures = {s: pool.submit(market.bars, s, server_ms) for s in batch if s != "BTCUSDT"}
+                    series = {"BTCUSDT": btc}
+                    valid = []
+                    for symbol in batch:
+                        try:
+                            bars = btc if symbol == "BTCUSDT" else futures[symbol].result()
+                            if bars[-1].end != btc[-1].end:
+                                raise ValueError("Mismatched candle")
+                            series[symbol] = bars
+                            valid.append(symbol)
+                        except Exception as exc:
+                            if "rate limit" in str(exc).lower():
+                                raise
+                            errors += 1
+                    if valid:
+                        scanner.update_quotes(market.quotes(valid), time.time())
+                        scanner.process(series, time.time(), symbols=valid)
+                    with engine.store.transaction() as (state, event):
+                        state["scan_progress"] = {"done": min(start+12,len(symbols)), "total":len(symbols), "errors":errors}
+                        state["health"]["last_scan"] = time.time()
+                        state["health"].pop("scan_error", None)
+                    stop.wait(2)
+            stop.wait(10)
+        except Exception as exc:
+            LOG.warning("Universe scan failed: %s", exc)
+            with engine.store.transaction() as (state, event):
+                state["health"]["scan_error"] = str(exc)
+            stop.wait(60)
+
+
 def worker(engine, stop, market=None):
     market = market or BinancePublic()
-    next_scan, backoff = 0, 5
+    scanning = None
     engine.heartbeat("starting", time.time())
     while not stop.is_set():
+        backoff = 5
         try:
             state = engine.store.snapshot()
             engine.cfg = replace(engine.cfg, **state.get("settings", {}))
             symbols = sorted(set(engine.cfg.symbols) | set(state["positions"]) | {"BTCUSDT"})
-            quotes = market.quotes(symbols)
-            engine.update_quotes(quotes, time.time())
-            scanned = False
-            if time.monotonic() >= next_scan:
-                server_ms = market.server_time()
-                if abs(time.time() * 1000 - server_ms) > 5000:
-                    raise ValueError("Server clock differs from Binance by more than 5 seconds")
-                series = {s: market.bars(s, server_ms) for s in symbols}
-                # Refresh after candle requests; a slow API cannot cause stale fills.
-                engine.update_quotes(market.quotes(symbols), time.time())
-                engine.process(series, time.time())
-                next_scan = time.monotonic() + 60
-                scanned = True
-            engine.heartbeat("running", time.time(), scan=scanned)
-            backoff = 5
+            engine.update_quotes(market.quotes(symbols), time.time())
+            if scanning is None:
+                scanning = threading.Thread(target=scan_market, args=(engine,stop,market), daemon=True)
+                scanning.start()
+            engine.heartbeat("running", time.time())
         except Exception as exc:
             LOG.warning("Cycle failed: %s", exc)
             engine.heartbeat("degraded", time.time(), str(exc))
-            backoff = min(backoff * 2, 120)
-            next_scan = 0
+            backoff = 30
         stop.wait(backoff)
+    if scanning:
+        scanning.join(timeout=20)
     engine.heartbeat("stopped", time.time())
 
 
@@ -92,7 +136,8 @@ def make_handler(store, cfg, chart_market=None):
                 params = parse_qs(urlsplit(self.path).query)
                 symbol = params.get("symbol", [""])[0]
                 interval = params.get("interval", ["5m"])[0]
-                allowed = set(cfg.symbols) | set(store.snapshot()["positions"])
+                snapshot = store.snapshot()
+                allowed = set(snapshot.get("universe", cfg.symbols)) | set(snapshot["positions"])
                 if symbol not in allowed or interval not in ("1m", "5m", "15m", "1h", "4h", "1d", "1w", "1M"):
                     self.chart_response({"error": "Geçersiz parite veya zaman dilimi"}, 400)
                     return
@@ -135,6 +180,7 @@ def make_handler(store, cfg, chart_market=None):
                     data = {"ok": status == 200, "mode": "paper", "worker": state["health"]}
                 else:
                     state["config"] = asdict(replace(cfg, **state.get("settings", {})))
+                    state["config"]["symbols"] = state.get("universe", list(cfg.symbols))
                     state["server_time"] = now
                     state["ready"] = healthy
                     # Never value stale positions as current equity.

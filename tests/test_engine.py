@@ -114,3 +114,10 @@ class EngineTests(unittest.TestCase):
         now = NOW + self.cfg.max_minutes * 60
         self.engine.update_quotes({"BTCUSDT": dict(bid=99.9, ask=100, observed=now)}, now)
         self.assertEqual(self.store.snapshot()["trades"][0]["reason"], "timeout")
+
+    def test_dynamic_symbol_outside_initial_config_is_evaluated(self):
+        self.series['NEWUSDT'] = self.series['BTCUSDT']
+        self.engine.update_quotes({'NEWUSDT':dict(bid=99.9,ask=100,observed=NOW)},NOW)
+        with patch('coinbot.engine.evaluate',return_value=Signal(90,True,100,1,['test'])):
+            self.engine.process(self.series,NOW,symbols=['NEWUSDT'])
+        self.assertIn('NEWUSDT',self.store.snapshot()['positions'])
