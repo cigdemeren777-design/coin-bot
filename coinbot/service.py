@@ -93,7 +93,7 @@ def make_handler(store, cfg, chart_market=None):
                 symbol = params.get("symbol", [""])[0]
                 interval = params.get("interval", ["5m"])[0]
                 allowed = set(cfg.symbols) | set(store.snapshot()["positions"])
-                if symbol not in allowed or interval not in ("1m", "5m", "15m", "1h", "4h", "1d"):
+                if symbol not in allowed or interval not in ("1m", "5m", "15m", "1h", "4h", "1d", "1w", "1M"):
                     self.chart_response({"error": "Geçersiz parite veya zaman dilimi"}, 400)
                     return
                 try:
@@ -109,6 +109,15 @@ def make_handler(store, cfg, chart_market=None):
                 except Exception as exc:
                     LOG.warning("Chart data failed: %s", exc)
                     self.chart_response({"error": "Grafik verisi alınamadı. Biraz sonra tekrar deneyin."}, 502)
+                return
+            if self.path == "/static/lightweight-charts.js":
+                body = PAGE.with_name("static").joinpath("lightweight-charts.js").read_bytes()
+                self.send_response(200)
+                self.send_header("Content-Type", "text/javascript; charset=utf-8")
+                self.send_header("Content-Length", str(len(body)))
+                self.send_header("Cache-Control", "public, max-age=86400")
+                self.end_headers()
+                self.wfile.write(body)
                 return
             if self.path not in ("/", "/api/state", "/healthz", "/readyz"):
                 self.send_error(404)

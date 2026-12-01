@@ -32,7 +32,7 @@ def validate_bars(rows, server_ms):
 
 class BinancePublic:
     def chart(self, symbol, interval):
-        rows = self.get("/api/v3/klines", {"symbol": symbol, "interval": interval, "limit": 150})
+        rows = self.get("/api/v3/klines", {"symbol": symbol, "interval": interval, "limit": 500})
         bars = []
         for row in rows:
             b = dict(time=int(row[0]) / 1000, open=float(row[1]), high=float(row[2]),
