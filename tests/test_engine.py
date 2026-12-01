@@ -183,3 +183,21 @@ class EngineTests(unittest.TestCase):
                     db.execute(f'DELETE FROM {table}')
                 with self.assertRaises(sqlite3.IntegrityError):
                     db.execute(f"UPDATE {table} SET body='{{}}'")
+
+    def test_partial_quotes_stop_one_position_and_older_quote_is_ignored(self):
+        self.buy()
+        self.engine.update_quotes({"BTCUSDT": dict(bid=99.9, ask=100, observed=NOW + 2)}, NOW + 2)
+        self.engine.update_quotes({"BTCUSDT": dict(bid=90, ask=91, observed=NOW + 1)}, NOW + 3)
+        state = self.store.snapshot()
+        self.assertEqual(state["quotes"]["BTCUSDT"]["observed"], NOW + 2)
+        self.assertFalse(state["trades"])
+        self.engine.update_quotes({"BTCUSDT": dict(bid=90, ask=91, observed=NOW + 4)}, NOW + 4)
+        state = self.store.snapshot()
+        self.assertEqual(list(state["positions"]), ["ETHUSDT"])
+        self.assertEqual(state["trades"][0]["reason"], "stop")
+
+    def test_open_position_keeps_original_timeout(self):
+        self.buy()
+        self.engine.cfg = replace(self.cfg, max_minutes=5)
+        self.engine.update_quotes({"BTCUSDT": dict(bid=99.9, ask=100, observed=NOW + 600)}, NOW + 600)
+        self.assertIn("BTCUSDT", self.store.snapshot()["positions"])

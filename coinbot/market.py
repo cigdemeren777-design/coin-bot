@@ -59,6 +59,7 @@ class BinancePublic:
 
     def get(self, path, params=None):
         errors = []
+        last_error = None
         for base in BASES:
             try:
                 query = "?" + urllib.parse.urlencode(params) if params else ""
@@ -66,12 +67,13 @@ class BinancePublic:
                 with urllib.request.urlopen(req, timeout=8) as response:
                     return json.load(response)
             except Exception as exc:
+                last_error = exc
                 errors.append(base + ": " + type(exc).__name__ +
                               (" HTTP " + str(exc.code) if hasattr(exc, "code") else ""))
                 # Never hammer another endpoint after rate limiting / IP ban.
                 if getattr(exc, "code", None) in (418, 429):
                     raise RuntimeError("Binance rate limit; retry after backoff") from exc
-        raise RuntimeError("Market data unavailable: " + ", ".join(errors))
+        raise RuntimeError("Market data unavailable: " + ", ".join(errors)) from last_error
 
     def server_time(self):
         return int(self.get("/api/v3/time")["serverTime"])
@@ -82,17 +84,30 @@ class BinancePublic:
 
     def quotes(self, symbols):
         # bookTicker uses the buy ask / sell bid rather than the last trade.
-        raw = self.get("/api/v3/ticker/bookTicker") if len(symbols) > 20 else self.get(
-            "/api/v3/ticker/bookTicker", {"symbols": json.dumps(list(symbols), separators=(",", ":"))})
+        path = "/api/v3/ticker/bookTicker"
+        requested = set(symbols)
+        if not requested:
+            return {}
+        if len(requested) > 20:
+            raw = self.get(path)
+        else:
+            try:
+                raw = self.get(path, {"symbols": json.dumps(list(symbols), separators=(",", ":"))})
+            except RuntimeError as exc:
+                if getattr(exc.__cause__, "code", None) != 400:
+                    raise
+                # Binance can reject an entire filtered request for an unknown symbol.
+                raw = self.get(path)
         observed = time.time()
         out = {}
         for row in raw:
-            if row["symbol"] not in symbols:
+            if not isinstance(row, dict) or row.get("symbol") not in requested:
                 continue
-            bid, ask = float(row["bidPrice"]), float(row["askPrice"])
+            try:
+                bid, ask = float(row["bidPrice"]), float(row["askPrice"])
+            except (KeyError, TypeError, ValueError, OverflowError):
+                continue
             if not all(math.isfinite(v) and v > 0 for v in (bid, ask)) or ask < bid:
-                raise ValueError("Invalid bid/ask")
+                continue
             out[row["symbol"]] = {"bid": bid, "ask": ask, "observed": observed}
-        if set(out) != set(symbols):
-            raise ValueError("Missing quotes")
         return out

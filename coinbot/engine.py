@@ -6,6 +6,10 @@ from .strategy import evaluate, btc_ok
 from .audit import STRATEGY_VERSION, DATA_VERSION, decision_identity, fingerprint
 
 
+class StaleSignalBars(ValueError):
+    pass
+
+
 class PaperEngine:
     def __init__(self, store, cfg):
         self.store, self.cfg = store, cfg
@@ -17,25 +21,34 @@ class PaperEngine:
 
     def update_quotes(self, quotes, now):
         with self.store.transaction() as (s, event):
-            s["quotes"].update(quotes)
+            accepted = {}
+            for symbol, quote in quotes.items():
+                previous = s["quotes"].get(symbol)
+                if self.fresh(quote, now) and (
+                        previous is None or quote["observed"] > previous["observed"]):
+                    accepted[symbol] = quote
+            s["quotes"].update(accepted)
             for symbol, p in list(s["positions"].items()):
-                q = quotes.get(symbol)
+                q = accepted.get(symbol)
                 if not self.fresh(q, now):
                     continue
                 reason = ("stop" if q["bid"] <= p["stop"] else "target" if q["bid"] >= p["target"]
-                          else "timeout" if now - p["opened"] >= self.cfg.max_minutes * 60 else None)
+                          else "timeout" if now - p["opened"] >= p.get("max_minutes", self.cfg.max_minutes) * 60 else None)
                 if reason:
                     self.close_position(s, event, symbol, p, q, now, reason)
 
-    def sell(self, symbol, opened, now):
+    def sell(self, symbol, opened, now, quote):
         with self.store.transaction() as (s, event):
             position = s["positions"].get(symbol)
             if not position or position["opened"] != opened:
                 raise ValueError("Bu açık işlem artık mevcut değil.")
             engine = PaperEngine(self.store, replace(self.cfg, **s.get("settings", {})))
-            quote = s["quotes"].get(symbol)
             if not engine.fresh(quote, now):
                 raise ValueError("Güncel fiyat yok. Biraz sonra tekrar dene.")
+            stored = s["quotes"].get(symbol)
+            if engine.fresh(stored, now) and stored["observed"] > quote["observed"]:
+                quote = stored
+            s["quotes"][symbol] = quote
             engine.close_position(s, event, symbol, position, quote, now, "manual")
 
     def close_position(self, s, event, symbol, p, q, now, reason):
@@ -62,7 +75,7 @@ class PaperEngine:
             bars = series[symbol]
             # Never evaluate against a different BTC candle or stale historical bars.
             if bars[-1].end != btc_bars[-1].end or not 0 <= now * 1000 - bars[-1].end < 300000:
-                raise ValueError("Unsynchronized or stale signal bars")
+                raise StaleSignalBars("Unsynchronized or stale signal bars")
             candidates.append((symbol, bars[-1].end, evaluate(bars, cfg, btc_ok(btc_bars))))
         candidates.sort(key=lambda c: (-c[2].score, c[0]))
         retain_negative = self.store.has_audit_space()
@@ -121,7 +134,7 @@ class PaperEngine:
                          cost=cfg.stake, stop=fill - sig.stop_dist,
                          target=fill + sig.stop_dist * cfg.reward_ratio, opened=now,
                          signal_id=result["signal_id"], settings_version=version,
-                         strategy_version=STRATEGY_VERSION)
+                         strategy_version=STRATEGY_VERSION, max_minutes=cfg.max_minutes)
                 s["positions"][symbol] = p
                 s["cash"] -= cfg.stake
                 event("PAPER_BUY", p)

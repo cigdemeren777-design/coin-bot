@@ -7,12 +7,13 @@ import logging
 import os
 from pathlib import Path
 import signal
+import sqlite3
 import threading
 import time
 from urllib.parse import parse_qs, urlsplit
 
 from .config import Config
-from .engine import PaperEngine
+from .engine import PaperEngine, StaleSignalBars
 from .market import BinancePublic
 from .store import Store
 
@@ -57,8 +58,13 @@ def scan_market(engine, stop, market):
                                 raise
                             errors += 1
                     if valid:
-                        scanner.update_quotes(market.quotes(valid), time.time())
-                        scanner.process(series, time.time(), symbols=valid)
+                        quotes = market.quotes(valid)
+                        scanner.update_quotes(quotes, time.time())
+                        errors += len(valid) - len(quotes)
+                        try:
+                            scanner.process(series, time.time(), symbols=list(quotes))
+                        except StaleSignalBars:
+                            errors += len(quotes)
                     with engine.store.transaction() as (state, event):
                         state["scan_progress"] = {"done": min(start+12,len(symbols)), "total":len(symbols), "errors":errors}
                         state["health"]["last_scan"] = time.time()
@@ -82,11 +88,15 @@ def worker(engine, stop, market=None):
             state = engine.store.snapshot()
             engine.cfg = replace(engine.cfg, **state.get("settings", {}))
             symbols = sorted(set(engine.cfg.symbols) | set(state["positions"]) | {"BTCUSDT"})
-            engine.update_quotes(market.quotes(symbols), time.time())
+            quotes = market.quotes(symbols)
+            engine.update_quotes(quotes, time.time())
+            missing = sorted(set(symbols) - set(quotes))
+            if not quotes:
+                raise ValueError("No valid quotes")
             if scanning is None:
                 scanning = threading.Thread(target=scan_market, args=(engine,stop,market), daemon=True)
                 scanning.start()
-            engine.heartbeat("running", time.time())
+            engine.heartbeat("running", time.time(), f"Missing quotes: {', '.join(missing)}" if missing else None)
         except Exception as exc:
             LOG.warning("Cycle failed: %s", exc)
             engine.heartbeat("degraded", time.time(), str(exc))
@@ -106,18 +116,36 @@ def make_handler(store, cfg, chart_market=None):
                 self.send_error(404)
                 return
             try:
+                origin = self.headers.get("Origin")
+                if (self.headers.get("Sec-Fetch-Site") in {"cross-site", "same-site"}
+                        or (origin is not None and origin not in {
+                            f"http://{self.headers.get('Host')}",
+                            f"https://{self.headers.get('Host')}"})):
+                    self.chart_response({"error": "İstek panelin adresinden gelmeli."}, 403)
+                    return
+                if self.headers.get_content_type() != "application/json":
+                    self.chart_response({"error": "JSON içerik gerekli."}, 415)
+                    return
                 length = int(self.headers.get("Content-Length", "0"))
                 if not 0 < length <= 2048:
                     raise ValueError("Geçersiz istek boyutu")
                 values = json.loads(self.rfile.read(length))
                 if self.path == "/api/paper/sell":
-                    if (self.headers.get_content_type() != "application/json"
-                            or not isinstance(values, dict)
+                    if (not isinstance(values, dict)
                             or not isinstance(values.get("symbol"), str)
                             or type(values.get("opened")) not in (int, float)):
                         raise ValueError("Geçersiz satış isteği.")
                     try:
-                        PaperEngine(store, cfg).sell(values["symbol"], values["opened"], time.time())
+                        symbol, opened = values["symbol"], values["opened"]
+                        position = store.snapshot()["positions"].get(symbol)
+                        if not position or position["opened"] != opened:
+                            raise ValueError("Bu açık işlem artık mevcut değil.")
+                        try:
+                            quote = chart_market.quotes([symbol]).get(symbol)
+                        except RuntimeError:
+                            self.chart_response({"error": "Güncel fiyat alınamadı."}, 503)
+                            return
+                        PaperEngine(store, cfg).sell(symbol, opened, time.time(), quote)
                     except ValueError as exc:
                         self.chart_response({"error": str(exc)}, 409)
                     else:
@@ -138,10 +166,16 @@ def make_handler(store, cfg, chart_market=None):
                 with store.transaction() as (state, event):
                     merged = {**state.get("settings", {}), **values}
                     effective = replace(cfg, **merged)
+                    previous = replace(cfg, **state.get("settings", {}))
+                    for position in state["positions"].values():
+                        position.setdefault("max_minutes", previous.max_minutes)
                     state["settings"] = merged
                     version = event.settings(effective)
                     event("SETTINGS_UPDATED", {"changes": values, "settings_version": version})
                 self.chart_response({"ok": True, "settings": merged})
+            except sqlite3.OperationalError:
+                LOG.exception("Paper state write failed")
+                self.chart_response({"error": "Veritabanı şu anda yazılamıyor. Tekrar dene."}, 503)
             except (ValueError, TypeError, json.JSONDecodeError) as exc:
                 self.chart_response({"error": str(exc)}, 400)
 
