@@ -1,8 +1,9 @@
 import argparse
-from dataclasses import asdict
+from dataclasses import asdict, replace
 import fcntl
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
+import hmac
 import logging
 import os
 from pathlib import Path
@@ -27,6 +28,7 @@ def worker(engine, stop, market=None):
     while not stop.is_set():
         try:
             state = engine.store.snapshot()
+            engine.cfg = replace(engine.cfg, **state.get("settings", {}))
             symbols = sorted(set(engine.cfg.symbols) | set(state["positions"]) | {"BTCUSDT"})
             quotes = market.quotes(symbols)
             engine.update_quotes(quotes, time.time())
@@ -56,6 +58,41 @@ def make_handler(store, cfg, chart_market=None):
     chart_market = chart_market or BinancePublic()
     chart_cache, chart_lock = {}, threading.Lock()
     class Handler(BaseHTTPRequestHandler):
+        def do_POST(self):
+            if self.path != "/api/settings":
+                self.send_error(404)
+                return
+            password = os.getenv("COINBOT_ADMIN_PASSWORD", "")
+            provided = self.headers.get("Authorization", "").removeprefix("Bearer ")
+            if not password or not hmac.compare_digest(provided.encode(), password.encode()):
+                self.chart_response({"error": "Ayarları kaydetmek için yönetici şifresi gerekli"}, 401)
+                return
+            try:
+                length = int(self.headers.get("Content-Length", "0"))
+                if not 0 < length <= 2048:
+                    raise ValueError("Geçersiz istek boyutu")
+                values = json.loads(self.rfile.read(length))
+                limits = {"stake": (5,100000), "max_positions": (1,20), "threshold": (50,100),
+                          "daily_loss": (0,100000), "max_minutes": (5,10080), "cooldown_minutes": (0,1440)}
+                if not isinstance(values, dict) or set(values) - (set(limits) | {"auto_buy"}):
+                    raise ValueError("Geçersiz ayar")
+                for key, value in values.items():
+                    if key == "auto_buy":
+                        if type(value) is not bool:
+                            raise ValueError("Otomatik alım açık veya kapalı olmalı")
+                    elif type(value) not in (float, int) or not limits[key][0] <= value <= limits[key][1]:
+                        raise ValueError("Ayar izin verilen aralıkta değil: " + key)
+                    elif key in ("max_positions", "threshold", "max_minutes", "cooldown_minutes") and value != int(value):
+                        raise ValueError("Tam sayı gerekli: " + key)
+                with store.transaction() as (state, event):
+                    merged = {**state.get("settings", {}), **values}
+                    replace(cfg, **merged)
+                    state["settings"] = merged
+                    event("SETTINGS_UPDATED", values)
+                self.chart_response({"ok": True, "settings": merged})
+            except (ValueError, TypeError, json.JSONDecodeError) as exc:
+                self.chart_response({"error": str(exc)}, 400)
+
         def do_GET(self):
             if urlsplit(self.path).path == "/api/chart":
                 params = parse_qs(urlsplit(self.path).query)
@@ -94,7 +131,7 @@ def make_handler(store, cfg, chart_market=None):
                     status = 200 if self.path == "/healthz" or healthy else 503
                     data = {"ok": status == 200, "mode": "paper", "worker": state["health"]}
                 else:
-                    state["config"] = asdict(cfg)
+                    state["config"] = asdict(replace(cfg, **state.get("settings", {})))
                     state["server_time"] = now
                     state["ready"] = healthy
                     # Never value stale positions as current equity.

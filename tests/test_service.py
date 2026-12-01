@@ -70,7 +70,7 @@ class ServiceTests(unittest.TestCase):
         request = urllib.request.Request(self.url + "/api/buy", data=b"{}")
         with self.assertRaises(urllib.error.HTTPError) as ctx:
             urllib.request.urlopen(request)
-        self.assertEqual(ctx.exception.code, 501)
+        self.assertEqual(ctx.exception.code, 404)
 
     def test_market_error_is_visible_and_never_buys(self):
         class StopAfterFailure:
@@ -89,3 +89,19 @@ class ServiceTests(unittest.TestCase):
         with patch.dict("os.environ", {"COINBOT_MODE": "live"}):
             with self.assertRaises(ValueError):
                 Config.from_env()
+
+    def test_settings_require_password_and_persist(self):
+        request = urllib.request.Request(self.url + "/api/settings", data=b'{"stake":75}', headers={"Content-Type":"application/json"})
+        with self.assertRaises(urllib.error.HTTPError) as ctx:
+            urllib.request.urlopen(request)
+        self.assertEqual(ctx.exception.code, 401)
+        with patch.dict("os.environ", {"COINBOT_ADMIN_PASSWORD":"test-password"}):
+            request.add_header("Authorization", "Bearer test-password")
+            with urllib.request.urlopen(request) as response:
+                self.assertTrue(json.load(response)["ok"])
+            self.assertEqual(self.store.snapshot()["settings"]["stake"],75)
+            invalid=urllib.request.Request(self.url+"/api/settings",data=b'{"max_positions":999}',headers={"Authorization":"Bearer test-password"})
+            with self.assertRaises(urllib.error.HTTPError) as ctx:
+                urllib.request.urlopen(invalid)
+            self.assertEqual(ctx.exception.code,400)
+            self.assertEqual(self.store.snapshot()["settings"],{"stake":75})
