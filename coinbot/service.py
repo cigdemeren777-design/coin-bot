@@ -112,7 +112,7 @@ def make_handler(store, cfg, chart_market=None):
     chart_cache, chart_lock = {}, threading.Lock()
     class Handler(BaseHTTPRequestHandler):
         def do_POST(self):
-            if self.path not in {"/api/settings", "/api/paper/sell"}:
+            if self.path not in {"/api/settings", "/api/paper/sell", "/api/paper/buy"}:
                 self.send_error(404)
                 return
             try:
@@ -130,6 +130,28 @@ def make_handler(store, cfg, chart_market=None):
                 if not 0 < length <= 2048:
                     raise ValueError("Geçersiz istek boyutu")
                 values = json.loads(self.rfile.read(length))
+                if self.path == "/api/paper/buy":
+                    if (not isinstance(values, dict)
+                            or not isinstance(values.get("symbol"), str)
+                            or type(values.get("candle")) is not int):
+                        raise ValueError("Geçersiz alım isteği.")
+                    symbol, candle = values["symbol"], values["candle"]
+                    signal = store.snapshot()["signals"].get(symbol)
+                    if not signal or not signal["signal"] or signal["candle"] != candle:
+                        self.chart_response({"error": "Bu alım sinyali artık geçerli değil."}, 409)
+                        return
+                    try:
+                        quote = chart_market.quotes([symbol]).get(symbol)
+                    except RuntimeError:
+                        self.chart_response({"error": "Güncel fiyat alınamadı."}, 503)
+                        return
+                    try:
+                        PaperEngine(store, cfg).buy(symbol, candle, quote)
+                    except ValueError as exc:
+                        self.chart_response({"error": str(exc)}, 409)
+                    else:
+                        self.chart_response({"ok": True})
+                    return
                 if self.path == "/api/paper/sell":
                     if (not isinstance(values, dict)
                             or not isinstance(values.get("symbol"), str)

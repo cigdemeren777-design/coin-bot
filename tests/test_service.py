@@ -171,3 +171,36 @@ class ServiceTests(unittest.TestCase):
         self.assertEqual(run.call_count, 3)
         self.assertEqual(self.store.snapshot()["scan_progress"],
                          {"done": 25, "total": 25, "errors": 12})
+
+    def test_manual_buy_can_exceed_limit_but_cannot_reuse_signal(self):
+        from coinbot.strategy import Candle, Signal
+
+        cfg = self.cfg
+        engine = PaperEngine(self.store, cfg)
+        now = time.time()
+        candle = int(now * 1000) - 1000
+        bar = Candle(candle - 299999, 100, 101, 99, 100, 1, candle)
+        with self.store.transaction() as (state, _):
+            state["positions"] = {symbol: {} for symbol in ("AUSDT", "BUSDT", "CUSDT")}
+            state["quotes"]["ETHUSDT"] = dict(bid=99.9, ask=100, observed=now)
+        with patch("coinbot.engine.evaluate", return_value=Signal(95, True, 100, 1, [])):
+            engine.process({"BTCUSDT": [bar], "ETHUSDT": [bar]}, now, ["ETHUSDT"])
+        self.assertEqual(self.store.snapshot()["signals"]["ETHUSDT"]["action"], "position_limit")
+
+        self.market.quotes.return_value = {"ETHUSDT": dict(bid=99.9, ask=100, observed=time.time())}
+        request = urllib.request.Request(
+            self.url + "/api/paper/buy",
+            data=json.dumps({"symbol": "ETHUSDT", "candle": candle}).encode(),
+            headers={"Content-Type": "application/json"})
+        with urllib.request.urlopen(request) as response:
+            self.assertTrue(json.load(response)["ok"])
+        state = self.store.snapshot()
+        self.assertEqual(len(state["positions"]), cfg.max_positions + 1)
+        self.assertTrue(state["positions"]["ETHUSDT"]["manual"])
+        self.assertEqual(state["cash"], 1000 - cfg.stake)
+        with self.store.transaction() as (state, _):
+            del state["positions"]["ETHUSDT"]
+        with self.assertRaises(urllib.error.HTTPError) as duplicate:
+            urllib.request.urlopen(request)
+        self.assertEqual(duplicate.exception.code, 409)
+        self.assertEqual(self.store.snapshot()["cash"], 1000 - cfg.stake)

@@ -2,6 +2,7 @@
 from dataclasses import asdict, replace
 from datetime import datetime, timezone
 import math
+import time
 from .strategy import evaluate, btc_ok
 from .audit import STRATEGY_VERSION, DATA_VERSION, decision_identity, fingerprint
 
@@ -101,26 +102,7 @@ class PaperEngine:
                         event.decision(result)
                     continue
                 q = s["quotes"].get(symbol)
-                today = datetime.fromtimestamp(now, timezone.utc).date()
-                pnl = sum(t["pnl"] for t in s["trades"]
-                          if datetime.fromtimestamp(t["closed"], timezone.utc).date() == today)
-                reason = None
-                if s["paused"] or not cfg.auto_buy:
-                    reason = "automatic_buy_disabled"
-                elif not self.fresh(q, now):
-                    reason = "stale_quote"
-                elif (q["ask"] / q["bid"] - 1) > .005:
-                    reason = "spread_too_wide"
-                elif q["ask"] > sig.price * 1.005 or q["bid"] <= sig.price - sig.stop_dist:
-                    reason = "price_moved"
-                elif symbol in s["positions"] or len(s["positions"]) >= cfg.max_positions:
-                    reason = "position_limit"
-                elif s["cash"] < cfg.stake:
-                    reason = "insufficient_cash"
-                elif cfg.daily_loss and pnl <= -cfg.daily_loss:
-                    reason = "daily_loss_limit"
-                elif s["cooldown"].get(symbol, 0) > now:
-                    reason = "cooldown"
+                reason = self.buy_block(s, symbol, asdict(sig), q, now)
                 result["action"] = reason or "PAPER_BUY"
                 result["quote"] = dict(q) if q else None
                 if not event.decision(result):
@@ -129,15 +111,68 @@ class PaperEngine:
                 event("SIGNAL", result)
                 if reason:
                     continue
-                fill = q["ask"] * (1 + cfg.slippage)
-                p = dict(symbol=symbol, entry=fill, qty=cfg.stake / fill * (1 - cfg.fee),
-                         cost=cfg.stake, stop=fill - sig.stop_dist,
-                         target=fill + sig.stop_dist * cfg.reward_ratio, opened=now,
-                         signal_id=result["signal_id"], settings_version=version,
-                         strategy_version=STRATEGY_VERSION, max_minutes=cfg.max_minutes)
-                s["positions"][symbol] = p
-                s["cash"] -= cfg.stake
-                event("PAPER_BUY", p)
+                self.open_position(s, event, result, q, now, version)
+
+    def buy_block(self, state, symbol, signal, quote, now, manual=False):
+        cfg = self.cfg
+        if not manual and (state["paused"] or not cfg.auto_buy):
+            return "automatic_buy_disabled"
+        if not self.fresh(quote, now):
+            return "stale_quote"
+        if quote["ask"] / quote["bid"] - 1 > .005:
+            return "spread_too_wide"
+        if (quote["ask"] > signal["price"] * 1.005
+                or quote["bid"] <= signal["price"] - signal["stop_dist"]):
+            return "price_moved"
+        if symbol in state["positions"] or (not manual and len(state["positions"]) >= cfg.max_positions):
+            return "position_limit"
+        if state["cash"] < cfg.stake:
+            return "insufficient_cash"
+        today = datetime.fromtimestamp(now, timezone.utc).date()
+        pnl = sum(t["pnl"] for t in state["trades"]
+                  if datetime.fromtimestamp(t["closed"], timezone.utc).date() == today)
+        if cfg.daily_loss and pnl <= -cfg.daily_loss:
+            return "daily_loss_limit"
+        if state["cooldown"].get(symbol, 0) > now:
+            return "cooldown"
+        return None
+
+    def open_position(self, state, event, signal, quote, now, version, manual=False):
+        cfg = self.cfg
+        symbol = signal["symbol"]
+        fill = quote["ask"] * (1 + cfg.slippage)
+        distance = signal["stop_dist"]
+        position = dict(symbol=symbol, entry=fill, qty=cfg.stake / fill * (1 - cfg.fee),
+                        cost=cfg.stake, stop=fill - distance,
+                        target=fill + distance * cfg.reward_ratio, opened=now,
+                        signal_id=signal["signal_id"], settings_version=version,
+                        strategy_version=STRATEGY_VERSION, max_minutes=cfg.max_minutes,
+                        manual=manual)
+        state["positions"][symbol] = position
+        state["cash"] -= cfg.stake
+        event("PAPER_BUY", position)
+
+    def buy(self, symbol, candle, quote):
+        with self.store.transaction() as (state, event):
+            now = time.time()
+            signal = state["signals"].get(symbol)
+            if (not signal or not signal["signal"] or signal["candle"] != candle
+                    or not 0 <= now * 1000 - candle < 300000
+                    or signal["action"] in {"PAPER_BUY", "duplicate_decision"}):
+                raise ValueError("Bu alım sinyali artık geçerli değil.")
+            engine = PaperEngine(self.store, replace(self.cfg, **state.get("settings", {})))
+            stored = state["quotes"].get(symbol)
+            if quote and engine.fresh(stored, now) and stored["observed"] > quote["observed"]:
+                quote = stored
+            reason = engine.buy_block(state, symbol, signal, quote, now, manual=True)
+            if reason:
+                raise ValueError(reason)
+            state["quotes"][symbol] = quote
+            version = event.settings(engine.cfg)
+            event("MANUAL_BUY", dict(signal_id=signal["signal_id"], symbol=symbol,
+                                     candle=candle, settings_version=version, quote=quote))
+            signal["action"] = "PAPER_BUY"
+            engine.open_position(state, event, signal, quote, now, version, manual=True)
 
     def heartbeat(self, status, now, error=None, scan=False):
         with self.store.transaction() as (s, event):
