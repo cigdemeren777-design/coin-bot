@@ -100,3 +100,30 @@ class ServiceTests(unittest.TestCase):
             urllib.request.urlopen(invalid)
         self.assertEqual(ctx.exception.code,400)
         self.assertEqual(self.store.snapshot()["settings"],{"stake":75})
+
+    def test_manual_paper_sale_requires_fresh_quote_and_closes_once(self):
+        now = time.time()
+        with self.store.transaction() as (state, _):
+            state["cash"] -= 50
+            state["positions"]["BTCUSDT"] = dict(
+                entry=100, qty=.5, cost=50, opened=now, stop=95, target=110)
+        def request():
+            return urllib.request.urlopen(urllib.request.Request(
+                self.url + "/api/paper/sell",
+                data=json.dumps(dict(symbol="BTCUSDT", opened=now)).encode(),
+                headers={"Content-Type": "application/json"}))
+        with self.assertRaises(urllib.error.HTTPError) as stale:
+            request()
+        self.assertEqual(stale.exception.code, 409)
+        with self.store.transaction() as (state, _):
+            state["quotes"]["BTCUSDT"] = dict(bid=101, ask=102, observed=time.time())
+        with request() as response:
+            self.assertTrue(json.load(response)["ok"])
+        with self.assertRaises(urllib.error.HTTPError) as duplicate:
+            request()
+        self.assertEqual(duplicate.exception.code, 409)
+        state = self.store.snapshot()
+        self.assertEqual(state["positions"], {})
+        self.assertEqual([trade["reason"] for trade in state["trades"]], ["manual"])
+        self.assertAlmostEqual(state["cash"], 950 + .5 * 101 *
+                               (1 - self.cfg.slippage) * (1 - self.cfg.fee))

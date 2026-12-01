@@ -1,5 +1,5 @@
 """Paper fills only. Account changes and signal consumption commit together."""
-from dataclasses import asdict
+from dataclasses import asdict, replace
 from datetime import datetime, timezone
 import math
 from .strategy import evaluate, btc_ok
@@ -25,20 +25,34 @@ class PaperEngine:
                 reason = ("stop" if q["bid"] <= p["stop"] else "target" if q["bid"] >= p["target"]
                           else "timeout" if now - p["opened"] >= self.cfg.max_minutes * 60 else None)
                 if reason:
-                    fill = q["bid"] * (1 - self.cfg.slippage)
-                    proceeds = p["qty"] * fill * (1 - self.cfg.fee)
-                    trade = dict(symbol=symbol, entry=p["entry"], exit=fill, cost=p["cost"],
-                                 proceeds=proceeds, pnl=proceeds - p["cost"],
-                                 opened=p["opened"], closed=now, reason=reason)
-                    for key in ("signal_id", "settings_version", "strategy_version"):
-                        if key in p:
-                            trade[key] = p[key]
-                    trade["exit_settings_version"] = event.settings(self.cfg)
-                    s["cash"] += proceeds
-                    s["trades"].append(trade)
-                    del s["positions"][symbol]
-                    s["cooldown"][symbol] = now + self.cfg.cooldown_minutes * 60
-                    event("PAPER_SELL", trade)
+                    self.close_position(s, event, symbol, p, q, now, reason)
+
+    def sell(self, symbol, opened, now):
+        with self.store.transaction() as (s, event):
+            position = s["positions"].get(symbol)
+            if not position or position["opened"] != opened:
+                raise ValueError("Bu açık işlem artık mevcut değil.")
+            engine = PaperEngine(self.store, replace(self.cfg, **s.get("settings", {})))
+            quote = s["quotes"].get(symbol)
+            if not engine.fresh(quote, now):
+                raise ValueError("Güncel fiyat yok. Biraz sonra tekrar dene.")
+            engine.close_position(s, event, symbol, position, quote, now, "manual")
+
+    def close_position(self, s, event, symbol, p, q, now, reason):
+        fill = q["bid"] * (1 - self.cfg.slippage)
+        proceeds = p["qty"] * fill * (1 - self.cfg.fee)
+        trade = dict(symbol=symbol, entry=p["entry"], exit=fill, cost=p["cost"],
+                     proceeds=proceeds, pnl=proceeds - p["cost"],
+                     opened=p["opened"], closed=now, reason=reason)
+        for key in ("signal_id", "settings_version", "strategy_version"):
+            if key in p:
+                trade[key] = p[key]
+        trade["exit_settings_version"] = event.settings(self.cfg)
+        s["cash"] += proceeds
+        s["trades"].append(trade)
+        del s["positions"][symbol]
+        s["cooldown"][symbol] = now + self.cfg.cooldown_minutes * 60
+        event("PAPER_SELL", trade)
 
     def process(self, series, now, symbols=None):
         cfg = self.cfg

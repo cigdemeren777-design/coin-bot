@@ -102,7 +102,7 @@ def make_handler(store, cfg, chart_market=None):
     chart_cache, chart_lock = {}, threading.Lock()
     class Handler(BaseHTTPRequestHandler):
         def do_POST(self):
-            if self.path != "/api/settings":
+            if self.path not in {"/api/settings", "/api/paper/sell"}:
                 self.send_error(404)
                 return
             try:
@@ -110,6 +110,19 @@ def make_handler(store, cfg, chart_market=None):
                 if not 0 < length <= 2048:
                     raise ValueError("Geçersiz istek boyutu")
                 values = json.loads(self.rfile.read(length))
+                if self.path == "/api/paper/sell":
+                    if (self.headers.get_content_type() != "application/json"
+                            or not isinstance(values, dict)
+                            or not isinstance(values.get("symbol"), str)
+                            or type(values.get("opened")) not in (int, float)):
+                        raise ValueError("Geçersiz satış isteği.")
+                    try:
+                        PaperEngine(store, cfg).sell(values["symbol"], values["opened"], time.time())
+                    except ValueError as exc:
+                        self.chart_response({"error": str(exc)}, 409)
+                    else:
+                        self.chart_response({"ok": True})
+                    return
                 limits = {"stake": (5,100000), "max_positions": (1,20), "threshold": (50,100),
                           "daily_loss": (0,100000), "max_minutes": (5,10080), "cooldown_minutes": (0,1440)}
                 if not isinstance(values, dict) or set(values) - (set(limits) | {"auto_buy"}):
