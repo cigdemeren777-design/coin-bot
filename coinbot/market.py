@@ -40,7 +40,8 @@ class BinancePublic:
                 with urllib.request.urlopen(req, timeout=8) as response:
                     return json.load(response)
             except Exception as exc:
-                errors.append(type(exc).__name__)
+                errors.append(base + ": " + type(exc).__name__ +
+                              (" HTTP " + str(exc.code) if hasattr(exc, "code") else ""))
                 # Never hammer another endpoint after rate limiting / IP ban.
                 if getattr(exc, "code", None) in (418, 429):
                     raise RuntimeError("Binance rate limit; retry after backoff") from exc
