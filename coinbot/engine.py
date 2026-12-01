@@ -51,7 +51,9 @@ class PaperEngine:
                 raise ValueError("Unsynchronized or stale signal bars")
             candidates.append((symbol, bars[-1].end, evaluate(bars, cfg, btc_ok(btc_bars))))
         candidates.sort(key=lambda c: (-c[2].score, c[0]))
+        retain_negative = self.store.has_audit_space()
         with self.store.transaction() as (s, event):
+            s["health"]["negative_audit_enabled"] = retain_negative
             version = event.settings(cfg)
             for symbol, candle, sig in candidates:
                 if candle <= s["processed"].get(symbol, 0):
@@ -68,7 +70,8 @@ class PaperEngine:
                 s["signals"][symbol] = result
                 if not sig.signal:
                     result["action"] = "no_signal"
-                    event.decision(result)
+                    if retain_negative:
+                        event.decision(result)
                     continue
                 q = s["quotes"].get(symbol)
                 today = datetime.fromtimestamp(now, timezone.utc).date()

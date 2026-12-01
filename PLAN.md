@@ -94,6 +94,8 @@ Sınırlar: girdi hash'i ham mum arşivi değildir; tek başına geçmişi yenid
 oynatmaya yetmez. Küresel sıralama, WebSocket, geçmiş test ve gerçekleşmemiş
 zararı içeren günlük risk henüz uygulanmadı. Tüm olumsuz kararları kalıcı
 saklamak hacmi belirgin artırır (500 parite × 288 mum/gün = 144.000 kayıt/gün;
-gerçek boyut ölçülmelidir). Bu aşama üretime alınmadan önce 500 MB volume için
-arşivleme/kapasite ve disk doluluğu izleme tamamlanmalıdır. Üretimde halen
-10f8592 sürümü çalışır; A1 kaynak değişikliği ayrı incelenebilir durumdadır.
+gerçek boyut ölçülmelidir). Diskte 100 MiB altına inildiğinde yeni
+`no_signal` kayıtları atlanır ve API sağlık durumunda
+`negative_audit_enabled` false olur. Eski kayıtlar korunur. İşleme aday
+sinyaller ve hesap hareketleri kaydedilmeye devam eder. Uzun vadeli arşivleme
+henüz eklenmedi.

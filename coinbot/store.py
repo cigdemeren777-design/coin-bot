@@ -3,6 +3,7 @@ from contextlib import closing, contextmanager
 import json
 from pathlib import Path
 import sqlite3
+import shutil
 from .audit import AuditWriter
 
 
@@ -34,6 +35,10 @@ class Store:
                            quotes={}, paused=False, health={"status": "starting", "heartbeat": 0})
             db.execute("INSERT OR IGNORE INTO account VALUES (1,?)", (json.dumps(initial),))
             db.commit()
+
+    def has_audit_space(self):
+        """Reserve disk space for account updates and actionable signals."""
+        return shutil.disk_usage(Path(self.path).parent).free >= 100 * 1024 * 1024
 
     def connect(self):
         db = sqlite3.connect(self.path, timeout=10)
