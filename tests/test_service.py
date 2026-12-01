@@ -7,7 +7,7 @@ import time
 import unittest
 import urllib.error
 import urllib.request
-from unittest.mock import patch
+from unittest.mock import patch, Mock
 
 from coinbot.config import Config
 from coinbot.engine import PaperEngine
@@ -21,7 +21,10 @@ class ServiceTests(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         self.store = Store(Path(tmp.name) / "state.sqlite3")
         self.cfg = Config()
-        self.server = ThreadingHTTPServer(("127.0.0.1", 0), make_handler(self.store, self.cfg))
+        self.market = Mock()
+        self.market.chart.return_value = {"symbol": "BTCUSDT", "interval": "5m",
+                                          "candles": [], "fetched_at": time.time()}
+        self.server = ThreadingHTTPServer(("127.0.0.1", 0), make_handler(self.store, self.cfg, self.market))
         thread = threading.Thread(target=self.server.serve_forever, daemon=True)
         thread.start()
         self.addCleanup(self.server.server_close)
@@ -30,12 +33,29 @@ class ServiceTests(unittest.TestCase):
 
     def test_dashboard_and_api(self):
         with urllib.request.urlopen(self.url) as r:
-            self.assertIn("CoinBot", r.read().decode())
+            self.assertIn("Coin Tarayıcı", r.read().decode())
         with urllib.request.urlopen(self.url + "/api/state") as r:
             s = json.load(r)
             self.assertEqual(s["mode"], "paper")
             self.assertEqual(s["cash"], 1000)
             self.assertFalse(s["ready"])
+
+    def test_chart_is_cached_and_validates_symbol_and_interval(self):
+        for _ in range(2):
+            with urllib.request.urlopen(self.url + "/api/chart?symbol=BTCUSDT&interval=5m") as r:
+                self.assertEqual(json.load(r)["symbol"], "BTCUSDT")
+        self.market.chart.assert_called_once_with("BTCUSDT", "5m")
+        for query in ("symbol=INVALID&interval=5m", "symbol=BTCUSDT&interval=bad"):
+            with self.assertRaises(urllib.error.HTTPError) as ctx:
+                urllib.request.urlopen(self.url + "/api/chart?" + query)
+            self.assertEqual(ctx.exception.code, 400)
+        self.assertEqual(self.market.chart.call_count, 1)
+
+    def test_chart_failure_is_reported_without_fake_prices(self):
+        self.market.chart.side_effect = RuntimeError("network failure")
+        with self.assertRaises(urllib.error.HTTPError) as ctx:
+            urllib.request.urlopen(self.url + "/api/chart?symbol=ETHUSDT")
+        self.assertEqual(ctx.exception.code, 502)
 
     def test_readiness_tracks_worker(self):
         with self.assertRaises(urllib.error.HTTPError) as ctx:

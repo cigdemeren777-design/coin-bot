@@ -31,6 +31,23 @@ def validate_bars(rows, server_ms):
 
 
 class BinancePublic:
+    def chart(self, symbol, interval):
+        rows = self.get("/api/v3/klines", {"symbol": symbol, "interval": interval, "limit": 150})
+        bars = []
+        for row in rows:
+            b = dict(time=int(row[0]) / 1000, open=float(row[1]), high=float(row[2]),
+                     low=float(row[3]), close=float(row[4]), volume=float(row[5]))
+            if (not all(math.isfinite(v) for v in b.values())
+                    or min(b[k] for k in ("open", "high", "low", "close")) <= 0
+                    or b["volume"] < 0 or b["high"] < max(b["open"], b["close"])
+                    or b["low"] > min(b["open"], b["close"])
+                    or (bars and b["time"] <= bars[-1]["time"])):
+                raise ValueError("Invalid chart candle")
+            bars.append(b)
+        if not bars:
+            raise ValueError("Empty chart")
+        return {"symbol": symbol, "interval": interval, "candles": bars, "fetched_at": time.time()}
+
     def get(self, path, params=None):
         errors = []
         for base in BASES:

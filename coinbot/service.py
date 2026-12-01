@@ -9,6 +9,7 @@ from pathlib import Path
 import signal
 import threading
 import time
+from urllib.parse import parse_qs, urlsplit
 
 from .config import Config
 from .engine import PaperEngine
@@ -51,9 +52,33 @@ def worker(engine, stop, market=None):
     engine.heartbeat("stopped", time.time())
 
 
-def make_handler(store, cfg):
+def make_handler(store, cfg, chart_market=None):
+    chart_market = chart_market or BinancePublic()
+    chart_cache, chart_lock = {}, threading.Lock()
     class Handler(BaseHTTPRequestHandler):
         def do_GET(self):
+            if urlsplit(self.path).path == "/api/chart":
+                params = parse_qs(urlsplit(self.path).query)
+                symbol = params.get("symbol", [""])[0]
+                interval = params.get("interval", ["5m"])[0]
+                allowed = set(cfg.symbols) | set(store.snapshot()["positions"])
+                if symbol not in allowed or interval not in ("1m", "5m", "15m", "1h", "4h", "1d"):
+                    self.chart_response({"error": "Geçersiz parite veya zaman dilimi"}, 400)
+                    return
+                try:
+                    key = (symbol, interval)
+                    with chart_lock:
+                        cached = chart_cache.get(key)
+                        if cached and time.time() - cached["fetched_at"] < 30:
+                            data = cached
+                        else:
+                            data = chart_market.chart(symbol, interval)
+                            chart_cache[key] = data
+                    self.chart_response(data)
+                except Exception as exc:
+                    LOG.warning("Chart data failed: %s", exc)
+                    self.chart_response({"error": "Grafik verisi alınamadı. Biraz sonra tekrar deneyin."}, 502)
+                return
             if self.path not in ("/", "/api/state", "/healthz", "/readyz"):
                 self.send_error(404)
                 return
@@ -87,6 +112,16 @@ def make_handler(store, cfg):
             self.send_header("Cache-Control", "no-store")
             self.send_header("X-Content-Type-Options", "nosniff")
             self.send_header("Content-Security-Policy", "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'")
+            self.end_headers()
+            self.wfile.write(body)
+
+        def chart_response(self, data, status=200):
+            body = json.dumps(data, allow_nan=False).encode()
+            self.send_response(status)
+            self.send_header("Content-Type", "application/json; charset=utf-8")
+            self.send_header("Content-Length", str(len(body)))
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("X-Content-Type-Options", "nosniff")
             self.end_headers()
             self.wfile.write(body)
 

@@ -72,6 +72,13 @@ Henüz bu depodan bir üretim yayını yapılmadı.
   hesap durumunu sunar; tüm denetim olayları SQLite'ta kalır.
 - `/healthz`: HTTP süreci yaşıyor mu; `/readyz`: piyasa motoru sağlıklı ve güncel mi.
   Panel API'si salt okunurdur; tarayıcıdan emir veya ayar değişikliği yapılamaz.
+- Coin kartları kâr/zararı USDT ve yüzde olarak, tahmini çıkış maliyetleri dahil gösterir.
+  Günlük sonuç UTC günündeki kapanan işlemlerden; toplam sonuç açık işlemler dahil
+  hesap değerinin başlangıç bakiyesinden farkıyla hesaplanır. Bayat fiyatla açık sonuç gösterilmez.
+- Grafik bilgisi düğmesi Binance mumlarını, hacmi, EMA20/EMA50 ve RSI14 bilgisini açar.
+  1dk, 5dk, 15dk, 1sa, 4sa ve 1gün seçilebilir. Son mum kapanmamış olabilir.
+  `/api/chart?symbol=BTCUSDT&interval=5m` yalnızca izlenen pariteleri destekler,
+  sonuçları 30 saniye önbellekler. Grafik seçimi stratejinin zaman dilimini değiştirmez.
 - `COINBOT_MODE=live` uygulamayı başlatmaz. Sadece değişkeni değiştirmek gerçek
   işlemleri açamaz; gerçek emir adaptörü mevcut değildir.
 
