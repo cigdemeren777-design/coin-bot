@@ -70,7 +70,10 @@ class PaperEngine:
         s["cooldown"][symbol] = now + self.cfg.cooldown_minutes * 60
         event("PAPER_SELL", trade)
 
-    def process(self, series, now, symbols=None):
+    def process(self, series, now, symbols=None, defer=False):
+        """Evaluate closed bars. With defer=True actionable signals are queued in
+        state["pending"] and bought later by flush_pending(), so a universe scan
+        split into batches can rank every signal before filling position slots."""
         cfg = self.cfg
         btc_bars = series["BTCUSDT"]
         candidates = []
@@ -103,8 +106,40 @@ class PaperEngine:
                     if retain_negative:
                         event.decision(result)
                     continue
+                if defer:
+                    result["action"] = "pending"
+                    s.setdefault("pending", {})[symbol] = result["signal_id"]
+                    continue
                 q = s["quotes"].get(symbol)
                 reason = self.buy_block(s, symbol, asdict(sig), q, now)
+                result["action"] = reason or "PAPER_BUY"
+                result["quote"] = dict(q) if q else None
+                if not event.decision(result):
+                    result["action"] = "duplicate_decision"
+                    continue
+                event("SIGNAL", result)
+                if reason:
+                    continue
+                self.open_position(s, event, result, q, now, version)
+
+    def flush_pending(self, now):
+        """Decide queued signals best score first across the whole scan."""
+        with self.store.transaction() as (s, event):
+            queued = s.get("pending") or {}
+            s["pending"] = {}
+            items = []
+            for symbol, signal_id in queued.items():
+                result = s["signals"].get(symbol)
+                if result and result["signal_id"] == signal_id and result.get("action") == "pending":
+                    items.append((symbol, result))
+            items.sort(key=lambda item: (-item[1]["score"], item[0]))
+            version = event.settings(self.cfg)
+            for symbol, result in items:
+                q = s["quotes"].get(symbol)
+                if not 0 <= now * 1000 - result["candle"] < 300000:
+                    reason = "signal_expired"
+                else:
+                    reason = self.buy_block(s, symbol, result, q, now)
                 result["action"] = reason or "PAPER_BUY"
                 result["quote"] = dict(q) if q else None
                 if not event.decision(result):
@@ -173,6 +208,13 @@ class PaperEngine:
             version = event.settings(engine.cfg)
             event("MANUAL_BUY", dict(signal_id=signal["signal_id"], symbol=symbol,
                                      candle=candle, settings_version=version, quote=quote))
+            if signal["action"] == "pending":
+                # Bought before the scan ranked it: record the decision now so the
+                # queued entry can never buy the same signal a second time.
+                state.get("pending", {}).pop(symbol, None)
+                if not event.decision({**signal, "action": "PAPER_BUY", "manual": True,
+                                       "quote": quote}):
+                    raise ValueError("Bu alım sinyali artık geçerli değil.")
             signal["action"] = "PAPER_BUY"
             engine.open_position(state, event, signal, quote, now, version, manual=True)
 

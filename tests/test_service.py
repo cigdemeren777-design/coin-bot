@@ -15,6 +15,10 @@ from coinbot.service import make_handler, worker
 from coinbot.store import Store
 
 
+TOKEN = "test-admin-token-0123456789"
+JSON = {"Content-Type": "application/json", "Authorization": "Bearer " + TOKEN}
+
+
 class ServiceTests(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
@@ -24,7 +28,7 @@ class ServiceTests(unittest.TestCase):
         self.market = Mock()
         self.market.chart.return_value = {"symbol": "BTCUSDT", "interval": "5m",
                                           "candles": [], "fetched_at": time.time()}
-        self.server = ThreadingHTTPServer(("127.0.0.1", 0), make_handler(self.store, self.cfg, self.market))
+        self.server = ThreadingHTTPServer(("127.0.0.1", 0), make_handler(self.store, self.cfg, self.market, admin_token=TOKEN))
         thread = threading.Thread(target=self.server.serve_forever, daemon=True)
         thread.start()
         self.addCleanup(self.server.server_close)
@@ -90,12 +94,12 @@ class ServiceTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 Config.from_env()
 
-    def test_settings_save_without_password_and_persist(self):
-        request = urllib.request.Request(self.url + "/api/settings", data=b'{"stake":75}', headers={"Content-Type":"application/json"})
+    def test_settings_save_with_token_and_persist(self):
+        request = urllib.request.Request(self.url + "/api/settings", data=b'{"stake":75}', headers=JSON)
         with urllib.request.urlopen(request) as response:
             self.assertTrue(json.load(response)["ok"])
         self.assertEqual(self.store.snapshot()["settings"]["stake"],75)
-        invalid=urllib.request.Request(self.url+"/api/settings",data=b'{"max_positions":999}', headers={'Content-Type': 'application/json'})
+        invalid=urllib.request.Request(self.url+"/api/settings",data=b'{"max_positions":999}', headers=JSON)
         with self.assertRaises(urllib.error.HTTPError) as ctx:
             urllib.request.urlopen(invalid)
         self.assertEqual(ctx.exception.code,400)
@@ -111,7 +115,7 @@ class ServiceTests(unittest.TestCase):
             return urllib.request.urlopen(urllib.request.Request(
                 self.url + "/api/paper/sell",
                 data=json.dumps(dict(symbol="BTCUSDT", opened=now)).encode(),
-                headers={"Content-Type": "application/json"}))
+                headers=JSON))
         self.market.quotes.return_value = {}
         with self.assertRaises(urllib.error.HTTPError) as stale:
             request()
@@ -134,8 +138,8 @@ class ServiceTests(unittest.TestCase):
 
     def test_cross_origin_and_plain_text_settings_are_rejected(self):
         for headers, status in [
-            ({"Content-Type": "text/plain"}, 415),
-            ({"Content-Type": "application/json", "Origin": "https://other.example"}, 403),
+            ({**JSON, "Content-Type": "text/plain"}, 415),
+            ({**JSON, "Origin": "https://other.example"}, 403),
         ]:
             request = urllib.request.Request(
                 self.url + "/api/settings", data=b'{"auto_buy":false}', headers=headers)
@@ -159,7 +163,7 @@ class ServiceTests(unittest.TestCase):
             symbol: dict(bid=99, ask=100, observed=time.time()) for symbol in batch
         }
 
-        def process(series, now, symbols):
+        def process(series, now, symbols, defer=False):
             if symbols[0] == "TEST12USDT":
                 raise StaleSignalBars()
             if symbols[0] == "TEST24USDT":
@@ -191,7 +195,7 @@ class ServiceTests(unittest.TestCase):
         request = urllib.request.Request(
             self.url + "/api/paper/buy",
             data=json.dumps({"symbol": "ETHUSDT", "candle": candle}).encode(),
-            headers={"Content-Type": "application/json"})
+            headers=JSON)
         with urllib.request.urlopen(request) as response:
             self.assertTrue(json.load(response)["ok"])
         state = self.store.snapshot()
@@ -204,3 +208,58 @@ class ServiceTests(unittest.TestCase):
             urllib.request.urlopen(request)
         self.assertEqual(duplicate.exception.code, 409)
         self.assertEqual(self.store.snapshot()["cash"], 1000 - cfg.stake)
+
+    def test_write_endpoints_require_token(self):
+        def post(path, headers, handler_url=None):
+            request = urllib.request.Request((handler_url or self.url) + path,
+                                             data=b'{"auto_buy":false}', headers=headers)
+            with self.assertRaises(urllib.error.HTTPError) as ctx:
+                urllib.request.urlopen(request)
+            return ctx.exception.code
+        for path in ("/api/settings", "/api/paper/sell", "/api/paper/buy"):
+            self.assertEqual(post(path, {"Content-Type": "application/json"}), 401)
+            self.assertEqual(post(path, {**JSON, "Authorization": "Bearer wrong-token-0123456789"}), 401)
+        # Without a configured token every write is refused, even with a header.
+        open_server = ThreadingHTTPServer(("127.0.0.1", 0), make_handler(self.store, self.cfg, self.market))
+        threading.Thread(target=open_server.serve_forever, daemon=True).start()
+        self.addCleanup(open_server.server_close)
+        self.addCleanup(open_server.shutdown)
+        self.assertEqual(post("/api/settings", JSON, "http://127.0.0.1:%d" % open_server.server_port), 503)
+        self.assertNotIn("settings", self.store.snapshot())
+
+    def test_scan_buys_best_signal_across_batches(self):
+        from coinbot.service import scan_market
+        from coinbot.strategy import Candle, Signal
+
+        with self.store.transaction() as (state, _):
+            state["settings"] = {"max_positions": 1}
+        stop = threading.Event()
+        engine = PaperEngine(self.store, self.cfg)
+        # 13 symbols plus BTC -> two batches; the best signal is alphabetically last.
+        symbols = sorted([f"TEST{i:02}USDT" for i in range(13)] + ["BTCUSDT"])
+        scores = {s: 80 for s in symbols if s != "BTCUSDT"}
+        scores["TEST12USDT"] = 95
+        end = int(time.time() * 1000) - 1000
+        bars = {s: [Candle(end - 299999, 100, 101, 99, 100, 1, end)] for s in symbols}
+        owner = {id(b): s for s, b in bars.items()}
+        self.market.universe.return_value = symbols
+        self.market.server_time.side_effect = lambda: int(time.time() * 1000)
+        self.market.bars.side_effect = lambda symbol, _: bars[symbol]
+        self.market.quotes.side_effect = lambda batch: {
+            symbol: dict(bid=99.95, ask=100, observed=time.time()) for symbol in batch}
+
+        def evaluate(series, cfg, btc):
+            score = scores.get(owner[id(series)], 0)
+            return Signal(score, score > 0, 100, 1, [])
+
+        def wait(_):
+            if self.store.snapshot().get("scan_progress", {}).get("done") == len(symbols):
+                stop.set()
+            return stop.is_set()
+        with patch("coinbot.engine.evaluate", side_effect=evaluate), \
+                patch.object(stop, "wait", side_effect=wait):
+            scan_market(engine, stop, self.market)
+        state = self.store.snapshot()
+        self.assertEqual(list(state["positions"]), ["TEST12USDT"])
+        self.assertEqual(state["signals"]["TEST00USDT"]["action"], "position_limit")
+        self.assertEqual(state["pending"], {})

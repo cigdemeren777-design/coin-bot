@@ -71,7 +71,14 @@ Henüz bu depodan bir üretim yayını yapılmadı.
 - Açık pozisyonlar ve tüm kapanan işlemler kalıcıdır. `/api/state` son 30 olayla
   hesap durumunu sunar; tüm denetim olayları SQLite'ta kalır.
 - `/healthz`: HTTP süreci yaşıyor mu; `/readyz`: piyasa motoru sağlıklı ve güncel mi.
-  Panel API'si salt okunurdur; tarayıcıdan emir veya ayar değişikliği yapılamaz.
+  Paneldeki ayar kaydetme, manuel sanal alım ve manuel satış `COINBOT_ADMIN_TOKEN`
+  ister (en az 16 karakter, örn. `python -c "import secrets;print(secrets.token_urlsafe(32))"`).
+  Değişken ayarlı değilse bu istekler reddedilir; otomatik motor yine çalışır. Panel
+  anahtarı ilk değişiklikte sorar ve o cihazın tarayıcısında saklar.
+- Tüm USDT evreni 12'lik gruplarla taranır. Alım sinyalleri tarama boyunca sıraya alınır;
+  tarama bitince (ya da mum 4 dakikayı geçince) puana göre sıralanıp alım kararı verilir.
+  Böylece işlem sınırı alfabetik sırayla değil en yüksek puanlı sinyallerle dolar.
+  Mum penceresi (5 dk) dolan sıradaki sinyal "Sinyal süresi doldu" olarak kaydedilir.
 - Coin kartları kâr/zararı USDT ve yüzde olarak, tahmini çıkış maliyetleri dahil gösterir.
   Günlük sonuç UTC günündeki kapanan işlemlerden; toplam sonuç açık işlemler dahil
   hesap değerinin başlangıç bakiyesinden farkıyla hesaplanır. Bayat fiyatla açık sonuç gösterilmez.

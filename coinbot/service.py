@@ -1,6 +1,7 @@
 import argparse
 from dataclasses import asdict, replace
 import fcntl
+import hmac
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 import logging
@@ -19,6 +20,24 @@ from .store import Store
 
 LOG = logging.getLogger("coinbot")
 PAGE = Path(__file__).with_name("dashboard.html")
+
+
+# Queued signals are bought once the scan ends, or earlier if their candle is
+# this old, so they are still decided inside their own five-minute window.
+PENDING_FLUSH_AGE_MS = 240000
+
+
+def flush_pending(scanner, market, force=False):
+    state = scanner.store.snapshot()
+    pending = state.get("pending") or {}
+    if not pending:
+        return
+    if not force:
+        candles = [state["signals"][s]["candle"] for s in pending if s in state["signals"]]
+        if candles and time.time() * 1000 - min(candles) < PENDING_FLUSH_AGE_MS:
+            return
+    scanner.update_quotes(market.quotes(sorted(pending)), time.time())
+    scanner.flush_pending(time.time())
 
 
 def scan_market(engine, stop, market):
@@ -62,14 +81,16 @@ def scan_market(engine, stop, market):
                         scanner.update_quotes(quotes, time.time())
                         errors += len(valid) - len(quotes)
                         try:
-                            scanner.process(series, time.time(), symbols=list(quotes))
+                            scanner.process(series, time.time(), symbols=list(quotes), defer=True)
                         except StaleSignalBars:
                             errors += len(quotes)
+                    flush_pending(scanner, market)
                     with engine.store.transaction() as (state, event):
                         state["scan_progress"] = {"done": min(start+12,len(symbols)), "total":len(symbols), "errors":errors}
                         state["health"]["last_scan"] = time.time()
                         state["health"].pop("scan_error", None)
                     stop.wait(2)
+                flush_pending(scanner, market, force=True)
             stop.wait(10)
         except Exception as exc:
             LOG.warning("Universe scan failed: %s", exc)
@@ -107,13 +128,25 @@ def worker(engine, stop, market=None):
     engine.heartbeat("stopped", time.time())
 
 
-def make_handler(store, cfg, chart_market=None):
+MIN_TOKEN_LENGTH = 16
+
+
+def make_handler(store, cfg, chart_market=None, admin_token=None):
+    """admin_token guards every write endpoint; without one, writes are refused."""
     chart_market = chart_market or BinancePublic()
     chart_cache, chart_lock = {}, threading.Lock()
     class Handler(BaseHTTPRequestHandler):
         def do_POST(self):
             if self.path not in {"/api/settings", "/api/paper/sell", "/api/paper/buy"}:
                 self.send_error(404)
+                return
+            if not admin_token:
+                self.chart_response({"error": "Panelden değişiklik kapalı: sunucuda "
+                                     "COINBOT_ADMIN_TOKEN ayarlanmamış.", "auth": "unconfigured"}, 503)
+                return
+            supplied = self.headers.get("Authorization", "")
+            if not hmac.compare_digest(supplied.encode(), ("Bearer " + admin_token).encode()):
+                self.chart_response({"error": "Erişim anahtarı geçersiz.", "auth": "required"}, 401)
                 return
             try:
                 origin = self.headers.get("Origin")
@@ -295,6 +328,9 @@ def main():
     args = parser.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
     cfg = Config.from_env()
+    admin_token = os.getenv("COINBOT_ADMIN_TOKEN", "").strip() or None
+    if admin_token and len(admin_token) < MIN_TOKEN_LENGTH:
+        parser.error(f"COINBOT_ADMIN_TOKEN must be at least {MIN_TOKEN_LENGTH} characters")
     store = Store(args.db, cfg.starting_cash)
     engine = PaperEngine(store, cfg)
     if args.pause:
@@ -308,7 +344,9 @@ def main():
         except BlockingIOError:
             parser.error("Another worker already owns this database")
         stop = threading.Event()
-        http = ThreadingHTTPServer((args.host, args.port), make_handler(store, cfg))
+        if not admin_token:
+            LOG.warning("COINBOT_ADMIN_TOKEN is not set: settings, buy and sell endpoints are disabled")
+        http = ThreadingHTTPServer((args.host, args.port), make_handler(store, cfg, admin_token=admin_token))
         thread = threading.Thread(target=worker, args=(engine, stop), daemon=True)
         thread.start()
         def shutdown(*_):

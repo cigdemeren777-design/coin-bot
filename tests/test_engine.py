@@ -210,3 +210,31 @@ class EngineTests(unittest.TestCase):
         state = self.store.snapshot()
         self.assertNotIn("BTCUSDT", state["positions"])
         self.assertEqual(state["trades"][0]["reason"], "stop")
+
+    def queue(self, now=NOW):
+        self.engine.update_quotes(self.quote, now)
+        with patch("coinbot.engine.evaluate", return_value=Signal(90, True, 100, 1, ["test"])):
+            self.engine.process(self.series, now, defer=True)
+
+    def test_deferred_signal_expires_after_its_candle_window(self):
+        self.queue()
+        self.assertEqual(self.store.snapshot()["signals"]["ETHUSDT"]["action"], "pending")
+        later = NOW + 301
+        self.engine.update_quotes({s: dict(bid=99.9, ask=100, observed=later) for s in self.cfg.symbols}, later)
+        self.engine.flush_pending(later)
+        state = self.store.snapshot()
+        self.assertEqual(state["positions"], {})
+        self.assertEqual(state["cash"], 1000)
+        self.assertEqual(state["signals"]["ETHUSDT"]["action"], "signal_expired")
+        self.assertEqual(state["pending"], {})
+
+    def test_manual_buy_of_pending_signal_is_not_bought_again_by_flush(self):
+        self.queue()
+        candle = self.store.snapshot()["signals"]["ETHUSDT"]["candle"]
+        with patch("coinbot.engine.time.time", return_value=NOW + 1):
+            self.engine.buy("ETHUSDT", candle, dict(bid=99.9, ask=100, observed=NOW + 1))
+        self.engine.flush_pending(NOW + 2)
+        state = self.store.snapshot()
+        self.assertEqual(sorted(state["positions"]), ["BTCUSDT", "ETHUSDT"])
+        self.assertEqual(state["cash"], 900)
+        self.assertEqual(sum(e["kind"] == "PAPER_BUY" for e in state["events"]), 2)

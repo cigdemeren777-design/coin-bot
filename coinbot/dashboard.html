@@ -37,7 +37,7 @@
 <script src="/static/lightweight-charts.js"></script>
 <script>
 const $=id=>document.getElementById(id),num=(v,d=2)=>v==null||!Number.isFinite(Number(v))?'—':Number(v).toLocaleString('tr-TR',{maximumFractionDigits:d,minimumFractionDigits:Math.min(d,2)}),signed=(v,d=2)=>v==null?'—':(v>0?'+':'')+num(v,d),color=v=>v==null||v===0?'mut':v>0?'up':'dn',date=t=>t?new Date(t*1000).toLocaleString('tr-TR',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}):'—',price=v=>num(v,v>=100?2:v>=1?4:6),esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])),coin=s=>`<span>${esc(s.endsWith('USDT')?s.slice(0,-4):s)}</span><span class="quote">USDT</span>`;
-const decisions={PAPER_BUY:'Sanal alım açıldı',automatic_buy_disabled:'Alım duraklatıldı',stale_quote:'Fiyat güncel değil',spread_too_wide:'Fiyat farkı yüksek',price_moved:'Fiyat uzaklaştı',position_limit:'İşlem sınırı dolu',insufficient_cash:'Bakiye yetersiz',daily_loss_limit:'Günlük zarar sınırı',cooldown:'Bekleme süresi'},reasons={manual:'Manuel satış',stop:'Zarar durdur',target:'Kâr al',timeout:'Süre doldu'};
+const decisions={PAPER_BUY:'Sanal alım açıldı',automatic_buy_disabled:'Alım duraklatıldı',stale_quote:'Fiyat güncel değil',spread_too_wide:'Fiyat farkı yüksek',price_moved:'Fiyat uzaklaştı',position_limit:'İşlem sınırı dolu',insufficient_cash:'Bakiye yetersiz',daily_loss_limit:'Günlük zarar sınırı',cooldown:'Bekleme süresi',pending:'Sırada: tarama sonunda puana göre değerlendirilecek',signal_expired:'Sinyal süresi doldu'},reasons={manual:'Manuel satış',stop:'Zarar durdur',target:'Kâr al',timeout:'Süre doldu'};
 let audio=null,soundOn=false,seen=new Set(),boot=true,lastState=null;
 function toast(text){$('toast').textContent=text;$('toast').classList.remove('hidden');clearTimeout(toast.timer);toast.timer=setTimeout(()=>$('toast').classList.add('hidden'),3500)}
 $('sound').onclick=async()=>{try{audio=audio||new(window.AudioContext||window.webkitAudioContext)();await audio.resume();soundOn=!soundOn;$('sound').textContent=soundOn?'Sesli uyarı açık ✓':'Sesli sinyal uyarısını aç';$('sound').classList.toggle('active',soundOn);toast(soundOn?'Bu sekme açıkken yeni sinyallerde ses çalar.':'Sesli uyarı kapatıldı.')}catch{toast('Bu tarayıcıda ses açılamadı.')}};
@@ -46,6 +46,20 @@ $('share').onclick=async()=>{const url=location.href.split('#')[0];try{if(naviga
 const empty=text=>`<div class="empty">${text}</div>`;
 function rows(id,list,cols,text){$(id).innerHTML=list.length?list.join(''):`<tr><td colspan="${cols}" class="mut" style="text-align:center;padding:22px">${text}</td></tr>`}
 const selling=new Set(), buying=new Set();
+const TOKEN_KEY='coinbotAdminToken';
+function getToken(){try{return localStorage.getItem(TOKEN_KEY)||''}catch(e){return ''}}
+function setToken(v){try{v?localStorage.setItem(TOKEN_KEY,v):localStorage.removeItem(TOKEN_KEY)}catch(e){}}
+async function writeFetch(url,body,timeout){
+  // Write endpoints need the server's COINBOT_ADMIN_TOKEN; ask once and remember it on this device.
+  for(let attempt=0;attempt<2;attempt++){
+    let token=getToken();
+    if(!token){token=(prompt('Panel erişim anahtarını gir (sunucudaki COINBOT_ADMIN_TOKEN):')||'').trim();if(!token)throw Error('Erişim anahtarı girilmedi.');setToken(token)}
+    const r=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+token},body:JSON.stringify(body),signal:AbortSignal.timeout(timeout)});
+    if(r.status!==401)return r;
+    setToken('');
+  }
+  throw Error('Erişim anahtarı geçersiz.');
+}
 function render(s){lastState=s;const cfg=s.config,now=s.server_time,positions=Object.values(s.positions),allSignals=Object.values(s.signals).sort((a,b)=>b.score-a.score),closed=s.trades.reduce((a,t)=>a+t.pnl,0),todayKey=new Date(now*1000).toISOString().slice(0,10),today=s.trades.filter(t=>new Date(t.closed*1000).toISOString().slice(0,10)===todayKey).reduce((a,t)=>a+t.pnl,0),wins=s.trades.filter(t=>t.pnl>0).length,total=s.equity==null?null:s.equity-s.starting_cash,paused=s.paused||!cfg.auto_buy;
 const fresh=q=>q&&now-q.observed>=0&&now-q.observed<=cfg.max_quote_age;
 $('dot').className='dot '+(s.ready?'on':'off');$('connection').textContent=(s.ready?'Canlı akış':'Veri bağlantısı bekleniyor')+' · '+cfg.symbols.length+' parite · Son tarama '+date(s.health.last_scan);
@@ -65,7 +79,7 @@ if(!$('settings').children.length){$('settings').innerHTML=[['stake','İşlem ba
 $('events').textContent=s.events.map(e=>date(e.time)+'  '+e.kind+'  '+JSON.stringify(e.body)).join('\n')||'Kayıt yok.';
 for(const g of allSignals){const key=g.symbol+':'+g.candle;if(!boot&&g.signal&&!seen.has(key))beep();seen.add(key)}boot=false;
 }
-$('saveSettings').onclick=async()=>{const button=$('saveSettings'),values={auto_buy:$('autoBuy').checked};for(const key of ['stake','max_positions','threshold','daily_loss','max_minutes','cooldown_minutes']){const input=$('cfg_'+key);if(!input.value||!input.reportValidity())return;values[key]=Number(input.value)}button.disabled=true;$('saveStatus').textContent='Kaydediliyor…';try{const r=await fetch('/api/settings',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(values),signal:AbortSignal.timeout(10000)}),data=await r.json();if(!r.ok)throw Error(data.error||'Kaydedilemedi');$('saveStatus').textContent='Kaydedildi. Yeni ayarlar sonraki takip döngüsünde uygulanacak.';toast('Ayarlar kaydedildi')}catch(e){$('saveStatus').textContent=e.message}finally{button.disabled=false}};
+$('saveSettings').onclick=async()=>{const button=$('saveSettings'),values={auto_buy:$('autoBuy').checked};for(const key of ['stake','max_positions','threshold','daily_loss','max_minutes','cooldown_minutes']){const input=$('cfg_'+key);if(!input.value||!input.reportValidity())return;values[key]=Number(input.value)}button.disabled=true;$('saveStatus').textContent='Kaydediliyor…';try{const r=await writeFetch('/api/settings',values,10000),data=await r.json();if(!r.ok)throw Error(data.error||'Kaydedilemedi');$('saveStatus').textContent='Kaydedildi. Yeni ayarlar sonraki takip döngüsünde uygulanacak.';toast('Ayarlar kaydedildi')}catch(e){$('saveStatus').textContent=e.message}finally{button.disabled=false}};
 const CH={symbol:null,tf:'5m',data:null,busy:false,seq:0,chart:null,series:null,volume:null,e20:null,e50:null,lines:[],key:null};
 $('chartClose').onclick=()=>{CH.symbol=null;CH.seq++;$('chartPanel').classList.add('hidden')};
 document.addEventListener('click',e=>{const b=e.target.closest('[data-chart]');if(b)openChart(b.dataset.chart);const tf=e.target.closest('[data-tf]');if(tf&&CH.symbol){CH.tf=tf.dataset.tf;loadChart()}});
@@ -89,7 +103,7 @@ $('positions').addEventListener('click',async e=>{
   button.disabled=true;
   button.textContent='Satılıyor…';
   try{
-    const response=await fetch('/api/paper/sell',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({symbol,opened:position.opened}),signal:AbortSignal.timeout(30000)});
+    const response=await writeFetch('/api/paper/sell',{symbol,opened:position.opened},30000);
     const data=await response.json();
     if(!response.ok)throw Error(data.error||'Satış tamamlanamadı.');
     toast(symbol+' sanal işlemi kapatıldı.');
@@ -110,11 +124,7 @@ $('signals').addEventListener('click', async e => {
   buying.add(symbol);
   button.disabled = true;
   try {
-    const response = await fetch('/api/paper/buy', {
-      method: 'POST', headers: {'Content-Type': 'application/json'},
-      body: JSON.stringify({symbol, candle: Number(button.dataset.candle)}),
-      signal: AbortSignal.timeout(30000),
-    });
+    const response = await writeFetch('/api/paper/buy', {symbol, candle: Number(button.dataset.candle)}, 30000);
     const data = await response.json();
     if (!response.ok) throw Error(decisions[data.error] || data.error || 'Alım tamamlanamadı.');
     toast(symbol + ' sanal işlemi açıldı.');
