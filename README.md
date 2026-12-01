@@ -1,0 +1,96 @@
+# CoinBot — sunucuda çalışan sanal işlem sürümü
+
+Binance'in herkese açık spot verisini izleyen, 5 dakikalık mumlarla sinyal üreten
+ve SQLite'ta sanal hesap tutan Python 3.11+ uygulaması. Ek Python paketi gerekmez.
+Linux/macOS desteklenir (tek motor kilidi `fcntl` kullanır).
+**Gerçek emir gönderimi bu sürümde yoktur. Binance API anahtarı eklemeyin.**
+
+## Yerel çalıştırma
+
+```sh
+python -m coinbot.service
+```
+
+Panel: `http://127.0.0.1:3000`. Tarayıcı kapansa da Python süreci çalıştığı sürece
+motor devam eder. Bilgisayar kapanırsa motor durur. 24 saat kullanım için sürekli
+açık sunucu gerekir. GitHub Pages yalnızca statik dosya sunar; bu motoru çalıştıramaz.
+
+Ortam değişkenlerinin örnekleri `.env.example` içindedir. Yerel Python komutu `.env`
+dosyasını otomatik okumaz. Örneğin:
+
+```sh
+COINBOT_AUTO_BUY=false python -m coinbot.service
+```
+
+Bu ayar sinyalleri izler, yeni sanal alım yapmaz. Varsayılan sanal otomatik alım açıktır.
+Sunucu çalışırken yeni alımları kalıcı duraklatmak / tekrar açmak:
+
+```sh
+python -m coinbot.service --pause on
+python -m coinbot.service --pause off
+```
+
+Aynı `--db` dosyasını kullanın. Duraklatma açık pozisyonların stop/hedef/süre
+çıkışlarını durdurmaz. `COINBOT_AUTO_BUY=false` ayarını açmak için süreci yeniden başlatın.
+
+## Sunucuya hazırlık
+
+```sh
+cp .env.example .env
+docker compose up -d --build
+docker compose logs -f
+```
+
+Kalıcı veriler `coinbot-data` birimindedir. `docker compose down -v` verileri siler.
+Yedek için SQLite online backup API kullanın veya motoru durdurup veritabanını kopyalayın.
+Panel varsayılan olarak yalnızca sunucunun yerel adresine açılır. İnternete açmadan
+önce HTTPS ve kimlik doğrulamalı ters proxy kurun; bu ilk sürüm kullanıcı girişi içermez.
+Henüz bu depodan bir üretim yayını yapılmadı.
+
+## Davranış ve sınırlar
+
+- Beş seçili USDT spot paritesi; `COINBOT_SYMBOLS` ile en fazla 20 seçilebilir.
+  BTC filtresi için BTCUSDT her zaman okunur. TRY ve hacme göre dinamik seçim sonraki aşamadır.
+- Ana sayfadaki EMA/RSI/MACD/hacim/kırılım puanlaması Python'a taşındı. Sinyal
+  yalnızca kapanmış, kesintisiz ve güncel mumlardan üretilir. Eşik 75'tir; olasılık değildir.
+- 1.000 sanal USDT; işlem başına 50; en fazla 3 açık işlem; UTC gününde kapanan net zarar
+  30 USDT'ye ulaşınca yeni alım durur. Açık zarar bu limite dahil değildir.
+- Stop: `max(1.5 × ATR14, fiyat × %0.8)`; hedef stop mesafesinin 1.8 katı;
+  süre 240 dakika, satıştan sonra aynı paritede 30 dakika bekleme.
+- Alış ask, satış bid üzerinden; her yönde %0.1 komisyon ve %0.05 ek kayma.
+  %0.5 üstü spread ve 15 saniyeden eski fiyatla yeni işlem açılmaz.
+- Fiyatlar yaklaşık 5 saniyede, mumlar 60 saniyede sorgulanır. API gecikmeleri ve
+  hata beklemeleri bu süreleri uzatır. Bu yüksek frekanslı veya saniyelik bir sistem değildir.
+- Hatalarda yeni alım durur; geçerli fiyatla mevcut pozisyon çıkışları devam eder.
+  Veri kesintisinde stop/target uygulanamaz. Dönüşte geçmişteki stop fiyatından
+  olmuş gibi işlem yazılmaz; ilk güncel bid kullanılır. Arada kaçan sinyaller geri oynatılmaz.
+- Ağ hatalarında 10–120 saniye bekleme uygulanır. Borsa sınırlamaları ve bölgesel
+  erişim koşulları çalıştırılacak sunucuda ayrıca doğrulanmalıdır.
+- Mum bazında tüketim ve işlem kaydı aynı veritabanı işlemiyle kaydedilir.
+  Yeniden başlatma aynı mumda çift alım üretmez; aynı hesaba ikinci motor başlatılamaz.
+- Açık pozisyonlar ve tüm kapanan işlemler kalıcıdır. `/api/state` son 30 olayla
+  hesap durumunu sunar; tüm denetim olayları SQLite'ta kalır.
+- `/healthz`: HTTP süreci yaşıyor mu; `/readyz`: piyasa motoru sağlıklı ve güncel mi.
+  Panel API'si salt okunurdur; tarayıcıdan emir veya ayar değişikliği yapılamaz.
+- `COINBOT_MODE=live` uygulamayı başlatmaz. Sadece değişkeni değiştirmek gerçek
+  işlemleri açamaz; gerçek emir adaptörü mevcut değildir.
+
+## Mevcut eski dosyalar
+
+`index.html`, `paper_bot.py` ve saatlik GitHub Actions görevi eski bağımsız
+simülatörlerdir. Yeni motor onların hesaplarını kullanmaz veya senkronize etmez.
+Eski tarayıcıdaki paranın/geçmişin yeni panele aktarılması yapılmamıştır.
+Ana GitHub Pages bağlantısı değiştirilmedi. Yeni panel Python servisi tarafından sunulur.
+
+## Doğrulama
+
+```sh
+python -m unittest discover -s tests -v
+```
+
+Muhasebe, stop/hedef, tekrar başlatma, günlük limit, bayat veri, mum doğrulama ve
+API testleri ağsız çalışır. Node.js varsa eski JavaScript Core ile Python stratejisinin
+puan/sinyal/stop eşleşmesi de kontrol edilir. Bunlar kârlılık kanıtı değildir.
+Canlı veri ve Docker yayını hedef sunucuda ayrıca doğrulanmalıdır.
+
+Geliştirme sırası ve gerçek emir öncesi gereksinimler: [PLAN.md](PLAN.md).

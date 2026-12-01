@@ -1,0 +1,68 @@
+"""Public Binance market data only. No credentials or order endpoints."""
+import json
+import math
+import time
+import urllib.parse
+import urllib.request
+from .strategy import Candle
+
+BASES = ("https://data-api.binance.vision", "https://api.binance.com")
+
+
+def validate_bars(rows, server_ms):
+    bars = []
+    for row in rows:
+        b = Candle(int(row[0]), *map(float, row[1:6]), int(row[6]))
+        if b.end >= server_ms:
+            continue
+        if (not all(math.isfinite(x) for x in (b.open, b.high, b.low, b.close, b.volume))
+                or min(b.open, b.high, b.low, b.close) <= 0 or b.volume < 0
+                or b.high < max(b.open, b.close) or b.low > min(b.open, b.close)
+                or b.time % 300000 or b.end != b.time + 299999):
+            raise ValueError("Invalid candle")
+        bars.append(b)
+    if len(bars) < 211:
+        raise ValueError("At least 211 closed candles required")
+    if any(b.time - a.time != 300000 for a, b in zip(bars, bars[1:])):
+        raise ValueError("Candle gap or duplicate")
+    if not 0 <= server_ms - bars[-1].end <= 330000:
+        raise ValueError("Stale candle series")
+    return bars
+
+
+class BinancePublic:
+    def get(self, path, params=None):
+        errors = []
+        for base in BASES:
+            try:
+                query = "?" + urllib.parse.urlencode(params) if params else ""
+                req = urllib.request.Request(base + path + query, headers={"User-Agent": "CoinBotPaper/2"})
+                with urllib.request.urlopen(req, timeout=8) as response:
+                    return json.load(response)
+            except Exception as exc:
+                errors.append(type(exc).__name__)
+                # Never hammer another endpoint after rate limiting / IP ban.
+                if getattr(exc, "code", None) in (418, 429):
+                    raise RuntimeError("Binance rate limit; retry after backoff") from exc
+        raise RuntimeError("Market data unavailable: " + ", ".join(errors))
+
+    def server_time(self):
+        return int(self.get("/api/v3/time")["serverTime"])
+
+    def bars(self, symbol, server_ms):
+        return validate_bars(self.get("/api/v3/klines", {
+            "symbol": symbol, "interval": "5m", "limit": 300}), server_ms)
+
+    def quotes(self, symbols):
+        # bookTicker uses the buy ask / sell bid rather than the last trade.
+        raw = self.get("/api/v3/ticker/bookTicker", {"symbols": json.dumps(list(symbols))})
+        observed = time.time()
+        out = {}
+        for row in raw:
+            bid, ask = float(row["bidPrice"]), float(row["askPrice"])
+            if not all(math.isfinite(v) and v > 0 for v in (bid, ask)) or ask < bid:
+                raise ValueError("Invalid bid/ask")
+            out[row["symbol"]] = {"bid": bid, "ask": ask, "observed": observed}
+        if set(out) != set(symbols):
+            raise ValueError("Missing quotes")
+        return out

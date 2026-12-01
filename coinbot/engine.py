@@ -1,0 +1,103 @@
+"""Paper fills only. Account changes and signal consumption commit together."""
+from dataclasses import asdict
+from datetime import datetime, timezone
+import math
+from .strategy import evaluate, btc_ok
+
+
+class PaperEngine:
+    def __init__(self, store, cfg):
+        self.store, self.cfg = store, cfg
+
+    def fresh(self, q, now):
+        return bool(q and all(math.isfinite(q[k]) for k in ("bid", "ask", "observed"))
+                    and q["ask"] >= q["bid"] > 0
+                    and 0 <= now - q["observed"] <= self.cfg.max_quote_age)
+
+    def update_quotes(self, quotes, now):
+        with self.store.transaction() as (s, event):
+            s["quotes"].update(quotes)
+            for symbol, p in list(s["positions"].items()):
+                q = quotes.get(symbol)
+                if not self.fresh(q, now):
+                    continue
+                reason = ("stop" if q["bid"] <= p["stop"] else "target" if q["bid"] >= p["target"]
+                          else "timeout" if now - p["opened"] >= self.cfg.max_minutes * 60 else None)
+                if reason:
+                    fill = q["bid"] * (1 - self.cfg.slippage)
+                    proceeds = p["qty"] * fill * (1 - self.cfg.fee)
+                    trade = dict(symbol=symbol, entry=p["entry"], exit=fill, cost=p["cost"],
+                                 proceeds=proceeds, pnl=proceeds - p["cost"],
+                                 opened=p["opened"], closed=now, reason=reason)
+                    s["cash"] += proceeds
+                    s["trades"].append(trade)
+                    del s["positions"][symbol]
+                    s["cooldown"][symbol] = now + self.cfg.cooldown_minutes * 60
+                    event("PAPER_SELL", trade)
+
+    def process(self, series, now):
+        cfg = self.cfg
+        btc_bars = series["BTCUSDT"]
+        candidates = []
+        for symbol in cfg.symbols:
+            bars = series[symbol]
+            # Never evaluate against a different BTC candle or stale historical bars.
+            if bars[-1].end != btc_bars[-1].end or not 0 <= now * 1000 - bars[-1].end < 300000:
+                raise ValueError("Unsynchronized or stale signal bars")
+            candidates.append((symbol, bars[-1].end, evaluate(bars, cfg, btc_ok(btc_bars))))
+        candidates.sort(key=lambda c: (-c[2].score, c[0]))
+        with self.store.transaction() as (s, event):
+            for symbol, candle, sig in candidates:
+                if candle <= s["processed"].get(symbol, 0):
+                    continue
+                s["processed"][symbol] = candle
+                result = dict(symbol=symbol, candle=candle, **asdict(sig))
+                s["signals"][symbol] = result
+                if not sig.signal:
+                    continue
+                q = s["quotes"].get(symbol)
+                today = datetime.fromtimestamp(now, timezone.utc).date()
+                pnl = sum(t["pnl"] for t in s["trades"]
+                          if datetime.fromtimestamp(t["closed"], timezone.utc).date() == today)
+                reason = None
+                if s["paused"] or not cfg.auto_buy:
+                    reason = "automatic_buy_disabled"
+                elif not self.fresh(q, now):
+                    reason = "stale_quote"
+                elif (q["ask"] / q["bid"] - 1) > .005:
+                    reason = "spread_too_wide"
+                elif q["ask"] > sig.price * 1.005 or q["bid"] <= sig.price - sig.stop_dist:
+                    reason = "price_moved"
+                elif symbol in s["positions"] or len(s["positions"]) >= cfg.max_positions:
+                    reason = "position_limit"
+                elif s["cash"] < cfg.stake:
+                    reason = "insufficient_cash"
+                elif cfg.daily_loss and pnl <= -cfg.daily_loss:
+                    reason = "daily_loss_limit"
+                elif s["cooldown"].get(symbol, 0) > now:
+                    reason = "cooldown"
+                result["action"] = reason or "PAPER_BUY"
+                event("SIGNAL", result)
+                if reason:
+                    continue
+                fill = q["ask"] * (1 + cfg.slippage)
+                p = dict(symbol=symbol, entry=fill, qty=cfg.stake / fill * (1 - cfg.fee),
+                         cost=cfg.stake, stop=fill - sig.stop_dist,
+                         target=fill + sig.stop_dist * cfg.reward_ratio, opened=now)
+                s["positions"][symbol] = p
+                s["cash"] -= cfg.stake
+                event("PAPER_BUY", p)
+
+    def heartbeat(self, status, now, error=None, scan=False):
+        with self.store.transaction() as (s, event):
+            h = s["health"]
+            if status != h.get("status") or error != h.get("error"):
+                event("HEALTH", dict(status=status, error=error))
+            h.update(status=status, heartbeat=now, error=error)
+            if scan:
+                h["last_scan"] = now
+
+    def pause(self, paused):
+        with self.store.transaction() as (s, event):
+            s["paused"] = paused
+            event("PAUSE" if paused else "RESUME", {"paused": paused})

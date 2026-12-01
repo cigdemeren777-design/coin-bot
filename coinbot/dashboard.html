@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="tr">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>CoinBot · Sunucu Takibi</title>
+<style>
+:root{color-scheme:dark;--bg:#0b1017;--card:#131d28;--line:#26364a;--muted:#92a5bb;--green:#52ddae;--red:#ff8196}*{box-sizing:border-box}body{margin:0;background:var(--bg);color:#edf3fb;font:15px/1.6 system-ui,sans-serif}main{max-width:1140px;margin:auto;padding:32px 20px}header{display:flex;justify-content:space-between;gap:20px;align-items:center}h1{font-size:30px;margin:0}h2{font-size:17px;margin:26px 0 10px}.muted,small{color:var(--muted)}.badge{border:1px solid #3f6a64;background:#173631;color:var(--green);border-radius:30px;padding:5px 12px;font-size:12px}#status{margin:24px 0 16px;padding:14px 18px;border:1px solid var(--line);border-radius:12px;background:var(--card)}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px}.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:18px}.value{font-size:25px;font-weight:650;display:block}.table{overflow-x:auto;background:var(--card);border:1px solid var(--line);border-radius:12px}table{border-collapse:collapse;width:100%;white-space:nowrap}th,td{text-align:left;padding:12px 16px;border-bottom:1px solid var(--line)}th{font-size:12px;color:var(--muted);font-weight:500}td{font-size:14px}.up{color:var(--green)}.dn{color:var(--red)}#events{font:12px/1.8 ui-monospace,monospace;white-space:pre-wrap;max-height:260px;overflow:auto}footer{margin:24px 0;font-size:12px;color:var(--muted)}@media(max-width:600px){header{align-items:flex-start}h1{font-size:24px}main{padding:22px 14px}.grid{grid-template-columns:1fr 1fr}.value{font-size:21px}}
+</style>
+<main>
+<header><div><small>SUNUCU ÜZERİNDEN PİYASA TAKİBİ</small><h1>CoinBot</h1><div class="muted">5 dakikalık momentum · USDT spot</div></div><span class="badge">SANAL İŞLEM</span></header>
+<div id="status" role="status">Sunucuya bağlanılıyor…</div>
+<div class="grid" id="stats"></div>
+<h2>Açık işlemler</h2><div class="table"><table><thead><tr><th>Parite</th><th>Giriş</th><th>Miktar</th><th>Stop</th><th>Hedef</th><th>Açılış</th></tr></thead><tbody id="positions"></tbody></table></div>
+<h2>Son tarama</h2><p class="muted">Puan başarı olasılığı değildir. Yeni mum kapanışında değerlendirilir; BTC filtresi dahildir.</p><div class="table"><table><thead><tr><th>Parite</th><th>Puan</th><th>Karar</th><th>Mum kapanışı</th><th>Nedenler</th></tr></thead><tbody id="signals"></tbody></table></div>
+<h2>Kapanan işlemler</h2><div class="table"><table><thead><tr><th>Parite</th><th>Net sonuç (USDT)</th><th>Çıkış nedeni</th><th>Kapanış</th></tr></thead><tbody id="trades"></tbody></table></div>
+<h2>Sistem kaydı</h2><div class="card" id="events">Kayıt bekleniyor…</div>
+<footer>Gerçek emir gönderilmez. Veriler sunucunun veritabanında saklanır. Panel kapalıyken motor, sunucu açık kaldığı sürece çalışır. Bağlantı kesilirse stop ve hedefler takip edilemez; bağlantı dönünce güncel fiyatla değerlendirilir. İlk sürüm haber filtresi ve geçmiş test içermez.</footer>
+</main>
+<script>
+const $=id=>document.getElementById(id),num=(x,d=2)=>x==null?'—':Number(x).toLocaleString('tr-TR',{maximumFractionDigits:d,minimumFractionDigits:2}),date=t=>t?new Date(t*1000).toLocaleString('tr-TR'):'—';
+const esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const decisions={PAPER_BUY:'Sanal alım',automatic_buy_disabled:'Alım duraklatıldı',stale_quote:'Fiyat bayat',spread_too_wide:'Fiyat farkı yüksek',price_moved:'Fiyat uzaklaştı',position_limit:'Pozisyon sınırı',insufficient_cash:'Bakiye yetersiz',daily_loss_limit:'Günlük zarar sınırı',cooldown:'Bekleme süresi'};
+const reasons={stop:'Zarar durdur',target:'Kâr al',timeout:'Süre doldu'};
+function rows(id,list,empty,cols){$(id).innerHTML=list.length?list.join(''):`<tr><td colspan="${cols}" class="muted">${empty}</td></tr>`;}
+async function refresh(){try{const response=await fetch('/api/state',{cache:'no-store',signal:AbortSignal.timeout(6000)});if(!response.ok)throw Error('HTTP '+response.status);const s=await response.json();
+const h=s.health,ok=s.ready;let message=ok?'Veri akışı çalışıyor':'Piyasa takibi hazır değil';if(s.paused||!s.config.auto_buy)message+=' · Yeni alımlar duraklatıldı';
+$('status').textContent=message+' · Son tarama: '+date(h.last_scan)+(h.error?' · '+h.error:'');$('status').className=ok?'up':'dn';
+const pnl=s.trades.reduce((a,t)=>a+t.pnl,0),wins=s.trades.filter(t=>t.pnl>0).length;
+$('stats').innerHTML=[['Sanal bakiye',num(s.cash)+' USDT'],['Çıkış maliyeti dahil toplam',num(s.equity)+' USDT'],['Kapanan net sonuç',num(pnl)+' USDT'],['Kazanan / kapanan',wins+' / '+s.trades.length]].map(([k,v])=>`<div class="card"><small>${k}</small><b class="value">${v}</b></div>`).join('');
+rows('positions',Object.values(s.positions).map(p=>`<tr><td>${esc(p.symbol)}</td><td>${num(p.entry,6)}</td><td>${num(p.qty,8)}</td><td>${num(p.stop,6)}</td><td>${num(p.target,6)}</td><td>${date(p.opened)}</td></tr>`),'Açık işlem yok.',6);
+rows('signals',Object.values(s.signals).sort((a,b)=>b.score-a.score).map(g=>`<tr><td>${esc(g.symbol)}</td><td>${g.score}</td><td>${esc(decisions[g.action]||(g.signal?'Sinyal':'Bekle'))}</td><td>${date(g.candle/1000)}</td><td>${esc(g.reasons.join(' · '))}</td></tr>`),'İlk tarama bekleniyor.',5);
+rows('trades',s.trades.slice(-50).reverse().map(t=>`<tr><td>${esc(t.symbol)}</td><td class="${t.pnl>=0?'up':'dn'}">${num(t.pnl,4)}</td><td>${esc(reasons[t.reason]||t.reason)}</td><td>${date(t.closed)}</td></tr>`),'Kapanan işlem yok.',4);
+$('events').textContent=s.events.map(e=>date(e.time)+'  '+e.kind+'  '+JSON.stringify(e.body)).join('\n')||'Kayıt yok.';
+}catch(e){$('status').textContent='Panel sunucuya ulaşamıyor. Gösterilen rakamlar güncel olmayabilir. '+e.message;$('status').className='dn';}finally{setTimeout(refresh,5000);}}refresh();
+</script></html>
