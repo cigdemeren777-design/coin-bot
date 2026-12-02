@@ -43,6 +43,10 @@
   #invStatus { max-width: 420px; }
   #sleepfade { position: fixed; inset: 0; background: #000; opacity: 0; pointer-events: none; transition: opacity 1s; }
   .tb.on { background: rgba(30,150,60,.8); border-color: #9f9; }
+  .tb.vc.off { opacity: .55; border-color: #a33; position: relative; }
+  .tb.vc.off::after { content: ''; position: absolute; left: 4px; right: 4px; top: 50%; height: 3px; background: #e33; transform: rotate(-45deg); border-radius: 2px; }
+  .tb.vc.on { border-color: #4c4; box-shadow: 0 0 8px #4c4; }
+  .tb.vc.talk { box-shadow: 0 0 14px #6f6; }
   .tb { width: 42px; height: 42px; border-radius: 10px; background: rgba(0,0,0,.55); border: 2px solid #888; font-size: 20px; display: flex; align-items: center; justify-content: center; cursor: pointer; }
 
   .screen { position: fixed; inset: 0; background: rgba(0,0,0,.72); display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 20px; box-sizing: border-box; }
@@ -150,6 +154,8 @@
     <div class="tb" id="btnEat" title="Ye (F)">🍖</div>
     <div class="tb" id="btnSound" title="Ses (M)">🔊</div>
     <div class="tb" id="btnInvite" title="Arkadaşını davet et">👥</div>
+    <div class="tb vc hidden" id="btnMic" title="Mikrofon aç/kapa (V)">🎤</div>
+    <div class="tb vc hidden" id="btnSpk" title="Arkadaşların sesi aç/kapa (B)">🎧</div>
     <div class="tb" id="btnPause" title="Duraklat (P)">⏸️</div>
   </div>
   <div id="vig"></div>
@@ -2676,7 +2682,7 @@ function update(dt) {
     return true;
   });
   }
-  updateMate(dt);
+  updateMate(dt); voiceUpdate(dt);
   ustaUpdate(dt);
 
   // parçacıklar
@@ -2876,6 +2882,9 @@ function updateHUD(force) {
   $('btnSound').textContent = muted ? '🔇' : '🔊';
   $('btnInvite').classList.toggle('on', netOn());
   { const k = net.links.size, t = net.role === 'host' && k ? '👥' + (k + 1) : net.role === 'guest' ? '👥' + (net.mates.size + 1) : '👥'; if ($('btnInvite').textContent !== t) $('btnInvite').textContent = t; }
+  { const on = netOn(); for (const id of ['btnMic', 'btnSpk']) $(id).classList.toggle('hidden', !on);
+    $('btnMic').classList.toggle('on', vc.on); $('btnMic').classList.toggle('off', !vc.on);
+    $('btnSpk').classList.toggle('off', !vc.spk); $('btnSpk').classList.toggle('on', vc.spk && vc.audios.size > 0); }
 }
 function toggleMute() { muted = !muted; localStorage.setItem('hayattaKalSes', muted ? '0' : '1'); if (master) master.gain.value = muted ? 0 : 1; if (!muted) { initAudio(); SFX.click(); } showMsg(muted ? '🔇 Ses kapalı' : '🔊 Ses açık'); updateHUD(); }
 
@@ -2970,7 +2979,7 @@ async function openInvite() {
   try { await loadPeerLib(); } catch (e) { net.status = '⚠️ Çok oyunculu modül yüklenemedi. İnternetini kontrol et.'; renderInvite(); return; }
   const code = Math.random().toString(36).slice(2, 8);
   const peer = new Peer(NET_PREFIX + code, PEER_OPTS);
-  net.peer = peer; net.role = 'host';
+  net.peer = peer; net.role = 'host'; voiceWire(peer);
   peer.on('open', () => {
     net.code = code;
     net.status = 'Bu bağlantıyı arkadaşına gönder. Açınca seninle aynı dünyada oynar.<br><small>Oyunun açık kalmalı. Bağlantı sadece bu oturumda geçerli.</small>';
@@ -3009,7 +3018,7 @@ async function joinGame(code) {
   joinStatus('⏳ Arkadaşına bağlanılıyor…');
   try { await loadPeerLib(); } catch (e) { joinStatus('⚠️ Çok oyunculu modül yüklenemedi.'); return; }
   const peer = new Peer(PEER_OPTS);
-  net.peer = peer; net.role = 'guest';
+  net.peer = peer; net.role = 'guest'; voiceWire(peer);
   const fail = msg => { if (state !== 'menu') return; joinStatus('⚠️ ' + msg); clearTimeout(net.joinTimer); try { peer.destroy(); } catch (e) {} net.peer = null; net.links.clear(); net.role = null; };
   net.joinTimer = setTimeout(() => fail('Bağlanamadı. Arkadaşının oyunu açık mı? Aynı Wi-Fi\'da ya da başka bir ağda tekrar dene.'), 25000);
   peer.on('open', () => {
@@ -3075,6 +3084,7 @@ function onNetData(m, c) {
       let mt = net.mates.get(from);
       if (!mt) { mt = { id: from, n: net.mates.size + 1 }; net.mates.set(from, mt); }
       Object.assign(mt, { x: m.x, y: m.y, z: m.z, yaw: m.yaw, pitch: m.pitch, sw: m.sw });
+      if (!!m.mic !== !!mt.mic) { mt.mic = !!m.mic; const vcl = vc.calls.get(from); if (mt.mic ? !(vcl && !vcl._mine) : false) voiceReset(from); }
       if (mt.avatar && !mt.avatar.visible) mt.avatar.position.set(m.x, m.y, m.z);
       if (net.role === 'guest' && m.clock !== undefined && player) {
         if (m.day !== day) { day = m.day; showMsg(`☀️ Sabah oldu! ${day}. gün`); }
@@ -3117,7 +3127,7 @@ function onNetData(m, c) {
 function removeMate(id) {
   const m = net.mates.get(id); if (!m) return;
   if (m.avatar) scene.remove(m.avatar);
-  net.mates.delete(id);
+  net.mates.delete(id); voiceDrop(id);
 }
 function clearMates() { for (const id of [...net.mates.keys()]) removeMate(id); }
 function onNetClose(c) {
@@ -3125,7 +3135,7 @@ function onNetClose(c) {
   if (id === null) return;
   net.links.delete(id);
   if (net.role === 'guest') {
-    clearMates(); net.links.clear();
+    clearMates(); net.links.clear(); voiceStop();
     // bağlantı koptu: misafir aynı dünyada tek başına devam eder (kaydetmeden)
     net.role = 'lost';
     try { net.peer.destroy(); } catch (e) {}
@@ -3138,11 +3148,118 @@ function onNetClose(c) {
   }
   updateHUD(true);
 }
+
+// ---------- Sesli sohbet: yakınlaştıkça ses artar, uzaklaştıkça kısılır ----------
+const VOICE_NEAR = 3, VOICE_FAR = 40;
+var vc = { on: false, spk: localStorage.getItem('sesHop') !== '0', stream: null, calls: new Map(), audios: new Map(), wired: null, syncT: 0, pend: new Map(), lvl: null, talk: 0 };
+const voiceReal = k => k === 'host' ? net.links.get('host')?.peer : k;
+const voiceKey = rid => { const h = net.links.get('host'); return net.role === 'guest' && h && h.peer === rid ? 'host' : rid; };
+const voiceIsCaller = k => { const mt = net.mates.get(k); if (!vc.on) return false; if (!mt || !mt.mic) return true; return String(net.peer?.id) < String(voiceReal(k)); };
+function voiceWire(peer) {
+  if (!peer || vc.wired === peer) return; vc.wired = peer;
+  peer.on('call', call => {
+    const k = voiceKey(call.peer);
+    if (!net.mates.has(k)) { try { call.close(); } catch (e) {} return; }
+    // aynı anda iki taraf da aradıysa, kuralı bozmayanı tut
+    if (vc.pend.has(k) && voiceIsCaller(k)) { try { call.close(); } catch (e) {} return; }
+    voiceDrop(k);
+    try { if (vc.on && vc.stream) call.answer(vc.stream); else call.answer(); } catch (e) { return; }
+    voiceHook(k, call);
+  });
+}
+function voiceHook(k, call) {
+  vc.calls.set(k, call); vc.pend.delete(k);
+  call.on('stream', st => {
+    if (vc.calls.get(k) !== call) return;
+    let a = vc.audios.get(k);
+    if (!a) { a = new Audio(); a.autoplay = true; a.playsInline = true; a.setAttribute('playsinline', ''); vc.audios.set(k, a); }
+    a.srcObject = st; a.volume = 0; a.muted = !vc.spk; a.play().catch(() => {});
+    updateHUD(true);
+  });
+  const end = () => { if (vc.calls.get(k) === call) voiceDrop(k); };
+  call.on('close', end); call.on('error', end);
+}
+function voiceDrop(k) {
+  const c = vc.calls.get(k); vc.calls.delete(k); vc.pend.delete(k);
+  if (c) { try { c.close(); } catch (e) {} }
+  const a = vc.audios.get(k); if (a) { try { a.pause(); a.srcObject = null; } catch (e) {} vc.audios.delete(k); }
+}
+function voiceCall(k) {
+  if (!vc.on || !vc.stream || !net.peer || net.peer.destroyed || vc.calls.has(k) || vc.pend.has(k)) return;
+  const rid = voiceReal(k); if (!rid) return;
+  let call; try { call = net.peer.call(rid, vc.stream); } catch (e) { return; }
+  if (!call) return;
+  call._mine = true; voiceHook(k, call); vc.pend.set(k, performance.now());
+}
+// biri mikrofonunu açıp kapayınca o kişiyle olan hattı yeniden kur
+function voiceReset(k) {
+  voiceDrop(k);
+  const mt = net.mates.get(k);
+  if (voiceIsCaller(k)) setTimeout(() => { if (voiceIsCaller(k) && net.mates.has(k)) voiceCall(k); }, 500 + Math.random() * 300);
+  else if (!vc.on && !(mt && mt.mic)) return;
+}
+async function toggleMic() {
+  if (!netOn()) { showMsg('🎤 Sesli konuşma için önce arkadaşını davet et (👥).'); return; }
+  if (vc.on) {
+    vc.on = false; if (vc.stream) for (const t of vc.stream.getTracks()) t.stop();
+    vc.stream = null; vc.lvl = null;
+    showMsg('🎤 Mikrofon kapalı');
+  } else {
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { showMsg('⚠️ Bu tarayıcı mikrofonu desteklemiyor.'); return; }
+    try {
+      vc.stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true }, video: false });
+    } catch (e) { showMsg('⚠️ Mikrofon izni verilmedi. Tarayıcıdan mikrofona izin ver.'); return; }
+    vc.on = true;
+    try { initAudio(); if (actx) { const an = actx.createAnalyser(); an.fftSize = 256; actx.createMediaStreamSource(vc.stream).connect(an); vc.lvl = an; } } catch (e) { vc.lvl = null; }
+    showMsg('🎤 Mikrofon açık — yakındaki arkadaşların seni duyar');
+  }
+  SFX.click();
+  for (const k of [...net.mates.keys()]) voiceReset(k);
+  vc.syncT = 0; updateHUD(true);
+}
+function toggleSpk() {
+  vc.spk = !vc.spk; localStorage.setItem('sesHop', vc.spk ? '1' : '0');
+  for (const a of vc.audios.values()) { a.muted = !vc.spk; if (vc.spk) a.play().catch(() => {}); }
+  SFX.click(); showMsg(vc.spk ? '🎧 Arkadaşlarının sesi açık' : '🎧 Arkadaşlarının sesi kapalı'); updateHUD(true);
+}
+function voiceStop() {
+  for (const k of [...vc.calls.keys(), ...vc.audios.keys()]) voiceDrop(k);
+  if (vc.stream) for (const t of vc.stream.getTracks()) t.stop();
+  vc.stream = null; vc.on = false; vc.lvl = null; vc.wired = null;
+}
+const voiceBuf = new Uint8Array(128);
+function voiceUpdate(dt) {
+  if (!player) return;
+  // ses seviyesi: mesafeye göre
+  for (const [k, a] of vc.audios) {
+    const mt = net.mates.get(k); let v = 0;
+    if (mt && mt.x !== undefined) {
+      const d = Math.hypot(mt.x - player.x, mt.y - player.y, mt.z - player.z);
+      v = d <= VOICE_NEAR ? 1 : Math.max(0, 1 - (d - VOICE_NEAR) / (VOICE_FAR - VOICE_NEAR)); v = v * v;
+    }
+    a.volume = clamp(a.volume + (v - a.volume) * Math.min(1, dt * 6), 0, 1);
+    a.muted = !vc.spk;
+  }
+  // konuşurken mikrofon tuşu parlasın
+  if (vc.lvl) {
+    vc.lvl.getByteTimeDomainData(voiceBuf); let m = 0; for (const b of voiceBuf) m = Math.max(m, Math.abs(b - 128));
+    const t = m > 14; if (t !== !!vc.talk) { vc.talk = t; $('btnMic').classList.toggle('talk', t); }
+  }
+  vc.syncT -= dt; if (vc.syncT > 0) return; vc.syncT = 2;
+  if (!netOn()) { if (vc.calls.size || vc.on) { voiceStop(); updateHUD(true); } return; }
+  for (const [k, mt] of net.mates) {
+    if (!vc.on && !mt.mic) { if (vc.calls.has(k)) voiceDrop(k); continue; }
+    const p = vc.pend.get(k); if (p && performance.now() - p > 12000 && !vc.audios.has(k)) voiceDrop(k);
+    if (!vc.calls.has(k) && voiceIsCaller(k)) voiceCall(k);
+  }
+}
+// telefon tarayıcıları sesi ancak dokunuştan sonra çalar
+addEventListener('pointerdown', () => { for (const a of vc.audios.values()) if (a.paused) a.play().catch(() => {}); }, true);
 function netLeave() {
   for (const c of net.links.values()) { try { c.close(); } catch (e) {} }
   try { if (net.peer) net.peer.destroy(); } catch (e) {}
   clearTimeout(net.joinTimer);
-  net.links.clear(); clearMates();
+  net.links.clear(); clearMates(); voiceStop();
   Object.assign(net, { role: null, peer: null, code: null, status: '', noSave: false });
   net.entMap.clear();
 }
@@ -3155,7 +3272,7 @@ function netTick(dt) {
   if (net.sendT <= 0) {
     net.sendT = 1 / 12;
     const p = player, r2 = v => Math.round(v * 100) / 100;
-    const m = { t: 'p', x: r2(p.x), y: r2(p.y), z: r2(p.z), yaw: r2(p.yaw), pitch: r2(p.pitch), sw: swing > 0 ? 1 : 0 };
+    const m = { t: 'p', x: r2(p.x), y: r2(p.y), z: r2(p.z), yaw: r2(p.yaw), pitch: r2(p.pitch), sw: swing > 0 ? 1 : 0, mic: vc.on ? 1 : 0 };
     if (net.role === 'host') { m.clock = Math.round(clock * 10) / 10; m.day = day; }
     netSend(m);
   }
@@ -3229,6 +3346,8 @@ tapBtn('btnEat', () => eat());
 tapBtn('btnBag', () => openBag());
 tapBtn('btnSound', toggleMute);
 tapBtn('btnInvite', openInvite);
+tapBtn('btnMic', () => toggleMic());
+tapBtn('btnSpk', () => toggleSpk());
 tapBtn('cmdBtn', () => openUsta(nearBuilder(5)));
 $('pInvite').onclick = openInvite;
 $('invClose').onclick = () => { hide('invite'); resumeGame(); };
@@ -3246,6 +3365,8 @@ addEventListener('keydown', e => {
   keys[k] = true;
   if (k === ' ' || k.startsWith('arrow')) e.preventDefault();
   if (k === 'm') { toggleMute(); return; }
+  if (k === 'v' && netOn()) { toggleMic(); return; }
+  if (k === 'b' && netOn()) { toggleSpk(); return; }
   if (state === 'menu' && k === 'enter') { initAudio(); if (JOIN_CODE) { joinGame(JOIN_CODE); return; } hasSave() ? continueGame() : newGame(); lockPointer(); return; }
   if (state === 'over' && k === 'enter') { newGame(); lockPointer(); return; }
   if (state === 'pause' && (k === 'p' || k === 'enter')) { resumeGame(); return; }
@@ -3280,23 +3401,30 @@ addEventListener('mousemove', e => {
 addEventListener('wheel', e => { if (state !== 'play' || craftOpen) return; selected = (selected + (e.deltaY > 0 ? 1 : 9)) % 10; updateHUD(true); }, { passive: true });
 
 // ---------- Dokunmatik ----------
-let lookId = null, lookX = 0, lookY = 0, joyId = null, joyCx = 0, joyCy = 0;
+let joyId = null, joyCx = 0, joyCy = 0;
+// bakış: ekrana ya da ⛏️/🧱 tuşlarına basılı parmağı kaydırınca kamera döner
+const looks = new Map();
 function enableTouch() { if (touchMode) return; touchMode = true; if (state === 'play') show('touch'); updateHUD(true); }
 addEventListener('touchstart', () => enableTouch(), { passive: true, capture: true });
+const lookStart = t => looks.set(t.identifier, { x: t.clientX, y: t.clientY });
 canvas.addEventListener('touchstart', e => {
   e.preventDefault(); initAudio();
-  for (const t of e.changedTouches) if (lookId === null) { lookId = t.identifier; lookX = t.clientX; lookY = t.clientY; }
+  for (const t of e.changedTouches) lookStart(t);
 }, { passive: false });
-canvas.addEventListener('touchmove', e => {
-  e.preventDefault();
-  for (const t of e.changedTouches) if (t.identifier === lookId && state === 'play' && !craftOpen) {
-    player.yaw -= (t.clientX - lookX) * 0.006;
-    player.pitch = clamp(player.pitch - (t.clientY - lookY) * 0.006, -1.55, 1.55);
-    lookX = t.clientX; lookY = t.clientY;
+addEventListener('touchmove', e => {
+  let used = false;
+  for (const t of e.changedTouches) {
+    const L = looks.get(t.identifier); if (!L) continue; used = true;
+    if (state === 'play' && !craftOpen) {
+      player.yaw -= (t.clientX - L.x) * 0.006;
+      player.pitch = clamp(player.pitch - (t.clientY - L.y) * 0.006, -1.55, 1.55);
+    }
+    L.x = t.clientX; L.y = t.clientY;
   }
+  if (used && e.cancelable) e.preventDefault();
 }, { passive: false });
-const endLook = e => { for (const t of e.changedTouches) if (t.identifier === lookId) lookId = null; };
-canvas.addEventListener('touchend', endLook); canvas.addEventListener('touchcancel', endLook);
+const endLook = e => { for (const t of e.changedTouches) looks.delete(t.identifier); };
+addEventListener('touchend', endLook); addEventListener('touchcancel', endLook);
 
 const joy = $('joy'), knob = $('knob');
 joy.addEventListener('touchstart', e => {
@@ -3320,6 +3448,7 @@ function holdBtn(id, key) {
   el.addEventListener('touchend', up, { passive: false }); el.addEventListener('touchcancel', up, { passive: false });
 }
 holdBtn('bBreak', 'tBreak'); holdBtn('bJump', 'tJump'); holdBtn('bDown', 'tDown');
+for (const id of ['bBreak', 'bPlace']) $(id).addEventListener('touchstart', e => { for (const t of e.changedTouches) lookStart(t); }, { passive: true });
 $('bJump').addEventListener('touchstart', () => jumpTap(), { passive: true });
 $('bPlace').addEventListener('touchstart', e => { e.preventDefault(); e.stopPropagation(); if (state === 'play' && !craftOpen) placeBlock(); }, { passive: false });
 
@@ -4377,7 +4506,7 @@ function ustaLoad(list) {
   }
 }
 
-window.G = { get state() { return state; }, get player() { return player; }, get inv() { return inv; }, get ents() { return ents; },
+window.G = { vc, toggleMic, toggleSpk, get state() { return state; }, get player() { return player; }, get inv() { return inv; }, get ents() { return ents; },
   get clock() { return clock; }, set clock(v) { clock = v; }, get day() { return day; }, set selected(v) { selected = v; },
   renderer, scene, camera, update,
   net, netOn, mates, openInvite, joinGame, usta: { parseOrder, buildJob, ustaCommand, placeEgg, openUsta, renderUsta, UBUILD, GEN, nearBuilder, get fast() { return ustaSpeed === 'hizli'; }, set fast(v) { ustaSpeed = v ? 'hizli' : 'normal'; }, get speed() { return ustaSpeed; }, set speed(v) { ustaSpeed = v; } },
