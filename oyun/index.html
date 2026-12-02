@@ -107,6 +107,7 @@ button:focus-visible{outline:3px solid var(--cyan);outline-offset:2px}
 .stats small{display:block;color:var(--dim);font-size:13px}
 .stats b{font:400 22px "Lilita One",sans-serif;font-variant-numeric:tabular-nums}
 .toast{position:absolute;left:50%;top:44px;transform:translateX(-50%);background:var(--panel);border:2px solid var(--green);color:var(--ink);border-radius:999px;padding:8px 16px;font-weight:800;font-size:14px;white-space:nowrap;pointer-events:none;max-width:calc(100% - 24px);overflow:hidden;text-overflow:ellipsis;animation:tin .25s ease-out;z-index:5}
+.toast.low{top:auto;bottom:10px}
 @keyframes tin{from{opacity:0;transform:translate(-50%,-8px)}}
 @media(prefers-reduced-motion:reduce){.toast{animation:none}.track i{transition:none}}
 @media(max-width:380px){.bar{gap:6px;padding:8px 10px}.bar h1{font-size:18px}.stat b{font-size:19px}.card{padding:14px}.row{grid-template-columns:60px minmax(0,1fr) auto}.prev{width:60px}}
@@ -426,7 +427,7 @@ function toast(msg) { toastQ.push(msg); if (toastT <= 0) nextToast(); }
 function nextToast() {
   const el = $('toast'), m = toastQ.shift();
   if (!m) { el.hidden = true; toastT = 0; return; }
-  el.textContent = m; el.hidden = false; el.style.animation = 'none'; el.offsetWidth; el.style.animation = ''; toastT = 2.2;
+  el.textContent = m; el.classList.toggle('low', mode !== 'play'); el.hidden = false; el.style.animation = 'none'; el.offsetWidth; el.style.animation = ''; toastT = 2.2;
 }
 function menuHint() {
   const w = S.wheel.next - Date.now(), parts = [];
@@ -491,7 +492,7 @@ function renderAch() {
 }
 function renderProfile() {
   lvBar('p'); const s = S.st;
-  const rows = [['Oyun', s.games], ['Toplam coin', s.coins], ['Rekor puan', S.best], ['En iyi kombo', s.bestCombo], ['Elmas', s.gems], ['Güçlendirici', s.powerl ?? s.power], ['En uzun dayanma', s.bestTime + ' sn'], ['En uzun seri', s.maxStreak + ' gün'], ['Görev', s.missions], ['Rozet', ACH.filter(a => S.ach[a[0]]).length + '/' + ACH.length]];
+  const rows = [['Oyun', s.games], ['Toplam coin', s.coins], ['Rekor puan', S.best], ['En iyi kombo', s.bestCombo], ['Elmas', s.gems], ['Güçlendirici', s.power], ['En uzun dayanma', s.bestTime + ' sn'], ['En uzun seri', s.maxStreak + ' gün'], ['Görev', s.missions], ['Rozet', ACH.filter(a => S.ach[a[0]]).length + '/' + ACH.length]];
   $('stats').innerHTML = rows.map(r => `<div><small>${r[0]}</small><b>${r[1]}</b></div>`).join('');
 }
 
