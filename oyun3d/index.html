@@ -11,7 +11,7 @@
                touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; overscroll-behavior: none; color: #fff; }
   #c { position: fixed; inset: 0; width: 100vw; height: 100vh; display: block; }
   .hidden { display: none !important; }
-  #hud { position: fixed; inset: 0; pointer-events: none; }
+  #hud { position: fixed; inset: 0; pointer-events: none; --s: min(50px, calc((100vw - 64px) / 10)); }
   #bars { position: absolute; left: 12px; top: 12px; width: 200px; padding: 8px 10px; background: rgba(0,0,0,.5); border-radius: 10px; }
   .bar { height: 14px; background: #222; border: 1px solid #000; margin: 4px 0; position: relative; border-radius: 3px; overflow: hidden; }
   .bar > div { height: 100%; }
@@ -28,17 +28,17 @@
   #hint { position: absolute; left: 50%; top: calc(50% + 36px); transform: translateX(-50%); font: bold 13px system-ui; color: #ffd040; text-shadow: 0 1px 2px #000; white-space: nowrap; }
   #msg { position: absolute; left: 50%; top: 22%; transform: translateX(-50%); background: rgba(0,0,0,.6); padding: 10px 20px; border-radius: 10px;
          font: bold min(18px, 4vw) system-ui; text-align: center; max-width: 80vw; transition: opacity .4s; }
-  #hotbar { position: absolute; left: 50%; bottom: 10px; transform: translateX(-50%); display: flex; gap: 4px; pointer-events: auto; --s: min(54px, calc((100vw - 64px) / 10)); }
+  #hotbar { position: absolute; left: 50%; bottom: 10px; transform: translateX(-50%); display: flex; gap: 4px; pointer-events: auto; }
   .slot { width: var(--s); height: var(--s); background-color: rgba(0,0,0,.55); border: 2px solid #555; border-radius: 7px; position: relative;
           background-size: 62%; background-repeat: no-repeat; background-position: center; image-rendering: pixelated; box-sizing: border-box; transition: transform .1s; }
   .slot.sel { border-color: #ffd040; transform: translateY(-5px); background-color: rgba(60,50,10,.7); }
   .slot.empty { opacity: .38; }
   .slot .n { position: absolute; right: 3px; bottom: 0; font: bold 12px system-ui; text-shadow: 0 1px 2px #000; }
   .slot .k { position: absolute; left: 4px; top: 1px; font: bold 10px system-ui; color: #ffd040; }
-  #slotname { position: absolute; left: 50%; bottom: calc(min(54px, calc((100vw - 64px) / 10)) + 22px); transform: translateX(-50%); font: bold 14px system-ui; text-shadow: 0 1px 2px #000; }
+  #slotname { position: absolute; left: 50%; bottom: calc(var(--s) + 22px); transform: translateX(-50%); font: bold 14px system-ui; text-shadow: 0 1px 2px #000; }
   #hurt { position: absolute; inset: 0; background: radial-gradient(ellipse at center, rgba(255,0,0,0) 45%, rgba(255,0,0,.55) 100%); opacity: 0; transition: opacity .15s; }
   #water { position: absolute; inset: 0; background: rgba(30,80,200,.35); }
-  #topbtns { position: absolute; right: 12px; top: 84px; display: flex; gap: 6px; pointer-events: auto; }
+  #topbtns { position: absolute; right: 12px; top: 96px; display: flex; gap: 6px; pointer-events: auto; }
   .tb { width: 42px; height: 42px; border-radius: 10px; background: rgba(0,0,0,.55); border: 2px solid #888; font-size: 20px; display: flex; align-items: center; justify-content: center; cursor: pointer; }
 
   .screen { position: fixed; inset: 0; background: rgba(0,0,0,.72); display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 20px; box-sizing: border-box; }
@@ -62,13 +62,34 @@
   #invline { text-align: center; font-size: 14px; margin: 6px 0 2px; }
 
   #touch { position: fixed; inset: 0; pointer-events: none; }
-  #joy { position: absolute; left: 22px; bottom: 86px; width: 130px; height: 130px; border-radius: 50%; background: rgba(0,0,0,.25); border: 3px solid rgba(255,255,255,.35); pointer-events: auto; }
-  #knob { position: absolute; left: 39px; top: 39px; width: 52px; height: 52px; border-radius: 50%; background: rgba(255,255,255,.55); }
+  #joy { position: absolute; left: 34px; bottom: 74px; width: 108px; height: 108px; border-radius: 50%; background: rgba(0,0,0,.22); border: 3px solid rgba(255,255,255,.35); pointer-events: auto; box-sizing: border-box; }
+  #knob { position: absolute; left: 50%; top: 50%; width: 42px; height: 42px; margin: -21px 0 0 -21px; border-radius: 50%; background: rgba(255,255,255,.55); }
   .tbtn { position: absolute; border-radius: 50%; background: rgba(0,0,0,.4); border: 3px solid rgba(255,255,255,.55); display: flex; align-items: center; justify-content: center; pointer-events: auto; }
   .tbtn.on { background: rgba(255,208,64,.45); }
-  #bBreak { right: 22px; bottom: 92px; width: 84px; height: 84px; font-size: 38px; }
-  #bPlace { right: 124px; bottom: 76px; width: 64px; height: 64px; font-size: 28px; }
-  #bJump { right: 34px; bottom: 196px; width: 62px; height: 62px; font-size: 28px; }
+  #bBreak { right: 20px; bottom: 80px; width: 70px; height: 70px; font-size: 30px; }
+  #bPlace { right: 104px; bottom: 66px; width: 54px; height: 54px; font-size: 23px; }
+  #bJump { right: 28px; bottom: 164px; width: 54px; height: 54px; font-size: 23px; }
+
+  /* Yatay tutulan telefon: ekran alçak, her şey daha küçük ve kenarlara yakın */
+  @media (max-height: 500px) {
+    #hud { --s: min(40px, calc((100vw - 64px) / 10)); }
+    #hotbar { bottom: 6px; gap: 3px; }
+    .slot .n { font-size: 11px; }
+    #slotname { font-size: 12px; bottom: calc(var(--s) + 14px); }
+    #bars { width: 160px; padding: 5px 8px; top: 8px; left: 8px; }
+    .bar { height: 12px; margin: 3px 0; } .bar > span { font-size: 10px; line-height: 12px; }
+    #tools { font-size: 12px; margin-top: 3px; }
+    #day { top: 8px; right: 8px; padding: 5px 9px; font-size: 11px; } #day b { font-size: 14px; }
+    #topbtns { top: 8px; right: 120px; gap: 5px; }
+    .tb { width: 34px; height: 34px; font-size: 16px; border-radius: 8px; }
+    #msg { font-size: 14px; padding: 7px 14px; top: 18%; }
+    #joy { left: 44px; bottom: 16px; width: 96px; height: 96px; }
+    #knob { width: 38px; height: 38px; margin: -19px 0 0 -19px; }
+    #bBreak { right: 22px; bottom: 16px; width: 62px; height: 62px; font-size: 27px; }
+    #bPlace { right: 96px; bottom: 10px; width: 48px; height: 48px; font-size: 20px; }
+    #bJump { right: 28px; bottom: 90px; width: 48px; height: 48px; font-size: 20px; }
+    #craft { max-height: 92vh; padding: 8px 10px; } .rec { padding: 4px 6px; margin: 3px 0; }
+  }
 </style>
 </head>
 <body>
@@ -1545,7 +1566,7 @@ joy.addEventListener('touchstart', e => {
   joyId = t.identifier; joyCx = r.left + r.width / 2; joyCy = r.top + r.height / 2; moveJoy(t);
 }, { passive: false });
 function moveJoy(t) {
-  let dx = t.clientX - joyCx, dy = t.clientY - joyCy; const d = Math.hypot(dx, dy), max = 50;
+  let dx = t.clientX - joyCx, dy = t.clientY - joyCy; const d = Math.hypot(dx, dy), max = joy.offsetWidth * 0.38;
   if (d > max) { dx = dx / d * max; dy = dy / d * max; }
   input.jx = dx / max; input.jy = dy / max;
   knob.style.transform = `translate(${dx}px, ${dy}px)`;
