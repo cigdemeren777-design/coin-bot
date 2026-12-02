@@ -5678,6 +5678,7 @@ const UBUILD = [
   ['pool', 'yapi', '🏊', 'Yüzme Havuzu', 'Atlama tahtalı', S3], ['greenhouse', 'yapi', '🌱', 'Sera', 'Camdan, içi ekinli', S3], ['barn', 'yapi', '🐄', 'Ahır', 'Kırmızı ahır, samanlık', S3],
   ['farm', 'yapi', '🌾', 'Tarla', 'Buğday ekili, korkuluklu', S3], ['garden', 'yapi', '🌷', 'Bahçe / Park', 'Çiçek, ağaç, fıskiye', S3], ['maze', 'yapi', '🌀', 'Labirent', 'Ortasında hazine sandığı', S3],
   ['rocket', 'yapi', '🚀', 'Roket', 'Rampalı uzay roketi', S3],
+  ['town', 'sehir', '🏘️', 'Köy / Şehir Kur', 'Yollar, meydan, evler, dükkanlar · ustalar birlikte çalışır', ['Köy', 'Kasaba', 'Şehir', 'Metropol']],
   ['sphere', 'sanat', '🔮', 'Küre', 'Malzemeyi seçebilirsin', S3], ['heart', 'sanat', '❤️', 'Kalp', '', S3], ['star', 'sanat', '⭐', 'Yıldız', '', S3], ['cube', 'sanat', '🟫', 'Küp', '', S3],
   ['rainbow', 'sanat', '🌈', 'Gökkuşağı', '', S3], ['bigtree', 'sanat', '🌲', 'Dev Ağaç', '', S3],
   ['follow', 'is', '👣', 'Beni takip et', '', null], ['stay', 'is', '✋', 'Burada bekle', '', null], ['stop', 'is', '⛔', 'İnşaatı durdur', 'Sıradaki işler de iptal', null],
@@ -5690,6 +5691,7 @@ const MATS = () => [['auto', 'Otomatik'], [B.STONE, 'Taş'], [B.STONEBRICK, 'Ta�
 
 // ---------- Elle yazılanı anlama ----------
 const TYPE_WORDS = [
+  ['town', /(^| )köy|kasaba|şehir|kent( |$)|metropol|mahalle/],
   ['treehouse', /ağaç ?ev/], ['clocktower', /saat kule/], ['lighthouse', /deniz fener|fener kule/], ['windmill', /değirmen/], ['mine', /maden|tünel/], ['trees', /ağaç dik|ağaç ek|orman/],
   ['flatten', /düzle|düzleştir|temizle/], ['lights', /aydınlat|lamba|ışıklandır/], ['undo', /geri al|yık|sil/], ['stop', /durdur|iptal|vazgeç/], ['follow', /takip|peşimden|beni izle|yanıma gel/], ['stay', /bekle|burada kal/],
   ['skyscraper', /gökdelen|plaza/], ['apartment', /apartman|bina|rezidans|site/], ['villa', /villa|köşk|malikane|yazlık/], ['palace', /saray/], ['cabin', /kulübe|baraka|kabin|dağ evi/],
@@ -5834,6 +5836,7 @@ function ustaCommand(cmd, from) {
     startNext(e); ustaSay(e, `↩️ ${h.name} geri alınıyor…`, from); return;
   }
   const specs = sp.type === 'multi' ? sp.list : [sp];
+  const tw = specs.find(x => x.type === 'town'); if (tw) { townBuild(e, tw, cmd, from); return; }
   let shift = 0, n = 0, first = '';
   for (const s1 of specs) {
     s1.seed = s1.seed || (Math.random() * 1e9) | 0;
@@ -5845,6 +5848,66 @@ function ustaCommand(cmd, from) {
   const busy = !!e.job; startNext(e);
   e.mode = 'stay';
   ustaSay(e, busy ? `Sıraya ekledim: ${first}` : `Tamam! ${first}${n > 1 ? ` ve ${n - 1} yapı daha` : ''} yapıyorum 🔨 (${e.job.ops.length} blok)`, from);
+}
+
+// ---------- Köy / şehir kurma ----------
+const TOWN = [
+  { name: 'Köy', n: 2, cell: 16, bs: 0, road: B.PATH, mix: ['house', 'farm', 'cabin', 'barn', 'house', 'garden', 'well', 'house'] },
+  { name: 'Kasaba', n: 3, cell: 17, bs: 0, road: B.PATH, mix: ['house', 'civic:market', 'cabin', 'farm', 'house', 'barn', 'garden', 'house', 'civic:okul', 'greenhouse'] },
+  { name: 'Şehir', n: 4, cell: 21, bs: 1, road: B.STONEBRICK, mix: ['apartment', 'civic:market', 'skyscraper', 'civic:okul', 'house', 'civic:hastane', 'garden', 'civic:banka', 'apartment', 'civic:otel', 'villa', 'civic:kütüphane', 'civic:itfaiye', 'pool', 'civic:karakol', 'skyscraper'] },
+  { name: 'Metropol', n: 5, cell: 23, bs: 1, road: B.STONEBRICK, mix: ['skyscraper', 'apartment', 'civic:otel', 'civic:market', 'skyscraper', 'civic:hastane', 'garden', 'civic:banka', 'apartment', 'civic:okul', 'civic:fabrika', 'villa', 'civic:kütüphane', 'skyscraper', 'civic:itfaiye', 'pool', 'civic:karakol', 'apartment', 'civic:müze', 'mosque', 'clocktower', 'house', 'apartment', 'stadium'] },
+];
+function townPlan(sp, cmd) {
+  const T = TOWN[clamp(sp.s ?? 1, 0, 3)], [fx, fz] = cardinal(cmd.yaw), rx = -fz, rz = fx, n = T.n, C = T.cell, half = n * C / 2;
+  const cx = Math.floor(cmd.px) + fx * (half + 5), cz = Math.floor(cmd.pz) + fz * (half + 5);
+  const W = (a, b) => [Math.round(cx + a * rx + b * fx), Math.round(cz + a * rz + b * fz)];
+  // yollar: ızgara, 3 blok geniş, kenarlarda fener
+  const ops = [], seen = new Set();
+  const road = (a, b, lamp) => { const [x, z] = W(a, b), k = x * 65536 + z; if (seen.has(k)) return; seen.add(k); let s = surfaceAt(x, z), y = s.y - 1;
+    while (y > 2 && (get(x, y, z) === B.LEAVES || get(x, y, z) === B.LOG || get(x, y, z) === B.SPRUCE)) y--;
+    if (get(x, y, z) === B.WATER) ops.push([x, y, z, B.PLANKS]); else ops.push([x, y, z, T.road]);
+    for (let h = 1; h <= 5; h++) if (get(x, y + h, z)) ops.push([x, y + h, z, 0]);
+    if (lamp) ops.push([x, y + 1, z, B.LANTERN]); };
+  for (let k = 0; k <= n; k++) { const L = -half + k * C; for (let t = -half - 1; t <= half + 1; t++) for (let w = -1; w <= 1; w++) { const lamp = false; road(L + w, t, lamp); road(t, L + w, lamp); } }
+  for (let k = 0; k <= n; k++) { const L = -half + k * C; for (let t = -half + 4; t <= half - 4; t += 8) { road(L + 2, t, true); road(t, L + 2, true); } }
+  ops.sort((a, b) => (a[3] === 0) !== (b[3] === 0) ? (a[3] === 0 ? -1 : 1) : a[1] - b[1]);
+  const [x0, z0] = W(-half, -half), [x1, z1] = W(half, half);
+  const roadJob = { sp: { type: 'road' }, name: `${T.name} yolları`, ops, i: 0, undo: new Map(), place: { ox: cx, oy: Math.floor(cmd.py), oz: cz, fx, fz }, bb: [Math.min(x0, x1), Math.min(z0, z1), Math.max(x0, x1), Math.max(z0, z1)], w: n * C, chests: new Map(), rate: 0, acc: 0, tick: 0, t: 0 };
+  // binalar: her parselde bir yapı, ortada meydan
+  const jobs = [], mid = (n - 1) / 2; let m = 0;
+  const cells = []; for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) cells.push([i, j, Math.hypot(i - mid, j - mid)]);
+  cells.sort((a, b) => a[2] - b[2]);
+  cells.forEach(([i, j], idx) => {
+    const a = -half + (i + 0.5) * C, b = -half + j * C + 2;
+    let type = idx === 0 ? 'fountain' : T.mix[m++ % T.mix.length], civ = null;
+    if (type === 'stadium') type = 'arena';
+    if (type.startsWith('civic:')) { civ = type.slice(6); type = 'civic'; }
+    const s1 = { type, s: type === 'fountain' ? Math.min(2, T.bs + 1) : (type === 'skyscraper' || type === 'arena' || type === 'mosque') ? Math.max(0, T.bs - 1) : T.bs, seed: (Math.random() * 1e9) | 0, mat: sp.mat };
+    if (civ) { s1.civic = civ; s1.text = civ.replace(/^./, ch => ch.toLocaleUpperCase('tr-TR')); }
+    const [px, pz] = W(a, b);
+    const jb = buildJob(s1, { px: px + 0.5, py: surfaceAt(px, pz).y, pz: pz + 0.5, yaw: cmd.yaw, shift: 0 });
+    if (jb) { jb.town = true; jobs.push(jb); }
+  });
+  return { T, roadJob, jobs, cx, cz };
+}
+function townBuild(e, sp, cmd, from) {
+  const pl = townPlan(sp, cmd), team = ents.filter(o => o.kind === 'builder' && o.hp > 0);
+  team.sort((a, b) => (a === e ? -1 : b === e ? 1 : 0));
+  for (const o of team) { o.queue = o.queue || []; o.mode = 'stay'; }
+  e.queue.unshift(pl.roadJob);
+  pl.jobs.forEach((j, i) => team[(i + 1) % team.length].queue.push(j));
+  for (const o of team) startNext(o);
+  const blocks = pl.roadJob.ops.length + pl.jobs.reduce((t, j) => t + j.ops.length, 0);
+  ustaSay(e, `🏘️ ${pl.T.name} kuruyoruz! ${pl.jobs.length} yapı + yollar (${blocks} blok)${team.length > 1 ? ` · ${team.length} usta birlikte çalışıyor` : ''} 🔨`, from);
+  townPending.push({ x: pl.cx, z: pl.cz, n: Math.min(8, 2 + pl.jobs.length / 2 | 0), team });
+}
+const townPending = [];
+function townTick() { // tüm işler bitince yeni kasabaya köylüler taşınır
+  for (let i = townPending.length - 1; i >= 0; i--) { const t = townPending[i];
+    if (t.team.some(o => o.hp > 0 && (o.job && (o.job.town || o.job.sp.type === 'road') || (o.queue || []).some(j => j.town)))) continue;
+    townPending.splice(i, 1); if (net.role === 'guest') continue;
+    for (let k = 0; k < t.n; k++) { const x = t.x + rand(-6, 6), z = t.z + rand(-6, 6), s = surfaceAt(Math.floor(x), Math.floor(z)); spawnEnt('villager', x, s.y + 0.1, z); }
+    const msg = `🎉 Yeni yerleşim tamamlandı! ${t.n} köylü taşındı.`; showMsg(msg); netSend({ t: 'umsg', text: msg }); SFX.morning(); }
 }
 function ustaJobTick(e, dt) {
   const j = e.job; if (!j) return;
@@ -5977,6 +6040,7 @@ function useEgg(hit) {
   showMsg('🥚 Yumurta sallanıyor… birazdan çatlayacak!'); updateHUD(true);
 }
 function ustaUpdate(dt) {
+  townTick();
   if (net.role !== 'guest') for (const e of ents) if (e.kind === 'builder') ustaJobTick(e, dt);
   for (let i = flyers.length - 1; i >= 0; i--) { const f = flyers[i]; f.t += dt / 0.35; const t = Math.min(1, f.t); f.m.position.set(f.x0 + (f.x1 - f.x0) * t, f.y0 + (f.y1 - f.y0) * t + Math.sin(t * Math.PI) * 1.5, f.z0 + (f.z1 - f.z0) * t); f.m.rotation.y += dt * 10; if (f.t >= 1) { scene.remove(f.m); flyers.splice(i, 1); } }
   // Emret düğmesi ve ilerleme çubuğu
