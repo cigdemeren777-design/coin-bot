@@ -62,7 +62,8 @@ const html = `<!doctype html>
 </html>
 `;
 
-rmSync(out, { recursive: true, force: true });
+rmSync(join(out, 'oyun'), { recursive: true, force: true });
+rmSync(join(out, 'coin-yakala-crazygames.zip'), { force: true });
 mkdirSync(join(out, 'oyun'), { recursive: true });
 writeFileSync(join(out, 'oyun', 'index.html'), html);
 execFileSync('zip', ['-q', '-j', join(out, 'coin-yakala-crazygames.zip'), join(out, 'oyun', 'index.html')]);
