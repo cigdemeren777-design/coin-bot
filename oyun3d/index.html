@@ -75,6 +75,7 @@
   #bJump { right: 28px; bottom: 164px; width: 54px; height: 54px; font-size: 23px; }
   #bDown { right: 96px; bottom: 150px; width: 46px; height: 46px; font-size: 20px; }
   #vig { position: absolute; inset: 0; background: radial-gradient(ellipse at center, rgba(0,0,0,0) 58%, rgba(0,0,0,.32) 100%); }
+  .slot .tag, .cell .tag { position: absolute; left: 3px; bottom: 1px; font: bold 9px system-ui; font-style: normal; color: #dde3ea; background: rgba(0,0,0,.55); padding: 0 2px; border-radius: 3px; }
   .slot.emo { display: flex; align-items: center; justify-content: center; font-size: calc(var(--s) * .5); }
   .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(46px, 1fr)); gap: 6px; margin: 8px 0; }
   .cell { height: 46px; background: rgba(255,255,255,.08) center / 60% no-repeat; border: 2px solid #6a5a30; border-radius: 8px; position: relative;
@@ -367,7 +368,10 @@ const HOTBAR = DEFAULT_HOTBAR.slice(); // envanterden değiştirilebilir; 'bow' 
 const BLOCK_ITEMS = [B.DIRT, B.SAND, B.STONE, B.BRICK, B.LOG, B.PLANKS, B.GLASS, B.LEAVES, B.CAMPFIRE, B.LANTERN, B.CHEST, B.DOOR_LO];
 const CREATIVE_BLOCKS = [B.GRASS, B.DIRT, B.SAND, B.ROCK, B.STONE, B.BRICK, B.LOG, B.PLANKS, B.LEAVES, B.GLASS, B.LANTERN, B.CAMPFIRE, B.CHEST, B.DOOR_LO,
   B.SHELF, B.TABLE, B.BARREL, B.BED, B.PATH, B.FARMLAND, B.WHEAT, B.BUSH, B.TALLGRASS, B.FLOWER_R, B.FLOWER_Y, B.IRON_ORE, B.DIAMOND_ORE, B.WATER, B.BEDROCK];
-const WEAPONS = { bow: { icon: '🏹', name: 'Yay' }, gun: { icon: '🔫', name: 'Tabanca' } };
+// ele alınabilen aletler ve silahlar (çubuğa / envantere konur)
+const WEAPONS = { sword: { icon: '🗡️', name: 'Kılıç' }, ironsword: { icon: '⚔️', name: 'Demir Kılıç' }, diasword: { icon: '💠', name: 'Elmas Kılıç' },
+                  pick: { icon: '⛏️', name: 'Kazma' }, ironpick: { icon: '⛏️', name: 'Demir Kazma', tag: 'Fe' }, axe: { icon: '🪓', name: 'Balta' },
+                  bow: { icon: '🏹', name: 'Yay' }, gun: { icon: '🔫', name: 'Tabanca' } };
 const FOOD = { berry: { icon: '🫐', name: 'Meyve' }, meat: { icon: '🥩', name: 'Çiğ Et' }, cooked: { icon: '🍖', name: 'Pişmiş Et' },
                wheat: { icon: '🌾', name: 'Buğday' }, bread: { icon: '🍞', name: 'Ekmek' },
                ironore: { icon: '🪨', name: 'Demir Cevheri' }, iron: { icon: '🔩', name: 'Demir' }, diamond: { icon: '💎', name: 'Elmas' }, arrow: { icon: '🪶', name: 'Ok' } };
@@ -562,7 +566,7 @@ const camera = new THREE.PerspectiveCamera(75, 1, 0.05, 170);
 camera.rotation.order = 'YXZ';
 scene.add(camera);
 function resize() { renderer.setSize(innerWidth, innerHeight, false); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); }
-addEventListener('resize', resize); resize();
+addEventListener('resize', resize); resize(); renderer.autoClear = false;
 
 const atlasTex = new THREE.CanvasTexture(atlas);
 atlasTex.magFilter = THREE.NearestFilter; atlasTex.minFilter = THREE.NearestFilter; atlasTex.generateMipmaps = false;
@@ -627,38 +631,140 @@ function updateClouds(t, cx, cz) {
 const highlight = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(1.004, 1.004, 1.004)), new THREE.LineBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.6 }));
 highlight.visible = false; scene.add(highlight);
 
-// Eldeki eşya (kol veya blok)
-const heldMat = matOpaque.clone(); heldMat.depthTest = false; heldMat.vertexColors = false;
-const armMat = new THREE.MeshLambertMaterial({ color: 0x2f6fd0, depthTest: false });
-const handMat = new THREE.MeshLambertMaterial({ color: 0xe8b88a, depthTest: false });
-const toolMat = new THREE.MeshLambertMaterial({ color: 0xbfbfc8, depthTest: false });
-const held = new THREE.Group(); held.position.set(0.42, -0.42, -0.62); camera.add(held);
-const arm = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.14, 0.5), armMat); arm.position.set(0.05, -0.05, 0.12); arm.renderOrder = 999;
-const heldCube = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.2, 0.2), heldMat); heldCube.position.set(0, 0.06, -0.12); heldCube.rotation.set(0.2, 0.7, 0); heldCube.renderOrder = 1000;
-const hand = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.13, 0.12), handMat); hand.position.set(0.05, -0.05, -0.18); hand.renderOrder = 999;
-held.add(arm, hand, heldCube);
-const fpMat = c => new THREE.MeshLambertMaterial({ color: c, depthTest: false });
-function fpBox(g, w, h, d, mat, x, y, z) { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat); m.position.set(x, y, z); m.renderOrder = 1000; g.add(m); return m; }
+// Eldeki eşya: ayrı bir sahnede çizilir (duvara girmez, gerçek metal yansıması olur)
+const fpScene = new THREE.Scene(), fpCamera = new THREE.PerspectiveCamera(70, 1, 0.01, 10);
+fpScene.add(fpCamera);
+const fpHemi = new THREE.HemisphereLight(0xe4f0ff, 0x40362a, 0.9); fpScene.add(fpHemi);
+const fpSun = new THREE.DirectionalLight(0xfff2de, 1.8); fpSun.position.set(2, 3, 1.5); fpScene.add(fpSun);
+const fpFlash = new THREE.PointLight(0xffb850, 0, 3, 1.2); fpFlash.position.set(0.45, -0.2, -1.1); fpCamera.add(fpFlash);
+{ // stüdyo ışığı benzeri yansıma ortamı
+  const env = new THREE.Scene();
+  const sg = new THREE.SphereGeometry(10, 32, 16), col = [];
+  for (let i = 0; i < sg.attributes.position.count; i++) { const y = sg.attributes.position.getY(i) / 10, c = new THREE.Color(0x2a2620).lerp(new THREE.Color(0x8a9cb4), clamp(y + 0.6, 0, 1)).lerp(new THREE.Color(0xe8eef8), clamp(y * 1.6 - 0.6, 0, 1)); col.push(c.r, c.g, c.b); }
+  sg.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  env.add(new THREE.Mesh(sg, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide })));
+  for (const [x, y, z, w, h] of [[6, 5, -3, 5, 2.5], [-7, 3, 2, 3, 4], [0, 8, 4, 6, 1]]) { const p = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ color: 0xffffff, side: THREE.DoubleSide })); p.position.set(x, y, z); p.lookAt(0, 0, 0); env.add(p); }
+  const pm = new THREE.PMREMGenerator(renderer); fpScene.environment = pm.fromScene(env, 0.03).texture; pm.dispose();
+}
+function canvasTex(w, h, fn, rep) { const c = document.createElement('canvas'); c.width = w; c.height = h; fn(c.getContext('2d'), w, h); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; if (rep) t.repeat.set(rep[0], rep[1]); return t; }
+const stippleTex = canvasTex(128, 128, (g, w, h) => { g.fillStyle = '#26272a'; g.fillRect(0, 0, w, h); const r = mulberry32(7); for (let i = 0; i < 2600; i++) { const v = 20 + r() * 40 | 0; g.fillStyle = `rgb(${v},${v},${v + 3})`; g.fillRect(r() * w, r() * h, 2, 2); } });
+const woodTex = canvasTex(64, 256, (g, w, h) => { g.fillStyle = '#7a5232'; g.fillRect(0, 0, w, h); const r = mulberry32(3); for (let i = 0; i < 40; i++) { g.strokeStyle = `rgba(${60 + r() * 30 | 0},${36 + r() * 20 | 0},${18},${0.35 + r() * 0.4})`; g.lineWidth = 1 + r() * 2; g.beginPath(); const x = r() * w; g.moveTo(x, 0); g.bezierCurveTo(x + r() * 8 - 4, h * 0.3, x + r() * 8 - 4, h * 0.7, x + r() * 6 - 3, h); g.stroke(); } });
+const leatherTex = canvasTex(64, 64, (g, w, h) => { g.fillStyle = '#4a2c1a'; g.fillRect(0, 0, w, h); for (let y = 0; y < h; y += 8) { g.fillStyle = 'rgba(0,0,0,.45)'; g.fillRect(0, y, w, 2); g.fillStyle = 'rgba(255,220,180,.08)'; g.fillRect(0, y + 3, w, 2); } }, [1, 3]);
+const flashTex = canvasTex(64, 64, (g, w, h) => { const gr = g.createRadialGradient(32, 32, 0, 32, 32, 32); gr.addColorStop(0, 'rgba(255,255,230,1)'); gr.addColorStop(0.25, 'rgba(255,200,80,.9)'); gr.addColorStop(1, 'rgba(255,120,0,0)'); g.fillStyle = gr; g.fillRect(0, 0, w, h); g.strokeStyle = 'rgba(255,230,150,.9)'; g.lineWidth = 3; for (let i = 0; i < 6; i++) { const a = i / 6 * Math.PI * 2; g.beginPath(); g.moveTo(32, 32); g.lineTo(32 + Math.cos(a) * 31, 32 + Math.sin(a) * 31); g.stroke(); } });
+const std = (color, metalness, roughness, extra) => new THREE.MeshStandardMaterial({ color, metalness, roughness, ...extra });
+function bx(g, mat, w, h, d, x, y, z, rx = 0, ry = 0, rz = 0) { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat); m.position.set(x, y, z); m.rotation.set(rx, ry, rz); g.add(m); return m; }
+function cy(g, mat, r, len, x, y, z, axis = 'y', seg = 16) { const m = new THREE.Mesh(new THREE.CylinderGeometry(r, r, len, seg), mat); m.position.set(x, y, z); if (axis === 'z') m.rotation.x = Math.PI / 2; if (axis === 'x') m.rotation.z = Math.PI / 2; g.add(m); return m; }
+function ex(g, mat, shape, depth, bevel, x, y, z) { const geo = new THREE.ExtrudeGeometry(shape, { depth, bevelEnabled: true, bevelThickness: bevel, bevelSize: bevel, bevelSegments: 2, curveSegments: 12 }); geo.translate(0, 0, -depth / 2); const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); g.add(m); return m; }
+
+const skinMat = std(0xe2ad84, 0, 0.75), sleeveMat = std(0x2f6fd0, 0, 0.85), cuffMat = std(0x24589f, 0, 0.9);
+const heldMat = new THREE.MeshLambertMaterial({ map: atlasTex, alphaTest: 0.5 });
+const held = new THREE.Group(); held.position.set(0.42, -0.42, -0.62); fpCamera.add(held);
+const arm = new THREE.Group(); held.add(arm);
+bx(arm, sleeveMat, 0.15, 0.15, 0.46, 0.05, -0.06, 0.16); bx(arm, cuffMat, 0.158, 0.158, 0.05, 0.05, -0.06, -0.07);
+const hand = new THREE.Group(); hand.position.set(0.05, -0.05, -0.17); arm.add(hand);
+bx(hand, skinMat, 0.11, 0.12, 0.13, 0, 0, 0); bx(hand, skinMat, 0.035, 0.05, 0.08, -0.065, 0.02, -0.02, 0, 0, 0.3); // başparmak
+for (let i = 0; i < 4; i++) bx(hand, skinMat, 0.026, 0.028, 0.06, 0.04 - i * 0.027, -0.05, -0.045);
+const heldCube = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.2, 0.2), heldMat); heldCube.position.set(0, 0.06, -0.12); heldCube.rotation.set(0.2, 0.7, 0);
+held.add(heldCube);
+
+// ---------- Gerçekçi tabanca (her parça ayrı: kızak, namlu, nişangâh, tetik, kabza...) ----------
 const gunModel = new THREE.Group(); {
-  const dark = fpMat(0x2b2d33), steel = fpMat(0x5a5e66), wood = fpMat(0x6a4426);
-  fpBox(gunModel, 0.08, 0.1, 0.3, dark, 0, 0.05, -0.12); fpBox(gunModel, 0.05, 0.05, 0.2, steel, 0, 0.08, -0.34);
-  fpBox(gunModel, 0.07, 0.16, 0.08, wood, 0, -0.06, -0.02); fpBox(gunModel, 0.02, 0.03, 0.03, steel, 0, 0.12, -0.24);
-  gunModel.userData.flash = fpBox(gunModel, 0.12, 0.12, 0.12, new THREE.MeshBasicMaterial({ color: 0xffd060, depthTest: false }), 0, 0.08, -0.48);
-  gunModel.userData.flash.visible = false;
+  const G = new THREE.Group(); gunModel.add(G); G.scale.setScalar(2.5);
+  const slideM = std(0x50545c, 0.88, 0.26), steel = std(0x777b82, 0.95, 0.22), dark = std(0x111214, 0.6, 0.5), poly = std(0x2b2c30, 0.05, 0.55);
+  const grip = std(0xffffff, 0.05, 0.92, { map: stippleTex }), white = new THREE.MeshBasicMaterial({ color: 0xf4f4f4 }), tritium = new THREE.MeshBasicMaterial({ color: 0x9aff6a });
+  const slide = new THREE.Group(); G.add(slide); gunModel.userData.slide = slide;
+  bx(slide, slideM, 0.026, 0.03, 0.187, 0, 0.03, -0.065);
+  for (const sx of [-1, 1]) bx(slide, slideM, 0.008, 0.008, 0.186, sx * 0.0105, 0.0435, -0.065, 0, 0, Math.PI / 4); // pahlı üst kenarlar
+  bx(slide, slideM, 0.016, 0.004, 0.185, 0, 0.0455, -0.065);
+  for (let i = 0; i < 8; i++) bx(slide, dark, 0.0266, 0.021, 0.0022, 0, 0.029, 0.024 - i * 0.0045); // arka tırtıllar
+  for (let i = 0; i < 5; i++) bx(slide, dark, 0.0266, 0.016, 0.002, 0, 0.031, -0.122 - i * 0.0045); // ön tırtıllar
+  bx(slide, dark, 0.0022, 0.013, 0.042, 0.0125, 0.036, -0.045); // fişek atma yuvası
+  bx(slide, steel, 0.0024, 0.011, 0.036, 0.0128, 0.0365, -0.047); // içeride görünen namlu yatağı
+  bx(slide, steel, 0.0016, 0.004, 0.013, 0.0134, 0.041, -0.02); // tırnak (ekstraktör)
+  bx(slide, dark, 0.0266, 0.0015, 0.12, 0, 0.0155, -0.065); // kızak alt çizgisi
+  cy(slide, steel, 0.0078, 0.006, 0, 0.03, -0.1595, 'z', 20); cy(slide, dark, 0.0047, 0.008, 0, 0.03, -0.1605, 'z', 16); // namlu ağzı
+  bx(slide, slideM, 0.0045, 0.0065, 0.008, 0, 0.0505, -0.15); bx(slide, tritium, 0.002, 0.002, 0.001, 0, 0.0515, -0.1458); // arpacık
+  bx(slide, slideM, 0.025, 0.0025, 0.009, 0, 0.0475, 0.018);
+  for (const sx of [-1, 1]) { bx(slide, slideM, 0.0075, 0.0068, 0.009, sx * 0.0087, 0.051, 0.018); bx(slide, tritium, 0.002, 0.002, 0.001, sx * 0.0087, 0.0515, 0.0228); } // gez
+  // gövde
+  bx(G, poly, 0.025, 0.017, 0.13, 0, 0.0065, -0.088);
+  bx(G, poly, 0.02, 0.007, 0.055, 0, -0.005, -0.12);
+  for (let i = 0; i < 4; i++) bx(G, dark, 0.0204, 0.0072, 0.0028, 0, -0.005, -0.1 - i * 0.012); // ray yuvaları
+  bx(G, poly, 0.022, 0.0045, 0.05, 0, -0.03, -0.046); bx(G, poly, 0.022, 0.034, 0.0055, 0, -0.014, -0.0705, -0.12); // tetik korkuluğu
+  const trig = bx(G, dark, 0.0065, 0.021, 0.0055, 0, -0.012, -0.036, 0.35); bx(G, steel, 0.0022, 0.012, 0.003, 0, -0.012, -0.0385, 0.35); gunModel.userData.trigger = trig;
+  bx(G, slideM, 0.003, 0.005, 0.03, -0.0137, 0.012, -0.042); // sürgü durdurucu
+  for (const sx of [-1, 1]) bx(G, steel, 0.0025, 0.0042, 0.011, sx * 0.0133, 0.004, -0.077); // sökme mandalı
+  cy(G, steel, 0.0019, 0.0272, 0, 0.001, -0.018, 'x', 10); cy(G, steel, 0.0019, 0.0272, 0, -0.006, -0.06, 'x', 10); // pimler
+  const gp = new THREE.Group(); gp.position.set(0, 0, 0.012); gp.rotation.x = -0.3; G.add(gp);
+  bx(gp, grip, 0.03, 0.112, 0.047, 0, -0.056, 0);
+  bx(gp, poly, 0.031, 0.104, 0.008, 0, -0.056, -0.024); // ön kayış
+  for (let i = 0; i < 3; i++) bx(gp, poly, 0.0315, 0.006, 0.006, 0, -0.03 - i * 0.026, -0.027); // parmak oyukları
+  bx(gp, poly, 0.031, 0.1, 0.008, 0, -0.054, 0.024); bx(gp, poly, 0.028, 0.012, 0.016, 0, 0.004, 0.03, 0.4); // arka kayış, kuyruk
+  bx(gp, poly, 0.033, 0.0095, 0.052, 0, -0.117, 0.002); bx(gp, steel, 0.0336, 0.003, 0.03, 0, -0.1195, 0.004); // şarjör tabanı
+  bx(gp, dark, 0.031, 0.009, 0.007, 0, -0.008, -0.026); // şarjör düğmesi
+  // namlu ağzı alevi
+  const fl = new THREE.Group(); fl.position.set(0, 0.03, -0.175); G.add(fl);
+  const fm = new THREE.MeshBasicMaterial({ map: flashTex, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
+  for (const r of [0, Math.PI / 2]) { const p = new THREE.Mesh(new THREE.PlaneGeometry(0.05, 0.11), fm); p.rotation.set(Math.PI / 2, r, 0); p.position.z = -0.045; fl.add(p); }
+  const fs = new THREE.Mesh(new THREE.PlaneGeometry(0.075, 0.075), fm); fl.add(fs);
+  fl.visible = false; gunModel.userData.flash = fl;
+}
+gunModel.position.set(0.05, -0.04, -0.19); gunModel.rotation.set(0.04, 0.38, 0.04);
+
+// ---------- Kılıç, kazma ve balta ----------
+const TIER = {
+  stone: { head: std(0x8c8c90, 0.15, 0.75), guard: std(0x6a4a2e, 0, 0.7, { map: woodTex }) },
+  iron: { head: std(0xd8dce2, 1, 0.22), guard: std(0x3a3c40, 0.9, 0.35) },
+  diamond: { head: std(0x6cf2ea, 0.35, 0.06, { emissive: 0x0b4a46, emissiveIntensity: 0.6 }), guard: std(0xd8a53c, 1, 0.28) },
+};
+const handleMat = std(0xffffff, 0, 0.7, { map: woodTex });
+function makeSword(t) {
+  const g = new THREE.Group(), T = TIER[t];
+  const sh = new THREE.Shape(); sh.moveTo(-0.022, 0); sh.lineTo(0.022, 0); sh.lineTo(0.019, 0.5); sh.lineTo(0, 0.58); sh.lineTo(-0.019, 0.5); sh.closePath();
+  ex(g, T.head, sh, 0.006, 0.0035, 0, 0.075, 0);
+  for (const sz of [-1, 1]) bx(g, std(0x000000, 0, 0.5, { transparent: true, opacity: 0.22 }), 0.009, 0.4, 0.001, 0, 0.3, sz * 0.0072); // oluk
+  bx(g, T.guard, 0.15, 0.02, 0.032, 0, 0.065, 0);
+  for (const sx of [-1, 1]) { const b = new THREE.Mesh(new THREE.SphereGeometry(0.017, 12, 8), T.guard); b.position.set(sx * 0.077, 0.065, 0); g.add(b); }
+  cy(g, std(0xffffff, 0, 0.85, { map: leatherTex }), 0.0145, 0.12, 0, 0, 0);
+  for (let i = 0; i < 4; i++) cy(g, std(0x2a1a10, 0, 0.8), 0.0158, 0.004, 0, -0.045 + i * 0.03, 0);
+  const pm = new THREE.Mesh(new THREE.SphereGeometry(0.022, 14, 10), T.guard); pm.position.y = -0.072; g.add(pm);
+  g.position.set(0.04, -0.02, -0.17); g.rotation.set(-0.95, 0, 0.12);
+  return g;
+}
+function makePick(t) {
+  const g = new THREE.Group(), T = TIER[t];
+  cy(g, handleMat, 0.016, 0.52, 0, 0.14, 0, 'y', 12); cy(g, std(0x2a1a10, 0, 0.8), 0.0172, 0.07, 0, -0.08, 0);
+  const sh = new THREE.Shape(); sh.moveTo(-0.24, -0.04); sh.quadraticCurveTo(0, 0.11, 0.24, -0.04); sh.quadraticCurveTo(0, 0.03, -0.24, -0.04);
+  const hd = ex(g, T.head, sh, 0.03, 0.005, 0, 0.38, 0); hd.rotation.y = Math.PI / 2;
+  bx(g, T.head, 0.042, 0.055, 0.042, 0, 0.392, 0);
+  g.position.set(0.04, -0.02, -0.17); g.rotation.set(-0.85, 0.7, 0.12);
+  return g;
+}
+function makeAxe(t) {
+  const g = new THREE.Group(), T = TIER[t];
+  cy(g, handleMat, 0.016, 0.5, 0, 0.13, 0, 'y', 12); cy(g, std(0x2a1a10, 0, 0.8), 0.0172, 0.07, 0, -0.08, 0);
+  const sh = new THREE.Shape(); sh.moveTo(-0.03, -0.03); sh.lineTo(0.05, -0.03); sh.quadraticCurveTo(0.11, -0.05, 0.15, -0.095); sh.quadraticCurveTo(0.185, 0.0, 0.15, 0.1);
+  sh.quadraticCurveTo(0.11, 0.055, 0.05, 0.035); sh.lineTo(-0.03, 0.035); sh.closePath();
+  const hd = ex(g, T.head, sh, 0.026, 0.004, 0, 0.36, 0); hd.rotation.y = -Math.PI / 2;
+  g.position.set(0.04, -0.02, -0.17); g.rotation.set(-0.85, -0.9, 0.12);
+  return g;
 }
 const bowModel = new THREE.Group(); {
-  const wood = fpMat(0x7a5030), str = fpMat(0xeeeeee);
-  fpBox(bowModel, 0.04, 0.26, 0.04, wood, 0, 0.16, -0.1).rotation.x = 0.45; fpBox(bowModel, 0.04, 0.12, 0.04, wood, 0, 0, -0.16);
-  fpBox(bowModel, 0.04, 0.26, 0.04, wood, 0, -0.16, -0.1).rotation.x = -0.45; fpBox(bowModel, 0.01, 0.6, 0.01, str, 0, 0, -0.02);
-  bowModel.rotation.z = 0.25;
+  const wood = std(0xffffff, 0, 0.6, { map: woodTex }), str = std(0xeeeeee, 0, 0.6);
+  const curve = new THREE.QuadraticBezierCurve3(new THREE.Vector3(0, 0.3, 0.04), new THREE.Vector3(0, 0, -0.16), new THREE.Vector3(0, -0.3, 0.04));
+  bowModel.add(new THREE.Mesh(new THREE.TubeGeometry(curve, 24, 0.012, 8), wood));
+  cy(bowModel, std(0x3a2414, 0, 0.9), 0.016, 0.09, 0, 0, -0.078);
+  const sg = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(0, 0.3, 0.04), new THREE.Vector3(0, -0.3, 0.04)]);
+  bowModel.add(new THREE.Line(sg, new THREE.LineBasicMaterial({ color: 0xeeeeee })));
+  bowModel.rotation.z = 0.3; bowModel.position.set(0.02, 0.0, -0.12);
 }
-gunModel.position.set(0.02, 0.02, -0.1); bowModel.position.set(0, 0.05, -0.15);
-held.add(gunModel, bowModel); gunModel.visible = bowModel.visible = false;
+const fpModels = { gun: gunModel, bow: bowModel, sword: makeSword('stone'), ironsword: makeSword('iron'), diasword: makeSword('diamond'), pick: makePick('stone'), ironpick: makePick('iron'), axe: makeAxe('stone') };
+for (const k in fpModels) { fpModels[k].visible = false; held.add(fpModels[k]); }
 held.visible = false; // oyun başlayınca görünür
 let heldId = -1;
 function updateHeld() {
   const id = HOTBAR[selected];
-  gunModel.visible = id === 'gun'; bowModel.visible = id === 'bow';
+  for (const k in fpModels) fpModels[k].visible = id === k && !!player.tools[k];
   const show = typeof id === 'number' && inv && (inv[id] > 0 || gameMode === 'creative');
   heldCube.visible = !!show;
   if (!show || heldId === id) return;
@@ -1455,7 +1561,9 @@ function newGame(data, mode) {
     Object.assign(player, data.p); player.tools = tools; player.flying = false; player.reload = 0;
     if (player.mag === undefined) player.mag = MAG;
     Object.assign(inv, data.inv); clock = data.clock; day = data.day;
-    if (Array.isArray(data.hotbar) && data.hotbar.length === 10) HOTBAR.splice(0, 10, ...data.hotbar);
+    if (Array.isArray(data.hotbar) && data.hotbar.length === 10) HOTBAR.splice(0, 10, ...data.hotbar.filter(h => typeof h === 'number' || WEAPONS[h]));
+    while (HOTBAR.length < 10) HOTBAR.push(B.DIRT);
+    if (!data.hotbar) for (const w of ['pick', 'ironpick', 'axe', 'sword', 'ironsword', 'diasword', 'bow', 'gun']) if (player.tools[w]) giveWeapon(w, true);
     loadAround(player.x, player.z, 4);
     showMsg(data.v >= 3 ? `💾 Kayıt yüklendi: ${day}. gün` : `💾 Eski kayıt yüklendi: ${day}. gün (dünya artık sonsuz!)`);
   } else {
@@ -1527,12 +1635,14 @@ function continueGame() { const d = saveInfo(); try { d ? newGame(d) : newGame()
 // =====================================================
 //  ETKİLEŞİM: kırma, koyma, saldırı, yemek, üretim
 // =====================================================
+const inHand = () => { const h = HOTBAR[selected]; return typeof h === 'string' && player.tools[h] ? h : null; };
 function hardness(id) {
-  const b = BL[id];
+  const b = BL[id], h = inHand();
   if (creative()) return b.hard === Infinity ? Infinity : 0.06;
-  if (id === B.DIAMOND_ORE && !player.tools.ironpick) return Infinity;
-  if (b.tool === 'pick' && player.tools.ironpick) return b.hard * 0.12;
-  if (b.tool && player.tools[b.tool]) return b.hard * 0.25;
+  if (id === B.DIAMOND_ORE && h !== 'ironpick') return Infinity;
+  if (b.tool === 'pick' && h === 'ironpick') return b.hard * 0.12;
+  if (b.tool === 'pick' && h === 'pick') return b.hard * 0.25;
+  if (b.tool === 'axe' && h === 'axe') return b.hard * 0.25;
   return b.hard;
 }
 function burstBlock(x, y, z, color, n = 10) {
@@ -1598,7 +1708,7 @@ function placeBlock() {
   if (id === B.CAMPFIRE) showMsg('🔥 Kamp ateşi canavarları uzak tutar. Çiğ eti üstüne sağ tıklayarak pişir.');
   updateHUD(true);
 }
-function weaponDmg() { const t = player.tools; return t.diasword ? 14 : t.ironsword ? 10 : t.sword ? 7 : 3; }
+function weaponDmg() { return { diasword: 14, ironsword: 10, sword: 7, axe: 5, ironpick: 4, pick: 4 }[inHand()] || 3; }
 function hitEntity(e, dir) { player.atkCd = 0.4; swing = 0.25; SFX.hit(); strikeEnt(e, dir, weaponDmg()); }
 function strikeEnt(e, dir, dmg) {
   // misafir: vuruşu dünyanın sahibine bildir, canlıyı o yönetir
@@ -1701,13 +1811,13 @@ function reloadGun() {
   if (!p.tools.gun || p.reload > 0 || p.mag >= MAG) return;
   p.reload = 1.6; SFX.reload(); showMsg('🔫 Şarjör değiştiriliyor… (şarjör sınırsız)');
 }
-function giveWeapon(w) {
-  if (HOTBAR.includes(w)) return;
+function giveWeapon(w, silent) {
+  if (HOTBAR.includes(w)) { if (!silent) { selected = HOTBAR.indexOf(w); heldId = -1; } return; }
   let j = -1;
   for (let i = 9; i >= 0; i--) if (typeof HOTBAR[i] === 'number' && !inv[HOTBAR[i]]) { j = i; break; }
   if (j < 0) j = 9;
-  HOTBAR[j] = w; selected = j; heldId = -1; buildHotbar();
-  setTimeout(() => showMsg(`${WEAPONS[w].icon} ${WEAPONS[w].name} çubuğun ${(j + 1) % 10}. kutusunda! ${w === 'gun' ? `${MAG} mermi · R / 🧱: şarjör değiştir` : 'Ok ile atış yapar'}`), 900);
+  HOTBAR[j] = w; if (!silent) selected = j; heldId = -1; buildHotbar();
+  if (!silent) setTimeout(() => showMsg(`${WEAPONS[w].icon} ${WEAPONS[w].name} elinde (${(j + 1) % 10}. kutu)! ${w === 'gun' ? `${MAG} mermi · R / 🧱: şarjör değiştir` : w === 'bow' ? 'Ok ile atış yapar' : '🎒 ile yerini değiştirebilirsin'}`), 900);
 }
 function applyHit(e, dir, dmg, byMate) {
   if (e.hp <= 0) return;
@@ -1757,8 +1867,14 @@ function primary(dt) {
   if (target) { mining = null; if (player.atkCd <= 0) hitEntity(target, dir); return; }
   if (!hit) { mining = null; if (player.atkCd <= 0) { player.atkCd = 0.4; swing = 0.25; SFX.swing(); } return; }
   const need = hardness(hit.id);
-  if (need === Infinity) { if (!mining || mining.warned !== true) showMsg(hit.id === B.DIAMOND_ORE ? '💎 Elmas için ⛏️ Demir Kazma gerekir.' : 'Bu blok kırılamaz.'); mining = { x: hit.x, y: hit.y, z: hit.z, p: 0, warned: true }; return; }
-  if (!mining || mining.x !== hit.x || mining.y !== hit.y || mining.z !== hit.z) mining = { x: hit.x, y: hit.y, z: hit.z, p: 0, snd: 0 };
+  if (need === Infinity) { if (!mining || mining.warned !== true) showMsg(hit.id === B.DIAMOND_ORE ? (player.tools.ironpick ? '💎 ⛏️ Demir Kazmanı eline al (🎒 envanter)' : '💎 Elmas için ⛏️ Demir Kazma gerekir.') : 'Bu blok kırılamaz.'); mining = { x: hit.x, y: hit.y, z: hit.z, p: 0, warned: true }; return; }
+  if (!mining || mining.x !== hit.x || mining.y !== hit.y || mining.z !== hit.z) {
+    mining = { x: hit.x, y: hit.y, z: hit.z, p: 0, snd: 0 };
+    const need = BL[hit.id].tool, h = inHand();
+    if (!creative() && need && h !== need && !(need === 'pick' && h === 'ironpick') && (player.tools[need] || (need === 'pick' && player.tools.ironpick)) && performance.now() - (toolTip || 0) > 8000) {
+      toolTip = performance.now(); showMsg(need === 'axe' ? '🪓 Baltanı eline al, daha hızlı kesersin (🎒 / çubuk)' : '⛏️ Kazmanı eline al, daha hızlı kazarsın (🎒 / çubuk)');
+    }
+  }
   mining.p += dt; mining.snd -= dt;
   if (swing <= 0) swing = 0.25;
   if (mining.snd <= 0) { mining.snd = 0.22; SFX.dig(hit.id); }
@@ -1876,15 +1992,17 @@ function renderBag() {
   let h = `<h2>🎒 Envanter</h2><div id="invline">Bir eşyaya dokun → çubuktaki seçili kutuya (<b>${(selected + 1) % 10}</b>) yerleşir</div><div class="grid">`;
   const blocks = cr ? CREATIVE_BLOCKS : BLOCK_ITEMS.filter(id => inv[id] > 0);
   for (const id of blocks) h += `<div class="cell${HOTBAR[selected] === id ? ' cur' : ''}" data-i="${id}" title="${BL[id].name}" style="background-image:url(${blockIcon(id)})"><span>${cr ? '∞' : inv[id]}</span></div>`;
-  for (const w in WEAPONS) if (player.tools[w]) h += `<div class="cell${HOTBAR[selected] === w ? ' cur' : ''}" data-i="${w}" title="${WEAPONS[w].name}">${WEAPONS[w].icon}<span>${w === 'gun' ? player.mag + '/' + MAG : (cr ? '∞' : inv.arrow)}</span></div>`;
-  h += '</div>';
+  h += '</div><div class="sub">🧰 Eline alabileceğin aletler ve silahlar</div><div class="grid">';
+  let nt = 0;
+  for (const w in WEAPONS) if (player.tools[w] || cr) { nt++; h += `<div class="cell${HOTBAR[selected] === w ? ' cur' : ''}" data-i="${w}" title="${WEAPONS[w].name}">${WEAPONS[w].icon}${WEAPONS[w].tag ? `<i class="tag">${WEAPONS[w].tag}</i>` : ''}<span>${w === 'gun' ? player.mag + '/' + MAG : w === 'bow' ? (cr ? '∞' : inv.arrow) : ''}</span></div>`; }
+  h += nt ? '</div>' : '</div><div id="invline">Henüz alet yok. 🛠️ ile kazma, balta, kılıç yap!</div>';
   if (!blocks.length) h += '<div id="invline">Henüz blok yok. Ağaç kes, taş kaz!</div>';
   const food = Object.keys(FOOD).filter(k => inv[k] > 0).map(k => `${FOOD[k].icon} ${FOOD[k].name} <b>${inv[k]}</b>`).join(' · ');
-  const tools = Object.keys(TOOL_NAME).filter(t => player.tools[t]).map(t => TOOL_NAME[t]).join(' · ');
-  h += `<div class="sub">🍎 Eşyalar: ${food || '—'}</div><div class="sub">🧰 Aletler: ${tools || '—'}</div>`;
+  const armor = player.tools.armor2 ? '💎 Elmas Zırh (giyili)' : player.tools.armor1 ? '🛡️ Demir Zırh (giyili)' : '—';
+  h += `<div class="sub">🍎 Eşyalar: ${food || '—'}</div><div class="sub">🛡️ Zırh: ${armor}</div>`;
   h += '<button class="btn alt" id="craftClose">Kapat (I)</button>';
   const el = $('craft'); el.innerHTML = h;
-  el.querySelectorAll('.cell').forEach(c => c.onclick = () => { const d = c.dataset.i; setSlot(isNaN(d) ? d : +d); renderBag(); });
+  el.querySelectorAll('.cell').forEach(c => c.onclick = () => { const d = c.dataset.i; if (isNaN(d) && cr) player.tools[d] = true; setSlot(isNaN(d) ? d : +d); renderBag(); });
   $('craftClose').onclick = () => toggleCraft(false);
 }
 // ---------- Sandık ----------
@@ -2433,6 +2551,8 @@ function updateSky() {
   stars.position.copy(camera.position);
   stars.material.opacity = 1 - dl;
   playerLight.intensity = (1 - dl) * 1.6;
+  fpHemi.intensity = 0.35 + 0.65 * dl; fpSun.intensity = 0.35 + 1.5 * dl; fpScene.environmentIntensity = 0.6 + 0.7 * dl;
+  fpFlash.intensity = flashT > 0 ? 6 : 0;
 }
 function updateCamera() {
   const p = player;
@@ -2448,8 +2568,11 @@ function updateCamera() {
   const s = swing > 0 ? Math.sin((swing / 0.25) * Math.PI) : 0;
   held.visible = true;
   const wpn = typeof HOTBAR[selected] === 'string';
-  held.rotation.x = (wpn ? -s * 0.2 : -s * 0.9) + recoil * 0.25; held.position.y = -0.42 - s * 0.05; held.position.z = -0.62 + recoil * 0.08;
-  gunModel.userData.flash.visible = flashT > 0;
+  const ranged = HOTBAR[selected] === 'gun' || HOTBAR[selected] === 'bow';
+  held.rotation.x = (ranged ? -s * 0.2 : -s * 0.9) + recoil * 0.22; const gunH = HOTBAR[selected] === 'gun', hb = gunH ? [0.16, -0.25, -0.5] : [0.42, -0.42, -0.62];
+  held.position.x += (hb[0] - held.position.x) * 0.25; held.position.y += (hb[1] - s * 0.05 - held.position.y) * 0.25; held.position.z += (hb[2] + recoil * 0.08 - held.position.z) * 0.5;
+  gunModel.userData.flash.visible = flashT > 0; if (flashT > 0) gunModel.userData.flash.rotation.z = Math.random() * 6.28;
+  gunModel.userData.slide.position.z = recoil * 0.012; gunModel.userData.trigger.rotation.x = 0.35 + recoil * 0.4;
   updateHeld();
   // hedef blok çerçevesi
   const hit = state === 'play' && !craftOpen ? raycast(eyePos(), lookDir(), 5) : null;
@@ -2481,14 +2604,14 @@ function buildHotbar() {
   HOTBAR.forEach((id, i) => {
     const d = document.createElement('div'); d.className = 'slot';
     if (typeof id === 'number') { d.style.backgroundImage = `url(${blockIcon(id)})`; d.innerHTML = `<span class="k">${(i + 1) % 10}</span><span class="n"></span>`; }
-    else { d.classList.add('emo'); d.innerHTML = `${WEAPONS[id].icon}<span class="k">${(i + 1) % 10}</span><span class="n"></span>`; }
+    else { d.classList.add('emo'); d.innerHTML = `${WEAPONS[id].icon}${WEAPONS[id].tag ? `<i class="tag">${WEAPONS[id].tag}</i>` : ''}<span class="k">${(i + 1) % 10}</span><span class="n"></span>`; }
     const pick = ev => { ev.preventDefault(); ev.stopPropagation(); selected = i; SFX.click(); updateHUD(true); };
     d.addEventListener('touchstart', pick, { passive: false });
     d.addEventListener('mousedown', pick);
     hb.appendChild(d);
   });
 }
-let lastSel = -1; const compass = {};
+let lastSel = -1, toolTip = 0; const compass = {};
 function updateHUD(force) {
   if (!player) return;
   const p = player;
@@ -2516,13 +2639,13 @@ function updateHUD(force) {
     const num = typeof id === 'number';
     s.classList.toggle('sel', i === selected);
     s.classList.toggle('empty', num ? !cr && !inv[id] : !p.tools[id]);
-    s.querySelector('.n').textContent = num ? (cr ? '∞' : inv[id] || '') : id === 'gun' ? (p.reload > 0 ? '…' : p.mag) : (cr ? '∞' : inv.arrow || '');
+    s.querySelector('.n').textContent = num ? (cr ? '∞' : inv[id] || '') : id === 'gun' ? (p.reload > 0 ? '…' : p.mag) : id === 'bow' ? (cr ? '∞' : inv.arrow || '') : '';
     s.querySelector('.k').style.display = touchMode ? 'none' : '';
   });
   const sid = HOTBAR[selected];
   if (force || lastSel !== selected || typeof sid === 'string') {
     $('slotname').textContent = typeof sid === 'number' ? BL[sid].name + (cr || inv[sid] ? '' : ' (yok)')
-      : sid === 'gun' ? `🔫 Tabanca ${p.mag}/${MAG}${p.reload > 0 ? ' · şarjör değişiyor' : ''}` : `🏹 Yay · ${cr ? '∞' : inv.arrow} ok`;
+      : sid === 'gun' ? `🔫 Tabanca ${p.mag}/${MAG}${p.reload > 0 ? ' · şarjör değişiyor' : ''}` : sid === 'bow' ? `🏹 Yay · ${cr ? '∞' : inv.arrow} ok` : `${WEAPONS[sid].icon} ${WEAPONS[sid].name}${p.tools[sid] ? '' : ' (yok)'}`;
     lastSel = selected;
   }
   $('bDown').classList.toggle('hidden', !p.flying);
@@ -2989,7 +3112,8 @@ function loop(now) {
     camera.lookAt(0, 18, 0);
     updateClouds(now / 1000, 0, 0);
   }
-  renderer.render(scene, camera);
+  renderer.clear(); renderer.render(scene, camera);
+  if (player && state !== 'menu' && held.visible) { fpCamera.aspect = camera.aspect; fpCamera.updateProjectionMatrix(); renderer.clearDepth(); renderer.render(fpScene, fpCamera); }
   requestAnimationFrame(loop);
 }
 
@@ -3005,7 +3129,7 @@ window.G = { get state() { return state; }, get player() { return player; }, get
   renderer, scene, camera, update,
   net, netOn, openInvite, joinGame,
   get villages() { return villages; }, chunkMap, structuresNear, regionInfo, nearestStructure, heightAt, get chests() { return chests; }, get gameMode() { return gameMode; }, HOTBAR, manageVillages, get crops() { return crops; }, get tradeWith() { return tradeWith; }, PROF, RECIPES, openTrade, trySleep, refreshPanel,
-  jumpTap, openBag, openChest, fireGun, fireBow, reloadGun, projectiles, posKey, keyPos, surfaceAt, streamChunks, saveInfo, diffList, findSpawn, damage, buildChunk, giveWeapon, MAG,
+  fpModels, held, hardnessOf: hardness, weaponDmg, jumpTap, openBag, openChest, fireGun, fireBow, reloadGun, projectiles, posKey, keyPos, surfaceAt, streamChunks, saveInfo, diffList, findSpawn, damage, buildChunk, giveWeapon, MAG,
   newGame, continueGame, saveGame, placeBlock, breakBlock, get, setBlock, raycast, eyePos, lookDir, toggleCraft, doCraft, eat, spawnEnt, B, input };
 </script>
 </body>
