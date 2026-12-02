@@ -121,8 +121,8 @@ class PaperEngine:
             return "stale_quote"
         if quote["ask"] / quote["bid"] - 1 > .005:
             return "spread_too_wide"
-        if (quote["ask"] > signal["price"] * 1.005
-                or quote["bid"] <= signal["price"] - signal["stop_dist"]):
+        if signal is not None and (quote["ask"] > signal["price"] * 1.005
+                                   or quote["bid"] <= signal["price"] - signal["stop_dist"]):
             return "price_moved"
         if symbol in state["positions"] or (not manual and len(state["positions"]) >= cfg.max_positions):
             return "position_limit"
@@ -155,23 +155,37 @@ class PaperEngine:
     def buy(self, symbol, candle, quote):
         with self.store.transaction() as (state, event):
             now = time.time()
-            signal = state["signals"].get(symbol)
-            if (not signal or not signal["signal"] or signal["candle"] != candle
-                    or not 0 <= now * 1000 - candle < 300000
-                    or signal["action"] in {"PAPER_BUY", "duplicate_decision"}):
-                raise ValueError("Bu alım sinyali artık geçerli değil.")
             engine = PaperEngine(self.store, replace(self.cfg, **state.get("settings", {})))
+            from_chart = candle is None
+            signal = state["signals"].get(symbol)
+            if from_chart:
+                if symbol not in state.get("universe", self.cfg.symbols):
+                    raise ValueError("Bu parite canlı taramada bulunmuyor.")
+            elif (not signal or not signal["signal"] or signal["candle"] != candle
+                  or not 0 <= now * 1000 - candle < 300000
+                  or signal["action"] in {"PAPER_BUY", "duplicate_decision"}):
+                raise ValueError("Bu alım sinyali artık geçerli değil.")
             stored = state["quotes"].get(symbol)
             if quote and engine.fresh(stored, now) and stored["observed"] > quote["observed"]:
                 quote = stored
-            reason = engine.buy_block(state, symbol, signal, quote, now, manual=True)
+            reason = engine.buy_block(state, symbol, None if from_chart else signal,
+                                      quote, now, manual=True)
             if reason:
                 raise ValueError(reason)
-            state["quotes"][symbol] = quote
             version = event.settings(engine.cfg)
+            if from_chart:
+                candle = int(now // 300) * 300000
+                signal = dict(symbol=symbol, signal_id=fingerprint(["chart_buy", symbol, candle]),
+                              stop_dist=quote["ask"] * engine.cfg.min_stop_pct / 100)
+                if not event.decision(dict(signal, candle=candle, settings_version=version,
+                                           action="PAPER_BUY", source="chart", quote=quote)):
+                    raise ValueError("Bu 5 dakikalık aralıkta grafikten zaten alım yapıldı.")
+            else:
+                signal["action"] = "PAPER_BUY"
+            state["quotes"][symbol] = quote
             event("MANUAL_BUY", dict(signal_id=signal["signal_id"], symbol=symbol,
-                                     candle=candle, settings_version=version, quote=quote))
-            signal["action"] = "PAPER_BUY"
+                                     candle=candle, settings_version=version, quote=quote,
+                                     source="chart" if from_chart else "signal"))
             engine.open_position(state, event, signal, quote, now, version, manual=True)
 
     def heartbeat(self, status, now, error=None, scan=False):

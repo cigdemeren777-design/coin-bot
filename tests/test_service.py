@@ -204,3 +204,31 @@ class ServiceTests(unittest.TestCase):
             urllib.request.urlopen(request)
         self.assertEqual(duplicate.exception.code, 409)
         self.assertEqual(self.store.snapshot()["cash"], 1000 - cfg.stake)
+
+    def test_chart_buy_without_signal_uses_fresh_quote_and_configured_stop(self):
+        with self.store.transaction() as (state, _):
+            state["universe"] = ["NEWUSDT"]
+            state["positions"] = {symbol: {} for symbol in ("AUSDT", "BUSDT", "CUSDT")}
+        self.market.quotes.side_effect = lambda symbols: {
+            symbols[0]: dict(bid=99.9, ask=100, observed=time.time())}
+        def request(symbol):
+            return urllib.request.Request(
+                self.url + "/api/paper/buy", data=json.dumps({"symbol": symbol}).encode(),
+                headers={"Content-Type": "application/json"})
+        with self.assertRaises(urllib.error.HTTPError) as unknown:
+            urllib.request.urlopen(request("INVALIDUSDT"))
+        self.assertEqual(unknown.exception.code, 409)
+        self.market.quotes.assert_not_called()
+        with urllib.request.urlopen(request("NEWUSDT")) as response:
+            self.assertTrue(json.load(response)["ok"])
+        state = self.store.snapshot()
+        position = state["positions"]["NEWUSDT"]
+        self.assertEqual(len(state["positions"]), 4)
+        self.assertAlmostEqual(position["entry"] - position["stop"], self.cfg.min_stop_pct)
+        self.assertEqual(state["cash"], 1000 - self.cfg.stake)
+        self.assertTrue(any(e["kind"] == "MANUAL_BUY" and e["body"]["source"] == "chart"
+                            for e in state["events"]))
+        with self.assertRaises(urllib.error.HTTPError) as duplicate:
+            urllib.request.urlopen(request("NEWUSDT"))
+        self.assertEqual(duplicate.exception.code, 409)
+        self.assertEqual(self.store.snapshot()["cash"], 1000 - self.cfg.stake)

@@ -23,6 +23,7 @@
 <div class="table"><table><thead><tr><th>Coin</th><th>Puan</th><th>Fiyat</th><th>Karar</th><th>Grafik</th></tr></thead><tbody id="scan"></tbody></table></div></details>
 <section id="chartPanel" class="card hidden" style="margin-top:16px;padding:15px">
 <div class="row"><div><b id="chartTitle">Grafik bilgisi</b><div class="note" id="chartStatus" role="status"></div></div><button class="chip" id="chartClose" aria-label="Grafiği kapat">Kapat ×</button></div>
+<div class="toolbar"><button class="chip" id="chartBuy" data-buy="" disabled>Şimdi al</button></div>
 <div class="toolbar" id="timeframes" style="flex-wrap:wrap;margin:10px 0"><button class="chip" data-tf="1m">1 dk</button><button class="chip" data-tf="5m">5 dk</button><button class="chip" data-tf="15m">15 dk</button><button class="chip" data-tf="1h">1 sa</button><button class="chip" data-tf="4h">4 sa</button><button class="chip" data-tf="1d">1 gün</button><button class="chip" data-tf="1w">7 gün</button><button class="chip" data-tf="1M">1 ay</button></div>
 <div class="toolbar" style="flex-wrap:wrap"><button class="chip" id="zoomIn" aria-label="Yakınlaştır">＋ Yakınlaştır</button><button class="chip" id="zoomOut" aria-label="Uzaklaştır">− Uzaklaştır</button><button class="chip" id="chartReset">Son mumlara dön</button></div><div id="chart" style="width:100%;height:380px;position:relative" aria-label="Etkileşimli mum fiyat grafiği ve hacim"></div><p class="note">İki parmakla yakınlaştır / uzaklaştır · Sürükleyerek geçmişi incele · Bilgisayarda fare tekerleğini kullan</p>
 <p class="note" id="candleInfo">Mum bilgisi için grafiğe dokun.</p>
@@ -63,13 +64,14 @@ rows('scan',allSignals.map(g=>`<tr><td><strong>${coin(g.symbol)}</strong></td><t
 rows('trades',s.trades.slice(-50).reverse().map(t=>`<tr><td><strong>${coin(t.symbol)}</strong></td><td class="${color(t.pnl)}">${signed(t.pnl)}</td><td class="${color(t.pnl)}">${signed(t.pnl/t.cost*100)}%</td><td>${price(t.entry)}</td><td>${price(t.exit)}</td><td>${esc(reasons[t.reason]||t.reason)}</td><td>${date(t.closed)}</td></tr>`),7,'Henüz kapanan işlem yok.');
 if(!$('settings').children.length){$('settings').innerHTML=[['stake','İşlem başına tutar (USDT)',5,100000],['max_positions','En fazla açık işlem',1,20],['threshold','Sinyal eşiği',50,100],['daily_loss','Günlük zarar sınırı (0=kapalı)',0,100000],['max_minutes','En uzun işlem süresi (dk)',5,10080],['cooldown_minutes','Satış sonrası bekleme (dk)',0,1440]].map(([key,label,min,max])=>`<label class="setting"><small>${label}</small><input type="number" id="cfg_${key}" min="${min}" max="${max}" step="${['stake','daily_loss'].includes(key)?'0.01':'1'}" value="${cfg[key]}"></label>`).join('');$('autoBuy').checked=cfg.auto_buy;}
 $('events').textContent=s.events.map(e=>date(e.time)+'  '+e.kind+'  '+JSON.stringify(e.body)).join('\n')||'Kayıt yok.';
+updateChartBuy();
 for(const g of allSignals){const key=g.symbol+':'+g.candle;if(!boot&&g.signal&&!seen.has(key))beep();seen.add(key)}boot=false;
 }
 $('saveSettings').onclick=async()=>{const button=$('saveSettings'),values={auto_buy:$('autoBuy').checked};for(const key of ['stake','max_positions','threshold','daily_loss','max_minutes','cooldown_minutes']){const input=$('cfg_'+key);if(!input.value||!input.reportValidity())return;values[key]=Number(input.value)}button.disabled=true;$('saveStatus').textContent='Kaydediliyor…';try{const r=await fetch('/api/settings',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(values),signal:AbortSignal.timeout(10000)}),data=await r.json();if(!r.ok)throw Error(data.error||'Kaydedilemedi');$('saveStatus').textContent='Kaydedildi. Yeni ayarlar sonraki takip döngüsünde uygulanacak.';toast('Ayarlar kaydedildi')}catch(e){$('saveStatus').textContent=e.message}finally{button.disabled=false}};
 const CH={symbol:null,tf:'5m',data:null,busy:false,seq:0,chart:null,series:null,volume:null,e20:null,e50:null,lines:[],key:null};
 $('chartClose').onclick=()=>{CH.symbol=null;CH.seq++;$('chartPanel').classList.add('hidden')};
 document.addEventListener('click',e=>{const b=e.target.closest('[data-chart]');if(b)openChart(b.dataset.chart);const tf=e.target.closest('[data-tf]');if(tf&&CH.symbol){CH.tf=tf.dataset.tf;loadChart()}});
-function openChart(symbol){CH.symbol=symbol;CH.tf='5m';$('chartPanel').classList.remove('hidden');$('chartPanel').scrollIntoView({behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth',block:'nearest'});loadChart()}
+function openChart(symbol){CH.symbol=symbol;updateChartBuy();CH.tf='5m';$('chartPanel').classList.remove('hidden');$('chartPanel').scrollIntoView({behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth',block:'nearest'});loadChart()}
 function emaValues(bars,n){let value=null;return bars.map((b,i)=>{if(i<n-1)return null;value=value==null?bars.slice(0,n).reduce((a,x)=>a+x.close,0)/n:b.close*2/(n+1)+value*(1-2/(n+1));return value})}
 function chartRsi(bars){if(bars.length<15)return null;let g=0,l=0;for(let i=1;i<bars.length;i++){const d=bars[i].close-bars[i-1].close;if(i<=14){g+=Math.max(d,0)/14;l+=Math.max(-d,0)/14}else{g=(g*13+Math.max(d,0))/14;l=(l*13+Math.max(-d,0))/14}}return l===0?100:100-100/(1+g/l)}
 async function loadChart(){const seq=++CH.seq,symbol=CH.symbol,tf=CH.tf;CH.busy=true;CH.data=null;if(CH.chart&&CH.key!==symbol+':'+tf){CH.series.setData([]);CH.volume.setData([]);CH.e20.setData([]);CH.e50.setData([]);}$('chartTitle').textContent=symbol+' · Grafik bilgisi';$('chartStatus').textContent='Binance mumları yükleniyor…';$('chartAnalysis').textContent='';$('candleInfo').textContent='';document.querySelectorAll('[data-tf]').forEach(b=>{b.style.borderColor=b.dataset.tf===tf?'var(--acc)':'';b.setAttribute('aria-pressed',String(b.dataset.tf===tf))});try{const r=await fetch('/api/chart?'+new URLSearchParams({symbol,interval:tf}),{signal:AbortSignal.timeout(25000)}),d=await r.json();if(!r.ok)throw Error(d.error||'Grafik alınamadı');if(seq!==CH.seq)return;CH.data=d;$('chartStatus').textContent='Son fiyat $'+price(d.candles.at(-1).close)+' · '+date(d.fetched_at);drawChart();const bars=d.candles,e20=emaValues(bars,20).at(-1),e50=emaValues(bars,50).at(-1),rsi=chartRsi(bars),up=bars.at(-1).close>e20&&e20>e50,down=bars.at(-1).close<e20&&e20<e50;$('chartAnalysis').innerHTML=`<span>Trend: <b class="${up?'up':down?'dn':'mut'}">${up?'Yükseliş':down?'Düşüş':'Kararsız'}</b></span><span>RSI14: <b>${num(rsi,1)}</b></span><span>EMA20: <b>${price(e20)}</b></span><span>EMA50: <b>${price(e50)}</b></span>`}catch(e){if(seq===CH.seq){$('chartStatus').textContent=e.message;$('chartAnalysis').textContent='Veri alınamadı. Zaman dilimine basarak tekrar deneyebilirsin.'}}finally{if(seq===CH.seq)CH.busy=false}}
@@ -102,7 +104,14 @@ $('positions').addEventListener('click',async e=>{
     if(current){current.textContent='Şimdi sat';current.disabled=!fresh(lastState?.quotes[symbol]);}
   }
 });
-$('signals').addEventListener('click', async e => {
+function updateChartBuy() {
+  const button = $('chartBuy'), symbol = CH.symbol, state = lastState;
+  button.dataset.buy = symbol || '';
+  button.disabled = !symbol || !state || buying.has(symbol) || Boolean(state.positions[symbol]);
+  button.textContent = symbol && state?.positions[symbol] ? 'Açık işlem var'
+    : 'Şimdi al' + (state ? ' · ' + num(state.config.stake) + ' USDT' : '');
+}
+document.addEventListener('click', async e => {
   const button = e.target.closest('[data-buy]');
   if (!button) return;
   const symbol = button.dataset.buy;
@@ -112,7 +121,7 @@ $('signals').addEventListener('click', async e => {
   try {
     const response = await fetch('/api/paper/buy', {
       method: 'POST', headers: {'Content-Type': 'application/json'},
-      body: JSON.stringify({symbol, candle: Number(button.dataset.candle)}),
+      body: JSON.stringify(button.dataset.candle ? {symbol, candle: Number(button.dataset.candle)} : {symbol}),
       signal: AbortSignal.timeout(30000),
     });
     const data = await response.json();
@@ -127,6 +136,7 @@ $('signals').addEventListener('click', async e => {
     for (const current of $('signals').querySelectorAll('[data-buy]')) {
       if (current.dataset.buy === symbol) current.disabled = false;
     }
+    updateChartBuy();
   }
 });
 async function refresh(){try{const r=await fetch('/api/state',{cache:'no-store',signal:AbortSignal.timeout(6000)});if(!r.ok)throw Error('HTTP '+r.status);render(await r.json())}catch(e){$('dot').className='dot off';$('connection').textContent='Sunucu bağlantısı kesildi';$('banner').className='banner error';$('banner').textContent='Panel sunucuya ulaşamıyor. Aşağıdaki değerler güncel olmayabilir.'}finally{setTimeout(refresh,5000)}}refresh();

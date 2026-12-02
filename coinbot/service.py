@@ -133,13 +133,19 @@ def make_handler(store, cfg, chart_market=None):
                 if self.path == "/api/paper/buy":
                     if (not isinstance(values, dict)
                             or not isinstance(values.get("symbol"), str)
-                            or type(values.get("candle")) is not int):
+                            or ("candle" in values and type(values["candle"]) is not int)):
                         raise ValueError("Geçersiz alım isteği.")
-                    symbol, candle = values["symbol"], values["candle"]
-                    signal = store.snapshot()["signals"].get(symbol)
-                    if not signal or not signal["signal"] or signal["candle"] != candle:
-                        self.chart_response({"error": "Bu alım sinyali artık geçerli değil."}, 409)
-                        return
+                    symbol, candle = values["symbol"], values.get("candle")
+                    state = store.snapshot()
+                    if candle is None:
+                        if symbol not in state.get("universe", cfg.symbols):
+                            self.chart_response({"error": "Bu parite canlı taramada bulunmuyor."}, 409)
+                            return
+                    else:
+                        signal = state["signals"].get(symbol)
+                        if not signal or not signal["signal"] or signal["candle"] != candle:
+                            self.chart_response({"error": "Bu alım sinyali artık geçerli değil."}, 409)
+                            return
                     try:
                         quote = chart_market.quotes([symbol]).get(symbol)
                     except RuntimeError:
