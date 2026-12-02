@@ -11,7 +11,7 @@ Bu klasördeki dosyalar:
 | `video-yatay-1920x1080.mp4` | 30 saniyelik oynanış videosu (yatay) |
 | `video-dikey-1080x1920.mp4` | 30 saniyelik oynanış videosu (dikey) |
 
-Oyun açılan cihazın diline bakar: Türkçe cihazlarda Türkçe, diğerlerinde İngilizce açılır.
+Oyun varsayılan olarak İngilizce açılır. Oyuncu menüdeki 🌐 düğmesinden dili değiştirebilir (İngilizce / Türkçe); seçim kaydedilir.
 
 Oyunun içinde şunlar hazır:
 
@@ -21,7 +21,7 @@ Oyunun içinde şunlar hazır:
 - Oyuncunun ilerlemesi CrazyGames hesabına kaydedilir.
 - Reklam sırasında oyunun sesi kapanır.
 
-Yeniden üretmek için: `cd app && npm run build:crazygames`
+Oyunu `oyun/kaynak.html` içinde düzenle, sonra yeniden üret: `cd app && npm run build:game`
 
 ## Gönderim adımları
 

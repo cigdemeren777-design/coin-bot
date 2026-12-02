@@ -1,7 +1,8 @@
-// CrazyGames sürümünü üretir: crazygames/coin-yakala-crazygames.zip
-// - Oyunun Türkçe kaynağından İngilizce sürüm çıkarır; tarayıcı dili Türkçe ise Türkçe açılır.
-// - Yazı tiplerini dosyanın içine gömer (dışarıya istek yok).
-// - CrazyGames SDK v3'ü yükler (reklam, kayıt, oyun anı bildirimleri).
+// Oyunun yayın dosyalarını üretir. Kaynak: oyun/kaynak.html (Türkçe, düzenlenen dosya budur).
+// - oyun/index.html: Claude sayfası ve Android uygulaması için
+// - crazygames/oyun/index.html + crazygames/coin-yakala-crazygames.zip: CrazyGames için (SDK v3 ile)
+// Her dosyada İngilizce ve Türkçe kopya birlikte durur; varsayılan İngilizce, oyuncunun seçtiği dil
+// cihazda (localStorage) ve kayıtta (S.lang) saklanır. Yazı tipleri dosyanın içine gömülür.
 import { readFileSync, writeFileSync, mkdirSync, rmSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { dirname, join } from 'node:path';
@@ -13,7 +14,7 @@ const root = join(here, '..', '..');
 const fontDir = join(here, '..', 'node_modules', '@fontsource');
 const out = join(root, 'crazygames');
 
-let tr = readFileSync(join(root, 'oyun', 'index.html'), 'utf8');
+let tr = readFileSync(join(root, 'oyun', 'kaynak.html'), 'utf8');
 // Yayın sayfasına özgü baş kısmı (title, claude meta, Google Fonts) çıkar
 tr = tr.replace(/^[\s\S]*?(?=<style>)/, '');
 
@@ -26,7 +27,7 @@ for (const [from, to, want = 1] of EN) {
 }
 if (bad) process.exit(1);
 // Kalan Türkçe metin var mı? (yorum satırları hariç)
-const left = en.split('\n').map((l, i) => [i + 1, l]).filter(([, l]) => /[çğıöşüÇĞİÖŞÜ]/.test(l.replace(/\/\*.*?\*\/|\/\/.*$/g, '')) && !/^\s*(\/\*|\/\/|[A-Z]+ )/.test(l));
+const left = en.split('\n').map((l, i) => [i + 1, l]).filter(([, l]) => !l.includes('i18n:keep') && /[çğıöşüÇĞİÖŞÜ]/.test(l.replace(/\/\*.*?\*\/|\/\/.*$/g, '')) && !/^\s*(\/\*|\/\/|[A-Z]+ )/.test(l));
 if (left.length) { console.error('Çevrilmemiş satırlar:'); for (const [i, l] of left) console.error(i + ': ' + l.trim().slice(0, 140)); process.exit(1); }
 
 // --- yazı tipleri (latin + latin-ext, Türkçe harfler için) ---
@@ -40,6 +41,26 @@ const fontCss = [['lilita-one', '400'], ['nunito', '600'], ['nunito', '800']].ma
 ).join('').replace(/\/\*[^*]*\*\//g, '').replace(/\s+/g, ' ');
 
 const js = s => JSON.stringify(s).replace(/</g, '\\u003c');
+const loader = `<script>
+(function () {
+  var L = 'en', m = /lang=(en|tr)/.exec(location.hash);
+  if (m) L = m[1]; else { try { var v = localStorage.getItem('coinYakalaLang'); if (v === 'en' || v === 'tr') L = v; } catch (e) {} }
+  window.__LANG = L; document.documentElement.lang = L;
+  var me = document.currentScript, r = document.createRange();
+  r.selectNodeContents(me.parentNode);
+  me.parentNode.insertBefore(r.createContextualFragment(L === 'tr' ? ${js(tr)} : ${js(en)}), me.nextSibling);
+})();
+</script>`;
+
+// Claude sayfası / Android: gövdeye konan parça
+writeFileSync(join(root, 'oyun', 'index.html'), `<title>Coin Yakala</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<!-- Bu dosya otomatik üretilir; oyunu oyun/kaynak.html içinde düzenle, sonra: cd app && npm run build:game -->
+<style>${fontCss}</style>
+${loader}
+`);
+
+// CrazyGames: tam belge + SDK
 const html = `<!doctype html>
 <html lang="en">
 <head>
@@ -51,13 +72,7 @@ const html = `<!doctype html>
 <script src="https://sdk.crazygames.com/crazygames-sdk-v3.js"></script>
 </head>
 <body>
-<script>
-(function () {
-  var tr = /^tr\\b/i.test((navigator.languages && navigator.languages[0]) || navigator.language || '');
-  document.documentElement.lang = tr ? 'tr' : 'en';
-  document.write(tr ? ${js(tr)} : ${js(en)});
-})();
-</script>
+${loader}
 </body>
 </html>
 `;
@@ -67,4 +82,4 @@ rmSync(join(out, 'coin-yakala-crazygames.zip'), { force: true });
 mkdirSync(join(out, 'oyun'), { recursive: true });
 writeFileSync(join(out, 'oyun', 'index.html'), html);
 execFileSync('zip', ['-q', '-j', join(out, 'coin-yakala-crazygames.zip'), join(out, 'oyun', 'index.html')]);
-console.log(`crazygames/oyun/index.html ${(html.length / 1024).toFixed(0)} KB, zip hazır`);
+console.log(`oyun/index.html ve crazygames/ hazır (${(html.length / 1024).toFixed(0)} KB)`);

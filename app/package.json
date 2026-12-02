@@ -4,9 +4,10 @@
   "private": true,
   "description": "Coin Yakala Android uygulaması (Capacitor)",
   "scripts": {
-    "build:web": "node scripts/build-web.mjs",
+    "build:game": "node scripts/build-game.mjs",
+    "build:web": "node scripts/build-game.mjs && node scripts/build-web.mjs",
     "sync": "npm run build:web && npx cap sync android",
-    "build:crazygames": "node scripts/build-crazygames.mjs"
+    "build:crazygames": "node scripts/build-game.mjs"
   },
   "dependencies": {
     "@capacitor-community/admob": "^7.2.0",
