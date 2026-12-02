@@ -1543,6 +1543,7 @@ function newGame(data, mode) {
   ents.forEach(removeEnt); ents = [];
   particles.forEach(p => scene.remove(p.m)); particles.length = 0;
   projectiles.forEach(q => scene.remove(q.m)); projectiles.length = 0;
+  drops.forEach(d => scene.remove(d.m)); drops.length = 0;
   clearWorld(); pendingClose.length = 0;
   seed = data ? data.seed : Math.floor(Math.random() * 1e9);
   gameMode = data ? (data.mode || 'survival') : (mode || 'survival');
@@ -1656,6 +1657,40 @@ function burstBlock(x, y, z, color, n = 10) {
 const pmats = {};
 function getPMat(c) { return pmats[c] || (pmats[c] = new THREE.MeshLambertMaterial({ color: c })); }
 
+// ---------- Yere düşen bloklar: küçük dönen küp, yaklaşınca çantaya girer ----------
+const drops = [], dropGeo = {};
+function dropGeometry(id) {
+  if (dropGeo[id]) return dropGeo[id];
+  const g = new THREE.BoxGeometry(0.26, 0.26, 0.26), uv = g.attributes.uv, faceMap = [0, 0, 3, 2, 0, 0];
+  for (let f = 0; f < 6; f++) { const t = tileOf(id, faceMap[f]), u0 = (t % 8) / 8, v0 = 1 - (Math.floor(t / 8) + 1) / 8; for (let k = 0; k < 4; k++) uv.setXY(f * 4 + k, u0 + (k % 2) / 8, v0 + (k < 2 ? 1 : 0) / 8); }
+  return (dropGeo[id] = g);
+}
+const dropMat = new THREE.MeshLambertMaterial({ map: atlasTex, alphaTest: 0.5 });
+function spawnDrop(x, y, z, id) {
+  const m = new THREE.Mesh(dropGeometry(id), dropMat); scene.add(m);
+  drops.push({ m, id, x: x + 0.5, y: y + 0.4, z: z + 0.5, vx: rand(-1.2, 1.2), vy: 3.2, vz: rand(-1.2, 1.2), t: 0, spin: rand(0, 6.28) });
+}
+function updateDrops(dt) {
+  const p = player;
+  for (let i = drops.length - 1; i >= 0; i--) {
+    const d = drops[i]; d.t += dt;
+    const dx = p.x - d.x, dy = p.y + 0.8 - d.y, dz = p.z - d.z, dist = Math.hypot(dx, dy, dz);
+    if (d.t > 0.45 && dist < 1.8) { // oyuncuya doğru çekilir
+      if (dist < 0.6) { addItem(d.id, 1); scene.remove(d.m); drops.splice(i, 1); tone(900 + Math.random() * 300, 0.06, 'sine', 0.12, 400); updateHUD(true); if (craftOpen) refreshPanel(); continue; }
+      const k = 9 / Math.max(dist, 0.3); d.x += dx / dist * k * dt; d.y += dy / dist * k * dt; d.z += dz / dist * k * dt;
+    } else {
+      d.vy -= 18 * dt;
+      const nx = d.x + d.vx * dt, nz = d.z + d.vz * dt;
+      if (!solidAt(Math.floor(nx), Math.floor(d.y), Math.floor(d.z))) d.x = nx; else d.vx = 0;
+      if (!solidAt(Math.floor(d.x), Math.floor(d.y), Math.floor(nz))) d.z = nz; else d.vz = 0;
+      const ny = d.y + d.vy * dt;
+      if (solidAt(Math.floor(d.x), Math.floor(ny - 0.13), Math.floor(d.z)) && d.vy < 0) { d.y = Math.floor(ny - 0.13) + 1.13; d.vy = 0; d.vx *= 0.5; d.vz *= 0.5; } else d.y = ny;
+      if (solidAt(Math.floor(d.x), Math.floor(d.y), Math.floor(d.z))) d.y += 1; // bloğun içinde kalmasın
+    }
+    if (d.t > 300 || d.y < -5) { scene.remove(d.m); drops.splice(i, 1); continue; }
+    d.m.position.set(d.x, d.y + Math.sin(d.t * 3 + d.spin) * 0.06 + 0.06, d.z); d.m.rotation.y = d.t * 1.8 + d.spin;
+  }
+}
 function addItem(k, n) { inv[k] = (inv[k] || 0) + n; }
 function breakBlock(x, y, z) {
   const id = get(x, y, z), b = BL[id];
@@ -1669,7 +1704,7 @@ function breakBlock(x, y, z) {
   if (id === B.CHEST) { const pk = posKey(x, y, z), it = chests.get(pk); if (it) { let n = 0; for (const k in it) { addItem(k, it[k]); n += it[k]; } if (n) showMsg(`📦 Sandıktaki ${n} eşya çantana geçti`); netSend({ t: 'chest', k: pk, items: null }); } }
   if (creative()) { /* yaratıcı modda bir şey düşmez */ }
   else if (FOOD[b.drop]) { addItem(b.drop, b.dropN); showMsg(`+${b.dropN} ${FOOD[b.drop].icon} ${FOOD[b.drop].name.toLowerCase()}`); }
-  else if (b.drop !== 'none') { const d = b.drop ?? id; if (inv[d] !== undefined) addItem(d, 1); }
+  else if (b.drop !== 'none') { const d = b.drop ?? id; if (inv[d] !== undefined) spawnDrop(x, y, z, d); }
   const above = get(x, y + 1, z);
   if (above === B.BUSH || CROSS[above]) breakBlock(x, y + 1, z);
   if (id === B.LOG && !inv._loggedTip) { inv._loggedTip = 1; showMsg('🪵 Kütük aldın! 🛠️ (E) ile tahtaya çevir.'); }
@@ -2216,7 +2251,7 @@ function update(dt) {
   if (p.reload > 0) { p.reload -= dt; if (p.reload <= 0) { p.reload = 0; p.mag = MAG; SFX.click(); updateHUD(true); } }
   if (recoil > 0) recoil = Math.max(0, recoil - dt * 8);
   if (flashT > 0) flashT -= dt;
-  updateProjectiles(dt);
+  updateProjectiles(dt); updateDrops(dt);
   if (impact < -15 && !p.inWater) { damage(Math.round((-impact - 15) * 4)); showMsg('Ah! Yüksekten düştün.'); }
   // ayak ve yüzme sesleri, kafa sallanması
   const moving = Math.hypot(p.mvx, p.mvz) > 0.8;
@@ -3129,7 +3164,7 @@ window.G = { get state() { return state; }, get player() { return player; }, get
   renderer, scene, camera, update,
   net, netOn, openInvite, joinGame,
   get villages() { return villages; }, chunkMap, structuresNear, regionInfo, nearestStructure, heightAt, get chests() { return chests; }, get gameMode() { return gameMode; }, HOTBAR, manageVillages, get crops() { return crops; }, get tradeWith() { return tradeWith; }, PROF, RECIPES, openTrade, trySleep, refreshPanel,
-  fpModels, held, hardnessOf: hardness, weaponDmg, jumpTap, openBag, openChest, fireGun, fireBow, reloadGun, projectiles, posKey, keyPos, surfaceAt, streamChunks, saveInfo, diffList, findSpawn, damage, buildChunk, giveWeapon, MAG,
+  fpModels, held, drops, updateDrops, hardnessOf: hardness, weaponDmg, jumpTap, openBag, openChest, fireGun, fireBow, reloadGun, projectiles, posKey, keyPos, surfaceAt, streamChunks, saveInfo, diffList, findSpawn, damage, buildChunk, giveWeapon, MAG,
   newGame, continueGame, saveGame, placeBlock, breakBlock, get, setBlock, raycast, eyePos, lookDir, toggleCraft, doCraft, eat, spawnEnt, B, input };
 </script>
 </body>
