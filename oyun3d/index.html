@@ -106,6 +106,15 @@
   #bossbar { position: absolute; left: 50%; top: 58px; transform: translateX(-50%); width: min(420px, 62vw); text-align: center; font: bold 14px system-ui; color: #fff; text-shadow: 0 1px 3px #000; }
   #bossbar > div { height: 12px; background: rgba(0,0,0,.6); border: 2px solid #000; border-radius: 6px; overflow: hidden; margin-top: 3px; }
   #bossF { height: 100%; width: 100%; background: linear-gradient(90deg, #7a20c0, #e050ff); transition: width .2s; }
+  #arbar { position: absolute; left: 50%; top: 60px; transform: translateX(-50%); max-width: 86vw; background: rgba(60,10,10,.8); border: 2px solid #ff6040; border-radius: 12px; padding: 5px 14px; font: bold 14px system-ui; text-align: center; color: #fff; }
+  #arena .arrow { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; }
+  .arbtn { width: 64px; height: 58px; border-radius: 12px; border: 2px solid #888; background: #333; color: #fff; font: bold 18px system-ui; cursor: pointer; }
+  .arbtn small { font-size: 11px; font-weight: normal; }
+  .armaps { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; max-width: 640px; }
+  .armap { width: 150px; padding: 8px; border-radius: 12px; border: 2px solid #888; background: #2a2a2a; color: #fff; cursor: pointer; display: flex; flex-direction: column; gap: 4px; font: 14px system-ui; }
+  .armap small { opacity: .8; font-size: 11px; }
+  .arbtn.on, .armap.on { border-color: #ffd040; background: #7a2a1a; }
+  #arena { overflow-y: auto; }
   #mgbar { position: absolute; left: 50%; top: 96px; transform: translateX(-50%); max-width: 80vw; background: rgba(20,20,40,.75); border: 2px solid #ffd040; border-radius: 12px; padding: 6px 14px; font: bold 14px system-ui; text-align: center; }
   #mgblind { position: absolute; inset: 0; background: #000; display: flex; flex-direction: column; align-items: center; justify-content: center; font: bold 26px system-ui; color: #fff; z-index: 5; }
   #mgblind div { font-size: 80px; }
@@ -217,6 +226,7 @@
   <div id="cmdBtn" class="hidden">📜 Emret</div>
   <div id="mountBtn" class="hidden">⬇️ İn</div>
   <div id="mgbar" class="hidden"></div>
+  <div id="arbar" class="hidden"></div>
   <div id="mgblind" class="hidden"><div>🙈</div><b id="mgbT"></b></div>
   <div id="bossbar" class="hidden">👑 Gölge Kral<div><div id="bossF"></div></div></div>
   <canvas id="mmap" width="132" height="132"></canvas><div id="mmapN">K</div>
@@ -236,6 +246,7 @@
 <div id="craft" class="hidden"></div>
 <div id="sleepfade"></div>
 
+<div id="arena" class="screen hidden"></div>
 <div id="menu" class="screen">
   <div id="avWrap" title="Karakterini düzenle"><div id="avName"></div><canvas id="avCv" width="340" height="480"></canvas><div id="avHint">✏️ Dokun: adını ve kıyafetini değiştir</div></div>
   <h1>⛏️ HAYATTA KAL 3D 🌙</h1>
@@ -524,7 +535,7 @@ const isDoor = id => !!(DOOR_LOW[id] || DOOR_HIGH[id]);
 const SOLID = new Uint8Array(128), TRANS = new Uint8Array(128), OCC = new Uint8Array(128), CROSS = new Uint8Array(128), PANEL = new Uint8Array(128);
 for (let i = 1; i < BL.length; i++) if (BL[i]) { SOLID[i] = BL[i].solid === false ? 0 : 1; TRANS[i] = BL[i].trans ? 1 : 0; OCC[i] = SOLID[i] && !TRANS[i] ? 1 : 0; CROSS[i] = BL[i].cross ? 1 : 0; PANEL[i] = BL[i].panel === 'x' ? 1 : BL[i].panel === 'z' ? 2 : 0; }
 function tileOf(id, f) { const b = BL[id]; if (b.all !== undefined) return b.all; return f === 3 ? b.top : f === 2 ? b.bottom : b.side; }
-const DEFAULT_HOTBAR = [B.DIRT, B.SAND, B.STONE, B.BRICK, B.LOG, B.PLANKS, B.GLASS, B.LEAVES, B.CAMPFIRE, B.LANTERN];
+const DEFAULT_HOTBAR = [0, 0, 0, 0, 0, 0, 0, 0, 0, 'egg'];
 const HOTBAR = DEFAULT_HOTBAR.slice(); // envanterden değiştirilebilir; 'bow' ve 'gun' de konabilir
 // hayatta kalma modunda elde edilip konabilen bloklar; yaratıcı modda hepsi
 const BLOCK_ITEMS = [B.DIRT, B.SAND, B.STONE, B.BRICK, B.LOG, B.PLANKS, B.GLASS, B.LEAVES, B.CAMPFIRE, B.LANTERN, B.CHEST, B.DOOR_LO, B.TNT, B.MARBLE, B.ROOF, B.GOLD, B.SANDSTONE, B.DARKWOOD, B.SNOW, B.STONEBRICK, B.W_WHITE, B.W_RED, B.W_BLUE, B.W_YELLOW, B.W_GREEN, B.W_BLACK, B.W_ORANGE, B.W_PURPLE, B.W_PINK, B.W_CYAN, B.DIAMOND_BLOCK, B.IRON_BLOCK, B.OBSIDIAN, B.ICE, B.CACTUS, B.MUSH_CAP, B.MUSH_STEM, B.SPRUCE, B.MUD, B.MOSSY, B.OVEN];
@@ -953,7 +964,7 @@ let heldId = -1;
 function updateHeld() {
   const id = HOTBAR[selected];
   for (const k in fpModels) fpModels[k].visible = id === k && !!player.tools[k];
-  const show = typeof id === 'number' && inv && (inv[id] > 0 || gameMode === 'creative');
+  const show = typeof id === 'number' && id !== 0 && inv && (inv[id] > 0 || gameMode === 'creative');
   heldCube.visible = !!show;
   if (!show || heldId === id) return;
   heldId = id;
@@ -1946,7 +1957,7 @@ function nearestStructure(x, z, type, R = 2) {
   return best ? { s: best, d: bd } : null;
 }
 function newGame(data, mode) {
-  p3Reset(); p4Reset();
+  p3Reset(); p4Reset(); arena = null; if ($('arbar')) $('arbar').classList.add('hidden');
   ents.forEach(removeEnt); ents = [];
   particles.forEach(p => scene.remove(p.m)); particles.length = 0;
   projectiles.forEach(q => scene.remove(q.m)); projectiles.length = 0;
@@ -1971,7 +1982,7 @@ function newGame(data, mode) {
     if (player.mag === undefined) player.mag = MAG;
     Object.assign(inv, data.inv); clock = data.clock; day = data.day; if (WX_TYPES.includes(data.wx)) { wx.type = data.wx; wx.k = data.wx === 'clear' ? 0 : 1; }
     if (Array.isArray(data.hotbar) && data.hotbar.length === 10) HOTBAR.splice(0, 10, ...data.hotbar.filter(h => typeof h === 'number' || WEAPONS[h]));
-    while (HOTBAR.length < 10) HOTBAR.push(B.DIRT);
+    while (HOTBAR.length < 10) HOTBAR.push(0);
     if (!data.hotbar) for (const w of ['pick', 'ironpick', 'axe', 'sword', 'ironsword', 'diasword', 'bow', 'gun', 'lighter']) if (player.tools[w]) giveWeapon(w, true);
     loadAround(player.x, player.z, 4);
     try { ustaLoad(data.usta); } catch (e) { console.error(e); }
@@ -2036,6 +2047,7 @@ function hasSave() { return !!localStorage.getItem(SAVE_KEY); }
 function saveInfo() { try { return JSON.parse(localStorage.getItem(SAVE_KEY)); } catch (e) { return null; } }
 function saveGame(manual) {
   if (state !== 'play' && state !== 'pause') return;
+  if (arena) return;
   const guest = net.noSave;
   const p = player, r2 = v => Math.round(v * 100) / 100;
   const data = { v: 3, mode: gameMode, seed, clock, day, diff: diffList(), chests: [...chests], inv, hotbar: HOTBAR,
@@ -2215,7 +2227,7 @@ function placeBlock() {
   const id = HOTBAR[selected];
   if (id === 'gun') { reloadGun(); return; }
   if (id === 'lighter') { useLighter(hit); return; }
-  if (typeof id !== 'number') return;
+  if (typeof id !== 'number' || !id) return;
   if (!creative() && !inv[id]) { SFX.deny(); showMsg(`Hiç ${BL[id].name.toLowerCase()} yok.`); return; }
   let x = hit.x + hit.face[0], y = hit.y + hit.face[1], z = hit.z + hit.face[2];
   if (CROSS[hit.id]) { x = hit.x; y = hit.y; z = hit.z; } // çimenin yerine koy
@@ -2251,6 +2263,7 @@ function damageEnt(o, dmg, kx, kz) {
   o.hp -= dmg; o.hurt = 0.2; o.kx += kx; o.kz += kz; o.vy = 4;
   if (o.kind === 'villager') o.scared = 6;
   const snd = ANIMAL_SFX[o.kind];
+  if (o.hp <= 0 && o.arena && arena) arenaKill(myNetId(), 'mob');
   if (o.hp <= 0) { snd.die ? snd.die(at(o)) : snd.hurt(at(o)); burstBlock(o.x - 0.5, o.y + 0.5, o.z - 0.5, MONSTER[o.kind] ? 0x5a2070 : 0xb03030, 12); }
   else snd.hurt(at(o));
 }
@@ -2817,6 +2830,7 @@ function update(dt) {
   if (p.sprinting) burn = 0.28; else if (p.inWater && moving) burn = 0.18;
   if (mining) burn += 0.04;
   if (creative()) { p.hunger = 100; p.hp = 100; burn = 0; }
+  if (arena) { p.hunger = 100; burn = 0; }
   p.hunger = Math.max(0, p.hunger - dt * burn);
   if (p.hunger <= 0) p.hp -= dt * 1;
   else if (p.hunger > 60 && p.hp < 100) { p.hp = Math.min(100, p.hp + dt * 0.35); p.hunger -= dt * 0.04; } // iyileşmek enerji harcar
@@ -2849,13 +2863,13 @@ function update(dt) {
       if (Math.random() < 0.035 * cropBoost(x, y, z)) setBlock(x, y, z, CROP_NEXT[cid]);
     }
   }
-  merchantTick(dt);
-  villageTimer -= dt; if (villageTimer <= 0) { villageTimer = 1; manageVillages(); }
+  if (!arena) merchantTick(dt);
+  villageTimer -= dt; if (villageTimer <= 0 && !arena) { villageTimer = 1; manageVillages(); }
   // hayvan doğması
   animalTimer -= dt;
   if (animalTimer <= 0) {
     animalTimer = 6;
-    if (!isNight()) {
+    if (!isNight() && !arena) {
       for (const k in ANIMAL_TARGET) if (ents.filter(e => e.kind === k && Math.hypot(e.x - p.x, e.z - p.z) < 80).length < ANIMAL_TARGET[k]) { const s = findSpawn(26, 64, true); if (s) spawnEnt(k, s.x, s.y, s.z); }
       // uzakta kalan hayvanlar kaybolur (büyük dünyada hep yakında hayvan olsun)
       const ms = mates();
@@ -2867,7 +2881,7 @@ function update(dt) {
     }
   }
   // canavar doğması
-  if (isNight()) {
+  if (isNight() && !arena) {
     spawnTimer -= dt;
     const cap = 3 + day * 2;
     if (spawnTimer <= 0 && ents.filter(e => e.kind === 'shadow' || e.kind === 'spider').length < cap) {
@@ -2908,7 +2922,7 @@ function update(dt) {
     if (e.kind === 'egg') { eggTick(e, dt); tx = 0; tz = 0; sp = 0; }
     else if (e.kind === 'builder') { const r = builderAI(e, dt, tp); tx = r[0]; tz = r[1]; sp = r[2]; }
     if (e.kind === 'chicken') { e.layT = (e.layT ?? rand(20, 60)) - dt; if (e.layT <= 0) { e.layT = rand(50, 110); if (dp < 30) { spawnDrop(Math.floor(e.x), Math.floor(e.y), Math.floor(e.z), 'egg'); ANIMAL_SFX.chicken.idle(at(e)); } } }
-    if (MONSTER[e.kind] && e.kind !== 'boss' && dl > 0.5) { e.hp -= dt * 8; if (Math.random() < dt * 12) burstBlock(e.x - 0.5, e.y + 0.6, e.z - 0.5, 0x555555, 1); } // gün ışığında yanar
+    if (MONSTER[e.kind] && e.kind !== 'boss' && !e.arena && dl > 0.5) { e.hp -= dt * 8; if (Math.random() < dt * 12) burstBlock(e.x - 0.5, e.y + 0.6, e.z - 0.5, 0x555555, 1); } // gün ışığında yanar
     if (e.kind === 'egg' || e.kind === 'builder') { /* yukarıda */ }
     else if (e.kind === 'boss') { const r = bossAI(e, dt, tp, dx, dz, dp); tx = r[0]; tz = r[1]; sp = r[2]; }
     else if (e.kind === 'wolf' && e.tamed) { const r = petAI(e, dt, petOwner(e)); tx = r[0]; tz = r[1]; sp = r[2]; }
@@ -3044,7 +3058,7 @@ function update(dt) {
     return true;
   });
   }
-  updateMate(dt); voiceUpdate(dt); p3Tick(dt); p4Tick(dt);
+  updateMate(dt); voiceUpdate(dt); p3Tick(dt); p4Tick(dt); arenaTick(dt);
   ustaUpdate(dt);
 
   // parçacıklar
@@ -3081,6 +3095,7 @@ function update(dt) {
   }
 
   // ölüm: iki kişi oynarken arkadaşının yanında yeniden doğarsın
+  if (p.hp <= 0.5 && arena) arenaDeath();
   if (p.hp <= 0 && netOn()) {
     SFX.death(); netSend({ t: 'dead' });
     const m = mates()[0];
@@ -3198,7 +3213,8 @@ function buildHotbar() {
   const hb = $('hotbar'); hb.innerHTML = '';
   HOTBAR.forEach((id, i) => {
     const d = document.createElement('div'); d.className = 'slot';
-    if (typeof id === 'number') { d.style.backgroundImage = `url(${blockIcon(id)})`; d.innerHTML = `<span class="k">${(i + 1) % 10}</span><span class="n"></span>`; }
+    if (id === 0) { d.classList.add('empty'); d.innerHTML = `<span class="k">${(i + 1) % 10}</span><span class="n"></span>`; }
+    else if (typeof id === 'number') { d.style.backgroundImage = `url(${blockIcon(id)})`; d.innerHTML = `<span class="k">${(i + 1) % 10}</span><span class="n"></span>`; }
     else { d.classList.add('emo'); d.innerHTML = `${WEAPONS[id].icon}${WEAPONS[id].tag ? `<i class="tag">${WEAPONS[id].tag}</i>` : ''}<span class="k">${(i + 1) % 10}</span><span class="n"></span>`; }
     const pick = ev => { ev.preventDefault(); ev.stopPropagation(); selected = i; SFX.click(); updateHUD(true); };
     d.addEventListener('touchstart', pick, { passive: false });
@@ -3236,12 +3252,12 @@ function updateHUD(force) {
     const num = typeof id === 'number';
     s.classList.toggle('sel', i === selected);
     s.classList.toggle('empty', num ? !cr && !inv[id] : !p.tools[id]);
-    s.querySelector('.n').textContent = num ? (cr ? '∞' : inv[id] || '') : id === 'egg' ? (cr ? '∞' : inv.egg || '') : id === 'gun' ? (p.reload > 0 ? '…' : p.mag) : id === 'bow' ? (cr ? '∞' : inv.arrow || '') : '';
+    s.querySelector('.n').textContent = id === 0 ? '' : num ? (cr ? '∞' : inv[id] || '') : id === 'egg' ? (cr ? '∞' : inv.egg || '') : id === 'gun' ? (p.reload > 0 ? '…' : p.mag) : id === 'bow' ? (cr ? '∞' : inv.arrow || '') : '';
     s.querySelector('.k').style.display = touchMode ? 'none' : '';
   });
   const sid = HOTBAR[selected];
   if (force || lastSel !== selected || typeof sid === 'string') {
-    $('slotname').textContent = typeof sid === 'number' ? BL[sid].name + (cr || inv[sid] ? '' : ' (yok)')
+    $('slotname').textContent = sid === 0 ? '🎒 Boş kutu · çantadan bir şey koy' : typeof sid === 'number' ? BL[sid].name + (cr || inv[sid] ? '' : ' (yok)')
       : sid === 'gun' ? `🔫 Tabanca ${p.mag}/${MAG}${p.reload > 0 ? ' · şarjör değişiyor' : ''}` : sid === 'bow' ? `🏹 Yay · ${cr ? '∞' : inv.arrow} ok` : `${WEAPONS[sid].icon} ${WEAPONS[sid].name}${p.tools[sid] ? '' : ' (yok)'}`;
     lastSel = selected;
   }
@@ -3278,10 +3294,11 @@ function renderMenu() {
   $('menubtns').innerHTML = join + (s ? `<button class="btn" id="mCont">▶ Devam Et (${s.day}. gün${s.mode === 'creative' ? ' · 🎨' : ''})</button><button class="btn alt" id="mNew">🌲 Yeni Dünya: Hayatta Kalma</button>`
                                : `<button class="btn" id="mNew">🌲 Hayatta Kalma Modu</button>`)
                          + (friendInfo() ? `<button class="btn alt" id="mFriend" style="background:#2a7a5a">🤝 ${cleanName(friendInfo().friend) || 'Arkadaşının'} dünyası (${friendInfo().day | 0}. gün)</button>` : '')
-                         + `<button class="btn alt" id="mCre" style="background:#6a3fa0">🎨 ${s ? 'Yeni Dünya: ' : ''}Yaratıcı Mod</button>` + best3;
+                         + `<button class="btn" id="mArena" style="background:#b02828">⚔️ Savaş Arenası (1-6 kişi)</button>` + `<button class="btn alt" id="mCre" style="background:#6a3fa0">🎨 ${s ? 'Yeni Dünya: ' : ''}Yaratıcı Mod</button>` + best3;
   if (s) $('mCont').onclick = () => { initAudio(); saveSlot = SAVE_KEY; continueGame(); lockPointer(); };
   $('mNew').onclick = () => { initAudio(); saveSlot = SAVE_KEY; newGame(null, 'survival'); lockPointer(); };
   $('mCre').onclick = () => { initAudio(); saveSlot = SAVE_KEY; newGame(null, 'creative'); lockPointer(); };
+  $('mArena').onclick = openArenaSel;
   if ($('mFriend')) $('mFriend').onclick = () => { initAudio(); continueFriend(); lockPointer(); };
   if (JOIN_CODE) $('mJoin').onclick = () => { initAudio(); joinGame(JOIN_CODE); };
 }
@@ -3371,6 +3388,7 @@ async function openInvite() {
 }
 function hostWelcome(c) {
   const init = { t: 'init', v: 3, seed, mode: gameMode, clock, day, diff: diffList(), chests: [...chests], x: player.x, y: player.y, z: player.z };
+  if (arena) init.ar = { n: arena.n, map: arena.map, R: arena.R, x: arena.x, y: arena.y, z: arena.z, kills: arena.kills, nm: arena.nm };
   if (c) { try { c.send(init); } catch (e) {} } else netSend(init);
   sendEnts();
   if (c) showMsg(`👥 Yeni oyuncu katıldı! (${net.links.size + 1} kişi)`);
@@ -3404,6 +3422,7 @@ function startGuest(m) {
   clearTimeout(net.joinTimer);
   net.noSave = true; net.entMap.clear();
   newGame({ v: 3, seed: m.seed, mode: m.mode, diff: m.diff || [], chests: m.chests, clock: m.clock, day: m.day, inv: {}, p: { x: m.x, y: m.y + 0.1, z: m.z } });
+  if (m.ar && ARENA_MAPS[m.ar.map]) { const a = m.ar; arena = { n: a.n | 0, map: a.map, R: a.R | 0, x: a.x | 0, y: a.y | 0, z: a.z | 0, kills: a.kills || {}, nm: a.nm || {} }; loadAround(arena.x, arena.z, Math.ceil(arena.R / 16) + 2); arenaTp(); arenaKit(); arenaHud(); showMsg(`⚔️ ${ARENA_MAPS[a.map].name} arenasına katıldın! ${ARENA_WIN} öldüren kazanır!`); SFX.morning(); lockPointer(); return; }
   showMsg('🤝 Arkadaşının dünyasına katıldın!'); SFX.morning();
   lockPointer();
 }
@@ -3495,6 +3514,9 @@ function onNetData(m, c) {
     case 'bb': if (player && Array.isArray(m.l)) { net.applying = true; for (let i = 0; i + 3 < m.l.length; i += 4) { const [x, y, z, id] = m.l.slice(i, i + 4); if (Number.isInteger(x) && Number.isInteger(y) && Number.isInteger(z) && (id === 0 || BL[id])) setBlock(x, y, z, id); } net.applying = false; unstick(player); } break;
     case 'egg': if (net.role === 'host' && player && typeof m.x === 'number') placeEgg(m.x, m.y, m.z, m.yaw || 0); break;
     case 'ucmd': if (net.role === 'host' && m.cmd && m.cmd.spec) { try { ustaCommand(m.cmd, from); } catch (err) { console.error(err); } } break;
+    case 'akill': if (net.role === 'host' && arena && typeof m.by === 'string') arenaKill(m.by === from ? 'mob' : m.by, from); break;
+    case 'ascore': if (arena && m.k && typeof m.k === 'object') { arena.kills = m.k; arena.nm = m.nm || {}; arenaHud(); } break;
+    case 'around': if (arena) { arenaTp(); player.hp = 100; } break;
     case 'umsg': if (typeof m.text === 'string') showMsg(m.text.slice(0, 160)); break;
     case 'up': ustaProg.set(m.id, { n: m.n, name: m.name, p: m.p, q: m.q, at: performance.now() }); break;
     case 'hit': {
@@ -3507,7 +3529,7 @@ function onNetData(m, c) {
     case 'dmg': if (player && state !== 'over') { damage(m.n | 0); player.kx = m.kx || 0; player.kz = m.kz || 0; player.vy = m.vy || 0; } break;
     case 'sleep': if (net.role === 'host') wakeMorning('☀️ Arkadaşın uyudu, sabah oldu!'); break;
     case 'chest': if (typeof m.k === 'number') { if (m.items) chests.set(m.k, m.items); else chests.delete(m.k); if (chestAt === m.k) renderChest(); } break;
-    case 'pvp': if (player && state !== 'over') { hurtPlayer(Math.min(20, m.dmg | 0), true); player.kx = (m.dx || 0) * 6; player.kz = (m.dz || 0) * 6; player.vy = 3.5; showMsg('⚔️ Bir oyuncu sana vurdu!'); } break;
+    case 'pvp': if (player && state !== 'over') { player.lastHitBy = from; player.lastHitT = performance.now(); hurtPlayer(Math.min(20, m.dmg | 0), true); player.kx = (m.dx || 0) * 6; player.kz = (m.dz || 0) * 6; player.vy = 3.5; showMsg('⚔️ Bir oyuncu sana vurdu!'); } break;
     case 'shot': if (m.k === 'gun') { SFX.gun(at(m.x, m.y, m.z)); tracer(m.x, m.y, m.z, m.ex, m.ey, m.ez); } else if (m.k === 'arrow') shootArrow(m.x, m.y, m.z, m.dx, m.dy, m.dz, 'ghost'); break;
     case 'prime': if (Number.isInteger(m.x)) igniteTNT(m.x, m.y, m.z, m.f || 2, true); break;
     case 'boom': if (player && typeof m.x === 'number') { boomFx(m.x, m.y, m.z, m.r || 3.3); boomHurt(m.x, m.y, m.z, m.r || 3.3);
@@ -4644,7 +4666,7 @@ function giftFxTick(dt) {
 function giveGift(k, to) {
   to = to || $('giftTo')?.value; const m = net.mates.get(to); if (!m || !player) return false;
   let pkt;
-  if (WEAPONS[k] && k !== 'egg') { if (!player.tools[k]) return false; player.tools[k] = false; const j = HOTBAR.indexOf(k); if (j >= 0) HOTBAR[j] = B.DIRT; heldId = -1; buildHotbar(); pkt = { tool: k }; }
+  if (WEAPONS[k] && k !== 'egg') { if (!player.tools[k]) return false; player.tools[k] = false; const j = HOTBAR.indexOf(k); if (j >= 0) HOTBAR[j] = 0; heldId = -1; buildHotbar(); pkt = { tool: k }; }
   else { const kk = k === 'egg' ? 'egg' : k, n = Math.min(kk === 'egg' ? 1 : 5, inv[kk] || 0); if (!n) return false; inv[kk] -= n; pkt = { items: { [kk]: n } }; }
   sendTo(to, { t: 'gift', name: profile.name || '', ...pkt });
   giftFx(player, m.avatar ? m.avatar.position : m);
@@ -4845,6 +4867,134 @@ function renderGames() {
   if ($('mgStop')) $('mgStop').onclick = () => { toggleCraft(false); mgEnd('⏹️ Oyun durduruldu.'); };
   $('craftClose').onclick = () => toggleCraft(false);
 }
+// =====================================================
+//  SAVAŞ ARENASI: 1-6 kişilik, harita seçmeli PvP modu
+// =====================================================
+const ARENA_MAPS = {
+  kale: { name: '🏰 Taş Kale', desc: 'Taş tuğla duvarlar, sütunlar, köşe kuleleri', floor: B.STONEBRICK, edge: B.MOSSY, wall: B.STONEBRICK, cover: B.STONE, top: B.LANTERN },
+  orman: { name: '🌳 Orman', desc: 'Çimen zemin, ağaçlar ve kütüklerin arkasına saklan', floor: B.GRASS, edge: B.PATH, wall: B.LOG, cover: 'tree', top: B.LANTERN },
+  buz: { name: '❄️ Buz Sarayı', desc: 'Kaygan buz zemin, kar duvarlar, buz sütunlar', floor: B.ICE, edge: B.SNOW, wall: B.SNOW, cover: B.ICE, top: B.LANTERN },
+  col: { name: '🏜️ Çöl Tapınağı', desc: 'Kumtaşı duvarlar, altın süslemeler, kaktüs engeller', floor: B.SAND, edge: B.SANDSTONE, wall: B.SANDSTONE, cover: B.SANDSTONE, top: B.GOLD },
+  gece: { name: '🌑 Gölge Kalesi', desc: 'Obsidyen zemin, mor yün, karanlık ve fenerler', floor: B.OBSIDIAN, edge: B.W_PURPLE, wall: B.OBSIDIAN, cover: B.W_PURPLE, top: B.LANTERN },
+};
+let arena = null, arPick = { n: 2, map: 'kale' };
+const ARENA_WIN = 10;
+function arenaSize(n) { return 10 + Math.max(1, Math.min(6, n)) * 4; }
+function arenaSpawns(a) { const l = []; for (let i = 0; i < 6; i++) { const t = i / 6 * Math.PI * 2; l.push([a.x + Math.cos(t) * (a.R - 3) + 0.5, a.y + 1, a.z + Math.sin(t) * (a.R - 3) + 0.5]); } return l; }
+function buildArena(a) {
+  const M = ARENA_MAPS[a.map], R = a.R, y = a.y, rng = mulberry32(a.seed || 7);
+  for (let dx = -R; dx <= R; dx++) for (let dz = -R; dz <= R; dz++) {
+    const x = a.x + dx, z = a.z + dz, e = Math.max(Math.abs(dx), Math.abs(dz));
+    setBlock(x, y, z, e >= R - 1 || (dx === 0 || dz === 0) && e % 4 === 0 ? M.edge : M.floor);
+    setBlock(x, y - 1, z, B.STONE);
+    if (e === R) { for (let h = 1; h <= 4; h++) setBlock(x, y + h, z, M.wall); if ((dx + dz) % 4 === 0) setBlock(x, y + 5, z, M.wall); }
+    else for (let h = 1; h <= 6; h++) if (get(x, y + h, z)) setBlock(x, y + h, z, B.AIR);
+  }
+  // köşe kuleleri ve fenerler
+  for (const [sx, sz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
+    for (let h = 1; h <= 7; h++) for (let i = 0; i < 2; i++) for (let j = 0; j < 2; j++) setBlock(a.x + sx * (R - i), y + h, a.z + sz * (R - j), M.wall);
+    setBlock(a.x + sx * R, y + 8, a.z + sz * R, M.top);
+  }
+  for (let i = -R + 4; i <= R - 4; i += 6) for (const [px, pz] of [[i, -R], [i, R], [-R, i], [R, i]]) setBlock(a.x + px, y + 5, a.z + pz, B.LANTERN);
+  // siperler: kişi sayısı arttıkça daha çok
+  const n = 4 + a.n * 3;
+  for (let k = 0; k < n; k++) {
+    const dx = Math.round((rng() * 2 - 1) * (R - 5)), dz = Math.round((rng() * 2 - 1) * (R - 5)); if (Math.hypot(dx, dz) < 3) continue;
+    const x = a.x + dx, z = a.z + dz;
+    if (M.cover === 'tree') { const h = 4 + (rng() * 2 | 0); for (let t = 1; t <= h; t++) setBlock(x, y + t, z, B.LOG); for (let ox = -2; ox <= 2; ox++) for (let oz = -2; oz <= 2; oz++) for (let oy = 0; oy <= 2; oy++) if (Math.abs(ox) + Math.abs(oz) + oy < 4 && !get(x + ox, y + h + oy, z + oz)) setBlock(x + ox, y + h + oy, z + oz, B.LEAVES); }
+    else if (rng() < 0.5) { const h = 2 + (rng() * 3 | 0); for (let t = 1; t <= h; t++) setBlock(x, y + t, z, M.cover); setBlock(x, y + h + 1, z, M.top === B.GOLD ? B.GOLD : M.cover); }
+    else { const along = rng() < 0.5; for (let i = -2; i <= 2; i++) for (let t = 1; t <= 2; t++) setBlock(x + (along ? i : 0), y + t, z + (along ? 0 : i), M.cover); }
+  }
+  if (a.map === 'col') for (let k = 0; k < a.n + 2; k++) { const x = a.x + Math.round((rng() * 2 - 1) * (R - 4)), z = a.z + Math.round((rng() * 2 - 1) * (R - 4)); if (!get(x, y + 1, z)) { setBlock(x, y + 1, z, B.CACTUS); setBlock(x, y + 2, z, B.CACTUS); } }
+  // ortada yükselti
+  for (let ox = -1; ox <= 1; ox++) for (let oz = -1; oz <= 1; oz++) setBlock(a.x + ox, y + 1, a.z + oz, M.edge);
+}
+function arenaKit() {
+  const p = player;
+  for (const w of ['ironsword', 'bow', 'armor1']) p.tools[w] = true;
+  inv.arrow = Math.max(inv.arrow || 0, 48); inv.cooked = Math.max(inv.cooked || 0, 8);
+  inv[B.PLANKS] = Math.max(inv[B.PLANKS] || 0, 32);
+  giveWeapon('ironsword', true); giveWeapon('bow', true); selected = HOTBAR.indexOf('ironsword');
+  if (!HOTBAR.includes(B.PLANKS)) { const j = HOTBAR.indexOf(0); if (j >= 0) HOTBAR[j] = B.PLANKS; }
+  heldId = -1; buildHotbar(); updateHUD(true);
+}
+function arenaTp(i) {
+  const sp = arenaSpawns(arena), s = sp[(i ?? Math.random() * 6 | 0) % 6], p = player;
+  p.x = s[0]; p.y = s[1]; p.z = s[2]; p.vx = p.vy = p.vz = p.kx = p.kz = p.mvx = p.mvz = 0; p.flying = false;
+  p.yaw = Math.atan2(s[0] - arena.x, s[2] - arena.z); p.pitch = 0;
+}
+function startArena(n, map) {
+  saveSlot = SAVE_KEY; initAudio(); hide('arena');
+  newGame(null, 'survival');
+  // dağların değmediği bir yer bul, arenayı gökyüzüne kur
+  const R = arenaSize(n); let best = null;
+  for (let t = 0; t < 30 && !best; t++) { const x = Math.round(player.x + (t ? rand(-200, 200) : 0)), z = Math.round(player.z + (t ? rand(-200, 200) : 0)); let mx = 0; for (let dx = -R; dx <= R; dx += 4) for (let dz = -R; dz <= R; dz += 4) mx = Math.max(mx, heightAt(x + dx, z + dz)); if (mx < 40) best = { x, z }; }
+  best = best || { x: Math.round(player.x), z: Math.round(player.z) };
+  arena = { n, map, R, x: best.x, z: best.z, y: 48, seed: Math.random() * 1e9 | 0, kills: {}, nm: {} };
+  loadAround(arena.x, arena.z, Math.ceil(R / 16) + 2);
+  buildArena(arena);
+  ents.forEach(removeEnt); ents = [];
+  clock = 60; arenaTp(0); arenaKit();
+  showMsg(`⚔️ ${ARENA_MAPS[map].name} hazır! ${n > 1 ? `👥 ile ${n - 1} arkadaşını davet et. ${ARENA_WIN} öldürme alan kazanır!` : 'Gölgelerle antrenman yap!'}`);
+  arenaHud(); lockPointer();
+}
+const arenaName = id => id === myNetId() ? (profile.name || 'Sen') : arena.nm[id] || net.mates.get(id)?.name || 'Oyuncu';
+function arenaKill(killer, victim) { // sadece kurucu
+  if (!arena) return;
+  arena.kills[killer] = (arena.kills[killer] || 0) + 1;
+  for (const id of [killer, victim]) if (id && id !== 'mob') arena.nm[id] = id === 'host' ? (profile.name || 'Kurucu') : (net.mates.get(id)?.name || arena.nm[id] || 'Oyuncu');
+  const t = victim === 'mob' ? null : `⚔️ ${arena.nm[killer] || 'Biri'} ➜ 💀 ${arena.nm[victim] || 'Biri'}`;
+  if (t) { showMsg(t); netSend({ t: 'umsg', text: t }); }
+  if (arena.kills[killer] >= ARENA_WIN) {
+    const w = `🏆 ${arena.nm[killer] || 'Biri'} ${ARENA_WIN} öldürmeyle arenayı kazandı! Yeni raunt başlıyor…`;
+    showMsg(w); netSend({ t: 'umsg', text: w }); SFX.morning(); arena.kills = {};
+    netSend({ t: 'around' }); arenaTp(); player.hp = 100;
+  }
+  netSend({ t: 'ascore', k: arena.kills, nm: arena.nm }); arenaHud();
+}
+function arenaDeath() {
+  const p = player, by = p.lastHitBy && performance.now() - (p.lastHitT || 0) < 8000 ? p.lastHitBy : null;
+  SFX.death(); p.hp = 100; p.hunger = 100; p.air = 15; p.lastHitBy = null; arenaTp();
+  showMsg('💀 Öldün! Arenada yeniden doğdun.');
+  if (by) { if (net.role === 'guest') netSend({ t: 'akill', by }); else arenaKill(by, myNetId()); }
+  updateHUD(true);
+}
+function arenaHud() {
+  const el = $('arbar'); if (!arena) { el.classList.add('hidden'); return; }
+  const me = myNetId(), ks = Object.entries(arena.kills).sort((a, b) => b[1] - a[1]);
+  const lead = ks[0] ? `👑 ${arenaName(ks[0][0])} ${ks[0][1]}` : 'henüz skor yok';
+  el.textContent = `⚔️ ${ARENA_MAPS[arena.map].name} · Sen: ${arena.kills[me] || 0} · ${lead} · ${ARENA_WIN} öldüren kazanır`;
+  el.classList.remove('hidden');
+}
+let arBotT = 0;
+function arenaTick(dt) {
+  if (!arena) return;
+  const p = player;
+  if (p.y < arena.y - 12 && p.hp > 0) arenaDeath();
+  if (net.role === 'guest') return;
+  clock = 60;
+  // tek başınayken (ya da az kişiyken) antrenman gölgeleri
+  arBotT -= dt; if (arBotT > 0) return; arBotT = 3;
+  const want = mates().length ? 0 : 2 + Math.min(3, arena.n);
+  const bots = ents.filter(e => e.arena && e.hp > 0);
+  for (let i = bots.length; i < want; i++) { const s = arenaSpawns(arena)[Math.random() * 6 | 0]; const e = spawnEnt(Math.random() < 0.3 ? 'spider' : 'shadow', s[0], s[1], s[2]); e.arena = true; e.maxHp = e.hp = 18; e.speed = 2.6; }
+  if (!want) for (const e of bots) e.hp = 0;
+}
+function renderArenaSel() {
+  let h = '<h1 style="font-size:min(34px,8vw)">⚔️ Savaş Arenası</h1><p>Kaç kişilik savaş?</p><div class="arrow">';
+  for (let i = 1; i <= 6; i++) h += `<button class="arbtn${arPick.n === i ? ' on' : ''}" data-n="${i}">${i === 1 ? '🧍 1<br><small>antrenman</small>' : `👥 ${i}<br><small>kişi</small>`}</button>`;
+  h += `</div><p>Arena boyutu: <b>${arenaSize(arPick.n) * 2 + 1} × ${arenaSize(arPick.n) * 2 + 1}</b> blok</p><p>Harita seç:</p><div class="armaps">`;
+  for (const [k, m] of Object.entries(ARENA_MAPS)) h += `<button class="armap${arPick.map === k ? ' on' : ''}" data-m="${k}"><b>${m.name}</b><small>${m.desc}</small></button>`;
+  h += `</div><button class="btn" id="arGo" style="background:#b02828">⚔️ Arenayı Kur ve Başla</button><button class="btn alt" id="arBack">⬅️ Geri</button>
+        <p style="font-size:13px;opacity:.85">Arena kurulunca ⏸️ → 👥 Arkadaşını Davet Et. Herkes demir kılıç, yay, ok ve zırhla başlar. Ölen arenada yeniden doğar.</p>`;
+  const el = $('arena'); el.innerHTML = h;
+  el.querySelectorAll('[data-n]').forEach(b => b.onclick = () => { arPick.n = +b.dataset.n; SFX.click(); renderArenaSel(); });
+  el.querySelectorAll('[data-m]').forEach(b => b.onclick = () => { arPick.map = b.dataset.m; SFX.click(); renderArenaSel(); });
+  $('arGo').onclick = () => startArena(arPick.n, arPick.map);
+  $('arBack').onclick = () => { hide('arena'); show('menu'); };
+}
+function openArenaSel() { initAudio(); hide('menu'); renderArenaSel(); show('arena'); }
+
 function p4Tick(dt) { if (net.role !== 'guest') mgHostTick(dt); mgRender(dt); giftFxTick(dt); }
 function p4Reset() { mg = null; mgClearObjs(); giftOn = false; for (const f of giftFxs) scene.remove(f.g); giftFxs.length = 0; $('mgbar').classList.add('hidden'); $('mgblind').classList.add('hidden'); }
 tapBtn('btnGames', () => openGames());
@@ -5903,7 +6053,7 @@ function ustaLoad(list) {
   }
 }
 
-window.G = { p4: { mgStart, mgEnd, get mg() { return mg; }, giveGift, openGames, friendInfo, continueFriend, get saveSlot() { return saveSlot; }, get giftOn() { return giftOn; }, set giftOn(v) { giftOn = v; } }, p3: { spawnBoss, rideHorse, mountUp, dismount, useRod, reelIn, get fish() { return fish; }, get mount() { return mount; }, petInteract, tameTry, useHoe, openTrade, merchantSpawn: () => { merchantT = 0; }, eat, placeBlock, bossReward, MERCHANT }, biomeAt, get wx() { return wx; }, blueprint, get settings() { return settings; }, applySettings, openChat, sendChat, openBigMap, closeBigMap, enterPhoto, exitPhoto, get mapTiles() { return mapTiles; }, get mus() { return mus; }, get photo() { return photo; }, vc, toggleMic, toggleSpk, get profile() { return profile; }, openProfile, closeProfile, get state() { return state; }, get player() { return player; }, get inv() { return inv; }, get ents() { return ents; },
+window.G = { ar: { get arena() { return arena; }, startArena, openArenaSel, arenaKill, arenaDeath, arenaTp, HOTBAR, ARENA_MAPS }, p4: { mgStart, mgEnd, get mg() { return mg; }, giveGift, openGames, friendInfo, continueFriend, get saveSlot() { return saveSlot; }, get giftOn() { return giftOn; }, set giftOn(v) { giftOn = v; } }, p3: { spawnBoss, rideHorse, mountUp, dismount, useRod, reelIn, get fish() { return fish; }, get mount() { return mount; }, petInteract, tameTry, useHoe, openTrade, merchantSpawn: () => { merchantT = 0; }, eat, placeBlock, bossReward, MERCHANT }, biomeAt, get wx() { return wx; }, blueprint, get settings() { return settings; }, applySettings, openChat, sendChat, openBigMap, closeBigMap, enterPhoto, exitPhoto, get mapTiles() { return mapTiles; }, get mus() { return mus; }, get photo() { return photo; }, vc, toggleMic, toggleSpk, get profile() { return profile; }, openProfile, closeProfile, get state() { return state; }, get player() { return player; }, get inv() { return inv; }, get ents() { return ents; },
   get clock() { return clock; }, set clock(v) { clock = v; }, get day() { return day; }, set day(v) { day = v; }, set selected(v) { selected = v; },
   renderer, scene, camera, update,
   net, netOn, mates, openInvite, joinGame, usta: { parseOrder, buildJob, ustaCommand, placeEgg, openUsta, renderUsta, UBUILD, GEN, nearBuilder, get fast() { return ustaSpeed === 'hizli'; }, set fast(v) { ustaSpeed = v ? 'hizli' : 'normal'; }, get speed() { return ustaSpeed; }, set speed(v) { ustaSpeed = v; } },
