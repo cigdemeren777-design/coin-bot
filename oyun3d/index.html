@@ -2653,7 +2653,7 @@ function update(dt) {
     }
     e.vx = tx * sp + e.kx; e.vz = tz * sp + e.kz;
     e.kx *= Math.max(0, 1 - dt * 6); e.kz *= Math.max(0, 1 - dt * 6);
-    moveBody(e, dt);
+    if (!e.fly) moveBody(e, dt);
     if (e.hitWall && (e.onGround || e.inWater || e.feetWater) && l > 0.01) {
       const v = ledgeJump(e, tx, tz, e.inWater || e.feetWater ? 2.2 : 1.05);
       if (v) e.vy = v;
@@ -4133,14 +4133,15 @@ function buildJob(sp, pl, fixed) {
 
 // ---------- Usta davranışı ----------
 const MAX_BUILDERS = 12;
-let ustaFast = localStorage.getItem('ustaHizli') === '1';
+let ustaSpeed = localStorage.getItem('ustaHiz') || (localStorage.getItem('ustaHizli') === '1' ? 'hizli' : 'normal');
+const jobRate = j => ustaSpeed === 'hizli' ? 6000 : ustaSpeed === 'yavas' ? 3 : clamp(j.ops.length / 35, 40, 700);
 const flyers = [];
 function ustaName(e) { return 'Usta ' + VNAMES[(e.variant || 0) % VNAMES.length]; }
 function ustaSay(e, t, from) { const msg = `👷 ${ustaName(e)}: ${t}`; if (from) sendTo(from, { t: 'umsg', text: msg }); else showMsg(msg); }
 function startNext(e) {
   if (e.job || !e.queue || !e.queue.length) return;
   e.job = e.queue.shift(); const j = e.job;
-  j.rate = ustaFast ? 6000 : clamp(j.ops.length / 35, 40, 700);
+  j.rate = jobRate(j);
 }
 function ustaCommand(cmd, from) {
   const e = ents.find(o => o.id === cmd.id && o.kind === 'builder'); if (!e) return;
@@ -4148,7 +4149,7 @@ function ustaCommand(cmd, from) {
   const sp = cmd.spec;
   if (sp.type === 'follow') { e.mode = 'follow'; ustaSay(e, 'Peşindeyim! 👣', from); return; }
   if (sp.type === 'stay') { e.mode = 'stay'; ustaSay(e, 'Burada bekliyorum ✋', from); return; }
-  if (sp.type === 'stop') { if (e.job) e.history = [...(e.history || []), e.job].slice(-3); e.job = null; e.queue = []; ustaSay(e, 'Tamam, durdum ⛔', from); return; }
+  if (sp.type === 'stop') { if (e.job) e.history = [...(e.history || []), e.job].slice(-3); e.job = null; e.queue = []; e.fly = false; ustaSay(e, 'Tamam, durdum ⛔', from); return; }
   if (sp.type === 'undo') {
     const h = e.history && e.history.pop(); if (!h || !h.undo.size) { ustaSay(e, 'Geri alınacak bir yapı yok.', from); return; }
     const ops = [...h.undo].map(([k, id]) => { const [x, y, z] = keyPos(k); return [x, y, z, id]; }).sort((a, b) => b[1] - a[1]);
@@ -4171,6 +4172,8 @@ function ustaCommand(cmd, from) {
 }
 function ustaJobTick(e, dt) {
   const j = e.job; if (!j) return;
+  if (ustaSpeed === 'yavas') { slowTick(e, j, dt); return; }
+  e.fly = false;
   j.t += dt; j.acc += dt * j.rate; j.tick -= dt;
   if (j.tick > 0) return; j.tick = 0.1;
   let budget = Math.floor(j.acc); j.acc -= budget; if (budget <= 0) return;
@@ -4195,14 +4198,61 @@ function ustaJobTick(e, dt) {
     if (last && last[3] && flyers.length < 8) { const m = new THREE.Mesh(boxGeoCache.fly || (boxGeoCache.fly = new THREE.BoxGeometry(0.3, 0.3, 0.3)), getPMat(BL[last[3]]?.color || 0xaaaaaa)); scene.add(m); flyers.push({ m, x0: e.x, y0: e.y + 1.3, z0: e.z, x1: last[0] + 0.5, y1: last[1] + 0.5, z1: last[2] + 0.5, t: 0 }); }
     j.stand = last ? [last[0], last[2]] : j.stand;
   }
-  if (j.i >= j.ops.length) {
-    if (!j.isUndo) e.history = [...(e.history || []), j].slice(-3);
-    const msg = j.isUndo ? `↩️ Geri aldım: ${j.name.replace(' (geri alma)', '')}` : `✅ ${j.name} bitti! (${j.undo.size} blok)`;
-    showMsg(`👷 ${ustaName(e)}: ${msg}`); netSend({ t: 'umsg', text: `👷 ${ustaName(e)}: ${msg}` }); SFX.craft();
-    e.job = null; startNext(e); if (!e.job && !e.queue.length && e.mode !== 'stay') e.mode = 'follow';
+  if (j.i >= j.ops.length) finishJob(e, j);
+}
+// yavaş mod: usta uçarak her bloğu tek tek koyar
+function nextSolid(j) {
+  while (j.i < j.ops.length) { const [x, y, z, id] = j.ops[j.i], cur = get(x, y, z); if (cur === id || cur === B.BEDROCK) { j.i++; continue; } return j.ops[j.i]; }
+  return null;
+}
+function slowTick(e, j, dt) {
+  e.fly = true; e.vy = 0; e.vx = e.vz = 0;
+  j.tick -= dt; if (j.atk > 0) j.atk -= dt;
+  // önce kazı işleri (hava blokları) hızlıca, ama yine de birer birer
+  let o = nextSolid(j);
+  if (o && o[3] === 0) {
+    // kazı: usta alanın üstünde süzülür, toprağı saniyede ~40 blok temizler
+    const hx = o[0] + 0.5 - e.x, hy = o[1] + 2.5 - e.y, hz = o[2] + 0.5 - e.z, hd = Math.hypot(hx, hy, hz);
+    if (hd > 2) { const k = Math.min(1, 3.5 * dt / hd); e.x += hx * k; e.y += hy * k; e.z += hz * k; }
+    j.acc = Math.min((j.acc || 0) + dt * 40, 12); const l = [];
+    while (o && o[3] === 0 && j.acc >= 1) {
+      j.acc--; const [x, y, z] = o, pk = posKey(x, y, z), cur = get(x, y, z);
+      if (!j.undo.has(pk)) j.undo.set(pk, cur);
+      net.applying = true; setBlock(x, y, z, 0); net.applying = false; l.push(x, y, z, 0); j.i++;
+      if (Math.random() < 0.15) burstBlock(x, y, z, BL[cur]?.color || 0x888888, 3);
+      o = nextSolid(j);
+    }
+    if (l.length) netSend({ t: 'bb', l });
+    return;
+  }
+  if (!o) { finishJob(e, j); return; }
+  const [x, y, z, id] = o, cx = x + 0.5, cz = z + 0.5;
+  let hx = e.x - cx, hz = e.z - cz; const hl = Math.hypot(hx, hz) || 1; hx /= hl; hz /= hl;
+  const tx = cx + hx * 1.6, ty = y + 1.3, tz = cz + hz * 1.6;
+  const dx = tx - e.x, dy = ty - e.y, dz = tz - e.z, d = Math.hypot(dx, dy, dz), sp = 3.5;
+  if (d > 0.15) { const k = Math.min(1, sp * dt / d); e.x += dx * k; e.y += dy * k; e.z += dz * k; e.walk += dt * 4; }
+  let yy = Math.atan2(cx - e.x, cz - e.z) - e.yaw; yy = Math.atan2(Math.sin(yy), Math.cos(yy)); e.yaw += yy * Math.min(1, dt * 8);
+  if (d < 1.1 && j.tick <= 0) {
+    j.tick = 0.35;
+    if (SOLID[id] && overlapsBody(x, y, z, player) && (o[4] = (o[4] || 0) + 1) < 25) { j.ops.push(o); j.i++; return; }
+    const pk = posKey(x, y, z), cur = get(x, y, z);
+    if (!j.undo.has(pk)) j.undo.set(pk, cur);
+    net.applying = true; setBlock(x, y, z, id); net.applying = false; netSend({ t: 'bb', l: [x, y, z, id] }); j.i++;
+    if (id === B.CHEST && !chests.has(pk)) { chests.set(pk, { ...(j.chests.get(pk) || {}) }); netSend({ t: 'chest', k: pk, items: chests.get(pk) }); }
+    if (SOLID[id] && overlapsBody(x, y, z, player)) unstick(player);
+    hammerSnd(at(e)); e.atkT = 0.3; j.stand = [x, z];
   }
 }
+function finishJob(e, j) {
+  e.fly = false;
+  if (!j.isUndo) e.history = [...(e.history || []), j].slice(-3);
+  const msg = j.isUndo ? `↩️ Geri aldım: ${j.name.replace(' (geri alma)', '')}` : `✅ ${j.name} bitti! (${j.undo.size} blok)`;
+  showMsg(`👷 ${ustaName(e)}: ${msg}`); netSend({ t: 'umsg', text: `👷 ${ustaName(e)}: ${msg}` }); SFX.craft();
+  e.job = null; startNext(e); if (!e.job && !e.queue.length && e.mode !== 'stay') e.mode = 'follow';
+  if (!e.job) { const s = surfaceAt(Math.floor(e.x), Math.floor(e.z)); if (e.y > s.y + 0.5) e.vy = 0; }
+}
 function builderAI(e, dt, tp) {
+  if (e.fly) { e.angry = e.atkT > 0 ? 1 : 0; if (e.atkT > 0) e.atkT -= dt; return [0, 0, 0]; }
   e.angry = e.atkT > 0 ? 1 : 0; if (e.atkT > 0) e.atkT -= dt;
   let gx, gz, near = 4, sp = 3.2;
   const j = e.job;
@@ -4283,7 +4333,7 @@ function renderUsta() {
   let h = `<h2>👷 ${ustaName(e)} — Ne yapayım?</h2><div id="invline">${st}</div>`;
   h += `<div class="utext"><input id="uText" maxlength="80" placeholder="✍️ İstediğini yaz: büyük taş şato, 10 katlı gökdelen…" autocomplete="off"><button id="uGo">Yap</button></div>`;
   h += `<div class="uex">${['dev altın piramit', 'kırmızı tuğla büyük ev', 'cam gökdelen ve kule', 'korsan gemisi', 'hastane', 'MERHABA', '❤️'].map(x => `<span>${x}</span>`).join('')}</div>`;
-  h += `<div class="row2"><label>🧱 Malzeme: <select id="uMat">${MATS().map(([v, n]) => `<option value="${v}"${String(uMat) === String(v) ? ' selected' : ''}>${n}</option>`).join('')}</select></label><button id="uFast" class="${ustaFast ? 'on' : ''}">⚡ Hızlı ${ustaFast ? 'Açık' : 'Kapalı'}</button></div>`;
+  h += `<div class="row2"><label>🧱 Malzeme: <select id="uMat">${MATS().map(([v, n]) => `<option value="${v}"${String(uMat) === String(v) ? ' selected' : ''}>${n}</option>`).join('')}</select></label></div><div class="row2">${[['yavas', '🐢 Yavaş (uçarak tek tek)'], ['normal', '🔨 Normal'], ['hizli', '⚡ Hızlı']].map(([k, n]) => `<button data-hz="${k}" class="${ustaSpeed === k ? 'on' : ''}">${n}</button>`).join('')}</div>`;
   h += '<div class="tabs">' + [['hepsi', '📋 Hepsi'], ...Object.entries(UCAT)].map(([k, n]) => `<button data-c="${k}" class="${uCat === k ? 'on' : ''}">${k === 'hepsi' ? n : n.split(' ')[0]}</button>`).join('') + '</div>';
   let lastCat = null;
   UBUILD.forEach((u, i) => {
@@ -4303,7 +4353,7 @@ function renderUsta() {
     ustaOrder(sp);
   });
   $('uMat').onchange = ev => { uMat = ev.target.value; };
-  $('uFast').onclick = () => { ustaFast = !ustaFast; localStorage.setItem('ustaHizli', ustaFast ? '1' : '0'); for (const o of ents) if (o.kind === 'builder' && o.job) o.job.rate = ustaFast ? 6000 : clamp(o.job.ops.length / 35, 40, 700); renderUsta(); };
+  el.querySelectorAll('button[data-hz]').forEach(b => b.onclick = () => { ustaSpeed = b.dataset.hz; localStorage.setItem('ustaHiz', ustaSpeed); for (const o of ents) if (o.kind === 'builder' && o.job) o.job.rate = jobRate(o.job); SFX.click(); renderUsta(); });
   const go = () => { const v = $('uText').value; const list = parseOrder(v); if (!list.length) { SFX.deny(); return; } if (uMat !== 'auto') for (const sp of list) if (sp.mat === undefined) sp.mat = +uMat; ustaOrder(list.length === 1 ? list[0] : { type: 'multi', list }); };
   $('uGo').onclick = go; $('uText').onkeydown = ev => { if (ev.key === 'Enter') go(); };
   el.querySelectorAll('.uex span').forEach(s => s.onclick = () => { $('uText').value = s.textContent; $('uText').focus(); });
@@ -4330,7 +4380,7 @@ function ustaLoad(list) {
 window.G = { get state() { return state; }, get player() { return player; }, get inv() { return inv; }, get ents() { return ents; },
   get clock() { return clock; }, set clock(v) { clock = v; }, get day() { return day; }, set selected(v) { selected = v; },
   renderer, scene, camera, update,
-  net, netOn, mates, openInvite, joinGame, usta: { parseOrder, buildJob, ustaCommand, placeEgg, openUsta, renderUsta, UBUILD, GEN, nearBuilder, get fast() { return ustaFast; }, set fast(v) { ustaFast = v; } },
+  net, netOn, mates, openInvite, joinGame, usta: { parseOrder, buildJob, ustaCommand, placeEgg, openUsta, renderUsta, UBUILD, GEN, nearBuilder, get fast() { return ustaSpeed === 'hizli'; }, set fast(v) { ustaSpeed = v ? 'hizli' : 'normal'; }, get speed() { return ustaSpeed; }, set speed(v) { ustaSpeed = v; } },
   get villages() { return villages; }, chunkMap, structuresNear, regionInfo, nearestStructure, heightAt, get chests() { return chests; }, get gameMode() { return gameMode; }, HOTBAR, manageVillages, get crops() { return crops; }, get tradeWith() { return tradeWith; }, PROF, RECIPES, openTrade, trySleep, refreshPanel,
   fpModels, held, igniteTNT, primed, explode, renderCraft, drops, updateDrops, hardnessOf: hardness, weaponDmg, jumpTap, openBag, openChest, fireGun, fireBow, reloadGun, projectiles, posKey, keyPos, surfaceAt, streamChunks, saveInfo, diffList, findSpawn, damage, buildChunk, giveWeapon, MAG,
   newGame, continueGame, saveGame, placeBlock, breakBlock, get, setBlock, raycast, eyePos, lookDir, toggleCraft, doCraft, eat, spawnEnt, B, input };
