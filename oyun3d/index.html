@@ -56,6 +56,14 @@
 
   #craft { position: fixed; left: 50%; top: 50%; transform: translate(-50%,-50%); width: min(420px, 94vw); max-height: 86vh; overflow-y: auto;
            background: rgba(35,25,12,.95); border: 3px solid #c9a040; border-radius: 14px; padding: 12px 14px; box-sizing: border-box; }
+  .xclose { position: sticky; top: 0; float: right; width: 36px; height: 36px; margin: -4px -6px 0 0; background: #d32f2f; border: 2px solid #ffb4b4; border-radius: 9px;
+            color: #fff; font: bold 22px/32px system-ui; text-align: center; cursor: pointer; z-index: 3; box-shadow: 0 2px 6px rgba(0,0,0,.5); }
+  .xclose:hover { background: #f44336; }
+  .tabs { display: flex; flex-wrap: wrap; gap: 4px; justify-content: center; margin: 6px 0; }
+  .tabs button { font: 18px system-ui; padding: 4px 8px; border-radius: 8px; border: 2px solid #6a5a30; background: rgba(255,255,255,.06); color: #fff; cursor: pointer; }
+  .tabs button:first-child { font-size: 13px; font-weight: bold; }
+  .tabs button.on { border-color: #ffd040; background: rgba(255,208,64,.25); }
+  .cathead { margin: 10px 0 2px; padding: 4px 8px; font: bold 14px system-ui; color: #ffd040; background: linear-gradient(90deg, rgba(201,160,64,.35), rgba(201,160,64,0)); border-left: 4px solid #c9a040; border-radius: 4px; }
   #craft h2 { margin: 0 0 8px; text-align: center; color: #ffd040; font-size: 20px; }
   .rec { display: flex; align-items: center; gap: 10px; padding: 7px; margin: 5px 0; background: rgba(255,255,255,.06); border-radius: 8px; }
   .rec .ic { width: 34px; height: 34px; background-size: cover; image-rendering: pixelated; font-size: 26px; text-align: center; line-height: 34px; flex: none; }
@@ -215,7 +223,7 @@ function fbm(x, z, s) { let t = 0, amp = 1, f = 1, n = 0; for (let i = 0; i < 4;
 const T = { GRASS_TOP: 0, GRASS_SIDE: 1, DIRT: 2, ROCK: 3, LOG_SIDE: 4, LOG_TOP: 5, LEAVES: 6, SAND: 7, PLANKS: 8, STONE: 9,
             FIRE_SIDE: 10, FIRE_TOP: 11, WATER: 12, BUSH: 13, BEDROCK: 14, LANTERN: 15, GLASS: 16, BRICK: 17,
             TALLGRASS: 18, FLOWER_R: 19, FLOWER_Y: 20, PATH_TOP: 21, FARM_TOP: 22, WHEAT: 23, WHEAT_YOUNG: 24, BED_TOP: 25, BED_SIDE: 26,
-            DOOR_LO: 27, DOOR_HI: 28, SHELF: 29, TABLE_TOP: 30, TABLE_SIDE: 31, BARREL_SIDE: 32, BARREL_TOP: 33, IRON_ORE: 34, DIAMOND_ORE: 35, CHEST_SIDE: 36, CHEST_TOP: 37 };
+            DOOR_LO: 27, DOOR_HI: 28, SHELF: 29, TABLE_TOP: 30, TABLE_SIDE: 31, BARREL_SIDE: 32, BARREL_TOP: 33, IRON_ORE: 34, DIAMOND_ORE: 35, CHEST_SIDE: 36, CHEST_TOP: 37, TNT_SIDE: 38, TNT_TOP: 39 };
 const atlas = document.createElement('canvas'); atlas.width = 128; atlas.height = 128;
 const actx2 = atlas.getContext('2d');
 const c255 = v => clamp(Math.round(v), 0, 255);
@@ -300,6 +308,9 @@ const rockC = (r) => r() < 0.07 ? vary([92, 92, 98], r, 10) : vary([128, 128, 13
     return (x, y, r) => { for (const [a, b] of sp) if (Math.abs(x - a) < 1.3 && Math.abs(y - b) < 1.1) return vary(col, r, 26); return rockC(r); }; };
   paint(T.IRON_ORE, ore(301, [214, 160, 112], 7)); paint(T.DIAMOND_ORE, ore(302, [96, 226, 236], 6)); }
 paint(T.CHEST_SIDE, (x, y, r) => (x === 0 || x === 15 || y === 0 || y === 15 || y === 6) ? vary([80, 54, 30], r, 10) : (x >= 6 && x <= 9 && y >= 5 && y <= 8) ? [200, 200, 210] : vary([156, 110, 60], r, 16));
+{ const TL = ['..###.#..#.###..', '...#..##.#..#...', '...#..#.##..#...', '...#..#..#..#...'];
+  paint(T.TNT_SIDE, (x, y, r) => y >= 5 && y <= 10 ? (y >= 6 && y <= 9 && TL[y - 6][x] === '#' ? [25, 25, 25] : vary([232, 228, 220], r, 12)) : x % 4 === 3 ? vary([140, 26, 20], r, 14) : vary([206, 44, 34], r, 22));
+  paint(T.TNT_TOP, (x, y, r) => { const d = Math.hypot(x - 7.5, y - 7.5); return d < 1.6 ? [30, 26, 22] : d < 3 ? vary([120, 100, 70], r, 10) : (x % 4 === 3 || y % 4 === 3) ? vary([150, 40, 30], r, 10) : vary([206, 186, 140], r, 14); }); }
 paint(T.CHEST_TOP, (x, y, r) => (x === 0 || x === 15 || y === 0 || y === 15) ? vary([80, 54, 30], r, 10) : vary([150, 104, 56], r, 14));
 paint(T.BED_SIDE, (x, y, r) => y < 6 ? vary([180, 42, 48], r, 18) : y < 8 ? vary([236, 234, 226], r, 8) : (x < 2 || x > 13) ? vary([96, 66, 40], r, 10) : vary([168, 126, 76], r, 16));
 // Hareketli su dokusu (ayrı, tekrar eden doku)
@@ -318,7 +329,7 @@ const waterCanvas = document.createElement('canvas'); waterCanvas.width = waterC
 const B = { AIR: 0, GRASS: 1, DIRT: 2, ROCK: 3, LOG: 4, LEAVES: 5, SAND: 6, PLANKS: 7, STONE: 8, CAMPFIRE: 9, WATER: 10,
             BUSH: 11, BEDROCK: 12, LANTERN: 13, GLASS: 14, BRICK: 15,
             TALLGRASS: 16, FLOWER_R: 17, FLOWER_Y: 18, PATH: 19, FARMLAND: 20, WHEAT: 21, WHEAT_YOUNG: 22, BED: 23,
-            DOOR_LO: 24, DOOR_HI: 25, DOOR_A_LO: 26, DOOR_A_HI: 27, DOOR_B_LO: 28, DOOR_B_HI: 29, SHELF: 30, TABLE: 31, BARREL: 32, IRON_ORE: 33, DIAMOND_ORE: 34, CHEST: 35 };
+            DOOR_LO: 24, DOOR_HI: 25, DOOR_A_LO: 26, DOOR_A_HI: 27, DOOR_B_LO: 28, DOOR_B_HI: 29, SHELF: 30, TABLE: 31, BARREL: 32, IRON_ORE: 33, DIAMOND_ORE: 34, CHEST: 35, TNT: 36 };
 const BL = [];
 const def = (id, o) => { BL[id] = o; };
 def(B.GRASS,    { name: 'Çimen',  side: T.GRASS_SIDE, top: T.GRASS_TOP, bottom: T.DIRT, hard: 0.6, drop: B.DIRT, color: 0x5ca840 });
@@ -356,6 +367,7 @@ def(B.TABLE,    { name: 'Masa', side: T.TABLE_SIDE, top: T.TABLE_TOP, bottom: T.
 def(B.BARREL,   { name: 'Fıçı', side: T.BARREL_SIDE, top: T.BARREL_TOP, bottom: T.BARREL_TOP, hard: 1.0, tool: 'axe', drop: B.PLANKS, color: 0x8c6038 });
 def(B.IRON_ORE,  { name: 'Demir Cevheri', all: T.IRON_ORE, hard: 5, tool: 'pick', drop: 'ironore', dropN: 1, color: 0xc8a080 });
 def(B.DIAMOND_ORE, { name: 'Elmas Cevheri', all: T.DIAMOND_ORE, hard: 7, tool: 'pick', drop: 'diamond', dropN: 1, color: 0x60e0ec });
+def(B.TNT,      { name: 'TNT', side: T.TNT_SIDE, top: T.TNT_TOP, bottom: T.TNT_TOP, hard: 0.2, color: 0xc83020 });
 def(B.CHEST,    { name: 'Sandık', side: T.CHEST_SIDE, top: T.CHEST_TOP, bottom: T.CHEST_TOP, hard: 1.0, tool: 'axe', color: 0x9c6e3c });
 const DOOR_LOW = { [B.DOOR_LO]: 1, [B.DOOR_A_LO]: 1, [B.DOOR_B_LO]: 1 }, DOOR_HIGH = { [B.DOOR_HI]: 1, [B.DOOR_A_HI]: 1, [B.DOOR_B_HI]: 1 };
 const isDoor = id => !!(DOOR_LOW[id] || DOOR_HIGH[id]);
@@ -365,19 +377,19 @@ function tileOf(id, f) { const b = BL[id]; if (b.all !== undefined) return b.all
 const DEFAULT_HOTBAR = [B.DIRT, B.SAND, B.STONE, B.BRICK, B.LOG, B.PLANKS, B.GLASS, B.LEAVES, B.CAMPFIRE, B.LANTERN];
 const HOTBAR = DEFAULT_HOTBAR.slice(); // envanterden değiştirilebilir; 'bow' ve 'gun' de konabilir
 // hayatta kalma modunda elde edilip konabilen bloklar; yaratıcı modda hepsi
-const BLOCK_ITEMS = [B.DIRT, B.SAND, B.STONE, B.BRICK, B.LOG, B.PLANKS, B.GLASS, B.LEAVES, B.CAMPFIRE, B.LANTERN, B.CHEST, B.DOOR_LO];
-const CREATIVE_BLOCKS = [B.GRASS, B.DIRT, B.SAND, B.ROCK, B.STONE, B.BRICK, B.LOG, B.PLANKS, B.LEAVES, B.GLASS, B.LANTERN, B.CAMPFIRE, B.CHEST, B.DOOR_LO,
+const BLOCK_ITEMS = [B.DIRT, B.SAND, B.STONE, B.BRICK, B.LOG, B.PLANKS, B.GLASS, B.LEAVES, B.CAMPFIRE, B.LANTERN, B.CHEST, B.DOOR_LO, B.TNT];
+const CREATIVE_BLOCKS = [B.TNT, B.GRASS, B.DIRT, B.SAND, B.ROCK, B.STONE, B.BRICK, B.LOG, B.PLANKS, B.LEAVES, B.GLASS, B.LANTERN, B.CAMPFIRE, B.CHEST, B.DOOR_LO,
   B.SHELF, B.TABLE, B.BARREL, B.BED, B.PATH, B.FARMLAND, B.WHEAT, B.BUSH, B.TALLGRASS, B.FLOWER_R, B.FLOWER_Y, B.IRON_ORE, B.DIAMOND_ORE, B.WATER, B.BEDROCK];
 // ele alınabilen aletler ve silahlar (çubuğa / envantere konur)
 const WEAPONS = { sword: { icon: '🗡️', name: 'Kılıç' }, ironsword: { icon: '⚔️', name: 'Demir Kılıç' }, diasword: { icon: '💠', name: 'Elmas Kılıç' },
                   pick: { icon: '⛏️', name: 'Kazma' }, ironpick: { icon: '⛏️', name: 'Demir Kazma', tag: 'Fe' }, axe: { icon: '🪓', name: 'Balta' },
-                  bow: { icon: '🏹', name: 'Yay' }, gun: { icon: '🔫', name: 'Tabanca' } };
+                  bow: { icon: '🏹', name: 'Yay' }, gun: { icon: '🔫', name: 'Tabanca' }, lighter: { icon: '🔥', name: 'Çakmak' } };
 const FOOD = { berry: { icon: '🫐', name: 'Meyve' }, meat: { icon: '🥩', name: 'Çiğ Et' }, cooked: { icon: '🍖', name: 'Pişmiş Et' },
                wheat: { icon: '🌾', name: 'Buğday' }, bread: { icon: '🍞', name: 'Ekmek' },
-               ironore: { icon: '🪨', name: 'Demir Cevheri' }, iron: { icon: '🔩', name: 'Demir' }, diamond: { icon: '💎', name: 'Elmas' }, arrow: { icon: '🪶', name: 'Ok' } };
+               ironore: { icon: '🪨', name: 'Demir Cevheri' }, iron: { icon: '🔩', name: 'Demir' }, diamond: { icon: '💎', name: 'Elmas' }, arrow: { icon: '🪶', name: 'Ok' }, gunpowder: { icon: '💥', name: 'Barut' } };
 const TOOL_NAME = { pick: '⛏️ Kazma', axe: '🪓 Balta', sword: '🗡️ Kılıç', ironpick: '⛏️ Demir Kazma', ironsword: '⚔️ Demir Kılıç', diasword: '💠 Elmas Kılıç',
-                    bow: '🏹 Yay', gun: '🔫 Tabanca', armor1: '🛡️ Demir Zırh', armor2: '💎 Elmas Zırh' };
-const NO_TOOLS = () => ({ pick: false, axe: false, sword: false, ironpick: false, ironsword: false, diasword: false, bow: false, gun: false, armor1: false, armor2: false });
+                    bow: '🏹 Yay', gun: '🔫 Tabanca', lighter: '🔥 Çakmak', armor1: '🛡️ Demir Zırh', armor2: '💎 Elmas Zırh' };
+const NO_TOOLS = () => ({ pick: false, axe: false, sword: false, ironpick: false, ironsword: false, diasword: false, bow: false, gun: false, lighter: false, armor1: false, armor2: false });
 const itemLabel = k => BL[k] && !isNaN(k) ? BL[k].name : FOOD[k] ? `${FOOD[k].icon} ${FOOD[k].name}` : k;
 
 // Simgeler (envanter için)
@@ -758,7 +770,15 @@ const bowModel = new THREE.Group(); {
   bowModel.add(new THREE.Line(sg, new THREE.LineBasicMaterial({ color: 0xeeeeee })));
   bowModel.rotation.z = 0.3; bowModel.position.set(0.02, 0.0, -0.12);
 }
-const fpModels = { gun: gunModel, bow: bowModel, sword: makeSword('stone'), ironsword: makeSword('iron'), diasword: makeSword('diamond'), pick: makePick('stone'), ironpick: makePick('iron'), axe: makeAxe('stone') };
+const lighterModel = new THREE.Group(); {
+  const steel = std(0xb8bcc4, 1, 0.25), flint = std(0x3a3632, 0.1, 0.6), ring = std(0x6a6e76, 0.95, 0.3);
+  const tor = new THREE.Mesh(new THREE.TorusGeometry(0.045, 0.011, 8, 20, Math.PI * 1.5), steel); tor.rotation.set(0, Math.PI / 2, 0.8); tor.position.set(0, 0.06, -0.02); lighterModel.add(tor);
+  bx(lighterModel, steel, 0.02, 0.012, 0.11, 0, 0.012, -0.03); bx(lighterModel, ring, 0.024, 0.02, 0.02, 0, 0.012, 0.03);
+  const fs = new THREE.Mesh(new THREE.DodecahedronGeometry(0.035, 0), flint); fs.position.set(-0.06, 0.03, -0.08); fs.scale.set(1, 0.7, 1.3); lighterModel.add(fs);
+  const fl = new THREE.Mesh(new THREE.SphereGeometry(0.03, 8, 6), new THREE.MeshBasicMaterial({ map: flashTex, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false })); fl.position.set(-0.03, 0.05, -0.1); fl.visible = false; lighterModel.add(fl); lighterModel.userData.flame = fl;
+  lighterModel.position.set(0.04, 0.0, -0.2); lighterModel.rotation.set(0.2, 0.3, 0);
+}
+const fpModels = { lighter: lighterModel, gun: gunModel, bow: bowModel, sword: makeSword('stone'), ironsword: makeSword('iron'), diasword: makeSword('diamond'), pick: makePick('stone'), ironpick: makePick('iron'), axe: makeAxe('stone') };
 for (const k in fpModels) { fpModels[k].visible = false; held.add(fpModels[k]); }
 held.visible = false; // oyun başlayınca görünür
 let heldId = -1;
@@ -1477,7 +1497,7 @@ KINDS.spider = { hw: 0.6, h: 0.85, hp: 16, build(g, m, e) {
   for (let i = 0; i < 4; i++) for (const sx of [-1, 1]) { const L = part(g, m, 1.0, 0.08, 0.08, 0x1e1a16, sx * 0.62, 0.45, 0.55 - i * 0.28); L.rotation.z = sx * -0.45; e.legs.push(L); }
 } };
 const MONSTER = { shadow: 1, raider: 1, spider: 1 };
-const LOOT = { raider: () => ({ arrow: 2 + (Math.random() * 4 | 0), iron: Math.random() < 0.4 ? 1 : 0 }), spider: () => ({ arrow: Math.random() < 0.5 ? 2 : 0 }), golem: () => ({ iron: 4 }) };
+const LOOT = { shadow: () => ({ gunpowder: 1 + (Math.random() * 2 | 0) }), raider: () => ({ arrow: 2 + (Math.random() * 4 | 0), iron: Math.random() < 0.4 ? 1 : 0 }), spider: () => ({ arrow: Math.random() < 0.5 ? 2 : 0, gunpowder: Math.random() < 0.6 ? 1 : 0 }), golem: () => ({ iron: 4 }) };
 const ANIMAL_TARGET = { rabbit: 8, boar: 5, deer: 5, chicken: 8 };
 const FLEE = { rabbit: { r: 6, sp: 4.4 }, deer: { r: 10, sp: 5.4 }, chicken: { r: 2.5, sp: 2.6 } };
 const WANDER = { rabbit: 1.6, boar: 1.1, deer: 1.2, chicken: 0.9 };
@@ -1543,6 +1563,7 @@ function newGame(data, mode) {
   ents.forEach(removeEnt); ents = [];
   particles.forEach(p => scene.remove(p.m)); particles.length = 0;
   projectiles.forEach(q => scene.remove(q.m)); projectiles.length = 0;
+  primed.forEach(q => scene.remove(q.m)); primed.length = 0; shakeT = 0;
   drops.forEach(d => scene.remove(d.m)); drops.length = 0;
   clearWorld(); pendingClose.length = 0;
   seed = data ? data.seed : Math.floor(Math.random() * 1e9);
@@ -1564,7 +1585,7 @@ function newGame(data, mode) {
     Object.assign(inv, data.inv); clock = data.clock; day = data.day;
     if (Array.isArray(data.hotbar) && data.hotbar.length === 10) HOTBAR.splice(0, 10, ...data.hotbar.filter(h => typeof h === 'number' || WEAPONS[h]));
     while (HOTBAR.length < 10) HOTBAR.push(B.DIRT);
-    if (!data.hotbar) for (const w of ['pick', 'ironpick', 'axe', 'sword', 'ironsword', 'diasword', 'bow', 'gun']) if (player.tools[w]) giveWeapon(w, true);
+    if (!data.hotbar) for (const w of ['pick', 'ironpick', 'axe', 'sword', 'ironsword', 'diasword', 'bow', 'gun', 'lighter']) if (player.tools[w]) giveWeapon(w, true);
     loadAround(player.x, player.z, 4);
     showMsg(data.v >= 3 ? `💾 Kayıt yüklendi: ${day}. gün` : `💾 Eski kayıt yüklendi: ${day}. gün (dünya artık sonsuz!)`);
   } else {
@@ -1657,6 +1678,64 @@ function burstBlock(x, y, z, color, n = 10) {
 const pmats = {};
 function getPMat(c) { return pmats[c] || (pmats[c] = new THREE.MeshLambertMaterial({ color: c })); }
 
+// ---------- TNT ve patlama ----------
+const primed = [];
+const tntMatBase = () => new THREE.MeshLambertMaterial({ map: atlasTex, emissive: 0xffffff, emissiveIntensity: 0 });
+const tntGeo = (() => { const g = new THREE.BoxGeometry(0.98, 0.98, 0.98), uv = g.attributes.uv, fm = [0, 0, 3, 2, 0, 0]; for (let f = 0; f < 6; f++) { const t = tileOf(B.TNT, fm[f]), u0 = (t % 8) / 8, v0 = 1 - (Math.floor(t / 8) + 1) / 8; for (let k = 0; k < 4; k++) uv.setXY(f * 4 + k, u0 + (k % 2) / 8, v0 + (k < 2 ? 1 : 0) / 8); } return g; })();
+function igniteTNT(x, y, z, fuse = 2, ghost = false) {
+  if (!ghost) { setBlock(x, y, z, B.AIR); netSend({ t: 'prime', x, y, z, f: fuse }); }
+  const m = new THREE.Mesh(tntGeo, tntMatBase()); scene.add(m);
+  primed.push({ m, x: x + 0.5, y, z: z + 0.5, vy: 2.5, t: fuse, ghost, hiss: 0 });
+  noise(0.3, 0.2, 4000, 0, 'highpass', at(x + 0.5, y + 0.5, z + 0.5));
+}
+function updatePrimed(dt) {
+  for (let i = primed.length - 1; i >= 0; i--) {
+    const q = primed[i]; q.t -= dt; q.hiss -= dt;
+    q.vy -= 20 * dt; const ny = q.y + q.vy * dt;
+    if (q.vy < 0 && solidAt(Math.floor(q.x), Math.floor(ny), Math.floor(q.z))) { q.y = Math.floor(ny) + 1; q.vy = 0; } else q.y = ny;
+    const fl = Math.sin(q.t * (q.t < 0.7 ? 40 : 16)) > 0 ? 0.85 : 0; q.m.material.emissiveIntensity = fl; // yanıp söner
+    const sc = 1 + Math.max(0, 0.5 - q.t) * 0.3; q.m.scale.setScalar(sc);
+    q.m.position.set(q.x, q.y + 0.49, q.z);
+    if (q.hiss <= 0) { q.hiss = 0.25; noise(0.22, 0.09, 5000, 0, 'highpass', at(q.x, q.y + 0.5, q.z)); if (Math.random() < 0.8) burstBlock(q.x - 0.5, q.y + 0.6, q.z - 0.5, 0xffcc55, 1); }
+    if (q.t <= 0) { scene.remove(q.m); q.m.material.dispose(); primed.splice(i, 1); if (!q.ghost) explode(q.x, q.y + 0.5, q.z, 3.3); }
+  }
+}
+const boomLight = new THREE.PointLight(0xffb060, 0, 26, 1.4); scene.add(boomLight);
+let shakeT = 0;
+function boomFx(cx, cy, cz, r) {
+  const d = at(cx, cy, cz);
+  noise(1.6, 0.9, 260, 0, 'lowpass', d); noise(0.5, 0.6, 1400, 0, 'lowpass', d); tone(55, 1.2, 'sine', 0.6, -30, 0, d); noise(2.5, 0.12, 900, 0.3, 'bandpass', d, 0.5);
+  boomLight.position.set(cx, cy + 1, cz); boomLight.intensity = 14;
+  const dist = Math.hypot(player.x - cx, player.z - cz); shakeT = Math.max(shakeT, clamp(1 - dist / 30, 0, 1) * 0.6);
+  for (let i = 0; i < 26; i++) burstBlock(cx - 0.5 + rand(-r, r) * 0.6, cy - 0.5 + rand(-1, r * 0.6), cz - 0.5 + rand(-r, r) * 0.6, [0xffd27a, 0xff8a30, 0x5a5a5a, 0x8a6a4a][i % 4], 2);
+  for (let i = 0; i < 14; i++) { // duman bulutları
+    const m = new THREE.Mesh(boxGeoCache.smoke || (boxGeoCache.smoke = new THREE.SphereGeometry(0.6, 8, 6)), new THREE.MeshLambertMaterial({ color: i < 4 ? 0xffa040 : 0x6a6a6a, transparent: true, opacity: 0.85, emissive: i < 4 ? 0x803000 : 0, depthWrite: false }));
+    m.position.set(cx + rand(-r, r) * 0.7, cy + rand(-0.5, 1.5), cz + rand(-r, r) * 0.7); m.scale.setScalar(rand(0.6, 1.4)); scene.add(m);
+    fx.push({ o: m, life: rand(1.2, 2.4), max: 2.4, grow: rand(0.8, 1.6), rise: rand(0.6, 1.6) });
+  }
+}
+function boomHurt(cx, cy, cz, r) {
+  const p = player, dx = p.x - cx, dy = p.y + 0.9 - cy, dz = p.z - cz, d = Math.hypot(dx, dy, dz), R = r * 2.2;
+  if (d < R) { damage(Math.round(60 * (1 - d / R))); p.kx = dx / (d || 1) * 16 * (1 - d / R); p.kz = dz / (d || 1) * 16 * (1 - d / R); p.vy = Math.max(p.vy, 8 * (1 - d / R)); if (p.hp <= 0) showMsg('💥 TNT patlamasında öldün!'); }
+}
+function explode(cx, cy, cz, r = 3.3) {
+  const R = Math.ceil(r), bx0 = Math.floor(cx), by0 = Math.floor(cy), bz0 = Math.floor(cz);
+  for (let x = bx0 - R; x <= bx0 + R; x++) for (let y = by0 - R; y <= by0 + R; y++) for (let z = bz0 - R; z <= bz0 + R; z++) {
+    if (Math.hypot(x + 0.5 - cx, y + 0.5 - cy, z + 0.5 - cz) > r + hash3(x, y, z, 91) * 0.8 - 0.4) continue;
+    const id = get(x, y, z);
+    if (!id || id === B.BEDROCK || id === B.WATER || id === B.CHEST) continue;
+    if (id === B.TNT) { igniteTNT(x, y, z, rand(0.4, 0.9)); continue; } // zincirleme patlama
+    if (isDoor(id)) { setBlock(x, y, z, B.AIR); continue; }
+    setBlock(x, y, z, B.AIR);
+    if (!creative() && Math.random() < 0.3 && !CROSS[id] && BL[id].drop !== 'none' && !FOOD[BL[id].drop]) { const dd = BL[id].drop ?? id; if (inv[dd] !== undefined) spawnDrop(x, y, z, dd); }
+  }
+  boomFx(cx, cy, cz, r); boomHurt(cx, cy, cz, r);
+  netSend({ t: 'boom', x: cx, y: cy, z: cz, r });
+  if (net.role !== 'guest') for (const e of ents) {
+    const dx = e.x - cx, dz = e.z - cz, d = Math.hypot(dx, e.y + e.h / 2 - cy, dz), RR = r * 2.2;
+    if (d < RR) damageEnt(e, Math.round(50 * (1 - d / RR)), dx / (d || 1) * 12, dz / (d || 1) * 12);
+  }
+}
 // ---------- Yere düşen bloklar: küçük dönen küp, yaklaşınca çantaya girer ----------
 const drops = [], dropGeo = {};
 function dropGeometry(id) {
@@ -1712,6 +1791,12 @@ function breakBlock(x, y, z) {
 function overlapsBody(x, y, z, e) {
   return e.x + e.hw > x && e.x - e.hw < x + 1 && e.y + e.h > y && e.y < y + 1 && e.z + e.hw > z && e.z - e.hw < z + 1;
 }
+function useLighter(hit) {
+  swing = 0.25; noise(0.05, 0.25, 6000, 0, 'highpass'); noise(0.04, 0.2, 3000, 0.07, 'highpass'); lighterFlame = 0.4;
+  if (hit && hit.id === B.TNT) { igniteTNT(hit.x, hit.y, hit.z, 2); showMsg('💥 TNT yandı! 2 saniye içinde uzaklaş!'); }
+  else if (hit) burstBlock(hit.x + hit.face[0] * 0.5, hit.y + hit.face[1] * 0.5, hit.z + hit.face[2] * 0.5, 0xffd060, 3);
+}
+let lighterFlame = 0;
 function placeBlock() {
   const hit = raycast(eyePos(), lookDir(), 5);
   const ve = lookEntity(hit, 4);
@@ -1723,6 +1808,7 @@ function placeBlock() {
   if (hit.id === B.CHEST) { openChest(posKey(hit.x, hit.y, hit.z)); return; }
   const id = HOTBAR[selected];
   if (id === 'gun') { reloadGun(); return; }
+  if (id === 'lighter') { useLighter(hit); return; }
   if (typeof id !== 'number') return;
   if (!creative() && !inv[id]) { SFX.deny(); showMsg(`Hiç ${BL[id].name.toLowerCase()} yok.`); return; }
   let x = hit.x + hit.face[0], y = hit.y + hit.face[1], z = hit.z + hit.face[2];
@@ -1802,7 +1888,7 @@ function updateProjectiles(dt) {
     if (!q.stuck) q.m.lookAt(q.x + q.vx, q.y + q.vy, q.z + q.vz);
   }
   for (let i = projectiles.length - 1; i >= 0; i--) if (projectiles[i].life <= 0) { scene.remove(projectiles[i].m); projectiles.splice(i, 1); }
-  for (let i = fx.length - 1; i >= 0; i--) { const f = fx[i]; f.life -= dt; if (f.o.material) f.o.material.opacity = Math.max(0, f.life / f.max); if (f.life <= 0) { scene.remove(f.o); f.o.geometry?.dispose(); fx.splice(i, 1); } }
+  for (let i = fx.length - 1; i >= 0; i--) { const f = fx[i]; f.life -= dt; if (f.grow) { f.o.scale.multiplyScalar(1 + f.grow * dt); f.o.position.y += f.rise * dt; } if (f.o.material) f.o.material.opacity = Math.max(0, f.life / f.max); if (f.life <= 0) { scene.remove(f.o); if (!f.grow) f.o.geometry?.dispose(); else f.o.material.dispose(); fx.splice(i, 1); } }
 }
 const tracerMat = new THREE.LineBasicMaterial({ color: 0xffe08a, transparent: true });
 function tracer(x0, y0, z0, x1, y1, z1) {
@@ -1893,6 +1979,7 @@ function primary(dt) {
   const dir = lookDir();
   const hit = raycast(eyePos(), dir, 5);
   const w = HOTBAR[selected];
+  if (w === 'lighter' && player.tools.lighter && hit && hit.id === B.TNT) { mining = null; if (player.atkCd <= 0) { player.atkCd = 0.4; useLighter(hit); } return; }
   if (w === 'bow' || w === 'gun') { mining = null; if (player.atkCd <= 0 && player.tools[w]) (w === 'gun' ? fireGun() : fireBow()); return; }
   const target = lookEntity(hit);
   const mt = mateRayT(eyePos(), dir);
@@ -1949,28 +2036,35 @@ function damage(n, silent) {
 }
 
 const RECIPES = [
-  { name: '4 Tahta',      need: { [B.LOG]: 1 }, give: { [B.PLANKS]: 4 }, icon: B.PLANKS },
-  { name: 'Kamp Ateşi',   need: { [B.PLANKS]: 3, [B.STONE]: 3 }, give: { [B.CAMPFIRE]: 1 }, icon: B.CAMPFIRE, note: 'Işık verir, canavarları uzak tutar' },
-  { name: 'Fener',        need: { [B.STONE]: 2, [B.LOG]: 1 }, give: { [B.LANTERN]: 1 }, icon: B.LANTERN, note: 'Evini aydınlatır' },
-  { name: '4 Tuğla',      need: { [B.STONE]: 4 }, give: { [B.BRICK]: 4 }, icon: B.BRICK },
-  { name: '2 Cam',        need: { [B.SAND]: 2 }, give: { [B.GLASS]: 2 }, icon: B.GLASS, fire: true, note: 'Kamp ateşi yanında' },
-  { name: 'Sandık',       need: { [B.PLANKS]: 8 }, give: { [B.CHEST]: 1 }, icon: B.CHEST, note: 'Eşyalarını sakla' },
-  { name: 'Kapı',         need: { [B.PLANKS]: 6 }, give: { [B.DOOR_LO]: 1 }, icon: B.DOOR_LO },
-  { name: 'Kazma',        need: { [B.PLANKS]: 2, [B.STONE]: 3 }, tool: 'pick', emoji: '⛏️', note: 'Taşı 4 kat hızlı kırar' },
-  { name: 'Balta',        need: { [B.PLANKS]: 2, [B.STONE]: 3 }, tool: 'axe', emoji: '🪓', note: 'Ağacı 4 kat hızlı keser' },
-  { name: 'Kılıç',        need: { [B.PLANKS]: 2, [B.STONE]: 4 }, tool: 'sword', emoji: '🗡️', note: 'Daha çok hasar' },
-  { name: 'Yay',          need: { [B.PLANKS]: 3, [B.LEAVES]: 2 }, tool: 'bow', emoji: '🏹', note: 'Uzaktan ok atar' },
-  { name: '8 Ok',         need: { [B.PLANKS]: 1, [B.STONE]: 1 }, give: { arrow: 8 }, emoji: '🪶' },
-  { name: 'Demir Erit',   need: { ironore: 1 }, give: { iron: 1 }, emoji: '🔩', fire: true, note: 'Kamp ateşi yanında' },
-  { name: 'Demir Kazma',  need: { iron: 3, [B.PLANKS]: 2 }, tool: 'ironpick', emoji: '⛏️', note: 'Çok hızlı kazar, elmas kırar' },
-  { name: 'Demir Kılıç',  need: { iron: 2, [B.PLANKS]: 1 }, tool: 'ironsword', emoji: '⚔️', note: '10 hasar' },
-  { name: 'Tabanca',      need: { iron: 6, [B.PLANKS]: 2 }, tool: 'gun', emoji: '🔫', note: `${MAG} mermilik şarjör, şarjör sınırsız` },
-  { name: 'Demir Zırh',   need: { iron: 6 }, tool: 'armor1', emoji: '🛡️', note: 'Hasarı %40 azaltır' },
-  { name: 'Elmas Kılıç',  need: { diamond: 2, [B.PLANKS]: 1 }, tool: 'diasword', emoji: '💠', note: '14 hasar' },
-  { name: 'Elmas Zırh',   need: { diamond: 6 }, tool: 'armor2', emoji: '💎', note: 'Hasarı %60 azaltır' },
-  { name: '2 Ekmek',      need: { wheat: 3 }, give: { bread: 2 }, emoji: '🍞', note: 'Köy tarlalarından buğday topla' },
-  { name: 'Eti Pişir',    cook: true, emoji: '🍖', fire: true, note: 'Kamp ateşi yanında' },
+  { cat: 'blok', name: '4 Tahta',      need: { [B.LOG]: 1 }, give: { [B.PLANKS]: 4 }, icon: B.PLANKS, note: 'Kütüğü testereyle biçersin' },
+  { cat: 'blok', name: '4 Tuğla',      need: { [B.STONE]: 4 }, give: { [B.BRICK]: 4 }, icon: B.BRICK, note: 'Sağlam duvarlar için' },
+  { cat: 'blok', name: '2 Cam',        need: { [B.SAND]: 2 }, give: { [B.GLASS]: 2 }, icon: B.GLASS, fire: true, note: 'Kum ateşte erir — kamp ateşi yanında' },
+  { cat: 'esya', name: 'Kamp Ateşi',   need: { [B.PLANKS]: 3, [B.STONE]: 3 }, give: { [B.CAMPFIRE]: 1 }, icon: B.CAMPFIRE, note: 'Işık verir, canavarları uzak tutar, yemek pişirir' },
+  { cat: 'esya', name: 'Fener',        need: { [B.STONE]: 2, [B.LOG]: 1 }, give: { [B.LANTERN]: 1 }, icon: B.LANTERN, note: 'Evini aydınlatır' },
+  { cat: 'esya', name: 'Sandık',       need: { [B.PLANKS]: 8 }, give: { [B.CHEST]: 1 }, icon: B.CHEST, note: 'Eşyalarını sakla' },
+  { cat: 'esya', name: 'Kapı',         need: { [B.PLANKS]: 6 }, give: { [B.DOOR_LO]: 1 }, icon: B.DOOR_LO, note: 'İki blok yüksekliğinde, açılıp kapanır' },
+  { cat: 'alet', name: 'Kazma',        need: { [B.PLANKS]: 2, [B.STONE]: 3 }, tool: 'pick', emoji: '⛏️', note: 'Elindeyken taşı 4 kat hızlı kırar' },
+  { cat: 'alet', name: 'Balta',        need: { [B.PLANKS]: 2, [B.STONE]: 3 }, tool: 'axe', emoji: '🪓', note: 'Elindeyken ağacı 4 kat hızlı keser' },
+  { cat: 'alet', name: 'Demir Kazma',  need: { iron: 3, [B.PLANKS]: 2 }, tool: 'ironpick', emoji: '⛏️', note: 'Çok hızlı kazar, elmas kırar' },
+  { cat: 'alet', name: 'Çakmak',       need: { iron: 1, [B.STONE]: 1 }, tool: 'lighter', emoji: '🔥', note: 'Çelik ve çakmaktaşı: TNT yakar' },
+  { cat: 'silah', name: 'Kılıç',       need: { [B.PLANKS]: 2, [B.STONE]: 4 }, tool: 'sword', emoji: '🗡️', note: '7 hasar' },
+  { cat: 'silah', name: 'Demir Kılıç', need: { iron: 2, [B.PLANKS]: 1 }, tool: 'ironsword', emoji: '⚔️', note: '10 hasar' },
+  { cat: 'silah', name: 'Elmas Kılıç', need: { diamond: 2, [B.PLANKS]: 1 }, tool: 'diasword', emoji: '💠', note: '14 hasar' },
+  { cat: 'silah', name: 'Yay',         need: { [B.PLANKS]: 3, [B.LEAVES]: 2 }, tool: 'bow', emoji: '🏹', note: 'Uzaktan ok atar' },
+  { cat: 'silah', name: '8 Ok',        need: { [B.PLANKS]: 1, [B.STONE]: 1 }, give: { arrow: 8 }, emoji: '🪶', note: 'Taş uçlu, tahta gövdeli' },
+  { cat: 'silah', name: 'Tabanca',     need: { iron: 6, [B.PLANKS]: 2 }, tool: 'gun', emoji: '🔫', note: `${MAG} mermilik şarjör, şarjör sınırsız` },
+  { cat: 'patlayici', name: 'Barut',   need: { [B.SAND]: 2, [B.LOG]: 1 }, give: { gunpowder: 1 }, emoji: '💥', fire: true, note: 'Odun kömürü + güherçile; canavarlar da düşürür' },
+  { cat: 'patlayici', name: 'TNT',     need: { gunpowder: 3, [B.SAND]: 4 }, give: { [B.TNT]: 1 }, icon: B.TNT, note: 'Çakmakla yak, 2 saniye sonra patlar!' },
+  { cat: 'zirh', name: 'Demir Zırh',   need: { iron: 6 }, tool: 'armor1', emoji: '🛡️', note: 'Hasarı %40 azaltır' },
+  { cat: 'zirh', name: 'Elmas Zırh',   need: { diamond: 6 }, tool: 'armor2', emoji: '💎', note: 'Hasarı %60 azaltır' },
+  { cat: 'yemek', name: '2 Ekmek',     need: { wheat: 3 }, give: { bread: 2 }, emoji: '🍞', note: 'Köy tarlalarından buğday topla' },
+  { cat: 'yemek', name: 'Eti Pişir',   cook: true, emoji: '🍖', fire: true, note: 'Kamp ateşi yanında' },
+  { cat: 'eritme', name: 'Demir Erit', need: { ironore: 1 }, give: { iron: 1 }, emoji: '🔩', fire: true, note: 'Cevheri ateşte eritirsin' },
 ];
+const CATS = { blok: '🧱 Yapı Blokları', esya: '🏠 Ev Eşyaları', alet: '⛏️ Aletler', silah: '⚔️ Silahlar', patlayici: '💥 Patlayıcılar', zirh: '🛡️ Zırhlar', yemek: '🍞 Yiyecek', eritme: '🔥 Eritme' };
+let craftCat = 'hepsi';
+// tabloyu kategori sırasına diz
+RECIPES.sort((a, b) => Object.keys(CATS).indexOf(a.cat) - Object.keys(CATS).indexOf(b.cat));
 const creative = () => gameMode === 'creative';
 function canCraft(r) {
   if (r.tool && player.tools[r.tool]) return false;
@@ -1996,17 +2090,23 @@ function renderCraft() {
   const el = $('craft');
   let h = '<h2>🛠️ Üretim</h2>';
   h += `<div id="invline">${creative() ? '🎨 Yaratıcı mod: her şey ücretsiz' : bagText()}</div>`;
+  h += '<div class="tabs">' + [['hepsi', '📋 Hepsi'], ...Object.entries(CATS)].map(([k, n]) => `<button data-c="${k}" class="${craftCat === k ? 'on' : ''}">${k === 'hepsi' ? n : n.split(' ')[0]}</button>`).join('') + '</div>';
+  let lastCat = null;
   RECIPES.forEach((r, i) => {
+    if (craftCat !== 'hepsi' && r.cat !== craftCat) return;
+    if (r.cat !== lastCat) { lastCat = r.cat; h += `<div class="cathead">${CATS[r.cat]}</div>`; }
     const ok = canCraft(r), have = r.tool && player.tools[r.tool];
     const ic = r.icon !== undefined ? `<div class="ic" style="background-image:url(${blockIcon(r.icon)})"></div>` : `<div class="ic">${r.emoji}</div>`;
     h += `<div class="rec">${ic}<div class="t"><b>${r.name}</b><small>${have ? 'Zaten var ✓' : needText(r)}${r.note ? ' — ' + r.note : ''}</small></div>
           <button data-r="${i}" ${ok ? '' : 'disabled'}>${r.cook ? 'Pişir' : 'Yap'}</button></div>`;
   });
   h += '<button class="btn alt" id="craftClose">Kapat (E)</button>';
-  el.innerHTML = h;
+  el.innerHTML = XBTN + h; $('xClose').onclick = () => toggleCraft(false);
   el.querySelectorAll('button[data-r]').forEach(b => b.onclick = () => doCraft(+b.dataset.r));
+  el.querySelectorAll('.tabs button').forEach(b => b.onclick = () => { craftCat = b.dataset.c; SFX.click(); renderCraft(); });
   $('craftClose').onclick = () => toggleCraft(false);
 }
+const XBTN = '<div class="xclose" id="xClose" title="Kapat">✕</div>';
 function bagText() {
   const l = [];
   for (const id of BLOCK_ITEMS) if (inv[id] > 0) l.push(`${BL[id].name} ${inv[id]}`);
@@ -2036,7 +2136,7 @@ function renderBag() {
   const armor = player.tools.armor2 ? '💎 Elmas Zırh (giyili)' : player.tools.armor1 ? '🛡️ Demir Zırh (giyili)' : '—';
   h += `<div class="sub">🍎 Eşyalar: ${food || '—'}</div><div class="sub">🛡️ Zırh: ${armor}</div>`;
   h += '<button class="btn alt" id="craftClose">Kapat (I)</button>';
-  const el = $('craft'); el.innerHTML = h;
+  const el = $('craft'); el.innerHTML = XBTN + h; $('xClose').onclick = () => toggleCraft(false);
   el.querySelectorAll('.cell').forEach(c => c.onclick = () => { const d = c.dataset.i; if (isNaN(d) && cr) player.tools[d] = true; setSlot(isNaN(d) ? d : +d); renderBag(); });
   $('craftClose').onclick = () => toggleCraft(false);
 }
@@ -2071,7 +2171,7 @@ function renderChest() {
   for (const k of bk) h += cell(k, inv[k], 'b');
   h += bk.length ? '</div>' : '</div><div id="invline">Çantan boş</div>';
   h += '<button class="btn alt" id="craftClose">Kapat</button>';
-  const el = $('craft'); el.innerHTML = h;
+  const el = $('craft'); el.innerHTML = XBTN + h; $('xClose').onclick = () => toggleCraft(false);
   el.querySelectorAll('.cell').forEach(c => c.onclick = () => { const k = c.dataset.k; chestMove(isNaN(k) ? k : +k, c.dataset.s === 'b'); });
   $('cOne').onclick = () => { chestAll = false; renderChest(); };
   $('cAll').onclick = () => { chestAll = true; renderChest(); };
@@ -2102,7 +2202,7 @@ function renderTrade() {
   });
   h += `<div id="invline">Çantan: ${bagText()}</div>`;
   h += '<button class="btn alt" id="craftClose">Kapat</button>';
-  const el = $('craft'); el.innerHTML = h;
+  const el = $('craft'); el.innerHTML = XBTN + h; $('xClose').onclick = () => toggleCraft(false);
   el.querySelectorAll('button[data-t]').forEach(b => b.onclick = () => doTrade(+b.dataset.t));
   $('craftClose').onclick = () => toggleCraft(false);
 }
@@ -2251,7 +2351,9 @@ function update(dt) {
   if (p.reload > 0) { p.reload -= dt; if (p.reload <= 0) { p.reload = 0; p.mag = MAG; SFX.click(); updateHUD(true); } }
   if (recoil > 0) recoil = Math.max(0, recoil - dt * 8);
   if (flashT > 0) flashT -= dt;
-  updateProjectiles(dt); updateDrops(dt);
+  updateProjectiles(dt); updateDrops(dt); updatePrimed(dt);
+  if (boomLight.intensity > 0) boomLight.intensity = Math.max(0, boomLight.intensity - dt * 30);
+  if (shakeT > 0) shakeT = Math.max(0, shakeT - dt);
   if (impact < -15 && !p.inWater) { damage(Math.round((-impact - 15) * 4)); showMsg('Ah! Yüksekten düştün.'); }
   // ayak ve yüzme sesleri, kafa sallanması
   const moving = Math.hypot(p.mvx, p.mvz) > 0.8;
@@ -2595,6 +2697,7 @@ function updateCamera() {
   const bob = p.bob || 0, bamp = Math.min(1, Math.hypot(p.mvx || 0, p.mvz || 0) / 4) * (p.onGround ? 1 : 0);
   camera.position.set(p.x + Math.cos(p.yaw) * Math.sin(bob) * 0.03 * bamp, p.y + 1.55 + Math.abs(Math.cos(bob)) * 0.06 * bamp - 0.03 * bamp, p.z - Math.sin(p.yaw) * Math.sin(bob) * 0.03 * bamp);
   camera.rotation.y = p.yaw; camera.rotation.x = p.pitch; camera.rotation.z = Math.sin(bob) * 0.006 * bamp;
+  if (shakeT > 0) { const k = shakeT * 0.12; camera.position.x += rand(-k, k); camera.position.y += rand(-k, k); camera.rotation.z += rand(-k, k) * 0.5; }
   // koşarken görüş açısı genişler
   const fov = p.sprinting ? 82 : 75;
   if (Math.abs(camera.fov - fov) > 0.05) { camera.fov += (fov - camera.fov) * 0.15; camera.updateProjectionMatrix(); }
@@ -2606,6 +2709,7 @@ function updateCamera() {
   const ranged = HOTBAR[selected] === 'gun' || HOTBAR[selected] === 'bow';
   held.rotation.x = (ranged ? -s * 0.2 : -s * 0.9) + recoil * 0.22; const gunH = HOTBAR[selected] === 'gun', hb = gunH ? [0.16, -0.25, -0.5] : [0.42, -0.42, -0.62];
   held.position.x += (hb[0] - held.position.x) * 0.25; held.position.y += (hb[1] - s * 0.05 - held.position.y) * 0.25; held.position.z += (hb[2] + recoil * 0.08 - held.position.z) * 0.5;
+  if (lighterFlame > 0) lighterFlame -= 1 / 60; lighterModel.userData.flame.visible = lighterFlame > 0; lighterModel.userData.flame.scale.setScalar(1 + Math.random());
   gunModel.userData.flash.visible = flashT > 0; if (flashT > 0) gunModel.userData.flash.rotation.z = Math.random() * 6.28;
   gunModel.userData.slide.position.z = recoil * 0.012; gunModel.userData.trigger.rotation.x = 0.35 + recoil * 0.4;
   updateHeld();
@@ -2619,6 +2723,7 @@ function updateCamera() {
   else if (hit && hit.id === B.BUSH) hint = '🫐 Kır: meyve topla';
   else if (hit && hit.id === B.WHEAT) hint = '🌾 Kır: buğday topla';
   else if (hit && isDoor(hit.id)) hint = (touchMode ? '🧱 butonu: kapıyı ' : 'Sağ tık: kapıyı ') + (DOOR_LOW[hit.id] === 1 && (hit.id === B.DOOR_LO || hit.id === B.DOOR_HI) || hit.id === B.DOOR_HI ? 'aç' : 'kapat');
+  else if (hit && hit.id === B.TNT) hint = HOTBAR[selected] === 'lighter' ? (touchMode ? '🔥 ⛏️ / 🧱 : TNT\'yi yak!' : '🔥 Tıkla: TNT\'yi yak (2 sn)') : '💥 TNT: 🔥 Çakmakla yakılır';
   else if (hit && hit.id === B.CHEST) hint = touchMode ? '🧱 butonu: sandığı aç' : 'Sağ tık: sandığı aç';
   else if (hit && hit.id === B.DIAMOND_ORE && !player.tools.ironpick) hint = '💎 Elmas: ⛏️ Demir Kazma gerekir';
   else if (hit && hit.id === B.BED) hint = isNight() ? (touchMode ? '🧱 butonu: uyu, sabah olsun' : 'Sağ tık: uyu, sabah olsun') : '🛏️ Gece burada uyuyabilirsin';
@@ -2902,6 +3007,9 @@ function onNetData(m) {
     case 'chest': if (typeof m.k === 'number') { if (m.items) chests.set(m.k, m.items); else chests.delete(m.k); if (chestAt === m.k) renderChest(); } break;
     case 'pvp': if (player && state !== 'over') { hurtPlayer(Math.min(20, m.dmg | 0), true); player.kx = (m.dx || 0) * 6; player.kz = (m.dz || 0) * 6; player.vy = 3.5; showMsg('⚔️ Arkadaşın sana vurdu!'); } break;
     case 'shot': if (m.k === 'gun') { SFX.gun(at(m.x, m.y, m.z)); tracer(m.x, m.y, m.z, m.ex, m.ey, m.ez); } else if (m.k === 'arrow') shootArrow(m.x, m.y, m.z, m.dx, m.dy, m.dz, 'ghost'); break;
+    case 'prime': if (Number.isInteger(m.x)) igniteTNT(m.x, m.y, m.z, m.f || 2, true); break;
+    case 'boom': if (player && typeof m.x === 'number') { boomFx(m.x, m.y, m.z, m.r || 3.3); boomHurt(m.x, m.y, m.z, m.r || 3.3);
+      if (net.role === 'host') for (const e of ents) { const dx = e.x - m.x, dz = e.z - m.z, d = Math.hypot(dx, e.y - m.y, dz); if (d < 7) damageEnt(e, Math.round(50 * (1 - d / 7)), dx / (d || 1) * 12, dz / (d || 1) * 12); } } break;
     case 'loot': if (m.items) for (const k in m.items) if (inv[k] !== undefined) addItem(k, m.items[k] | 0); updateHUD(true); break;
     case 'dead': showMsg('💀 Arkadaşın öldü! Senin yanında yeniden doğdu.'); break;
   }
@@ -3164,7 +3272,7 @@ window.G = { get state() { return state; }, get player() { return player; }, get
   renderer, scene, camera, update,
   net, netOn, openInvite, joinGame,
   get villages() { return villages; }, chunkMap, structuresNear, regionInfo, nearestStructure, heightAt, get chests() { return chests; }, get gameMode() { return gameMode; }, HOTBAR, manageVillages, get crops() { return crops; }, get tradeWith() { return tradeWith; }, PROF, RECIPES, openTrade, trySleep, refreshPanel,
-  fpModels, held, drops, updateDrops, hardnessOf: hardness, weaponDmg, jumpTap, openBag, openChest, fireGun, fireBow, reloadGun, projectiles, posKey, keyPos, surfaceAt, streamChunks, saveInfo, diffList, findSpawn, damage, buildChunk, giveWeapon, MAG,
+  fpModels, held, igniteTNT, primed, explode, renderCraft, drops, updateDrops, hardnessOf: hardness, weaponDmg, jumpTap, openBag, openChest, fireGun, fireBow, reloadGun, projectiles, posKey, keyPos, surfaceAt, streamChunks, saveInfo, diffList, findSpawn, damage, buildChunk, giveWeapon, MAG,
   newGame, continueGame, saveGame, placeBlock, breakBlock, get, setBlock, raycast, eyePos, lookDir, toggleCraft, doCraft, eat, spawnEnt, B, input };
 </script>
 </body>
