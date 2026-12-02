@@ -4155,11 +4155,12 @@ addEventListener('beforeunload', () => saveGame());
 // =====================================================
 //  HAVA DURUMU, ZİNDAN TUZAKLARI, GÖLGELER
 // =====================================================
-const WX_TYPES = ['clear', 'rain', 'storm'];
+const WX_TYPES = ['clear', 'rain', 'storm', 'snow'];
+const WX_MODES = [['auto', '🔄 Otomatik'], ['clear', '☀️ Açık'], ['rain', '🌧️ Yağmur'], ['storm', '⛈️ Fırtına'], ['snow', '❄️ Kar']];
 var wx = { type: 'clear', t: 150, k: 0, flash: 0, boltT: 8, snd: null, sndG: null };
 const wxGray = new THREE.Color(), wxWhite = new THREE.Color(1, 1, 1);
-const wxSnow = () => player && (biomeAt(Math.floor(player.x), Math.floor(player.z)) === 'snow' || heightAt(Math.floor(player.x), Math.floor(player.z)) >= 44);
-const wxDry = () => player && biomeAt(Math.floor(player.x), Math.floor(player.z)) === 'desert';
+const wxSnow = () => player && (wx.type === 'snow' || biomeAt(Math.floor(player.x), Math.floor(player.z)) === 'snow' || heightAt(Math.floor(player.x), Math.floor(player.z)) >= 44);
+const wxDry = () => player && wx.type !== 'snow' && biomeAt(Math.floor(player.x), Math.floor(player.z)) === 'desert';
 // yağmur çizgileri ve kar taneleri
 const RAIN_N = 900, rainPos = new Float32Array(RAIN_N * 6), rainFloor = new Float32Array(RAIN_N);
 const rainGeo = new THREE.BufferGeometry(); rainGeo.setAttribute('position', new THREE.BufferAttribute(rainPos, 3));
@@ -4182,6 +4183,7 @@ function weatherTick(dt) {
     wx.t -= dt;
     if (wx.t <= 0) { const r = Math.random(); wx.type = r < 0.55 ? 'clear' : r < 0.85 ? 'rain' : 'storm'; wx.t = wx.type === 'clear' ? rand(150, 320) : rand(70, 170); }
   }
+  const wm = settings.wxMode; if (wm && wm !== 'auto' && WX_TYPES.includes(wm)) { wx.type = wm; wx.t = 60; }
   const target = wx.type === 'clear' || wxDry() ? 0 : 1;
   wx.k = clamp(wx.k + (target - wx.k) * Math.min(1, dt * 0.35), 0, 1); if (wx.k < 0.003) wx.k = 0;
   if (wx.flash > 0) wx.flash -= dt;
@@ -4366,11 +4368,16 @@ function openSettings() {
   $('setBox').innerHTML = `<label>👀 Bakış hassasiyeti: <b id="svSens">${settings.sens.toFixed(1)}</b><input type="range" min="0.3" max="2.5" step="0.1" value="${settings.sens}" data-r="sens"></label>
     <label>🎵 Müzik sesi<input type="range" min="0" max="1" step="0.05" value="${settings.music}" data-r="music"></label>
     <label>🔊 Efekt sesi<input type="range" min="0" max="1" step="0.05" value="${settings.sfx}" data-r="sfx"></label>
+    <div style="margin:6px 0"><b>🌦️ Hava durumu</b><div id="setWx" style="display:flex;flex-wrap:wrap;gap:4px;margin-top:4px"></div></div>
     <button class="btn" id="setGfx" style="background:#b0601a;margin:6px 0">🎬 Görüntü Ayarları: kalite ve efektler</button>
     <label>📱 Dokunmatik tuş boyutu</label>${opt('btn', [[0.8, 'Küçük'], [1, 'Orta'], [1.25, 'Büyük']])}
     <label>✋ Tuş yerleşimi</label>${opt('left', [[false, '🕹️ Joystick solda'], [true, '🕹️ Joystick sağda (solak)']])}
     <label>🗺️ Mini harita</label>${opt('map', [[true, 'Göster'], [false, 'Gizle']])}
     <button class="btn" id="setLay" style="background:#6a3fa0;margin-top:10px">🧩 Ekran Düzeni: butonların yerini değiştir</button>`;
+  const wxR = () => { const el = $('setWx'); if (!el) return; el.innerHTML = ''; for (const [k, n] of WX_MODES) { const b = document.createElement('button'); b.className = 'btn'; b.textContent = n; b.dataset.wx = k;
+      b.style.cssText = 'flex:1;min-width:30%;padding:6px 4px;font-size:13px;margin:0;' + ((settings.wxMode || 'auto') === k ? 'background:#2a8a3a;outline:2px solid #fff' : 'background:#445');
+      b.onclick = () => { SFX.click(); settings.wxMode = k; if (k === 'auto') wx.t = 0; try { localStorage.setItem('ayarlar', JSON.stringify(settings)); } catch (e) {} wxR(); showMsg('🌦️ Hava: ' + n); }; el.appendChild(b); } };
+  wxR();
   $('setLay').onclick = openLayout; $('setGfx').onclick = () => { SFX.click(); openGfx(); };
   $('setBox').querySelectorAll('input[type=range]').forEach(r => r.oninput = () => { settings[r.dataset.r] = +r.value; if (r.dataset.r === 'sens') $('svSens').textContent = (+r.value).toFixed(1); applySettings(); });
   $('setBox').querySelectorAll('button[data-k]').forEach(b => b.onclick = () => { const k = b.dataset.k, v = b.dataset.v; settings[k] = v === 'true' ? true : v === 'false' ? false : isNaN(v) ? v : +v; SFX.click(); applySettings(); openSettings(); });
