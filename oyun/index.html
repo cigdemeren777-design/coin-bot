@@ -430,10 +430,16 @@ function merge(d) {
 }
 /* Kayıt: tarayıcı hafızası + artifact'ın kişiye özel kalıcı deposu (hangisi yeniyse o kullanılır) */
 const cloud = { ref: null, busy: false, dirty: false, timer: 0 };
+/* CrazyGames sitesinde oyuncunun hesabına bağlı kayıt (SDK data), yoksa tarayıcı hafızası */
+const CG = () => { const k = window.CrazyGames && window.CrazyGames.SDK; return k && k.environment && k.environment !== 'disabled' ? k : null; };
+function store(v) {
+  try { const k = CG(); if (k && k.data) { if (v === undefined) return k.data.getItem('coinYakala'); k.data.setItem('coinYakala', v); return; } } catch (e) {}
+  try { if (v === undefined) return localStorage.getItem('coinYakala'); localStorage.setItem('coinYakala', v); } catch (e) {}
+}
 function save() {
   if (!S) return;
   S.ts = Date.now();
-  try { localStorage.setItem('coinYakala', JSON.stringify(S)); } catch (e) {}
+  store(JSON.stringify(S));
   if (cloud.ref) { clearTimeout(cloud.timer); cloud.timer = setTimeout(cloudPush, 1200); }
 }
 async function cloudPush() {
@@ -459,7 +465,7 @@ async function cloudInit() {
       let parsed = null; try { parsed = JSON.parse(d.json); } catch (e) {}
       if (parsed) {
         S = merge(parsed); ensureDM(); ensureWeek(); ensureCh();
-        try { localStorage.setItem('coinYakala', JSON.stringify(S)); } catch (e) {}
+        store(JSON.stringify(S));
         $('snd').style.opacity = S.sound ? 1 : .45;
         const open = OVS.find(o => !$(o).hidden);
         show(open === 'daily' && !dailyState().can ? 'menu' : open || 'menu');
@@ -486,7 +492,7 @@ const today = () => dayKey(new Date());
 
 function startApp(d) {
   let src = d && d.wallet != null ? d : null;
-  if (!src) { try { src = JSON.parse(localStorage.getItem('coinYakala') || 'null'); } catch (e) {} }
+  if (!src) { try { src = JSON.parse(store() || 'null'); } catch (e) {} }
   S = merge(src); ensureDM(); ensureWeek(); ensureCh();
   $('snd').style.opacity = S.sound ? 1 : .45;
   new ResizeObserver(resize).observe(stage); resize(); poseMenu();
@@ -668,7 +674,10 @@ const AD_IDS = { rewarded: 'ca-app-pub-3940256099942544/5224354917', interstitia
 const AD_TESTING = true, AD_EVERY = 3, AD_GAP = 90000;
 const Ads = {
   on: false, p: null, got: false, last: 0, games: 0,
+  cg: null, mute: false,
   async init() {
+    const k = CG();
+    if (k && k.ad) { this.cg = k; this.on = true; document.body.classList.add('ads'); return; }
     try {
       const C = window.Capacitor;
       if (!C || !C.isNativePlatform || !C.isNativePlatform()) return;
@@ -679,8 +688,25 @@ const Ads = {
       this.p = p; this.on = true; document.body.classList.add('ads');
     } catch (e) {}
   },
+  cgAd(type) {
+    return new Promise(res => {
+      const end = ok => { this.mute = false; try { ac && ac.resume(); } catch (e) {} res(ok); };
+      try {
+        this.cg.ad.requestAd(type, {
+          adStarted: () => { this.mute = true; try { ac && ac.suspend(); } catch (e) {} },
+          adFinished: () => end(true),
+          adError: () => end(false)
+        });
+      } catch (e) { end(false); }
+    });
+  },
   async rewarded() {
     if (!this.on) return false;
+    if (this.cg) {
+      const ok = await this.cgAd('rewarded'); this.last = Date.now();
+      if (!ok) toast('Reklam şu an yüklenemedi, biraz sonra tekrar dene');
+      return ok;
+    }
     this.got = false;
     try {
       await this.p.prepareRewardVideoAd({ adId: AD_IDS.rewarded, isTesting: AD_TESTING });
@@ -693,10 +719,15 @@ const Ads = {
   },
   async interstitial() {
     if (!this.on || Date.now() - this.last < AD_GAP) return;
+    if (this.cg) { if (await this.cgAd('midgame')) this.last = Date.now(); return; }
     try { await this.p.prepareInterstitial({ adId: AD_IDS.interstitial, isTesting: AD_TESTING }); await this.p.showInterstitial(); this.last = Date.now(); } catch (e) {}
   }
 };
 let adBusy = false;
+/* CrazyGames oyun anı bildirimleri (diğer platformlarda hiçbir şey yapmaz) */
+let playing = false;
+function playState(p) { if (p === playing) return; playing = p; try { const k = CG(); if (k && k.game) p ? k.game.gameplayStart() : k.game.gameplayStop(); } catch (e) {} }
+function happy() { try { const k = CG(); k && k.game && k.game.happytime(); } catch (e) {} }
 async function adFor(fn) { if (adBusy) return; adBusy = true; try { const ok = await Ads.rewarded(); if (ok) fn(); } finally { adBusy = false; } }
 
 /* ---------- wheel ---------- */
@@ -856,7 +887,7 @@ function reset() {
   if (used.length) toast('Başlangıç güçleri: ' + used.join(' '));
   rushNext = gm === 'time' ? 20 + Math.random() * 15 : 30 + Math.random() * 20; rushEnd = 0;
   run = { coins: 0, earned: 0, maxCombo: 0, safe: 0, cont: false, chHit: false };
-  mode = 'play'; show(null); save(); hud();
+  mode = 'play'; show(null); save(); hud(); playState(true);
 }
 const level = () => 1 + Math.floor(t / 15);
 
@@ -878,7 +909,7 @@ function spawn(forceCoin) {
 }
 
 function beep(f, d, type = 'square', v = .06) {
-  if (!S || !S.sound) return;
+  if (!S || !S.sound || Ads.mute) return;
   try {
     ac = ac || new (window.AudioContext || window.webkitAudioContext)();
     const o = ac.createOscillator(), g = ac.createGain();
@@ -934,6 +965,7 @@ function catchIt(it) {
   checkAch(); hud();
 }
 function die() {
+  playState(false);
   if (!run.cont && (S.wallet >= CONT_COST || Ads.on)) {
     mode = 'cont'; contT = 5; $('contT').textContent = 5; $('contYes').hidden = S.wallet < CONT_COST; show('cont'); return;
   }
@@ -943,10 +975,10 @@ function contYes(free) {
   if (mode !== 'cont' && mode !== 'adwait') return;
   if (free !== true) { if (S.wallet < CONT_COST) return; S.wallet -= CONT_COST; }
   run.cont = true; lives = 1; items = items.filter(i => i.type !== 'bomb'); shield++;
-  mode = 'play'; show(null); last = performance.now(); toast('Devam! Yanında 1 kalkan var 🛡');
+  mode = 'play'; show(null); last = performance.now(); playState(true); toast('Devam! Yanında 1 kalkan var 🛡');
 }
 function finish() {
-  mode = 'over';
+  mode = 'over'; playState(false);
   S.st.games++; bumpMission('games', 1);
   const old = lvl(), xpGain = score + 10; S.xp += xpGain; const nl = lvl();
   let lvTxt = '';
@@ -967,6 +999,7 @@ function finish() {
   $('overH').textContent = gm === 'time' ? 'Süre doldu!' : 'Oyun bitti';
   $('final').textContent = score;
   $('finalTxt').textContent = 'puan · ' + (gm === 'time' ? '60 Saniye' : gm === 'ch' ? 'Meydan Okuma' : 'Klasik') + ' · seviye ' + level() + (run.cont ? ' · devam edildi' : '');
+  if (isNew && score > 0) happy();
   $('newBest').hidden = !isNew; $('earned').textContent = `+${run.earned} coin · +${xpGain} XP`;
   Ads.games++; run.dbl = false;
   $('dblAd').hidden = run.earned < 5; $('dblAd').textContent = `📺 Reklam izle, coinleri 2'ye katla (+${run.earned})`;
@@ -983,8 +1016,8 @@ function finish() {
   show('over');
 }
 function pause(onp) {
-  if (onp && mode === 'play') { mode = 'pause'; show('paused'); }
-  else if (!onp && mode === 'pause') { mode = 'play'; show(null); last = performance.now(); }
+  if (onp && mode === 'play') { mode = 'pause'; show('paused'); playState(false); }
+  else if (!onp && mode === 'pause') { mode = 'play'; show(null); last = performance.now(); playState(true); }
 }
 
 function petAct() {
@@ -1374,6 +1407,14 @@ $('contNo').onclick = () => { if (mode === 'cont') finish(); };
 $('pause').onclick = () => mode === 'pause' ? pause(false) : pause(true);
 $('snd').onclick = () => { S.sound = !S.sound; $('snd').style.opacity = S.sound ? 1 : .45; save(); if (S.sound) beep(700, .08); };
 
-window.claude?.hot?.ready ? window.claude.hot.ready(startApp) : startApp(window.claude?.hot?.data ?? null);
+async function boot() {
+  const k = window.CrazyGames && window.CrazyGames.SDK;
+  if (k && k.init) {
+    try { await Promise.race([k.init(), new Promise(r => setTimeout(r, 6000))]); } catch (e) {}
+    try { k.game && k.game.loadingStop && k.game.loadingStop(); } catch (e) {}
+  }
+  window.claude?.hot?.ready ? window.claude.hot.ready(startApp) : startApp(window.claude?.hot?.data ?? null);
+}
+boot();
 }
 </script>
