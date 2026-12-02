@@ -26,9 +26,10 @@ body{background:var(--bg);color:var(--ink);font:16px/1.4 Nunito,system-ui,sans-s
 .ib{width:40px;height:40px;border-radius:12px;border:2px solid var(--line);background:var(--panel2);color:var(--ink);font:800 16px Nunito,sans-serif;cursor:pointer;flex:none}
 .ib:hover{background:#24397a}
 button:focus-visible{outline:3px solid var(--cyan);outline-offset:2px}
-.stage{position:relative;flex:1;touch-action:none;cursor:none;overflow:hidden}
-.stage canvas#cv{position:absolute;inset:0;width:100%;height:100%}
-.ov{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;padding:12px;background:rgba(6,12,32,.55);cursor:auto}
+.stage{position:relative;flex:1;cursor:none;overflow:hidden}
+.stage canvas#cv{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
+.ov{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;padding:12px;background:rgba(6,12,32,.55);cursor:auto;touch-action:pan-y}
+.card{overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
 .card{background:var(--panel);border:3px solid var(--gold2);border-radius:22px;padding:18px;max-width:400px;width:100%;max-height:100%;overflow-y:auto;text-align:center;box-shadow:0 8px 0 #060c20}
 .card h2{font:400 34px/1.05 "Lilita One",sans-serif;color:var(--gold);margin:0 0 6px;letter-spacing:-.01em}
 .card h3{font:400 19px/1.1 "Lilita One",sans-serif;color:var(--ink);margin:14px 0 8px;text-align:left}
@@ -486,7 +487,7 @@ function show(id) {
   if (id === 'ach') renderAch();
   if (id === 'recs') renderRecs();
   if (id === 'profile') renderProfile();
-  if (id === 'menu') { mode = 'menu'; mods = {}; ensureDM(); ensureWeek(); ensureCh(); poseMenu(); renderBoosts(); renderModes(); }
+  if (id === 'menu') { mode = 'menu'; mods = {}; score = 0; lives = maxLives = 3; ensureDM(); ensureWeek(); ensureCh(); poseMenu(); renderBoosts(); renderModes(); }
   hud(); badges();
 }
 function lvBar(p) {
@@ -538,7 +539,7 @@ function itemRow(it, kind) {
   const list = kind === 'p' ? S.pets : S.owned[kind], cur = kind === 'p' ? S.pet : S.sel[kind];
   const owned = list.includes(it.id), sel = cur === it.id, locked = it.lvl && lvl().l < it.lvl && !owned;
   let btn;
-  if (sel) btn = kind === 'p' ? `<button class="buy on" data-sel="p:">Yanında</button>` : `<button class="buy on" disabled>Seçili</button>`;
+  if (sel) btn = kind === 'p' ? `<button class="buy sec" data-sel="p:">Çıkar</button>` : `<button class="buy on" disabled>Seçili</button>`;
   else if (owned) btn = `<button class="buy sec" data-sel="${kind}:${it.id}">Seç</button>`;
   else if (it.excl) btn = `<button class="buy" disabled>⭐ Yıldız Yolu</button>`;
   else if (locked) btn = `<button class="buy" disabled>🔒 Sv. ${it.lvl}</button>`;
@@ -858,7 +859,6 @@ function finish() {
   if (nl.l > old.l) { let rw = 0; for (let l = old.l + 1; l <= nl.l; l++) rw += 40 + l * 10; S.wallet += rw; lvTxt = `⭐ Seviye ${nl.l} oldun! +${rw} coin`; beep(1300, .5, 'triangle', .09); }
   let isNew = false;
   if (gm === 'time') { isNew = score > S.best60; if (isNew) S.best60 = score; } else if (gm === 'classic') { isNew = score > S.best; if (isNew) S.best = score; }
-  else if (score > S.best) S.best = score;
   const h = S.hist[gm]; h.push({ s: score, d: new Date().toLocaleDateString('tr-TR') }); h.sort((a, b) => b.s - a.s); h.length = Math.min(h.length, 10);
   const chR = $('chRes');
   if (gm === 'ch') {
@@ -903,7 +903,11 @@ function petAct() {
 }
 function update(dt) {
   t += dt; run.safe += dt;
-  if (gm === 'time') { timeLeft -= dt; hud(); if (timeLeft <= 0) { timeLeft = 0; return finish(); } }
+  if (gm === 'time') {
+    const before = Math.ceil(timeLeft); timeLeft -= dt;
+    if (timeLeft <= 0) { timeLeft = 0; hud(); return finish(); }
+    if (Math.ceil(timeLeft) !== before) $('lives').textContent = '⏱ ' + Math.ceil(timeLeft);
+  }
   const sf = Math.floor(run.safe);
   if (sf > S.st.bestTime) { S.st.bestTime = sf; checkAch(); }
   bumpMission('safe', sf, 1); bumpMission('lvl', level(), 1);
@@ -1239,13 +1243,14 @@ stage.addEventListener('pointerdown', e => { if (mode === 'play') pointTo(e); })
 addEventListener('keydown', e => {
   keys[e.key] = true;
   if (e.key === 'p' || e.key === 'Escape') pause(mode === 'play');
-  if (e.key === 'Enter' || e.key === ' ') {
+  if ((e.key === 'Enter' || e.key === ' ') && !(e.target.closest && e.target.closest('button'))) {
     if (mode === 'pause') { e.preventDefault(); pause(false); }
     else if (!$('menu').hidden || !$('over').hidden) { e.preventDefault(); reset(); }
   }
   if (e.key.startsWith('Arrow')) e.preventDefault();
 });
 addEventListener('keyup', e => { keys[e.key] = false; });
+addEventListener('blur', () => { keys = {}; });
 document.addEventListener('visibilitychange', () => { if (document.hidden) { pause(true); save(); } });
 $('start').onclick = () => { beep(520, .12); reset(); };
 $('again').onclick = () => { beep(520, .12); reset(); };
