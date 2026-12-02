@@ -78,6 +78,7 @@
   <div id="bars">
     <div class="bar"><div id="hpb" style="background:#e04848"></div><span id="hpt"></span></div>
     <div class="bar"><div id="hgb" style="background:#d8a040"></div><span id="hgt"></span></div>
+    <div class="bar hidden" id="airbar"><div id="arb" style="background:#5ab4ff"></div><span id="art"></span></div>
     <div id="tools"></div>
   </div>
   <div id="day"></div>
@@ -129,7 +130,7 @@ import * as THREE from './three.module.min.js';
 //  HAYATTA KAL 3D - blok tabanlı hayatta kalma oyunu
 // =====================================================
 const WX = 128, WZ = 128, WY = 48, CS = 16, WATER_LEVEL = 12;
-const DAY_LEN = 150, NIGHT_LEN = 80, CYCLE = DAY_LEN + NIGHT_LEN;
+const DAY_LEN = 420, NIGHT_LEN = 200, CYCLE = DAY_LEN + NIGHT_LEN;
 const SAVE_KEY = 'hayattaKal3D';
 const $ = id => document.getElementById(id);
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -150,7 +151,8 @@ function fbm(x, z, s) { let t = 0, amp = 1, f = 1, n = 0; for (let i = 0; i < 4;
 //  DOKULAR (kodla çizilen 16x16 piksel dokular)
 // =====================================================
 const T = { GRASS_TOP: 0, GRASS_SIDE: 1, DIRT: 2, ROCK: 3, LOG_SIDE: 4, LOG_TOP: 5, LEAVES: 6, SAND: 7, PLANKS: 8, STONE: 9,
-            FIRE_SIDE: 10, FIRE_TOP: 11, WATER: 12, BUSH: 13, BEDROCK: 14, LANTERN: 15, GLASS: 16, BRICK: 17 };
+            FIRE_SIDE: 10, FIRE_TOP: 11, WATER: 12, BUSH: 13, BEDROCK: 14, LANTERN: 15, GLASS: 16, BRICK: 17,
+            TALLGRASS: 18, FLOWER_R: 19, FLOWER_Y: 20 };
 const atlas = document.createElement('canvas'); atlas.width = 128; atlas.height = 128;
 const actx2 = atlas.getContext('2d');
 const c255 = v => clamp(Math.round(v), 0, 255);
@@ -198,12 +200,34 @@ paint(T.BEDROCK, (x, y, r) => vary([52, 52, 58], r, 46));
 paint(T.LANTERN, (x, y, r) => (x < 2 || x > 13 || y < 2 || y > 13 || x === 7 || x === 8) ? vary([48, 48, 54], r, 10) : vary([255, 214, 110], r, 30));
 paint(T.GLASS, (x, y, r) => (x === 0 || y === 0 || x === 15 || y === 15) ? [214, 232, 238, 255] : ((x - y === 4 || x - y === 5) && x > 3 && x < 11) ? [255, 255, 255, 255] : [0, 0, 0, 0]);
 paint(T.BRICK, (x, y, r) => { const row = y >> 2, off = row % 2 ? 0 : 4; if (y % 4 === 3 || (x + off) % 8 === 0) return vary([196, 186, 172], r, 12); return vary([164, 72, 56], r, 24); });
+{ const rr = mulberry32(31), hgt = Array.from({ length: 16 }, () => rr() < 0.55 ? 5 + Math.floor(rr() * 10) : 0);
+  paint(T.TALLGRASS, (x, y, r) => (hgt[x] && y >= 16 - hgt[x]) ? vary(y < 16 - hgt[x] + 3 ? [120, 190, 80] : [70, 142, 52], r, 30) : [0, 0, 0, 0]); }
+const flower = (petal) => (x, y, r) => {
+  const dx = x - 7.5, dy = y - 5;
+  if (Math.hypot(dx, dy) < 1.3) return [250, 220, 60];
+  if (Math.hypot(dx, dy) < 3.3) return vary(petal, r, 30);
+  if ((x === 7 || x === 8) && y > 6) return vary([60, 130, 45], r, 20);
+  if (y > 10 && y < 13 && ((x === 9 && y === 11) || (x === 10 && y === 11) || (x === 6 && y === 12) || (x === 5 && y === 12))) return [70, 145, 50];
+  return [0, 0, 0, 0];
+};
+paint(T.FLOWER_R, flower([210, 40, 55]));
+paint(T.FLOWER_Y, flower([245, 200, 40]));
+// Hareketli su dokusu (ayrı, tekrar eden doku)
+const waterCanvas = document.createElement('canvas'); waterCanvas.width = waterCanvas.height = 32;
+{ const wc = waterCanvas.getContext('2d'), img = wc.createImageData(32, 32), r = mulberry32(4242);
+  for (let y = 0; y < 32; y++) for (let x = 0; x < 32; x++) {
+    const w = Math.sin((x + y * 0.5) / 32 * Math.PI * 4) * 0.5 + Math.sin((x * 0.7 - y) / 32 * Math.PI * 6) * 0.5;
+    const b = 18 * w + (r() - 0.5) * 10, i = (y * 32 + x) * 4;
+    img.data[i] = c255(30 + b * 0.6); img.data[i + 1] = c255(92 + b); img.data[i + 2] = c255(160 + b * 1.2); img.data[i + 3] = 255;
+  }
+  wc.putImageData(img, 0, 0); }
 
 // =====================================================
 //  BLOKLAR
 // =====================================================
 const B = { AIR: 0, GRASS: 1, DIRT: 2, ROCK: 3, LOG: 4, LEAVES: 5, SAND: 6, PLANKS: 7, STONE: 8, CAMPFIRE: 9, WATER: 10,
-            BUSH: 11, BEDROCK: 12, LANTERN: 13, GLASS: 14, BRICK: 15 };
+            BUSH: 11, BEDROCK: 12, LANTERN: 13, GLASS: 14, BRICK: 15,
+            TALLGRASS: 16, FLOWER_R: 17, FLOWER_Y: 18 };
 const BL = [];
 const def = (id, o) => { BL[id] = o; };
 def(B.GRASS,    { name: 'Çimen',  side: T.GRASS_SIDE, top: T.GRASS_TOP, bottom: T.DIRT, hard: 0.6, drop: B.DIRT, color: 0x5ca840 });
@@ -221,8 +245,11 @@ def(B.BEDROCK,  { name: 'Ana Kaya', all: T.BEDROCK, hard: Infinity, color: 0x333
 def(B.LANTERN,  { name: 'Fener',  all: T.LANTERN, hard: 0.5, light: true, color: 0xffd070 });
 def(B.GLASS,    { name: 'Cam',    all: T.GLASS, hard: 0.3, trans: true, color: 0xdceef0 });
 def(B.BRICK,    { name: 'Tuğla',  all: T.BRICK, hard: 3.5, tool: 'pick', color: 0xa04637 });
-const SOLID = new Uint8Array(32), TRANS = new Uint8Array(32);
-for (let i = 1; i < BL.length; i++) if (BL[i]) { SOLID[i] = BL[i].solid === false ? 0 : 1; TRANS[i] = BL[i].trans ? 1 : 0; }
+def(B.TALLGRASS,{ name: 'Uzun Çimen', all: T.TALLGRASS, hard: 0.05, trans: true, solid: false, cross: true, drop: 'none', color: 0x5aa040 });
+def(B.FLOWER_R, { name: 'Gelincik', all: T.FLOWER_R, hard: 0.05, trans: true, solid: false, cross: true, drop: 'none', color: 0xd02838 });
+def(B.FLOWER_Y, { name: 'Papatya', all: T.FLOWER_Y, hard: 0.05, trans: true, solid: false, cross: true, drop: 'none', color: 0xf0c828 });
+const SOLID = new Uint8Array(32), TRANS = new Uint8Array(32), OCC = new Uint8Array(32), CROSS = new Uint8Array(32);
+for (let i = 1; i < BL.length; i++) if (BL[i]) { SOLID[i] = BL[i].solid === false ? 0 : 1; TRANS[i] = BL[i].trans ? 1 : 0; OCC[i] = SOLID[i] && !TRANS[i] ? 1 : 0; CROSS[i] = BL[i].cross ? 1 : 0; }
 function tileOf(id, f) { const b = BL[id]; if (b.all !== undefined) return b.all; return f === 3 ? b.top : f === 2 ? b.bottom : b.side; }
 const HOTBAR = [B.DIRT, B.SAND, B.STONE, B.BRICK, B.LOG, B.PLANKS, B.GLASS, B.LEAVES, B.CAMPFIRE, B.LANTERN];
 const FOOD = { berry: { icon: '🫐', name: 'Meyve' }, meat: { icon: '🥩', name: 'Çiğ Et' }, cooked: { icon: '🍖', name: 'Pişmiş Et' } };
@@ -240,48 +267,137 @@ function blockIcon(id) {
 // =====================================================
 //  SES
 // =====================================================
-let actx = null, noiseBuf = null, muted = localStorage.getItem('hayattaKalSes') === '0';
-function initAudio() { if (!actx) { try { actx = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { return; } } if (actx.state === 'suspended') actx.resume(); }
-function tone(freq, dur, type = 'square', vol = 0.15, slide = 0, delay = 0) {
+let actx = null, noiseBuf = null, master = null, muffle = null, windGain = null, windFilter = null;
+let muted = localStorage.getItem('hayattaKalSes') === '0';
+function initAudio() {
+  if (!actx) {
+    try { actx = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { return; }
+    muffle = actx.createBiquadFilter(); muffle.type = 'lowpass'; muffle.frequency.value = 20000;
+    master = actx.createGain(); master.gain.value = muted ? 0 : 1;
+    master.connect(muffle); muffle.connect(actx.destination);
+    noiseBuf = actx.createBuffer(1, actx.sampleRate * 2, actx.sampleRate);
+    const d = noiseBuf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+    // sürekli esen rüzgâr
+    const ws = actx.createBufferSource(); ws.buffer = noiseBuf; ws.loop = true;
+    windFilter = actx.createBiquadFilter(); windFilter.type = 'bandpass'; windFilter.frequency.value = 350; windFilter.Q.value = 0.8;
+    windGain = actx.createGain(); windGain.gain.value = 0;
+    ws.connect(windFilter); windFilter.connect(windGain); windGain.connect(master); ws.start();
+  }
+  if (actx.state === 'suspended') actx.resume();
+}
+const out = d => d || master;
+function tone(freq, dur, type = 'square', vol = 0.15, slide = 0, delay = 0, dest) {
   if (!actx || muted) return;
   const t = actx.currentTime + delay, o = actx.createOscillator(), g = actx.createGain();
   o.type = type; o.frequency.setValueAtTime(freq, t);
   if (slide) o.frequency.exponentialRampToValueAtTime(Math.max(20, freq + slide), t + dur);
   g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + dur);
-  o.connect(g); g.connect(actx.destination); o.start(t); o.stop(t + dur + 0.02);
+  o.connect(g); g.connect(out(dest)); o.start(t); o.stop(t + dur + 0.02);
 }
-function noise(dur, vol = 0.2, freq = 1000, delay = 0, type = 'lowpass') {
+function noise(dur, vol = 0.2, freq = 1000, delay = 0, type = 'lowpass', dest, q = 1) {
   if (!actx || muted) return;
-  if (!noiseBuf) { noiseBuf = actx.createBuffer(1, actx.sampleRate, actx.sampleRate); const d = noiseBuf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; }
   const t = actx.currentTime + delay, s = actx.createBufferSource(); s.buffer = noiseBuf;
-  const f = actx.createBiquadFilter(); f.type = type; f.frequency.value = freq;
+  const f = actx.createBiquadFilter(); f.type = type; f.frequency.value = freq; f.Q.value = q;
   const g = actx.createGain(); g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + dur);
-  s.connect(f); f.connect(g); g.connect(actx.destination); s.start(t, Math.random() * 0.5); s.stop(t + dur + 0.02);
+  s.connect(f); f.connect(g); g.connect(out(dest)); s.start(t, Math.random() * 1.5); s.stop(t + dur + 0.02);
 }
+// Ses teli: osilatör + filtre + titreşim (hayvan sesleri için)
+function voice(o, dest) {
+  if (!actx || muted) return;
+  const t = actx.currentTime + (o.delay || 0), dur = o.dur;
+  const osc = actx.createOscillator(); osc.type = o.type || 'sawtooth';
+  osc.frequency.setValueAtTime(o.f0, t);
+  if (o.f1) osc.frequency.exponentialRampToValueAtTime(o.f1, t + dur);
+  let node = osc;
+  if (o.filter) { const f = actx.createBiquadFilter(); f.type = o.filter[0]; f.frequency.value = o.filter[1]; f.Q.value = o.filter[2] || 1; node.connect(f); node = f; }
+  const g = actx.createGain(), a = o.attack || 0.01;
+  g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(o.vol || 0.2, t + a); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  node.connect(g); g.connect(out(dest));
+  if (o.vib) { const l = actx.createOscillator(), lg = actx.createGain(); l.frequency.value = o.vib[0]; lg.gain.value = o.vib[1]; l.connect(lg); lg.connect(osc.frequency); l.start(t); l.stop(t + dur + 0.05); }
+  if (o.trem) { const l = actx.createOscillator(), lg = actx.createGain(); l.frequency.value = o.trem[0]; lg.gain.value = o.trem[1]; l.connect(lg); lg.connect(g.gain); l.start(t); l.stop(t + dur + 0.05); }
+  osc.start(t); osc.stop(t + dur + 0.05);
+}
+// 3B konumlu ses: sesi dünyadaki bir noktadan çalar (yön ve uzaklık duyulur)
+function at(x, y, z) {
+  if (!actx || muted) return null;
+  if (typeof x === 'object') { z = x.z; y = x.y + (x.h || 0) * 0.6; x = x.x; }
+  const p = actx.createPanner();
+  p.panningModel = 'equalpower'; p.distanceModel = 'inverse'; p.refDistance = 2.5; p.maxDistance = 60; p.rolloffFactor = 1.3;
+  if (p.positionX) { p.positionX.value = x; p.positionY.value = y; p.positionZ.value = z; } else p.setPosition(x, y, z);
+  p.connect(master);
+  setTimeout(() => { try { p.disconnect(); } catch (e) {} }, 4000);
+  return p;
+}
+function updateListener(pos, fwd) {
+  if (!actx) return;
+  const L = actx.listener;
+  if (L.positionX) {
+    L.positionX.value = pos.x; L.positionY.value = pos.y; L.positionZ.value = pos.z;
+    L.forwardX.value = fwd.x; L.forwardY.value = fwd.y; L.forwardZ.value = fwd.z; L.upX.value = 0; L.upY.value = 1; L.upZ.value = 0;
+  } else { L.setPosition(pos.x, pos.y, pos.z); L.setOrientation(fwd.x, fwd.y, fwd.z, 0, 1, 0); }
+}
+// Her canlının kendi sesleri
+const ANIMAL_SFX = {
+  rabbit: {
+    idle(d) { noise(0.04, 0.12, 3500, 0, 'highpass', d); noise(0.04, 0.1, 3500, 0.09, 'highpass', d); tone(65, 0.09, 'sine', 0.35, -15, 0.35, d); }, // burun çekme + yere ayak vurma
+    hurt(d) { voice({ type: 'triangle', f0: 1500, f1: 2300, dur: 0.18, vol: 0.18, filter: ['bandpass', 2000, 2] }, d); voice({ type: 'triangle', f0: 1900, f1: 1200, dur: 0.14, vol: 0.14, delay: 0.16 }, d); },
+  },
+  boar: {
+    idle(d) { const n = 2 + (Math.random() * 2 | 0); for (let i = 0; i < n; i++) { voice({ type: 'sawtooth', f0: 120 + Math.random() * 20, f1: 75, dur: 0.18, vol: 0.3, filter: ['bandpass', 520, 3], delay: i * 0.24, attack: 0.02 }, d); noise(0.12, 0.12, 380, i * 0.24, 'lowpass', d); } }, // homurtu
+    hurt(d) { voice({ type: 'sawtooth', f0: 420, f1: 900, dur: 0.45, vol: 0.28, filter: ['bandpass', 1300, 4], vib: [18, 60] }, d); }, // ciyaklama
+    angry(d) { voice({ type: 'sawtooth', f0: 95, f1: 70, dur: 0.5, vol: 0.32, filter: ['lowpass', 700, 2], trem: [22, 0.15] }, d); noise(0.4, 0.15, 500, 0, 'lowpass', d); },
+  },
+  deer: {
+    idle(d) { voice({ type: 'square', f0: 560, f1: 470, dur: 0.55, vol: 0.12, filter: ['bandpass', 1400, 3], vib: [28, 35], attack: 0.05 }, d); }, // meleme
+    hurt(d) { noise(0.12, 0.25, 900, 0, 'bandpass', d, 3); voice({ type: 'square', f0: 700, f1: 420, dur: 0.25, vol: 0.15, filter: ['bandpass', 1500, 2] }, d); }, // alarm havlaması
+  },
+  chicken: {
+    idle(d) { const n = 2 + (Math.random() * 3 | 0); for (let i = 0; i < n; i++) voice({ type: 'square', f0: 750 + Math.random() * 120, f1: 480, dur: 0.07, vol: 0.12, filter: ['bandpass', 1900, 4], delay: i * 0.13 }, d);
+              if (Math.random() < 0.3) voice({ type: 'square', f0: 900, f1: 1300, dur: 0.35, vol: 0.12, filter: ['bandpass', 2000, 3], delay: n * 0.13 + 0.05 }, d); }, // gıdaklama
+    hurt(d) { for (let i = 0; i < 5; i++) voice({ type: 'square', f0: 1100 + Math.random() * 300, f1: 700, dur: 0.06, vol: 0.14, filter: ['bandpass', 2200, 3], delay: i * 0.06 }, d); },
+  },
+  shadow: {
+    idle(d) { voice({ type: 'sawtooth', f0: 58, f1: 48, dur: 1.1, vol: 0.22, filter: ['lowpass', 420, 4], trem: [7, 0.12], attack: 0.15 }, d); noise(1.0, 0.07, 700, 0.1, 'bandpass', d); }, // hırıltı
+    hurt(d) { voice({ type: 'sawtooth', f0: 160, f1: 70, dur: 0.35, vol: 0.25, filter: ['lowpass', 900, 3] }, d); },
+    die(d) { voice({ type: 'sawtooth', f0: 300, f1: 40, dur: 1.0, vol: 0.25, filter: ['lowpass', 1200, 2], vib: [9, 25] }, d); noise(0.8, 0.15, 400, 0, 'lowpass', d); },
+    attack(d) { voice({ type: 'sawtooth', f0: 110, f1: 220, dur: 0.25, vol: 0.28, filter: ['bandpass', 900, 2] }, d); },
+  },
+};
+const AMBIENT = {
+  bird(d) { const n = 2 + (Math.random() * 4 | 0), base = 2600 + Math.random() * 1500; for (let i = 0; i < n; i++) voice({ type: 'sine', f0: base, f1: base * (1.2 + Math.random() * 0.5), dur: 0.07 + Math.random() * 0.05, vol: 0.06, delay: i * 0.11 }, d); },
+  cricket(d) { for (let i = 0; i < 3; i++) voice({ type: 'sine', f0: 4600, dur: 0.035, vol: 0.025, delay: i * 0.05 }, d); },
+  owl(d) { voice({ type: 'sine', f0: 370, f1: 330, dur: 0.4, vol: 0.12, attack: 0.08 }, d); voice({ type: 'sine', f0: 360, f1: 320, dur: 0.25, vol: 0.1, delay: 0.55, attack: 0.05 }, d); voice({ type: 'sine', f0: 360, f1: 310, dur: 0.45, vol: 0.12, delay: 0.85, attack: 0.08 }, d); },
+};
+const HARD_BLOCKS = () => [B.ROCK, B.STONE, B.BRICK, B.BEDROCK, B.GLASS, B.LANTERN];
 const SFX = {
-  dig(id)  { const hard = [B.ROCK, B.STONE, B.BRICK, B.GLASS, B.LANTERN].includes(id); noise(0.07, 0.18, hard ? 2600 : 700, 0, hard ? 'highpass' : 'lowpass'); },
-  brk(id)  { const hard = [B.ROCK, B.STONE, B.BRICK].includes(id); noise(0.18, 0.32, hard ? 1800 : 600); tone(hard ? 300 : 160, 0.12, 'triangle', 0.15, -80); },
+  dig(id)  { const hard = HARD_BLOCKS().includes(id); noise(0.07, 0.18, hard ? 2600 : 700, 0, hard ? 'highpass' : 'lowpass'); },
+  brk(id)  { const hard = HARD_BLOCKS().includes(id); noise(0.18, 0.32, hard ? 1800 : 600); tone(hard ? 300 : 160, 0.12, 'triangle', 0.15, -80); },
   glass()  { [1800, 1400, 2200].forEach((f, i) => tone(f, 0.12, 'triangle', 0.08, -400, i * 0.04)); },
   place()  { noise(0.06, 0.28, 500); tone(200, 0.06, 'triangle', 0.15); },
   swing()  { noise(0.08, 0.06, 2500, 0, 'bandpass'); },
   hit()    { tone(200, 0.12, 'sawtooth', 0.15, -120); noise(0.1, 0.2, 800); },
-  hurt()   { tone(300, 0.25, 'sawtooth', 0.2, -200); },
-  mdie()   { tone(400, 0.4, 'sawtooth', 0.15, -350); noise(0.3, 0.15, 500); },
-  groan()  { tone(85, 0.6, 'sawtooth', 0.06, 25); },
+  hurt()   { voice({ type: 'sawtooth', f0: 260, f1: 150, dur: 0.22, vol: 0.18, filter: ['lowpass', 1200, 1] }); noise(0.12, 0.15, 600); },
   craft()  { [523, 659, 784].forEach((f, i) => tone(f, 0.15, 'triangle', 0.15, 0, i * 0.09)); },
   eat()    { noise(0.06, 0.25, 1500); noise(0.06, 0.25, 1500, 0.13); noise(0.06, 0.2, 1500, 0.26); },
   cook()   { noise(0.6, 0.12, 4000, 0, 'highpass'); tone(500, 0.2, 'sine', 0.1, 300, 0.45); },
   night()  { tone(110, 1.6, 'sine', 0.25, -40); tone(165, 1.6, 'sine', 0.15, -60, 0.25); },
   morning(){ [523, 659, 784, 1047].forEach((f, i) => tone(f, 0.3, 'sine', 0.15, 0, i * 0.12)); },
   death()  { [400, 300, 200, 100].forEach((f, i) => tone(f, 0.35, 'square', 0.13, -30, i * 0.25)); },
-  rabbit() { tone(900, 0.1, 'sine', 0.12, -500); },
-  boar()   { tone(120, 0.3, 'sawtooth', 0.18, 70); },
   deny()   { tone(150, 0.15, 'square', 0.08); },
   click()  { tone(700, 0.04, 'square', 0.06); },
   save()   { tone(880, 0.08, 'sine', 0.1); tone(1320, 0.1, 'sine', 0.1, 0, 0.08); },
-  crackle(){ noise(0.03, 0.06, 3000, 0, 'highpass'); },
-  splash() { noise(0.25, 0.2, 900); },
-  step()   { noise(0.04, 0.05, 500); },
+  crackle(d) { noise(0.03, 0.08, 3000, 0, 'highpass', d); },
+  splash() { noise(0.35, 0.25, 900); noise(0.2, 0.1, 3000, 0.05, 'highpass'); },
+  swim()   { noise(0.3, 0.1, 700); noise(0.15, 0.05, 2500, 0.1, 'highpass'); },
+  gasp()   { noise(0.25, 0.15, 1200, 0, 'bandpass', undefined, 2); },
+  bubble() { voice({ type: 'sine', f0: 300, f1: 900, dur: 0.08, vol: 0.08 }); },
+  step(id) { // ayak sesi zemine göre değişir
+    if (HARD_BLOCKS().includes(id)) { noise(0.05, 0.1, 2200, 0, 'highpass'); tone(160, 0.04, 'triangle', 0.05); }
+    else if (id === B.SAND) noise(0.11, 0.08, 1800, 0, 'bandpass');
+    else if (id === B.PLANKS || id === B.LOG) { tone(140, 0.07, 'triangle', 0.12, -30); noise(0.05, 0.06, 900); }
+    else if (id === B.LEAVES) noise(0.09, 0.07, 3000, 0, 'highpass');
+    else noise(0.07, 0.09, 600);
+  },
 };
 
 // =====================================================
@@ -300,8 +416,11 @@ addEventListener('resize', resize); resize();
 const atlasTex = new THREE.CanvasTexture(atlas);
 atlasTex.magFilter = THREE.NearestFilter; atlasTex.minFilter = THREE.NearestFilter; atlasTex.generateMipmaps = false;
 atlasTex.colorSpace = THREE.SRGBColorSpace;
-const matOpaque = new THREE.MeshLambertMaterial({ map: atlasTex, alphaTest: 0.5 });
-const matWater = new THREE.MeshLambertMaterial({ map: atlasTex, transparent: true, opacity: 0.82, depthWrite: false, side: THREE.DoubleSide });
+const matOpaque = new THREE.MeshLambertMaterial({ map: atlasTex, alphaTest: 0.5, vertexColors: true });
+const matPlant = new THREE.MeshLambertMaterial({ map: atlasTex, alphaTest: 0.5, side: THREE.DoubleSide });
+const waterTex = new THREE.CanvasTexture(waterCanvas);
+waterTex.wrapS = waterTex.wrapT = THREE.RepeatWrapping; waterTex.colorSpace = THREE.SRGBColorSpace;
+const matWater = new THREE.MeshLambertMaterial({ map: waterTex, transparent: true, opacity: 0.72, depthWrite: false, side: THREE.DoubleSide });
 
 const ambient = new THREE.AmbientLight(0xffffff, 0.55); scene.add(ambient);
 const sunLight = new THREE.DirectionalLight(0xfff2dd, 0.9); scene.add(sunLight); scene.add(sunLight.target);
@@ -322,6 +441,26 @@ const starGeo = new THREE.BufferGeometry(); {
 }
 const stars = new THREE.Points(starGeo, new THREE.PointsMaterial({ color: 0xffffff, size: 2, sizeAttenuation: false, fog: false, transparent: true, opacity: 0 }));
 scene.add(stars);
+
+// Bulutlar: tek çizimde yüzlerce kutu, yavaşça rüzgârla kayar
+const CLOUD_Y = WY + 22, CLOUD_SPAN = 320;
+const cloudMat = new THREE.MeshLambertMaterial({ color: 0xffffff, transparent: true, opacity: 0.88, emissive: 0x555555 });
+const cloudList = [];
+{ const r = mulberry32(99);
+  for (let gz = 0; gz < 40; gz++) for (let gx = 0; gx < 40; gx++) if (fbm(gx / 6, gz / 6, 321) > 0.56) cloudList.push([gx * 8, gz * 8, 0.6 + r() * 0.5]); }
+const clouds = new THREE.InstancedMesh(new THREE.BoxGeometry(8, 2.2, 8), cloudMat, cloudList.length);
+clouds.frustumCulled = false; scene.add(clouds);
+const _m4 = new THREE.Matrix4();
+function updateClouds(t, cx, cz) {
+  const off = t * 0.8;
+  cloudList.forEach(([x, z, sy], i) => {
+    let wx = ((x + off - cx + CLOUD_SPAN / 2) % CLOUD_SPAN + CLOUD_SPAN) % CLOUD_SPAN + cx - CLOUD_SPAN / 2;
+    let wz = ((z - cz + CLOUD_SPAN / 2) % CLOUD_SPAN + CLOUD_SPAN) % CLOUD_SPAN + cz - CLOUD_SPAN / 2;
+    _m4.makeScale(1, sy, 1).setPosition(wx, CLOUD_Y, wz);
+    clouds.setMatrixAt(i, _m4);
+  });
+  clouds.instanceMatrix.needsUpdate = true;
+}
 
 // Seçili blok çerçevesi
 const highlight = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(1.004, 1.004, 1.004)), new THREE.LineBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.6 }));
@@ -377,33 +516,68 @@ const FACES = [
   { dir: [0, 0, 1],  c: [[0, 0, 1, 0, 0], [1, 0, 1, 1, 0], [0, 1, 1, 0, 1], [1, 1, 1, 1, 1]] },
 ];
 function faceVisible(a, n) {
-  if (a === B.WATER) return n === B.AIR;
+  if (a === B.WATER) return n === B.AIR || CROSS[n] === 1;
   if (n === B.AIR || n === B.WATER) return true;
   return TRANS[n] === 1 && n !== a;
 }
+const occAt = (x, y, z) => (y < 0 ? 1 : inB(x, y, z) ? OCC[world[idx(x, y, z)]] : 0);
+const AO_LIGHT = [0.5, 0.68, 0.84, 1];
 function buildChunk(cx, cz) {
-  const O = { p: [], n: [], u: [], i: [] }, W = { p: [], n: [], u: [], i: [] };
-  const e = 0.0005;
+  const O = { p: [], n: [], u: [], c: [], i: [] }, W = { p: [], n: [], u: [], i: [] }, P = { p: [], n: [], u: [], i: [] };
+  const e = 0.0005, q = [0, 0, 0];
   for (let y = 0; y < WY; y++) for (let z = cz * CS; z < cz * CS + CS; z++) for (let x = cx * CS; x < cx * CS + CS; x++) {
     const id = world[idx(x, y, z)];
     if (!id) continue;
+    if (CROSS[id]) { // çimen / çiçek: çapraz iki şerit
+      const t = tileOf(id, 0), u0 = (t % 8) / 8, v0 = 1 - (Math.floor(t / 8) + 1) / 8;
+      const jx = (hash2(x, z, 7) - 0.5) * 0.3, jz = (hash2(z, x, 9) - 0.5) * 0.3;
+      const ph = id === B.TALLGRASS ? 0.9 : 0.55, lo = id === B.TALLGRASS ? 0.15 : 0.3, hi = 1 - lo;
+      for (const [ax, az, bx, bz] of [[lo, lo, hi, hi], [lo, hi, hi, lo]]) {
+        const base = P.p.length / 3;
+        P.p.push(x + ax + jx, y, z + az + jz, x + bx + jx, y, z + bz + jz, x + ax + jx, y + ph, z + az + jz, x + bx + jx, y + ph, z + bz + jz);
+        for (let k = 0; k < 4; k++) P.n.push(0, 1, 0);
+        P.u.push(u0 + e, v0 + e, u0 + 1 / 8 - e, v0 + e, u0 + e, v0 + 1 / 8 - e, u0 + 1 / 8 - e, v0 + 1 / 8 - e);
+        P.i.push(base, base + 1, base + 2, base + 2, base + 1, base + 3);
+      }
+      continue;
+    }
     const isW = id === B.WATER, A = isW ? W : O;
     for (let f = 0; f < 6; f++) {
-      const F = FACES[f], nx = x + F.dir[0], ny = y + F.dir[1], nz = z + F.dir[2];
+      const F = FACES[f], d = F.dir, nx = x + d[0], ny = y + d[1], nz = z + d[2];
       if (ny < 0) continue;
       const n = inB(nx, ny, nz) ? world[idx(nx, ny, nz)] : B.AIR;
       if (!faceVisible(id, n)) continue;
-      const t = tileOf(id, f), u0 = (t % 8) / 8, v0 = 1 - (Math.floor(t / 8) + 1) / 8;
       const base = A.p.length / 3;
-      const topW = isW && get(x, y + 1, z) !== B.WATER;
-      for (const c of F.c) {
-        let py = y + c[1];
-        if (topW && c[1] === 1) py -= 0.12;
-        A.p.push(x + c[0], py, z + c[2]);
-        A.n.push(F.dir[0], F.dir[1], F.dir[2]);
-        A.u.push(u0 + (c[3] ? 1 / 8 - e : e), v0 + (c[4] ? 1 / 8 - e : e));
+      if (isW) {
+        const topW = get(x, y + 1, z) !== B.WATER;
+        for (const c of F.c) {
+          A.p.push(x + c[0], y + c[1] - (topW && c[1] === 1 ? 0.12 : 0), z + c[2]);
+          A.n.push(d[0], d[1], d[2]);
+          A.u.push(f >= 2 && f <= 3 ? (x + c[0]) / 2 : c[3] / 2, f >= 2 && f <= 3 ? (z + c[2]) / 2 : c[4] / 2);
+        }
+        A.i.push(base, base + 1, base + 2, base + 2, base + 1, base + 3);
+        continue;
       }
-      A.i.push(base, base + 1, base + 2, base + 2, base + 1, base + 3);
+      const t = tileOf(id, f), u0 = (t % 8) / 8, v0 = 1 - (Math.floor(t / 8) + 1) / 8;
+      const k = d[0] ? 0 : d[1] ? 1 : 2, ta = k === 0 ? 1 : 0, tb = k === 2 ? 1 : 2;
+      const ao = [];
+      for (const c of F.c) {
+        q[0] = nx; q[1] = ny; q[2] = nz;
+        const oa = c[ta] ? 1 : -1, ob = c[tb] ? 1 : -1;
+        q[ta] += oa; const s1 = occAt(q[0], q[1], q[2]); q[ta] -= oa;
+        q[tb] += ob; const s2 = occAt(q[0], q[1], q[2]);
+        q[ta] += oa; const cc = occAt(q[0], q[1], q[2]);
+        const a = (s1 && s2) ? 0 : 3 - (s1 + s2 + cc);
+        ao.push(a);
+        const l = AO_LIGHT[a];
+        A.p.push(x + c[0], y + c[1], z + c[2]);
+        A.n.push(d[0], d[1], d[2]);
+        A.u.push(u0 + (c[3] ? 1 / 8 - e : e), v0 + (c[4] ? 1 / 8 - e : e));
+        A.c.push(l, l, l);
+      }
+      // köşe gölgesi düzgün görünsün diye üçgen köşegenini seç
+      if (ao[0] + ao[3] > ao[1] + ao[2]) A.i.push(base, base + 1, base + 3, base, base + 3, base + 2);
+      else A.i.push(base, base + 1, base + 2, base + 2, base + 1, base + 3);
     }
   }
   const make = (A, mat, old) => {
@@ -413,6 +587,7 @@ function buildChunk(cx, cz) {
     g.setAttribute('position', new THREE.Float32BufferAttribute(A.p, 3));
     g.setAttribute('normal', new THREE.Float32BufferAttribute(A.n, 3));
     g.setAttribute('uv', new THREE.Float32BufferAttribute(A.u, 2));
+    if (A.c) g.setAttribute('color', new THREE.Float32BufferAttribute(A.c, 3));
     g.setIndex(A.i);
     g.computeBoundingSphere();
     const m = new THREE.Mesh(g, mat); m.matrixAutoUpdate = false; scene.add(m);
@@ -420,6 +595,7 @@ function buildChunk(cx, cz) {
   };
   const ch = chunks[cx * (WZ / CS) + cz] || (chunks[cx * (WZ / CS) + cz] = {});
   ch.o = make(O, matOpaque, ch.o);
+  ch.p = make(P, matPlant, ch.p);
   ch.w = make(W, matWater, ch.w);
   if (ch.w) ch.w.renderOrder = 1;
 }
@@ -479,11 +655,17 @@ function generate(s) {
       }
       for (let i = 1; i <= th; i++) world[idx(x, h + i, z)] = B.LOG;
     } else if (v < 0.024 && get(x, h + 1, z) === B.AIR) { world[idx(x, h + 1, z)] = B.BUSH; bushCount++; }
+    else if (get(x, h + 1, z) === B.AIR) {
+      // çimen ve çiçekler (çiçekler küme halinde)
+      const meadow = fbm(x / 9, z / 9, s + 555);
+      if (v < 0.024 + 0.3 * meadow) world[idx(x, h + 1, z)] = B.TALLGRASS;
+      else if (meadow > 0.58 && r() < 0.12) world[idx(x, h + 1, z)] = hash2(x >> 3, z >> 3, s) < 0.5 ? B.FLOWER_R : B.FLOWER_Y;
+    }
   }
 }
 function rebuildAll() { for (let cx = 0; cx < WX / CS; cx++) for (let cz = 0; cz < WZ / CS; cz++) buildChunk(cx, cz); dirty.clear(); }
 function surfaceAt(x, z) {
-  for (let y = WY - 1; y >= 0; y--) { const id = world[idx(x, y, z)]; if (id && id !== B.LEAVES && id !== B.BUSH) return { y: y + 1, id }; }
+  for (let y = WY - 1; y >= 0; y--) { const id = world[idx(x, y, z)]; if (id && id !== B.LEAVES && id !== B.BUSH && !CROSS[id]) return { y: y + 1, id }; }
   return { y: 1, id: 0 };
 }
 
@@ -499,13 +681,34 @@ function collides(x, y, z, hw, h) {
 function unstick(e) { // bir bloğun içinde kaldıysa yukarı çıkar
   for (let i = 0; i < WY && collides(e.x, e.y, e.z, e.hw, e.h); i++) e.y = Math.floor(e.y) + 1;
 }
+// Önündeki çıkıntıya çıkmak için gereken zıplama hızı (çıkılamıyorsa 0)
+function ledgeJump(e, dx, dz, maxH) {
+  const cx = Math.floor(e.x + dx * (e.hw + 0.35)), cz = Math.floor(e.z + dz * (e.hw + 0.35)), y0 = Math.floor(e.y + 0.05);
+  const need = Math.ceil(e.h);
+  for (let dy = 0; dy <= 3; dy++) {
+    const y = y0 + dy;
+    let free = true;
+    for (let k = 0; k < need; k++) if (solidAt(cx, y + k, cz)) { free = false; break; }
+    if (!free) continue;
+    if (dy === 0) return 0; // önü zaten boş
+    const h = y - e.y;
+    if (h > maxH) return 0;
+    // zıplarken başının üstü boş olmalı
+    for (let yy = Math.floor(e.y + e.h); yy < y + need; yy++) if (solidAt(Math.floor(e.x), yy, Math.floor(e.z))) return 0;
+    return Math.sqrt(2 * 25 * (h + 0.3));
+  }
+  return 0;
+}
 function moveBody(e, dt) {
   if (collides(e.x, e.y, e.z, e.hw, e.h)) unstick(e);
-  const inW = get(Math.floor(e.x), Math.floor(e.y + 0.5), Math.floor(e.z)) === B.WATER;
+  const fx = Math.floor(e.x), fz = Math.floor(e.z);
+  const inW = get(fx, Math.floor(e.y + Math.min(0.5, e.h * 0.4)), fz) === B.WATER;
+  e.feetWater = get(fx, Math.floor(e.y + 0.05), fz) === B.WATER;
   if (inW && !e.inWater && e.vy < -4 && e === player) SFX.splash();
   e.inWater = inW;
-  e.vy -= (inW ? 7 : 25) * dt;
-  if (inW && e.vy < -3) e.vy = -3;
+  if (inW) { e.vy -= 5 * dt; e.vy *= Math.max(0, 1 - dt * 2.5); if (e.vy < -2.5) e.vy = -2.5; } // suda sürtünme
+  else e.vy -= 25 * dt;
+  if (e.kind === 'chicken' && !e.onGround && e.vy < -2.5) e.vy = -2.5; // tavuk kanat çırparak süzülür
   if (e.vy < -40) e.vy = -40;
   const steps = Math.max(1, Math.ceil(Math.max(Math.abs(e.vx), Math.abs(e.vy), Math.abs(e.vz)) * dt / 0.3));
   const sdt = dt / steps, prevVy = e.vy;
@@ -591,12 +794,44 @@ const KINDS = {
     e.eyes = [part(g, m, 0.06, 0.06, 0.02, 0x111111, -0.12, 0.72, 0.83), part(g, m, 0.06, 0.06, 0.02, 0x111111, 0.12, 0.72, 0.83)];
     e.legs = [[-0.22, 0.3], [0.22, 0.3], [-0.22, -0.32], [0.22, -0.32]].map(([lx, lz]) => part(g, m, 0.15, 0.32, 0.15, 0x3a2618, lx, 0.16, lz));
   } },
+  deer: { hw: 0.38, h: 1.5, hp: 14, build(g, m, e) {
+    part(g, m, 0.5, 0.5, 1.05, 0x9a6a3e, 0, 0.98, 0);
+    part(g, m, 0.42, 0.14, 0.9, 0xd8c0a0, 0, 0.73, 0);
+    part(g, m, 0.22, 0.45, 0.22, 0x9a6a3e, 0, 1.25, 0.5);
+    part(g, m, 0.3, 0.3, 0.42, 0xa47448, 0, 1.45, 0.66);
+    part(g, m, 0.14, 0.12, 0.1, 0x2a1d14, 0, 1.4, 0.89);
+    part(g, m, 0.05, 0.05, 0.02, 0x111111, -0.15, 1.5, 0.75); part(g, m, 0.05, 0.05, 0.02, 0x111111, 0.15, 1.5, 0.75);
+    part(g, m, 0.14, 0.08, 0.04, 0x9a6a3e, -0.2, 1.6, 0.6); part(g, m, 0.14, 0.08, 0.04, 0x9a6a3e, 0.2, 1.6, 0.6);
+    for (const sx of [-1, 1]) { // boynuzlar
+      part(g, m, 0.05, 0.32, 0.05, 0xd8c8a8, sx * 0.1, 1.76, 0.6);
+      part(g, m, 0.05, 0.05, 0.22, 0xd8c8a8, sx * 0.1, 1.88, 0.68);
+      part(g, m, 0.18, 0.05, 0.05, 0xd8c8a8, sx * 0.18, 1.82, 0.6);
+    }
+    part(g, m, 0.14, 0.16, 0.06, 0xffffff, 0, 1.08, -0.55);
+    e.legs = [[-0.16, 0.38], [0.16, 0.38], [-0.16, -0.38], [0.16, -0.38]].map(([lx, lz]) => part(g, m, 0.11, 0.74, 0.11, 0x7a5232, lx, 0.37, lz));
+  } },
+  chicken: { hw: 0.2, h: 0.65, hp: 3, build(g, m, e) {
+    part(g, m, 0.34, 0.32, 0.46, 0xf2f0ea, 0, 0.36, 0);
+    part(g, m, 0.2, 0.24, 0.2, 0xf6f4ee, 0, 0.62, 0.2);
+    part(g, m, 0.05, 0.1, 0.14, 0xd42020, 0, 0.78, 0.2);
+    part(g, m, 0.08, 0.06, 0.1, 0xf0b020, 0, 0.6, 0.34);
+    part(g, m, 0.05, 0.08, 0.04, 0xd42020, 0, 0.52, 0.31);
+    part(g, m, 0.04, 0.04, 0.02, 0x111111, -0.1, 0.66, 0.27); part(g, m, 0.04, 0.04, 0.02, 0x111111, 0.1, 0.66, 0.27);
+    part(g, m, 0.22, 0.22, 0.08, 0xe8e4da, 0, 0.5, -0.26);
+    e.wings = [part(g, m, 0.05, 0.2, 0.3, 0xe4e0d6, -0.2, 0.4, 0), part(g, m, 0.05, 0.2, 0.3, 0xe4e0d6, 0.2, 0.4, 0)];
+    e.legs = [part(g, m, 0.05, 0.2, 0.05, 0xf0b020, -0.08, 0.1, 0), part(g, m, 0.05, 0.2, 0.05, 0xf0b020, 0.08, 0.1, 0)];
+  } },
 };
+const ANIMAL_TARGET = { rabbit: 8, boar: 5, deer: 5, chicken: 8 };
+const FLEE = { rabbit: { r: 6, sp: 4.4 }, deer: { r: 10, sp: 5.4 }, chicken: { r: 2.5, sp: 2.6 } };
+const WANDER = { rabbit: 1.6, boar: 1.1, deer: 1.2, chicken: 0.9 };
+const MEAT = { rabbit: 1, boar: 3, deer: 3, chicken: 1, shadow: 0 };
 let ents = [];
 function spawnEnt(kind, x, y, z) {
   const k = KINDS[kind], g = new THREE.Group(), mats = [];
   const e = { kind, x, y, z, vx: 0, vy: 0, vz: 0, kx: 0, kz: 0, hw: k.hw, h: k.h, hp: k.hp, maxHp: k.hp, group: g, mats,
-              yaw: Math.random() * 6.28, timer: 0, wx: 0, wz: 0, scared: 0, angry: 0, atk: 0, hurt: 0, walk: 0, onGround: false };
+              yaw: Math.random() * 6.28, timer: 0, wx: 0, wz: 0, scared: 0, angry: 0, atk: 0, hurt: 0, walk: 0, onGround: false,
+              voice: rand(2, 12) };
   k.build(g, mats, e);
   g.position.set(x, y, z); g.rotation.y = e.yaw;
   scene.add(g); ents.push(e);
@@ -611,7 +846,7 @@ function findSpawn(minD, maxD, onlyGrass) {
     if (x < 2 || z < 2 || x >= WX - 2 || z >= WZ - 2) continue;
     const s = surfaceAt(x, z);
     if (s.id === B.WATER || (onlyGrass && s.id !== B.GRASS)) continue;
-    if (get(x, s.y, z) || get(x, s.y + 1, z)) continue;
+    if (SOLID[get(x, s.y, z)] || SOLID[get(x, s.y + 1, z)] || get(x, s.y, z) === B.BUSH) continue;
     return { x: x + 0.5, y: s.y, z: z + 0.5 };
   }
   return null;
@@ -621,7 +856,7 @@ function findSpawn(minD, maxD, onlyGrass) {
 //  OYUN DURUMU
 // =====================================================
 let state = 'menu', player, inv, selected = 0, clock = 0, day = 1;
-let mining = null, spawnTimer = 0, animalTimer = 0, bushTimer = 0, saveTimer = 20, lightTimer = 0, hudTimer = 0;
+let ambientTimer = 1, mining = null, spawnTimer = 0, animalTimer = 0, bushTimer = 0, saveTimer = 20, lightTimer = 0, hudTimer = 0;
 let craftOpen = false, touchMode = false, msgTime = 0, hurtTime = 0, swing = 0, stepTimer = 0;
 let best = +localStorage.getItem('hayattaKal3DRekor') || 0;
 const keys = {};
@@ -632,7 +867,7 @@ function showMsg(t) { const m = $('msg'); m.textContent = t; m.style.opacity = 1
 function eyePos() { return { x: player.x, y: player.y + 1.55, z: player.z }; }
 function lookDir() { const cp = Math.cos(player.pitch); return { x: -Math.sin(player.yaw) * cp, y: Math.sin(player.pitch), z: -Math.cos(player.yaw) * cp }; }
 function daylight() {
-  const f = 12;
+  const f = 35;
   if (clock < DAY_LEN - f) return 1;
   if (clock < DAY_LEN) return (DAY_LEN - clock) / f;
   if (clock < CYCLE - f) return 0;
@@ -677,8 +912,7 @@ function newGame(data) {
       if (found) break;
     }
     player.x = bx + 0.5; player.z = bz + 0.5; player.y = surfaceAt(bx, bz).y;
-    for (let i = 0; i < 10; i++) { const p = findSpawn(14, 0, true); if (p) spawnEnt('rabbit', p.x, p.y, p.z); }
-    for (let i = 0; i < 6; i++) { const p = findSpawn(18, 0, true); if (p) spawnEnt('boar', p.x, p.y, p.z); }
+    for (const k in ANIMAL_TARGET) for (let i = 0; i < ANIMAL_TARGET[k]; i++) { const p = findSpawn(14, 0, true); if (p) spawnEnt(k, p.x, p.y, p.z); }
     showMsg('Ağaçları kır, kütük topla! Sonra 🛠️ ile tahta yap.');
   }
   unstick(player);
@@ -720,11 +954,12 @@ function breakBlock(x, y, z) {
   let fill = B.AIR;
   for (const [dx, dy, dz] of [[1, 0, 0], [-1, 0, 0], [0, 0, 1], [0, 0, -1], [0, 1, 0]]) if (get(x + dx, y + dy, z + dz) === B.WATER) fill = B.WATER;
   setBlock(x, y, z, fill);
-  if (id === B.GLASS) SFX.glass(); else SFX.brk(id);
-  burstBlock(x, y, z, b.color);
+  if (id === B.GLASS) SFX.glass(); else if (CROSS[id]) noise(0.12, 0.12, 3000, 0, 'highpass'); else SFX.brk(id);
+  burstBlock(x, y, z, b.color, CROSS[id] ? 4 : 10);
   if (b.drop === 'berry') { addItem('berry', b.dropN); showMsg(`+${b.dropN} 🫐 meyve`); }
-  else { const d = b.drop ?? id; if (inv[d] !== undefined) addItem(d, 1); }
-  if (get(x, y + 1, z) === B.BUSH) breakBlock(x, y + 1, z);
+  else if (b.drop !== 'none') { const d = b.drop ?? id; if (inv[d] !== undefined) addItem(d, 1); }
+  const above = get(x, y + 1, z);
+  if (above === B.BUSH || CROSS[above]) breakBlock(x, y + 1, z);
   if (id === B.LOG && !inv._loggedTip) { inv._loggedTip = 1; showMsg('🪵 Kütük aldın! 🛠️ (E) ile tahtaya çevir.'); }
 }
 function overlapsBody(x, y, z, e) {
@@ -736,10 +971,12 @@ function placeBlock() {
   if (hit.id === B.CAMPFIRE && inv.meat > 0) { cookMeat(); return; }
   const id = HOTBAR[selected];
   if (!inv[id]) { SFX.deny(); showMsg(`Hiç ${BL[id].name.toLowerCase()} yok.`); return; }
-  const x = hit.x + hit.face[0], y = hit.y + hit.face[1], z = hit.z + hit.face[2];
+  let x = hit.x + hit.face[0], y = hit.y + hit.face[1], z = hit.z + hit.face[2];
+  if (CROSS[hit.id]) { x = hit.x; y = hit.y; z = hit.z; } // çimenin yerine koy
   if (!inB(x, y, z)) return;
   const cur = get(x, y, z);
-  if (cur !== B.AIR && cur !== B.WATER) return;
+  if (cur !== B.AIR && cur !== B.WATER && !CROSS[cur]) return;
+  if (CROSS[get(x, y - 1, z)]) return;
   if (overlapsBody(x, y, z, player) || ents.some(e => overlapsBody(x, y, z, e))) return;
   setBlock(x, y, z, id); inv[id]--;
   SFX.place(); swing = 0.25;
@@ -751,12 +988,14 @@ function hitEntity(e, dir) {
   const dmg = player.tools.sword ? 7 : 3;
   e.hp -= dmg; e.hurt = 0.2;
   e.kx += dir.x * 7; e.kz += dir.z * 7; e.vy = 4;
-  if (e.kind === 'rabbit') { e.scared = 5; SFX.rabbit(); }
-  else if (e.kind === 'boar') { e.angry = 12; SFX.boar(); }
-  else SFX.hit();
+  SFX.hit();
+  if (e.kind === 'boar') e.angry = 12; else if (e.kind !== 'shadow') e.scared = 8;
+  // sürüdeki diğer geyikler de kaçar
+  if (e.kind === 'deer') for (const o of ents) if (o.kind === 'deer' && Math.hypot(o.x - e.x, o.z - e.z) < 14) o.scared = 8;
+  const snd = ANIMAL_SFX[e.kind];
+  if (e.hp <= 0 && snd.die) snd.die(at(e)); else snd.hurt(at(e));
   if (e.hp <= 0) {
-    if (e.kind === 'shadow') SFX.mdie();
-    const meat = e.kind === 'rabbit' ? 1 : e.kind === 'boar' ? 3 : 0;
+    const meat = MEAT[e.kind];
     if (meat) { addItem('meat', meat); showMsg(`+${meat} 🥩 çiğ et`); }
     burstBlock(e.x - 0.5, e.y, e.z - 0.5, e.kind === 'shadow' ? 0x5a2070 : 0xb03030, 14);
   }
@@ -799,9 +1038,9 @@ function eat() {
   if (!f) { SFX.deny(); showMsg('Yiyeceğin yok! Meyve topla ya da hayvan avla.'); return; }
   if (player.hunger >= 99) { showMsg('Karnın tok.'); return; }
   inv[f]--; SFX.eat();
-  if (f === 'cooked') { player.hunger = Math.min(100, player.hunger + 40); player.hp = Math.min(100, player.hp + 10); }
-  if (f === 'berry') { player.hunger = Math.min(100, player.hunger + 15); player.hp = Math.min(100, player.hp + 3); }
-  if (f === 'meat') { player.hunger = Math.min(100, player.hunger + 10); damage(5, true); showMsg('Çiğ et midene dokundu! Kamp ateşinde pişir.'); }
+  if (f === 'cooked') { player.hunger = Math.min(100, player.hunger + 35); player.hp = Math.min(100, player.hp + 6); }
+  if (f === 'berry') { player.hunger = Math.min(100, player.hunger + 8); player.hp = Math.min(100, player.hp + 1); }
+  if (f === 'meat') { player.hunger = Math.min(100, player.hunger + 12); damage(6, true); showMsg('Çiğ et midene dokundu! Kamp ateşinde pişir.'); }
   updateHUD(true); if (craftOpen) renderCraft();
 }
 function damage(n, silent) {
@@ -888,33 +1127,75 @@ function update(dt) {
   }
   mx += input.jx; mz += -input.jy;
   let len = Math.hypot(mx, mz); if (len > 1) { mx /= len; mz /= len; len = 1; }
-  const sprint = keys['shift'] && p.hunger > 10;
-  let speed = (sprint ? 6.2 : 4.3) * (p.inWater ? 0.55 : 1) * (p.hunger <= 0 ? 0.7 : 1);
+  const sprint = keys['shift'] && p.hunger > 10 && mz > 0.3 && !p.inWater;
+  const speed = (sprint ? 5.6 : 4.0) * (p.inWater ? 0.5 : 1) * (p.hunger <= 0 ? 0.7 : 1);
   const fx = -Math.sin(p.yaw), fz = -Math.cos(p.yaw), rx = Math.cos(p.yaw), rz = -Math.sin(p.yaw);
-  p.vx = (fx * mz + rx * mx) * speed + p.kx; p.vz = (fz * mz + rz * mx) * speed + p.kz;
+  const tvx = (fx * mz + rx * mx) * speed, tvz = (fz * mz + rz * mx) * speed;
+  // yumuşak hızlanma: yerde çabuk, havada ve suda yavaş (ani durup kalkma yok)
+  const acc = Math.min(1, dt * (p.onGround ? 14 : p.inWater ? 4 : 2.5));
+  p.mvx = (p.mvx || 0) + (tvx - (p.mvx || 0)) * acc; p.mvz = (p.mvz || 0) + (tvz - (p.mvz || 0)) * acc;
+  p.vx = p.mvx + p.kx; p.vz = p.mvz + p.kz;
   p.kx *= Math.max(0, 1 - dt * 8); p.kz *= Math.max(0, 1 - dt * 8);
+  p.sprinting = sprint && len > 0.1;
   const jump = (keys[' '] || input.tJump) && !craftOpen;
-  if (jump) { if (p.inWater) p.vy = 3.2; else if (p.onGround) p.vy = 8.2; }
-  const impact = moveBody(p, dt);
-  // otomatik zıplama: önünde 1 blokluk basamak varsa çık
-  if (p.hitWall && p.onGround && len > 0.1 && !p.inWater) {
-    const ax = (fx * mz + rx * mx), az = (fz * mz + rz * mx), al = Math.hypot(ax, az) || 1;
-    const cx = Math.floor(p.x + ax / al * 0.55), cz = Math.floor(p.z + az / al * 0.55), y = Math.floor(p.y + 0.01);
-    if (solidAt(cx, y, cz) && !solidAt(cx, y + 1, cz) && !solidAt(cx, y + 2, cz) && !solidAt(Math.floor(p.x), y + 2, Math.floor(p.z))) p.vy = 8.2;
+  if (jump) {
+    if (p.inWater) p.vy = Math.min(2.8, p.vy + 16 * dt); // yukarı yüz
+    else if (p.onGround) p.vy = 8.2;
   }
-  if (impact < -15) { damage(Math.round((-impact - 15) * 4)); showMsg('Ah! Yüksekten düştün.'); }
-  if (len > 0.1 && p.onGround) { stepTimer -= dt * (sprint ? 1.4 : 1); if (stepTimer <= 0) { stepTimer = 0.38; SFX.step(); } }
+  const wasSwimming = p.inWater || p.feetWater;
+  const impact = moveBody(p, dt);
+  if (p.climbCd > 0) p.climbCd -= dt;
+  if (p.hitWall && len > 0.1 && (p.climbCd || 0) <= 0) {
+    const ax = tvx || (fx * mz + rx * mx), az = tvz || (fz * mz + rz * mx), al = Math.hypot(ax, az) || 1;
+    if (wasSwimming || p.inWater || p.feetWater) {
+      // sudan çıkma: önündeki kıyıya tırman
+      const v = ledgeJump(p, ax / al, az / al, 2.2);
+      if (v) { p.vy = v; p.climbCd = 0.35; SFX.swim(); }
+      else if (p.inWater || p.feetWater) p.vy = Math.max(p.vy, 2.6); // kıyı yüksekse duvar boyunca yukarı yüz
+    } else if (p.onGround) {
+      // otomatik zıplama: önünde 1 blokluk basamak varsa çık
+      const v = ledgeJump(p, ax / al, az / al, 1.05);
+      if (v) { p.vy = 8.2; p.climbCd = 0.2; }
+    }
+  }
+  if (impact < -15 && !p.inWater) { damage(Math.round((-impact - 15) * 4)); showMsg('Ah! Yüksekten düştün.'); }
+  // ayak ve yüzme sesleri, kafa sallanması
+  const moving = Math.hypot(p.mvx, p.mvz) > 0.8;
+  if (moving && p.onGround && !p.inWater) {
+    p.bob = (p.bob || 0) + dt * Math.hypot(p.mvx, p.mvz) * 2.1;
+    stepTimer -= dt * (sprint ? 1.35 : 1);
+    if (stepTimer <= 0) { stepTimer = 0.45; SFX.step(get(Math.floor(p.x), Math.floor(p.y - 0.05), Math.floor(p.z))); }
+  } else if (moving && p.inWater) { stepTimer -= dt; if (stepTimer <= 0) { stepTimer = 0.8; SFX.swim(); } }
+  else p.bob = (p.bob || 0) * Math.max(0, 1 - dt * 6);
 
   // birincil eylem (kır / vur)
   if ((input.left || input.tBreak) && !craftOpen) primary(dt);
   else { mining = null; if (player.atkCd > 0) player.atkCd -= dt; }
 
-  // açlık / can
+  // nefes: başın suyun altındaysa havan azalır
+  const headUnder = get(Math.floor(p.x), Math.floor(p.y + 1.55), Math.floor(p.z)) === B.WATER;
+  if (p.air === undefined) p.air = 15;
+  if (headUnder) {
+    p.air -= dt;
+    if (Math.random() < dt * 1.5) SFX.bubble();
+    if (p.air <= 0) { p.drownT = (p.drownT || 0) - dt; if (p.drownT <= 0) { p.drownT = 1; damage(6); showMsg('Boğuluyorsun! Yüzeye çık (Boşluk / ⬆️)'); } }
+  } else {
+    if (p.air < 10 && p.wasUnder) SFX.gasp();
+    p.air = Math.min(15, p.air + dt * 4);
+  }
+  p.wasUnder = headUnder;
+  if (muffle) muffle.frequency.setTargetAtTime(headUnder ? 450 : 20000, actx.currentTime, 0.08);
+
+  // açlık / can (gerçekçi hız: dolu mide yaklaşık 15 dakika yeter)
   const before = p.hunger;
-  p.hunger = Math.max(0, p.hunger - dt * (sprint ? 0.9 : 0.5));
-  if (p.hunger <= 0) p.hp -= dt * 2.5;
-  else if (p.hunger > 50 && p.hp < 100) p.hp = Math.min(100, p.hp + dt * 0.8);
-  if (p.hunger < 25 && before >= 25) showMsg('Çok açsın! F (🍖) ile ye.');
+  let burn = 0.11;
+  if (p.sprinting) burn = 0.28; else if (p.inWater && moving) burn = 0.18;
+  if (mining) burn += 0.04;
+  p.hunger = Math.max(0, p.hunger - dt * burn);
+  if (p.hunger <= 0) p.hp -= dt * 1;
+  else if (p.hunger > 60 && p.hp < 100) { p.hp = Math.min(100, p.hp + dt * 0.35); p.hunger -= dt * 0.04; } // iyileşmek enerji harcar
+  if (p.hunger < 25 && before >= 25) showMsg('Karnın acıktı. F (🍖) ile ye.');
+  if (p.hunger < 8 && before >= 8) showMsg('Açlıktan halsizsin! Hemen bir şey ye.');
 
   // çalılar yeniden büyür
   bushTimer -= dt;
@@ -925,8 +1206,7 @@ function update(dt) {
   if (animalTimer <= 0) {
     animalTimer = 6;
     if (!isNight()) {
-      if (ents.filter(e => e.kind === 'rabbit').length < 10) { const s = findSpawn(24, 0, true); if (s) spawnEnt('rabbit', s.x, s.y, s.z); }
-      if (ents.filter(e => e.kind === 'boar').length < 6) { const s = findSpawn(24, 0, true); if (s) spawnEnt('boar', s.x, s.y, s.z); }
+      for (const k in ANIMAL_TARGET) if (ents.filter(e => e.kind === k).length < ANIMAL_TARGET[k]) { const s = findSpawn(24, 0, true); if (s) spawnEnt(k, s.x, s.y, s.z); }
     }
   }
   // canavar doğması
@@ -957,32 +1237,53 @@ function update(dt) {
         if (d < 7 && Math.abs(l.y - e.y) < 6) { tx = lx / (d || 1); tz = lz / (d || 1); sp = 3; }
       }
       if (dp < 0.95 && Math.abs(p.y - e.y) < 1.5 && e.atk <= 0) {
-        e.atk = 1; damage(12);
+        e.atk = 1; damage(12); ANIMAL_SFX.shadow.attack(at(e));
         p.kx = dx / (dp || 1) * 9; p.kz = dz / (dp || 1) * 9; p.vy = 4.5;
       }
-      if (dp < 16 && Math.random() < dt * 0.15) SFX.groan();
-    } else if (e.kind === 'rabbit' && (dp < 6 || e.scared > 0)) {
-      e.scared -= dt; tx = -dx; tz = -dz; sp = 4.4;
+    } else if (FLEE[e.kind] && (dp < FLEE[e.kind].r || e.scared > 0)) {
+      if (e.scared <= 0 && e.kind === 'deer') { e.scared = 4; ANIMAL_SFX.deer.hurt(at(e)); } // geyik seni fark edince alarm verir
+      e.scared -= dt; tx = -dx; tz = -dz; sp = FLEE[e.kind].sp;
     } else if (e.kind === 'boar' && e.angry > 0) {
       e.angry -= dt; tx = dx; tz = dz; sp = 3.4;
       if (dp < 1.1 && Math.abs(p.y - e.y) < 1.2 && e.atk <= 0) {
-        e.atk = 1.2; damage(8); SFX.boar();
+        e.atk = 1.2; damage(8); ANIMAL_SFX.boar.angry(at(e));
         p.kx = dx / (dp || 1) * 7; p.kz = dz / (dp || 1) * 7; p.vy = 3.5;
       }
     } else {
       if (e.timer <= 0) {
-        e.timer = rand(2, 5);
-        if (Math.random() < 0.4) { e.wx = 0; e.wz = 0; } else { const a = rand(0, 6.28); e.wx = Math.cos(a); e.wz = Math.sin(a); }
+        e.timer = rand(2, 6);
+        if (Math.random() < 0.45) { e.wx = 0; e.wz = 0; } else { const a = rand(0, 6.28); e.wx = Math.cos(a); e.wz = Math.sin(a); }
       }
-      tx = e.wx; tz = e.wz; sp = e.kind === 'rabbit' ? 1.6 : 1.2;
+      tx = e.wx; tz = e.wz; sp = WANDER[e.kind];
+      // gezinirken suya girmekten kaçın
+      if (tx || tz) {
+        const ax = Math.floor(e.x + tx * 0.9), az = Math.floor(e.z + tz * 0.9), ay = Math.floor(e.y + 0.05);
+        if (get(ax, ay, az) === B.WATER || get(ax, ay - 1, az) === B.WATER) { e.wx = -tx; e.wz = -tz; tx = e.wx; tz = e.wz; }
+      }
+    }
+    // her canlı ara sıra kendi sesini çıkarır
+    e.voice -= dt;
+    if (e.voice <= 0) {
+      e.voice = e.kind === 'chicken' ? rand(3, 9) : e.kind === 'shadow' ? rand(3, 7) : rand(6, 16);
+      if (dp < 28) ANIMAL_SFX[e.kind].idle(at(e));
     }
     const l = Math.hypot(tx, tz);
-    if (l > 0.01) { tx /= l; tz /= l; e.yaw = Math.atan2(tx, tz); e.walk += dt * sp * 3; }
+    if (l > 0.01) {
+      tx /= l; tz /= l;
+      let dy = Math.atan2(tx, tz) - e.yaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy));
+      e.yaw += dy * Math.min(1, dt * 7); // yumuşak dönüş
+      e.walk += dt * sp * 3;
+    }
     e.vx = tx * sp + e.kx; e.vz = tz * sp + e.kz;
     e.kx *= Math.max(0, 1 - dt * 6); e.kz *= Math.max(0, 1 - dt * 6);
     moveBody(e, dt);
-    if (e.hitWall && (e.onGround || e.inWater) && l > 0.01) { e.vy = e.inWater ? 4 : 8; if (e.timer > 1 && e.kind !== 'shadow' && !e.angry && e.scared <= 0) e.timer = 0; }
-    if (e.inWater && e.kind !== 'shadow') e.vy = Math.max(e.vy, 1.5);
+    if (e.hitWall && (e.onGround || e.inWater || e.feetWater) && l > 0.01) {
+      const v = ledgeJump(e, tx, tz, e.inWater || e.feetWater ? 2.2 : 1.05);
+      if (v) e.vy = v;
+      else if (e.timer > 0.5 && e.kind !== 'shadow' && !e.angry && e.scared <= 0) e.timer = 0;
+    }
+    if (e.inWater && e.kind !== 'shadow') e.vy = Math.max(e.vy, 1.2);
+    if (e.wings) { const fl = !e.onGround || e.scared > 0 ? Math.sin(performance.now() / 40) * 0.8 : 0; e.wings[0].rotation.z = fl; e.wings[1].rotation.z = -fl; }
     // görsel
     e.group.position.set(e.x, e.y + (e.kind === 'shadow' ? Math.sin(e.walk * 2) * 0.05 + 0.08 : 0), e.z);
     e.group.rotation.y = e.yaw;
@@ -1013,7 +1314,20 @@ function update(dt) {
     L.color.setHex(fire ? 0xff9a40 : 0xffd890);
     L.intensity = (fire ? 2.2 + Math.sin(t * 13 + i) * 0.25 + Math.sin(t * 7.3 + i * 2) * 0.18 : 1.8) * (0.3 + 0.7 * (1 - dl));
   });
-  if (nearLight(B.CAMPFIRE, 4) && Math.random() < dt * 4) SFX.crackle();
+  for (const l of lightBlocks.values()) if (l.id === B.CAMPFIRE && Math.abs(l.x - p.x) < 12 && Math.abs(l.z - p.z) < 12 && Math.random() < dt * 3) SFX.crackle(at(l.x + 0.5, l.y + 0.5, l.z + 0.5));
+  ambientTimer -= dt;
+  if (ambientTimer <= 0) {
+    const a = rand(0, 6.28), r = rand(6, 20), ax = p.x + Math.cos(a) * r, az = p.z + Math.sin(a) * r;
+    if (dl > 0.5) { ambientTimer = rand(1.5, 5); if (p.y > WATER_LEVEL - 2) AMBIENT.bird(at(ax, p.y + rand(3, 8), az)); }
+    else if (dl < 0.3) {
+      ambientTimer = rand(0.3, 1.2); AMBIENT.cricket(at(ax, p.y, az));
+      if (Math.random() < 0.03) AMBIENT.owl(at(ax, p.y + 6, az));
+    } else ambientTimer = 2;
+  }
+  if (windGain) {
+    windGain.gain.setTargetAtTime(muted ? 0 : 0.02 + clamp((p.y - 18) / 25, 0, 1) * 0.07, actx.currentTime, 0.5);
+    windFilter.frequency.setTargetAtTime(300 + Math.sin(t * 0.37) * 120 + Math.sin(t * 0.11) * 80, actx.currentTime, 0.5);
+  }
 
   // ölüm
   if (p.hp <= 0) {
@@ -1038,6 +1352,14 @@ function updateSky() {
   skyCol.copy(skyNight).lerp(skyDay, dl);
   if (dl > 0 && dl < 1) skyCol.lerp(skyDusk, dusk * 0.55);
   scene.fog.color.copy(skyCol);
+  // su altında görüş kısalır ve maviye döner
+  const under = get(Math.floor(player.x), Math.floor(player.y + 1.55), Math.floor(player.z)) === B.WATER;
+  if (under) { scene.fog.color.setRGB(0.08, 0.25 + 0.2 * dl, 0.45 + 0.25 * dl); scene.fog.near = 1; scene.fog.far = 14; }
+  else { scene.fog.near = 35; scene.fog.far = 80; }
+  cloudMat.color.setRGB(0.35 + 0.65 * dl, 0.35 + 0.65 * dl, 0.4 + 0.6 * dl);
+  cloudMat.emissive.setRGB(0.33 * dl + (dusk > 0.3 ? 0.15 * dusk : 0), 0.33 * dl + 0.05 * dusk, 0.33 * dl);
+  updateClouds(performance.now() / 1000, camera.position.x, camera.position.z);
+  waterTex.offset.set(performance.now() / 9000, performance.now() / 13000);
   ambient.intensity = 0.16 + 0.5 * dl;
   ambient.color.setHex(dl > 0.3 ? 0xffffff : 0x8090c0);
   sunLight.intensity = 0.12 + 0.8 * dl;
@@ -1054,8 +1376,14 @@ function updateSky() {
 }
 function updateCamera() {
   const p = player;
-  camera.position.set(p.x, p.y + 1.55, p.z);
-  camera.rotation.y = p.yaw; camera.rotation.x = p.pitch;
+  // yürürken hafif kafa sallanması
+  const bob = p.bob || 0, bamp = Math.min(1, Math.hypot(p.mvx || 0, p.mvz || 0) / 4) * (p.onGround ? 1 : 0);
+  camera.position.set(p.x + Math.cos(p.yaw) * Math.sin(bob) * 0.03 * bamp, p.y + 1.55 + Math.abs(Math.cos(bob)) * 0.06 * bamp - 0.03 * bamp, p.z - Math.sin(p.yaw) * Math.sin(bob) * 0.03 * bamp);
+  camera.rotation.y = p.yaw; camera.rotation.x = p.pitch; camera.rotation.z = Math.sin(bob) * 0.006 * bamp;
+  // koşarken görüş açısı genişler
+  const fov = p.sprinting ? 82 : 75;
+  if (Math.abs(camera.fov - fov) > 0.05) { camera.fov += (fov - camera.fov) * 0.15; camera.updateProjectionMatrix(); }
+  updateListener(camera.position, lookDir());
   // kol sallanması
   const s = swing > 0 ? Math.sin((swing / 0.25) * Math.PI) : 0;
   held.visible = true;
@@ -1097,6 +1425,9 @@ function updateHUD(force) {
   $('hpb').style.width = clamp(p.hp, 0, 100) + '%'; $('hpt').textContent = `❤️ Can ${Math.max(0, Math.ceil(p.hp))}`;
   $('hpb').style.background = p.hp < 30 ? '#ff2020' : '#e04848';
   $('hgb').style.width = clamp(p.hunger, 0, 100) + '%'; $('hgt').textContent = `🍗 Tokluk ${Math.ceil(p.hunger)}`;
+  const air = p.air ?? 15;
+  $('airbar').classList.toggle('hidden', air >= 15);
+  $('arb').style.width = clamp(air / 15 * 100, 0, 100) + '%'; $('art').textContent = `🫧 Nefes ${Math.max(0, Math.ceil(air))}`;
   $('tools').innerHTML = `${p.tools.pick ? '⛏️' : ''}${p.tools.axe ? '🪓' : ''}${p.tools.sword ? '🗡️' : ''} &nbsp;🫐 ${inv.berry} 🥩 ${inv.meat} 🍖 ${inv.cooked}`;
   const left = Math.ceil(isNight() ? CYCLE - clock : DAY_LEN - clock);
   $('day').innerHTML = `<b>${isNight() ? '🌙' : '☀️'} ${day}. Gün</b><br>${isNight() ? 'Sabaha' : 'Geceye'} ${left} sn`;
@@ -1115,7 +1446,7 @@ function updateHUD(force) {
   else mb.classList.add('hidden');
   $('btnSound').textContent = muted ? '🔇' : '🔊';
 }
-function toggleMute() { muted = !muted; localStorage.setItem('hayattaKalSes', muted ? '0' : '1'); if (!muted) { initAudio(); SFX.click(); } showMsg(muted ? '🔇 Ses kapalı' : '🔊 Ses açık'); updateHUD(); }
+function toggleMute() { muted = !muted; localStorage.setItem('hayattaKalSes', muted ? '0' : '1'); if (master) master.gain.value = muted ? 0 : 1; if (!muted) { initAudio(); SFX.click(); } showMsg(muted ? '🔇 Ses kapalı' : '🔊 Ses açık'); updateHUD(); }
 
 function renderMenu() {
   const touch = ('ontouchstart' in window) || navigator.maxTouchPoints > 0;
@@ -1250,6 +1581,7 @@ function loop(now) {
     const a = now / 9000;
     camera.position.set(WX / 2 + Math.cos(a) * 40, 38, WZ / 2 + Math.sin(a) * 40);
     camera.lookAt(WX / 2, 14, WZ / 2);
+    updateClouds(now / 1000, WX / 2, WZ / 2);
   }
   renderer.render(scene, camera);
   requestAnimationFrame(loop);
