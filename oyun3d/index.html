@@ -119,6 +119,17 @@
   .srv { display: flex; flex-direction: column; gap: 3px; padding: 10px 12px; border-radius: 12px; border: 2px solid #5a6a5a; background: #22302a; color: #fff; cursor: pointer; font: 15px system-ui; text-align: left; }
   .srv span { font-size: 12px; opacity: .9; } .srv .on { color: #6f6; } .srv.act { border-color: #4c4; background: #1e4a2a; } .srv:disabled { opacity: .5; }
   #servers { background: linear-gradient(rgba(0,0,0,.25), rgba(0,0,0,.7)); }
+  .layHide { visibility: hidden !important; }
+  .layEdit .layHide { visibility: visible !important; opacity: .35; }
+  #layOv { position: fixed; inset: 0; z-index: 900; background: rgba(0,0,0,.18); touch-action: none; }
+  .layH { position: absolute; border: 2px dashed #ffd040; border-radius: 8px; background: rgba(255,208,64,.12); cursor: move; box-sizing: border-box; touch-action: none; min-width: 24px; min-height: 24px; }
+  .layH i { position: absolute; left: 0; top: -17px; font: bold 11px system-ui; font-style: normal; color: #ffd040; text-shadow: 0 0 3px #000; white-space: nowrap; pointer-events: none; }
+  .layH.sel { border: 3px solid #4cf; background: rgba(64,200,255,.2); } .layH.sel i { color: #4cf; } .layH.off { border-color: #f66; }
+  #layBar { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 901; background: rgba(20,20,40,.92); border: 2px solid #ffd040; border-radius: 14px; padding: 8px 12px; display: flex; flex-direction: column; gap: 5px; align-items: center; font: 14px system-ui; color: #fff; max-width: 94vw; }
+  #layBar.low { top: auto; bottom: 8px; transform: translateX(-50%); }
+  #layBar div { display: flex; flex-wrap: wrap; gap: 5px; justify-content: center; }
+  #layBar button { background: #333; color: #fff; border: 2px solid #777; border-radius: 9px; padding: 5px 9px; font: bold 13px system-ui; cursor: pointer; }
+  #layBar button.ok { background: #2a7a3a; border-color: #6c6; }
   #mgbar { position: absolute; left: 50%; top: 96px; transform: translateX(-50%); max-width: 80vw; background: rgba(20,20,40,.75); border: 2px solid #ffd040; border-radius: 12px; padding: 6px 14px; font: bold 14px system-ui; text-align: center; }
   #mgblind { position: absolute; inset: 0; background: #000; display: flex; flex-direction: column; align-items: center; justify-content: center; font: bold 26px system-ui; color: #fff; z-index: 5; }
   #mgblind div { font-size: 80px; }
@@ -4204,8 +4215,98 @@ function applySettings() {
   const t = $('touch'); t.style.setProperty('--b', settings.btn); t.classList.toggle('lefty', !!settings.left);
   MAX_PR = Math.min(window.devicePixelRatio || 1, GFX[settings.gfx].pr); if (pixelRatio > MAX_PR) { pixelRatio = MAX_PR; renderer.setPixelRatio(pixelRatio); resize(); }
   $('mmap').classList.toggle('hidden', !settings.map); $('mmapN').classList.toggle('hidden', !settings.map);
-  applyVolumes(); applyShadows();
+  applyVolumes(); applyShadows(); applyLayout();
   try { localStorage.setItem('ayarlar', JSON.stringify(settings)); } catch (e) {}
+}
+// ---------- Ekran düzeni: ekrandaki her şeyin yerini ve boyutunu değiştir ----------
+const LAY = [
+  ['bars', '❤️ Can / Tokluk'], ['day', '☀️ Gün bilgisi'], ['mmap', '🗺️ Mini harita'], ['hotbar', '🎒 Kutucuklar'], ['slotname', '🏷️ Eşya adı'],
+  ['msg', '💬 Mesajlar'], ['chatlog', '📝 Sohbet yazıları'], ['btnCraft', '🛠️ Üretim'], ['btnBag', '🎒 Çanta'], ['btnEat', '🍖 Ye'], ['btnSound', '🔊 Ses'],
+  ['btnInvite', '👥 Davet'], ['btnMic', '🎤 Mikrofon'], ['btnSpk', '🎧 Hoparlör'], ['btnChat', '💬 Sohbet'], ['btnGames', '🎮 Oyunlar'], ['btnPause', '⏸️ Duraklat'],
+  ['cmdBtn', '📜 Emret'], ['mountBtn', '⬇️ İn'], ['arbar', '⚔️ Arena skoru'], ['mgbar', '🏁 Oyun çubuğu'], ['bossbar', '👑 Boss canı'], ['ubar', '👷 İnşaat çubuğu'],
+  ['joy', '🕹️ Joystick', 1], ['bBreak', '⛏️ Kır / Vur', 1], ['bPlace', '🧱 Koy', 1], ['bJump', '⬆️ Zıpla', 1], ['bDown', '⬇️ Alçal', 1],
+];
+const LAY_NAME = Object.fromEntries(LAY.map(([id, n]) => [id, n]));
+const LAY_PH = { msg: '💬 Mesajlar burada çıkar', slotname: '🏷️ Seçili eşya', chatlog: '📝 Sohbet yazıları', arbar: '⚔️ Arena skoru', mgbar: '🏁 Oyun çubuğu', ubar: '👷 İnşaat çubuğu' };
+function applyLayout() {
+  const L = settings.lay || {};
+  for (const [id, , tch] of LAY) {
+    const el = $(id); if (!el) continue; const o = L[id];
+    if (!o) { if (el._lay) { for (const k of ['position', 'left', 'top', 'right', 'bottom', 'transform', 'margin', 'transformOrigin']) el.style[k] = ''; el._lay = false; } el.classList.remove('layHide'); continue; }
+    const flip = tch && settings.left;
+    Object.assign(el.style, { position: 'fixed', left: ((flip ? 1 - o.x : o.x) * 100) + '%', top: (o.y * 100) + '%', right: 'auto', bottom: 'auto', margin: '0', transformOrigin: '50% 50%',
+      transform: `translate(-50%, -50%)${flip ? ' scaleX(-1)' : ''} scale(${(o.s || 1) * (tch ? settings.btn : 1)})` });
+    el._lay = true; el.classList.toggle('layHide', !!o.h);
+  }
+  const n = $('mmapN'), m = L.mmap;
+  if (m) Object.assign(n.style, { position: 'fixed', left: `calc(${m.x * 100}% - 4px)`, top: `calc(${m.y * 100}% - ${66 * (m.s || 1) + 7}px)` });
+  else n.style.position = n.style.left = n.style.top = '';
+  n.classList.toggle('layHide', !!(m && m.h));
+}
+let layEd = null;
+function openLayout() {
+  hide('settings'); SFX.click();
+  layEd = { sel: null, L: JSON.parse(JSON.stringify(settings.lay || {})), restore: [], hud: $('hud').classList.contains('hidden'), touch: $('touch').classList.contains('hidden') };
+  const keepLay = settings.lay; settings.lay = layEd.L; layEd.keep = keepLay;
+  document.body.classList.add('layEdit'); show('hud'); if (touchMode) show('touch');
+  for (const [id, , tch] of LAY) {
+    const el = $(id); if (!el || (tch && !touchMode)) continue;
+    const r = { el, hid: el.classList.contains('hidden'), op: el.style.opacity, tx: null };
+    if (r.hid && !(id === 'bDown' && !touchMode)) el.classList.remove('hidden');
+    if (LAY_PH[id] && !el.textContent.trim()) { r.tx = el.innerHTML; el.textContent = LAY_PH[id]; }
+    if (id === 'msg' || id === 'chatlog') el.style.opacity = 1;
+    layEd.restore.push(r);
+  }
+  const ov = document.createElement('div'); ov.id = 'layOv'; document.body.appendChild(ov);
+  const bar = document.createElement('div'); bar.id = 'layBar'; document.body.appendChild(bar);
+  layEd.ov = ov; layEd.bar = bar;
+  applyLayout(); layHandles(); layBarRender();
+}
+function layPos(id) { const r = $(id).getBoundingClientRect(); return { x: (r.left + r.width / 2) / innerWidth, y: (r.top + r.height / 2) / innerHeight }; }
+function layHandles() {
+  const ov = layEd.ov; ov.innerHTML = '';
+  for (const [id, name, tch] of LAY) {
+    const el = $(id); if (!el || (tch && !touchMode)) continue;
+    const r = el.getBoundingClientRect(); if (r.width < 2 || r.height < 2) continue;
+    const h = document.createElement('div'); h.className = 'layH' + (layEd.sel === id ? ' sel' : '') + (layEd.L[id] && layEd.L[id].h ? ' off' : '');
+    Object.assign(h.style, { left: r.left + 'px', top: r.top + 'px', width: r.width + 'px', height: r.height + 'px' });
+    h.innerHTML = `<i>${r.width < 64 && layEd.sel !== id ? name.split(' ')[0] : name}</i>`; h.dataset.id = id; ov.appendChild(h);
+    h.onpointerdown = ev => {
+      ev.preventDefault(); try { h.setPointerCapture(ev.pointerId); } catch (e) {} layEd.sel = id;
+      const o = layEd.L[id] || (layEd.L[id] = { ...layPos(id), s: 1 }), sx = ev.clientX, sy = ev.clientY, ox = o.x, oy = o.y;
+      ov.querySelectorAll('.layH').forEach(q => q.classList.toggle('sel', q === h)); layBarRender();
+      h.onpointermove = e2 => {
+        o.x = clamp(ox + (e2.clientX - sx) / innerWidth, 0.02, 0.98); o.y = clamp(oy + (e2.clientY - sy) / innerHeight, 0.02, 0.98);
+        applyLayout(); const rr = el.getBoundingClientRect(); Object.assign(h.style, { left: rr.left + 'px', top: rr.top + 'px', width: rr.width + 'px', height: rr.height + 'px' });
+      };
+      h.onpointerup = () => { h.onpointermove = null; layHandles(); };
+    };
+  }
+}
+function layBarRender() {
+  const id = layEd.sel, o = id && layEd.L[id];
+  layEd.bar.innerHTML = `<b>🧩 Ekran Düzeni</b><span>${id ? `Seçili: <b>${LAY_NAME[id]}</b>` : 'Bir şeyi parmağınla / farenle sürükle'}</span>
+    <div>${id ? `<button data-a="small">➖ Küçült</button><button data-a="big">➕ Büyüt</button><button data-a="hide">${o && o.h ? '👁️ Göster' : '🙈 Gizle'}</button><button data-a="one">↺ Bunu sıfırla</button>` : ''}
+    <button data-a="all">↺ Hepsini sıfırla</button><button data-a="move">⇅ Bu çubuğu taşı</button><button data-a="ok" class="ok">✅ Kaydet</button><button data-a="no">✖️ Vazgeç</button></div>`;
+  layEd.bar.querySelectorAll('button').forEach(b => b.onclick = () => {
+    const a = b.dataset.a, L = layEd.L; SFX.click();
+    if (a === 'small' || a === 'big') { const q = L[id] || (L[id] = { ...layPos(id), s: 1 }); q.s = clamp(Math.round(((q.s || 1) + (a === 'big' ? 0.1 : -0.1)) * 10) / 10, 0.5, 2.5); }
+    else if (a === 'hide') { const q = L[id] || (L[id] = { ...layPos(id), s: 1 }); q.h = !q.h; }
+    else if (a === 'one') { delete L[id]; }
+    else if (a === 'all') { for (const k in L) delete L[k]; layEd.sel = null; }
+    else if (a === 'move') { layEd.bar.classList.toggle('low'); return; }
+    else if (a === 'ok' || a === 'no') { closeLayout(a === 'ok'); return; }
+    applyLayout(); layHandles(); layBarRender();
+  });
+}
+function closeLayout(save) {
+  if (!layEd) return;
+  for (const r of layEd.restore) { if (r.hid) r.el.classList.add('hidden'); if (r.tx !== null) r.el.innerHTML = r.tx; r.el.style.opacity = r.op; }
+  layEd.ov.remove(); layEd.bar.remove(); document.body.classList.remove('layEdit');
+  if (layEd.hud) hide('hud'); if (layEd.touch) hide('touch');
+  settings.lay = save ? layEd.L : layEd.keep; layEd = null;
+  applySettings(); updateHUD(true); show('settings');
+  if (save) showMsg('🧩 Ekran düzeni kaydedildi!');
 }
 function applyVolumes() { if (master) master.gain.value = muted ? 0 : settings.sfx; if (mus.gain) mus.gain.gain.value = muted ? 0 : settings.music * 0.22; }
 function openSettings() {
@@ -4217,7 +4318,9 @@ function openSettings() {
     <label>🖼️ Grafik kalitesi</label>${opt('gfx', [['dusuk', '🐢 Düşük (hızlı)'], ['orta', '⚖️ Orta'], ['yuksek', '✨ Yüksek']])}
     <label>📱 Dokunmatik tuş boyutu</label>${opt('btn', [[0.8, 'Küçük'], [1, 'Orta'], [1.25, 'Büyük']])}
     <label>✋ Tuş yerleşimi</label>${opt('left', [[false, '🕹️ Joystick solda'], [true, '🕹️ Joystick sağda (solak)']])}
-    <label>🗺️ Mini harita</label>${opt('map', [[true, 'Göster'], [false, 'Gizle']])}`;
+    <label>🗺️ Mini harita</label>${opt('map', [[true, 'Göster'], [false, 'Gizle']])}
+    <button class="btn" id="setLay" style="background:#6a3fa0;margin-top:10px">🧩 Ekran Düzeni: butonların yerini değiştir</button>`;
+  $('setLay').onclick = openLayout;
   $('setBox').querySelectorAll('input[type=range]').forEach(r => r.oninput = () => { settings[r.dataset.r] = +r.value; if (r.dataset.r === 'sens') $('svSens').textContent = (+r.value).toFixed(1); applySettings(); });
   $('setBox').querySelectorAll('button[data-k]').forEach(b => b.onclick = () => { const k = b.dataset.k, v = b.dataset.v; settings[k] = v === 'true' ? true : v === 'false' ? false : isNaN(v) ? v : +v; SFX.click(); applySettings(); openSettings(); });
 }
@@ -6259,7 +6362,7 @@ function ustaLoad(list) {
   }
 }
 
-window.G = { ar: { get arena() { return arena; }, startArena, openArenaSel, arenaKill, arenaDeath, arenaTp, HOTBAR, ARENA_MAPS }, p4: { mgStart, mgEnd, get mg() { return mg; }, giveGift, openGames, friendInfo, continueFriend, get saveSlot() { return saveSlot; }, get giftOn() { return giftOn; }, set giftOn(v) { giftOn = v; } }, p3: { spawnBoss, rideHorse, mountUp, dismount, useRod, reelIn, get fish() { return fish; }, get mount() { return mount; }, petInteract, tameTry, useHoe, openTrade, merchantSpawn: () => { merchantT = 0; }, eat, placeBlock, bossReward, MERCHANT }, biomeAt, get wx() { return wx; }, blueprint, get settings() { return settings; }, applySettings, openChat, sendChat, openBigMap, closeBigMap, enterPhoto, exitPhoto, get mapTiles() { return mapTiles; }, get mus() { return mus; }, get photo() { return photo; }, vc, toggleMic, toggleSpk, get profile() { return profile; }, openProfile, closeProfile, get state() { return state; }, get player() { return player; }, get inv() { return inv; }, get ents() { return ents; },
+window.G = { lay: { openLayout, closeLayout, applyLayout, LAY, get ed() { return layEd; } }, ar: { get arena() { return arena; }, startArena, openArenaSel, arenaKill, arenaDeath, arenaTp, HOTBAR, ARENA_MAPS }, p4: { mgStart, mgEnd, get mg() { return mg; }, giveGift, openGames, friendInfo, continueFriend, get saveSlot() { return saveSlot; }, get giftOn() { return giftOn; }, set giftOn(v) { giftOn = v; } }, p3: { spawnBoss, rideHorse, mountUp, dismount, useRod, reelIn, get fish() { return fish; }, get mount() { return mount; }, petInteract, tameTry, useHoe, openTrade, merchantSpawn: () => { merchantT = 0; }, eat, placeBlock, bossReward, MERCHANT }, biomeAt, get wx() { return wx; }, blueprint, get settings() { return settings; }, applySettings, openChat, sendChat, openBigMap, closeBigMap, enterPhoto, exitPhoto, get mapTiles() { return mapTiles; }, get mus() { return mus; }, get photo() { return photo; }, vc, toggleMic, toggleSpk, get profile() { return profile; }, openProfile, closeProfile, get state() { return state; }, get player() { return player; }, get inv() { return inv; }, get ents() { return ents; },
   get clock() { return clock; }, set clock(v) { clock = v; }, get day() { return day; }, set day(v) { day = v; }, set selected(v) { selected = v; },
   renderer, scene, camera, update,
   net, netOn, mates, openInvite, joinGame, usta: { parseOrder, buildJob, ustaCommand, placeEgg, openUsta, renderUsta, UBUILD, GEN, nearBuilder, get fast() { return ustaSpeed === 'hizli'; }, set fast(v) { ustaSpeed = v ? 'hizli' : 'normal'; }, get speed() { return ustaSpeed; }, set speed(v) { ustaSpeed = v; } },
