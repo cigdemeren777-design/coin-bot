@@ -1,0 +1,215 @@
+#code fr
+#flag 🇫🇷
+#name Français
+0: aria-label="Vies"
+1: <small>Score</small>
+2: <small>Pièces</small>
+3: aria-label="Musique et son"
+4: aria-label="Pause"
+5: <span>Record <b id="mBest">
+6: >Nv. 1<
+7: <button data-gm="classic">Classique</button>
+8: <button data-gm="time">60 secondes</button>
+9: <button data-gm="ch">Défi<
+10: <button data-rec="classic">Classique</button>
+11: <button data-rec="time">60 secondes</button>
+12: <button data-rec="ch">Défi</button>
+13: id="start">Jouer<
+14: </span>Boutique</button>
+15: </span>Missions<
+16: </span>Roue<
+17: </span>Route des étoiles<
+18: </span>Quotidien<
+19: </span>Badges<
+20: </span>Records</button>
+21: </span>Profil</button>
+22: <h2>Boutique</h2>
+23: <h3>Compagnons</h3>
+24: <h3>Bonus</h3>
+25: <h3>Paniers</h3>
+26: <h3>Thèmes</h3>
+27: >Retour</button>
+28: <h2>Récompense du jour</h2>
+29: id="claimDaily">Récupérer<
+30: <h2>Missions du jour</h2>
+31: <h2>Roue de la chance</h2>
+32: id="spin">Tourner<
+33: 📺 Regarde une pub, tourne gratuitement
+34: <h2>Route des étoiles</h2>
+35: <span>⭐ cette semaine</span>
+36: <h2>Badges</h2>
+37: <h2>Tes records</h2>
+38: <h2>Profil</h2>
+39: <h2>Langue · Language</h2>
+40: <h3>Comment jouer</h3>
+41: Pièce +1 · Gemme +5 · Coffre au trésor +25
+42: Une bombe coûte 1 vie. Dès le niveau 3, certaines font des zigzags
+43: Les cristaux de glace gèlent ton panier pendant 1,5 seconde. Évite-les !
+44: Aimant : attire les pièces dans ton panier (8 s)
+45: Ralenti : tout tombe plus lentement (6 s)
+46: Pièces doubles : points et pièces doublés (8 s)
+47: Bouclier : bloque une bombe
+48: Étoile : fait avancer sur la Route des étoiles. De temps en temps, une pluie d’or commence
+49: <h2>Plus de vies !</h2>
+50: <p>Tu veux reprendre là où tu t’es arrêté ?</p>
+51: 📺 Regarde une pub, continue gratuitement
+52: >Continuer · 🪙 50<
+53: >Non, terminer<
+54: <h2 id="overH">Partie terminée</h2>
+55: <p id="finalTxt">points</p>
+56: >Nouveau record !<
+57: 📺 Regarde une pub, double tes pièces</button>
+58: id="again">Rejouer<
+59: >Menu</button>
+60: <h2>Pause</h2>
+61: <p>Reprends quand tu es prêt.</p>
+62: id="resume">Reprendre<
+63: id="quit">Terminer la partie<
+64: name: 'Panier en osier', price: 0, perk: 'Le panier classique du début'
+65: name: 'Seau doré', price: 200, perk: '12 % plus large'
+66: name: 'Coffre au trésor', price: 500, perk: '1 bouclier anti-bombe à chaque partie'
+67: name: 'Vaisseau spatial', price: 1000, lvl: 4, perk: 'Aimant à pièces + 12 % plus large'
+68: name: 'Bol de cristal', price: 1800, lvl: 7, perk: 'Bouclier + aimant + 20 % plus large'
+69: name: 'Panier étoilé', price: 0, excl: 1, perk: 'Récompense de la Route des étoiles : 2 boucliers + 15 % plus large'
+70: name: 'Ville de nuit', price: 0, perk: 'Étoiles et lumières de la ville'
+71: name: 'Coucher de soleil', price: 150, perk: 'Un ciel chaud du soir'
+72: name: 'Sous la mer', price: 300, perk: 'Bulles et algues'
+73: name: 'Forêt enneigée', price: 450, lvl: 3, perk: 'Neige qui tombe et sapins'
+74: name: 'Galaxie', price: 800, lvl: 5, perk: 'Une planète à anneaux et la surface de la lune'
+75: name: 'Pattes de chat', price: 400, lvl: 2, perk: 'Attrape les pièces qui frôlent ton panier'
+76: name: 'Hibou sage', price: 900, lvl: 4, perk: 'Rapporte une pièce de l’écran toutes les 8 secondes'
+77: name: 'Petit dragon', price: 1500, lvl: 6, perk: 'Brûle la bombe la plus proche toutes les 12 secondes'
+78: name: 'Bouclier', perk: 'Commence la partie avec 1 bouclier'
+79: name: 'Aimant', perk: 'Aimant à pièces pendant les 15 premières secondes'
+80: name: 'Vie bonus', perk: '4 vies en Classique, +10 s en 60 secondes'
+81: name: 'Jour des gemmes', desc: 'Les gemmes tombent 3 fois plus'
+82: name: 'Tempête de bombes', desc: 'Beaucoup plus de bombes'
+83: name: 'Train express', desc: 'Tout va 40 % plus vite'
+84: name: 'Une seule vie', desc: 'Tu n’as qu’1 vie et aucun cœur ne tombe'
+85: name: 'Panier géant', desc: 'Ton panier est 40 % plus grand, mais les bombes sont partout'
+86: name: 'Festival de bonus', desc: 'Bonus 3 fois plus fréquents'
+87: name: 'Mini panier', desc: 'Ton panier est 30 % plus petit'
+88: `Ramasse ${n} pièces en une partie`
+89: `Marque ${n} points en une partie`
+90: `Attrape ${n} pièces d’affilée sans en rater`
+91: `Tiens ${n} secondes sans toucher de bombe`
+92: `Atteins le niveau ${n} en une partie`
+93: `Attrape ${n} gemmes au total`
+94: `Attrape ${n} cœurs au total`
+95: `Joue ${n} parties`
+96: `Attrape ${n} bonus au total`
+97: `Marque ${n} points en mode 60 secondes`
+98: `Attrape ${n} coffres au trésor au total`
+99: [['Facile', 40], ['Moyen', 70], ['Difficile', 120]]
+100: 'Premier pas', 'Joue 1 partie'
+101: 'Habitude', 'Joue 10 parties'
+102: 'Marathonien', 'Joue 50 parties'
+103: 'Chasseur de pièces', 'Ramasse 100 pièces au total'
+104: 'Roi des pièces', 'Ramasse 1000 pièces au total'
+105: 'Centurion', 'Marque 100 points en une partie'
+106: 'Maître', 'Marque 300 points en une partie'
+107: 'Maître du combo', 'Attrape 25 pièces d’affilée sans en rater'
+108: 'Œil de gemme', 'Attrape 20 gemmes au total'
+109: 'Collectionneur de bonus', 'Attrape 10 bonus'
+110: 'Survivant', 'Tiens 90 secondes sans toucher de bombe'
+111: 'Étoile montante', 'Atteins le niveau de joueur 5'
+112: 'Joueur fidèle', 'Connecte-toi 7 jours de suite'
+113: 'Collectionneur', 'Possède 3 paniers'
+114: 'Chanceux', 'Tourne la roue 5 fois'
+115: 'Chasseur de missions', 'Termine 10 missions du jour'
+116: 'Nouvel ami', 'Adopte un compagnon'
+117: 'Challenger', 'Réussis 3 défis du jour'
+118: 'Maître de la vitesse', 'Marque 150 points en mode 60 secondes'
+119: 'Chasseur d’étoiles', 'Ramasse 20 étoiles en une semaine'
+120: 'Chasseur de trésors', 'Attrape 5 coffres au trésor au total'
+121: `${d} j ${h} h`
+122: `${h} h ${m} min`
+123: `${m} min ${s} s`
+124: `${s} s`
+125: toast(`⭐ +${n} étoile${n > 1 ? 's' : ''}${why ? ' · ' + why : ''}`)
+126: toast('🎯 Mission accomplie : ' + mText(m))
+127: toast('🏅 Badge débloqué : ' + a[2])
+128: textContent = 'Nv. ' + L.l
+129: '🎡 Tour gratuit prêt !' : `🎡 Roue : ${fmt(w)}`, `🎯 Nouvelles missions : ${fmt(toMidnight())}`
+130: `<b>Classique :</b> 3 vies. Évite les bombes et tiens le plus longtemps possible. Record : <b>${S.best}</b>`
+131: `<b>60 secondes :</b> Pas de vies, une course contre la montre. Bombe −5 s, cœur +5 s. Record : <b>${S.best60}</b>`
+132: `<b>Aujourd’hui : ${c.name}.</b> ${c.desc}. Objectif <b>${c.goal} points</b>
+133: ' · <b style="color:var(--green)">✓ Réussi !</b>'
+134: '<span>Bonus de départ (touche pour activer/désactiver)</span>'
+135: data-sel="p:">Retirer</button>
+136: disabled>Choisi</button>
+137: }">Choisir</button>`
+138: disabled>⭐ Route des étoiles</button>
+139: disabled>🔒 Nv. ${it.lvl}</button>
+140: Jour ${i + 1}<b>
+141: `Récompense du jour : ${DAILY[st.idx]} pièces + 1 ⭐. Série : ${st.streak} jours. Si tu rates un jour, la série repart à zéro !`
+142: `Tu as récupéré la récompense du jour. Reviens demain pour ${DAILY[st.streak % 7]} pièces ! Série : ${st.streak} jours.`
+143: 'Nouvelles missions dans ' + fmt(toMidnight()) + '. Chaque mission donne +1 ⭐.'
+144: ' · meilleur essai'
+145: data-claim="${i}">Récupérer</button>
+146: '🎁 Tu as ouvert le coffre du jour ! Un nouveau arrive demain.'
+147: `🎁 Coffre du jour : termine 3 missions → ${CHEST} pièces + un bonus + 2 ⭐ (${got}/3)`
+148: id="openChest">Ouvrir le coffre</button>
+149: return `🪙 ${r.c} pièces`
+150: '🪙 500 pièces' : '🧺 Panier étoilé (exclusif !)'
+151: `La route se réinitialise dans ${fmt(toWeekEnd())}. Gagne des étoiles avec les missions du jour, le coffre, la connexion quotidienne, les défis, les parties à 50+ points et les ⭐ qui tombent en jeu.`
+152: <small>Débloqué à ${r[0]} étoiles</small>
+153: data-track="${i}">Récupérer</button>
+154: ${r[0] - S.wk.stars} ⭐ restantes</span>
+155: `${done} / ${ACH.length} badges débloqués`
+156: Récupérer 🪙 ${a[4]}</button>
+157: '<div class="empty">Aucune partie dans ce mode pour l’instant. Lance-toi !</div>'
+158: ['Parties', s.games], ['Pièces au total', s.coins], ['Record classique', S.best], ['Record 60 s', S.best60], ['Meilleur combo', s.bestCombo], ['Gemmes', s.gems], ['Coffres au trésor', s.chests], ['Bonus', s.power], ['Plus longue survie', s.bestTime + ' s'], ['Plus longue série', s.maxStreak + ' jours'], ['Missions', s.missions], ['Défis', s.chDone], ['Badges',
+159: ['Compagnons', S.pets.length
+160: toast('Regarde la pub jusqu’au bout pour avoir la récompense')
+161: toast('La pub n’a pas pu se charger, réessaie dans un instant')
+162: 'Ton tour gratuit est prêt !' : `Prochain tour gratuit : ${fmt(S.wheel.next - Date.now())}`
+163: 'Tourner gratis' : `Tourner · 🪙 ${SPIN_COST}`
+164: toast(`🎡 Tu gagnes ${s.c} pièces !`)
+165: toast(`🎡 Tu gagnes : ${BOOSTS.find(b => b.id === s.b).name} !`)
+166: toast('🛒 ' + it.name + ' est à toi !')
+167: toast(b.icon + ' ' + b.name + ' acheté')
+168: toast('+' + m.r + ' pièces')
+169: toast(`🎁 +${CHEST} pièces et ${b.name} !`)
+170: toast('⭐ Récompense : ' + label)
+171: toast(`🏅 +${a[4]} pièces`)
+172: toast('📅 +' + v + ' pièces')
+173: toast('👆 Déplace le panier avec le doigt, la souris ou les flèches'); toast('💣 Évite les bombes et la ❄ glace !')
+174: toast('🏁 ' + CH[chIdx()].name + ' : objectif ' + CH[chIdx()].goal + ' points')
+175: toast('Bonus de départ : ' + used.join(' '))
+176: toast('🏁 Objectif atteint !')
+177: pop(it.x, it.y, 'Bouclier !', '#4de1ff', 12)
+178: pop(it.x, it.y, '-5 s', '#ff4d5e', 14)
+179: pop(it.x, it.y, 'Gelé !', '#4de1ff', 12)
+180: pop(it.x, it.y, '+5 s', '#ff4d5e')
+181: { magnet: 'Aimant !', slow: 'Ralenti !', double: 'Pièces doubles !', shield: 'Bouclier !' }
+182: toast('Continue ! Tu as 1 bouclier 🛡')
+183: lvTxt = `⭐ Tu passes au niveau ${nl.l} ! +${rw} pièces`
+184: toLocaleDateString('fr-FR')
+185: chR.textContent = `🏁 ${c.name} réussi ! +${CH_REWARD} pièces`; addStars(CH_STARS, 'défi')
+186: '🏁 Tu as déjà réussi le défi du jour. Un nouveau arrive demain !'
+187: `🏁 Objectif ${c.goal} points · il manque ${c.goal - score} points. Réessaie !`
+188: addStars(1, '50+ points')
+189: 'Temps écoulé !' : 'Partie terminée'
+190: 'points · ' + (gm === 'time' ? '60 secondes' : gm === 'ch' ? 'Défi' : 'Classique') + ' · niveau ' + level() + (run.cont ? ' · continuée' : '')
+191: `+${run.earned} pièces · +${xpGain} XP`
+192: `📺 Regarde une pub, double tes pièces (+${run.earned})`
+193: `🎯 Récompenses de mission à récupérer : ${claim} !`
+194: `🎯 Missions restantes aujourd’hui : ${left}.`
+195: `⭐ Récompenses de la Route des étoiles prêtes : ${tr} !`
+196: `⭐ Encore ${nx[0] - S.wk.stars} étoiles avant la prochaine récompense de la Route des étoiles.`
+197: `🏅 Récompenses de badge à récupérer : ${achN} !`
+198: `🏁 Le défi du jour t’attend : ${CH[chIdx()].name}`
+199: '🎡 Tour gratuit prêt !' : `🎡 Tour gratuit dans ${fmt(S.wheel.next - Date.now())}.`
+200: pop(tg.x, tg.y, 'Brûlée !', '#ff7a3c', 16)
+201: toast('⭐ Pluie d’or !')
+202: label('Combo ' + combo
+203: (left ? Math.ceil(left) + ' s' : 'prêt')
+204: '⏱ ' + Math.ceil(timeLeft) + ' s' : 'Niveau ' + level()
+205: label(`Objectif ${Math.min(score, c.goal)}/${c.goal}`
+206: label('⭐ PLUIE D’OR ⭐'
+207: toast('🔈 Musique coupée, effets activés')
+208: toast('🔇 Tout le son est coupé')
+209: toast('🎵 Musique et effets activés')
+210: `+${run.earned * 2} pièces (doublées !) · XP ajoutée`
+211: toast(`📺 +${run.earned} pièces`)

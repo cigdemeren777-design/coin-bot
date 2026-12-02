@@ -11,7 +11,7 @@ Bu klasördeki dosyalar:
 | `video-yatay-1920x1080.mp4` | 30 saniyelik oynanış videosu (yatay) |
 | `video-dikey-1080x1920.mp4` | 30 saniyelik oynanış videosu (dikey) |
 
-Oyun varsayılan olarak İngilizce açılır. Oyuncu menüdeki 🌐 düğmesinden dili değiştirebilir (İngilizce / Türkçe); seçim kaydedilir.
+Oyun varsayılan olarak İngilizce açılır. Oyuncu menüdeki 🌐 düğmesinden dili değiştirebilir: English, Deutsch, Español, Français, Italiano, Português, Русский, Türkçe. Seçim kaydedilir. Çeviriler `app/scripts/i18n-en.mjs` ve `app/scripts/i18n/*.txt` içinde.
 
 Oyunun içinde şunlar hazır:
 

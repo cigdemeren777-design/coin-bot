@@ -1,9 +1,11 @@
 // Oyunun yayın dosyalarını üretir. Kaynak: oyun/kaynak.html (Türkçe, düzenlenen dosya budur).
 // - oyun/index.html: Claude sayfası ve Android uygulaması için
 // - crazygames/oyun/index.html + crazygames/coin-yakala-crazygames.zip: CrazyGames için (SDK v3 ile)
-// Her dosyada İngilizce ve Türkçe kopya birlikte durur; varsayılan İngilizce, oyuncunun seçtiği dil
-// cihazda (localStorage) ve kayıtta (S.lang) saklanır. Yazı tipleri dosyanın içine gömülür.
-import { readFileSync, writeFileSync, mkdirSync, rmSync } from 'node:fs';
+// Her dosyada oyunun Türkçe kaynağı ve tüm dillerin çeviri tablosu durur; oyun açılırken seçili dile çevrilir.
+// Varsayılan İngilizce; oyuncunun seçtiği dil cihazda (localStorage) ve kayıtta (S.lang) saklanır.
+// Yazı tipleri dosyanın içine gömülür.
+import { readFileSync, writeFileSync, mkdirSync, rmSync, readdirSync } from 'node:fs';
+import vm from 'node:vm';
 import { execFileSync } from 'node:child_process';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -18,22 +20,55 @@ let tr = readFileSync(join(root, 'oyun', 'kaynak.html'), 'utf8');
 // Yayın sayfasına özgü baş kısmı (title, claude meta, Google Fonts) çıkar
 tr = tr.replace(/^[\s\S]*?(?=<style>)/, '');
 
-// --- İngilizce sürüm ---
-let en = tr, bad = 0;
-for (const [from, to, want = 1] of EN) {
-  const n = en.split(from).length - 1;
-  if (n !== want) { console.error(`Çeviri eşleşmedi (${n}/${want}): ${from.slice(0, 80)}`); bad++; continue; }
-  en = en.split(from).join(to);
+// --- çeviriler ---
+// i18n-en.mjs: [Türkçe parça, İngilizce karşılığı, beklenen adet]. Diğer diller scripts/i18n/<kod>.txt
+// dosyasında aynı sırayla "numara: karşılık" satırları olarak durur. Çeviri oyun açılırken uygulanır.
+const FROM = EN.map(e => e[0]);
+const langs = [{ code: 'en', flag: '🇬🇧', name: 'English', t: EN.map(e => e[1]) }];
+for (const f of readdirSync(join(here, 'i18n')).filter(f => f.endsWith('.txt')).sort()) {
+  const L = { t: [] };
+  for (const line of readFileSync(join(here, 'i18n', f), 'utf8').split('\n')) {
+    let m;
+    if ((m = /^#(\w+) (.*)$/.exec(line))) L[m[1]] = m[2].trim();
+    else if ((m = /^(\d+): (.*)$/.exec(line))) L.t[+m[1]] = m[2];
+  }
+  langs.push(L);
+}
+langs.push({ code: 'tr', flag: '🇹🇷', name: 'Türkçe', t: null });
+// Bir değerin "kod iskeleti": değişkenler, HTML öznitelikleri, fonksiyon çağrıları, alan adları
+const skel = v => {
+  const vars = (v.match(/\$\{[^}]*\}/g) || []).filter(x => !x.includes('?'));
+  const rest = v.replace(/\$\{[^}]*\}/g, '');
+  const code = rest.match(/(?:id|data-[a-z]+|style|class)="[^"]*"|\b[a-zA-Z_][\w.]*\(|\b(?:name|perk|desc|price|lvl|excl|magnet|slow|double|shield): (?=['\d])|[`\[\]{}]/g) || [];
+  return [...vars, ...code].sort().join(' ');
+};
+const apply = (src, t) => { for (let i = 0; i < FROM.length; i++) src = src.split(FROM[i]).join(t[i]); return src; };
+let bad = 0;
+const fail = msg => { console.error(msg); bad++; };
+// İngilizce: her parça kaynakta beklenen sayıda geçmeli
+{
+  let s = tr;
+  for (const [from, , want = 1] of EN) { const n = s.split(from).length - 1; if (n !== want) fail(`Eşleşmedi (${n}/${want}): ${from.slice(0, 80)}`); s = s.split(from).join('\u0000'); }
+}
+for (const L of langs.filter(l => l.t)) {
+  for (let i = 0; i < FROM.length; i++) {
+    const v = L.t[i];
+    if (v == null) { fail(`${L.code}: ${i} numaralı satır eksik`); continue; }
+    if (skel(v) !== skel(EN[i][1])) fail(`${L.code}: ${i} numaralı satırın kod yapısı İngilizceden farklı\n  en: ${EN[i][1]}\n  ${L.code}: ${v}`);
+  }
+  if (L.t.length !== FROM.length) fail(`${L.code}: ${L.t.length} satır var, ${FROM.length} olmalı`);
+  if (bad) continue;
+  const out = apply(tr, L.t);
+  const turkish = L.code === 'en' ? /[çğıöşüÇĞİÖŞÜ]/ : /[ğışĞİŞ]/;
+  out.split('\n').forEach((l, n) => { if (!l.includes('i18n:keep') && turkish.test(l.replace(/\/\*.*?\*\/|\/\/.*$/g, '')) && !/^\s*(\/\*|\/\/|[A-Z]+ )/.test(l)) fail(`${L.code}: çevrilmemiş satır ${n + 1}: ${l.trim().slice(0, 120)}`); });
+  try { new vm.Script(out.slice(out.indexOf('<script>') + 8, out.lastIndexOf('</script>'))); } catch (e) { fail(`${L.code}: oyun kodu bozuldu: ${e.message}`); }
 }
 if (bad) process.exit(1);
-// Kalan Türkçe metin var mı? (yorum satırları hariç)
-const left = en.split('\n').map((l, i) => [i + 1, l]).filter(([, l]) => !l.includes('i18n:keep') && /[çğıöşüÇĞİÖŞÜ]/.test(l.replace(/\/\*.*?\*\/|\/\/.*$/g, '')) && !/^\s*(\/\*|\/\/|[A-Z]+ )/.test(l));
-if (left.length) { console.error('Çevrilmemiş satırlar:'); for (const [i, l] of left) console.error(i + ': ' + l.trim().slice(0, 140)); process.exit(1); }
 
-// --- yazı tipleri (latin + latin-ext, Türkçe harfler için) ---
+// --- yazı tipleri (latin, latin-ext, kiril) ---
 const fontCss = [['lilita-one', '400'], ['nunito', '600'], ['nunito', '800']].map(([fam, w]) =>
   readFileSync(join(fontDir, fam, `${w}.css`), 'utf8')
-    .split('@font-face').filter(b => /files\/[a-z-]+?-latin(-ext)?-\d+-normal\.woff2/.test(b))
+    .split('@font-face').filter(b => /files\/[a-z-]+?-(latin|latin-ext|cyrillic)-\d+-normal\.woff2/.test(b))
     .map(b => '@font-face' + b.replace(/src:[^;]+;/, m => {
       const f = m.match(/files\/([^)]+\.woff2)/)[1];
       return `src:url(data:font/woff2;base64,${readFileSync(join(fontDir, fam, 'files', f)).toString('base64')}) format('woff2');`;
@@ -41,14 +76,21 @@ const fontCss = [['lilita-one', '400'], ['nunito', '600'], ['nunito', '800']].ma
 ).join('').replace(/\/\*[^*]*\*\//g, '').replace(/\s+/g, ' ');
 
 const js = s => JSON.stringify(s).replace(/</g, '\\u003c');
+const codes = langs.map(l => l.code);
 const loader = `<script>
 (function () {
-  var L = 'en', m = /lang=(en|tr)/.exec(location.hash);
-  if (m) L = m[1]; else { try { var v = localStorage.getItem('coinYakalaLang'); if (v === 'en' || v === 'tr') L = v; } catch (e) {} }
-  window.__LANG = L; document.documentElement.lang = L;
+  var LANGS = ${js(langs.map(l => [l.code, l.flag, l.name]))}, OK = ${js(codes)};
+  var L = 'en', m = /lang=([a-z]{2})/.exec(location.hash);
+  if (m && OK.indexOf(m[1]) >= 0) L = m[1]; else { try { var v = localStorage.getItem('coinYakalaLang'); if (OK.indexOf(v) >= 0) L = v; } catch (e) {} }
+  var html = ${js(tr)};
+  if (L !== 'tr') {
+    var F = ${js(FROM)}, T = ${js(Object.fromEntries(langs.filter(l => l.t).map(l => [l.code, l.t])))}[L];
+    for (var i = 0; i < F.length; i++) html = html.split(F[i]).join(T[i]);
+  }
+  window.__LANG = L; window.__LANGS = LANGS; document.documentElement.lang = L;
   var me = document.currentScript, r = document.createRange();
   r.selectNodeContents(me.parentNode);
-  me.parentNode.insertBefore(r.createContextualFragment(L === 'tr' ? ${js(tr)} : ${js(en)}), me.nextSibling);
+  me.parentNode.insertBefore(r.createContextualFragment(html), me.nextSibling);
 })();
 </script>`;
 

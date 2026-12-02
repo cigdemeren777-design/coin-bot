@@ -1,0 +1,215 @@
+#code es
+#flag 🇪🇸
+#name Español
+0: aria-label="Vidas"
+1: <small>Puntos</small>
+2: <small>Monedero</small>
+3: aria-label="Música y sonido"
+4: aria-label="Pausa"
+5: <span>Récord <b id="mBest">
+6: >Nv. 1<
+7: <button data-gm="classic">Clásico</button>
+8: <button data-gm="time">60 segundos</button>
+9: <button data-gm="ch">Desafío<
+10: <button data-rec="classic">Clásico</button>
+11: <button data-rec="time">60 segundos</button>
+12: <button data-rec="ch">Desafío</button>
+13: id="start">Jugar<
+14: </span>Tienda</button>
+15: </span>Misiones<
+16: </span>Ruleta<
+17: </span>Camino estelar<
+18: </span>Diario<
+19: </span>Insignias<
+20: </span>Récords</button>
+21: </span>Perfil</button>
+22: <h2>Tienda</h2>
+23: <h3>Mascotas</h3>
+24: <h3>Potenciadores</h3>
+25: <h3>Cestas</h3>
+26: <h3>Temas</h3>
+27: >Atrás</button>
+28: <h2>Premio diario</h2>
+29: id="claimDaily">Recoger premio<
+30: <h2>Misiones diarias</h2>
+31: <h2>Ruleta de la suerte</h2>
+32: id="spin">Girar<
+33: 📺 Mira un anuncio, gira gratis
+34: <h2>Camino estelar</h2>
+35: <span>⭐ esta semana</span>
+36: <h2>Insignias</h2>
+37: <h2>Tus récords</h2>
+38: <h2>Perfil</h2>
+39: <h2>Idioma · Language</h2>
+40: <h3>Cómo jugar</h3>
+41: Moneda +1 · Gema +5 · Cofre del tesoro +25
+42: Una bomba quita 1 vida. Desde el nivel 3 algunas van en zigzag
+43: Los cristales de hielo congelan tu cesta 1,5 segundos. ¡Esquívalos!
+44: Imán: atrae las monedas a tu cesta (8 s)
+45: Cámara lenta: todo cae más despacio (6 s)
+46: Monedas dobles: puntos y monedas se duplican (8 s)
+47: Escudo: bloquea una bomba
+48: Estrella: avanzas en el Camino estelar. De vez en cuando empieza una lluvia de oro
+49: <h2>¡Sin vidas!</h2>
+50: <p>¿Quieres seguir donde lo dejaste?</p>
+51: 📺 Mira un anuncio, sigue gratis
+52: >Continuar · 🪙 50<
+53: >No, terminar<
+54: <h2 id="overH">Fin del juego</h2>
+55: <p id="finalTxt">puntos</p>
+56: >¡Nuevo récord!<
+57: 📺 Mira un anuncio, duplica tus monedas</button>
+58: id="again">Jugar otra vez<
+59: >Menú</button>
+60: <h2>Pausa</h2>
+61: <p>Sigue cuando estés listo.</p>
+62: id="resume">Seguir<
+63: id="quit">Terminar partida<
+64: name: 'Cesta de mimbre', price: 0, perk: 'La cesta clásica para empezar'
+65: name: 'Cubo dorado', price: 200, perk: '12% más ancho'
+66: name: 'Cofre del tesoro', price: 500, perk: '1 escudo contra bombas en cada partida'
+67: name: 'Nave espacial', price: 1000, lvl: 4, perk: 'Imán de monedas + 12% más ancha'
+68: name: 'Cuenco de cristal', price: 1800, lvl: 7, perk: 'Escudo + imán + 20% más ancho'
+69: name: 'Cesta estelar', price: 0, excl: 1, perk: 'Solo premio del Camino estelar: 2 escudos + 15% más ancha'
+70: name: 'Ciudad nocturna', price: 0, perk: 'Estrellas y luces de la ciudad'
+71: name: 'Atardecer', price: 150, perk: 'Un cálido cielo de tarde'
+72: name: 'Bajo el mar', price: 300, perk: 'Burbujas y algas'
+73: name: 'Bosque nevado', price: 450, lvl: 3, perk: 'Nieve y pinos'
+74: name: 'Galaxia', price: 800, lvl: 5, perk: 'Un planeta con anillos y la superficie lunar'
+75: name: 'Patitas de gato', price: 400, lvl: 2, perk: 'Atrapa las monedas que casi se escapan de tu cesta'
+76: name: 'Búho sabio', price: 900, lvl: 4, perk: 'Te trae una moneda de la pantalla cada 8 segundos'
+77: name: 'Dragoncito', price: 1500, lvl: 6, perk: 'Quema la bomba más cercana cada 12 segundos'
+78: name: 'Escudo', perk: 'Empieza la partida con 1 escudo'
+79: name: 'Imán', perk: 'Imán de monedas los primeros 15 segundos'
+80: name: 'Vida extra', perk: '4 vidas en Clásico, +10 s en 60 segundos'
+81: name: 'Día de gemas', desc: 'Las gemas caen 3 veces más'
+82: name: 'Tormenta de bombas', desc: 'Muchas más bombas'
+83: name: 'Tren veloz', desc: 'Todo va un 40% más rápido'
+84: name: 'Una vida', desc: 'Solo tienes 1 vida y no caen corazones'
+85: name: 'Cesta gigante', desc: 'Tu cesta es un 40% más grande, pero hay bombas por todas partes'
+86: name: 'Festín de poderes', desc: 'Potenciadores 3 veces más a menudo'
+87: name: 'Mini cesta', desc: 'Tu cesta es un 30% más pequeña'
+88: `Recoge ${n} monedas en una partida`
+89: `Consigue ${n} puntos en una partida`
+90: `Atrapa ${n} monedas seguidas sin fallar`
+91: `Aguanta ${n} segundos sin tocar una bomba`
+92: `Llega al nivel ${n} en una partida`
+93: `Atrapa ${n} gemas en total`
+94: `Atrapa ${n} corazones en total`
+95: `Juega ${n} partidas`
+96: `Atrapa ${n} potenciadores en total`
+97: `Consigue ${n} puntos en el modo 60 segundos`
+98: `Atrapa ${n} cofres del tesoro en total`
+99: [['Fácil', 40], ['Media', 70], ['Difícil', 120]]
+100: 'Primer paso', 'Juega 1 partida'
+101: 'Costumbre', 'Juega 10 partidas'
+102: 'Maratoniano', 'Juega 50 partidas'
+103: 'Cazamonedas', 'Recoge 100 monedas en total'
+104: 'Rey de las monedas', 'Recoge 1000 monedas en total'
+105: 'Centenario', 'Consigue 100 puntos en una partida'
+106: 'Maestro', 'Consigue 300 puntos en una partida'
+107: 'Maestro del combo', 'Atrapa 25 monedas seguidas sin fallar'
+108: 'Ojo de gema', 'Atrapa 20 gemas en total'
+109: 'Coleccionista de poderes', 'Atrapa 10 potenciadores'
+110: 'Superviviente', 'Aguanta 90 segundos sin tocar una bomba'
+111: 'Estrella en ascenso', 'Llega al nivel de jugador 5'
+112: 'Jugador fiel', 'Entra 7 días seguidos'
+113: 'Coleccionista', 'Ten 3 cestas'
+114: 'Afortunado', 'Gira la ruleta 5 veces'
+115: 'Cazamisiones', 'Completa 10 misiones diarias'
+116: 'Nuevo amigo', 'Consigue una mascota'
+117: 'Retador', 'Supera 3 desafíos diarios'
+118: 'Maestro de la velocidad', 'Consigue 150 puntos en el modo 60 segundos'
+119: 'Cazaestrellas', 'Recoge 20 estrellas en una semana'
+120: 'Cazatesoros', 'Atrapa 5 cofres del tesoro en total'
+121: `${d} d ${h} h`
+122: `${h} h ${m} min`
+123: `${m} min ${s} s`
+124: `${s} s`
+125: toast(`⭐ +${n} estrella${n > 1 ? 's' : ''}${why ? ' · ' + why : ''}`)
+126: toast('🎯 Misión completada: ' + mText(m))
+127: toast('🏅 Insignia desbloqueada: ' + a[2])
+128: textContent = 'Nv. ' + L.l
+129: '🎡 ¡Giro gratis listo!' : `🎡 Ruleta: ${fmt(w)}`, `🎯 Nuevas misiones: ${fmt(toMidnight())}`
+130: `<b>Clásico:</b> 3 vidas. Esquiva las bombas y aguanta todo lo que puedas. Récord: <b>${S.best}</b>`
+131: `<b>60 segundos:</b> Sin vidas, una carrera contra el reloj. Bomba −5 s, corazón +5 s. Récord: <b>${S.best60}</b>`
+132: `<b>Hoy: ${c.name}.</b> ${c.desc}. Meta <b>${c.goal} puntos</b>
+133: ' · <b style="color:var(--green)">✓ ¡Hecho!</b>'
+134: '<span>Potenciadores iniciales (toca para activar/desactivar)</span>'
+135: data-sel="p:">Quitar</button>
+136: disabled>Elegido</button>
+137: }">Elegir</button>`
+138: disabled>⭐ Camino estelar</button>
+139: disabled>🔒 Nv. ${it.lvl}</button>
+140: Día ${i + 1}<b>
+141: `Premio de hoy: ${DAILY[st.idx]} monedas + 1 ⭐. Racha: ${st.streak} días. ¡Si te saltas un día, la racha se reinicia!`
+142: `Ya recogiste el premio de hoy. ¡Vuelve mañana por ${DAILY[st.streak % 7]} monedas! Racha: ${st.streak} días.`
+143: 'Nuevas misiones en ' + fmt(toMidnight()) + '. Cada misión da +1 ⭐.'
+144: ' · mejor intento'
+145: data-claim="${i}">Recoger</button>
+146: '🎁 ¡Abriste el cofre diario! Mañana llega uno nuevo.'
+147: `🎁 Cofre diario: completa 3 misiones → ${CHEST} monedas + un potenciador + 2 ⭐ (${got}/3)`
+148: id="openChest">Abrir cofre</button>
+149: return `🪙 ${r.c} monedas`
+150: '🪙 500 monedas' : '🧺 Cesta estelar (¡exclusiva!)'
+151: `El camino se reinicia en ${fmt(toWeekEnd())}. Gana estrellas con misiones diarias, el cofre, la entrada diaria, desafíos, partidas de 50+ puntos y las ⭐ que caen al jugar.`
+152: <small>Se desbloquea con ${r[0]} estrellas</small>
+153: data-track="${i}">Recoger</button>
+154: ${r[0] - S.wk.stars} ⭐ restantes</span>
+155: `${done} / ${ACH.length} insignias desbloqueadas`
+156: Recoger 🪙 ${a[4]}</button>
+157: '<div class="empty">Aún no hay partidas en este modo. ¡Juega una!</div>'
+158: ['Partidas', s.games], ['Monedas totales', s.coins], ['Récord clásico', S.best], ['Récord 60 s', S.best60], ['Mejor combo', s.bestCombo], ['Gemas', s.gems], ['Cofres del tesoro', s.chests], ['Potenciadores', s.power], ['Mayor supervivencia', s.bestTime + ' s'], ['Racha más larga', s.maxStreak + ' días'], ['Misiones', s.missions], ['Desafíos', s.chDone], ['Insignias',
+159: ['Mascotas', S.pets.length
+160: toast('Mira el anuncio completo para conseguir el premio')
+161: toast('El anuncio no se pudo cargar, inténtalo de nuevo en un rato')
+162: '¡Tu giro gratis está listo!' : `Próximo giro gratis: ${fmt(S.wheel.next - Date.now())}`
+163: 'Girar gratis' : `Girar · 🪙 ${SPIN_COST}`
+164: toast(`🎡 ¡Ganaste ${s.c} monedas!`)
+165: toast(`🎡 Ganaste: ${BOOSTS.find(b => b.id === s.b).name}!`)
+166: toast('🛒 ¡' + it.name + ' es tuyo!')
+167: toast(b.icon + ' ' + b.name + ' comprado')
+168: toast('+' + m.r + ' monedas')
+169: toast(`🎁 ¡+${CHEST} monedas y ${b.name}!`)
+170: toast('⭐ Premio: ' + label)
+171: toast(`🏅 +${a[4]} monedas`)
+172: toast('📅 +' + v + ' monedas')
+173: toast('👆 Mueve la cesta con el dedo, el ratón o las flechas'); toast('💣 ¡Esquiva las bombas y aléjate del ❄ hielo!')
+174: toast('🏁 ' + CH[chIdx()].name + ': meta ' + CH[chIdx()].goal + ' puntos')
+175: toast('Potenciadores iniciales: ' + used.join(' '))
+176: toast('🏁 ¡Meta alcanzada!')
+177: pop(it.x, it.y, '¡Escudo!', '#4de1ff', 12)
+178: pop(it.x, it.y, '-5 s', '#ff4d5e', 14)
+179: pop(it.x, it.y, '¡Congelado!', '#4de1ff', 12)
+180: pop(it.x, it.y, '+5 s', '#ff4d5e')
+181: { magnet: '¡Imán!', slow: '¡Cámara lenta!', double: '¡Monedas dobles!', shield: '¡Escudo!' }
+182: toast('¡Sigue! Tienes 1 escudo 🛡')
+183: lvTxt = `⭐ ¡Llegaste al nivel ${nl.l}! +${rw} monedas`
+184: toLocaleDateString('es-ES')
+185: chR.textContent = `🏁 ¡${c.name} superado! +${CH_REWARD} monedas`; addStars(CH_STARS, 'desafío')
+186: '🏁 Ya superaste el desafío de hoy. ¡Mañana hay otro!'
+187: `🏁 Meta ${c.goal} puntos · faltan ${c.goal - score} puntos. ¡Inténtalo otra vez!`
+188: addStars(1, '50+ puntos')
+189: '¡Se acabó el tiempo!' : 'Fin del juego'
+190: 'puntos · ' + (gm === 'time' ? '60 segundos' : gm === 'ch' ? 'Desafío' : 'Clásico') + ' · nivel ' + level() + (run.cont ? ' · continuada' : '')
+191: `+${run.earned} monedas · +${xpGain} XP`
+192: `📺 Mira un anuncio, duplica tus monedas (+${run.earned})`
+193: `🎯 ¡Premios de misión por recoger: ${claim}!`
+194: `🎯 Misiones pendientes hoy: ${left}.`
+195: `⭐ ¡Premios del Camino estelar listos: ${tr}!`
+196: `⭐ Faltan ${nx[0] - S.wk.stars} estrellas para el próximo premio del Camino estelar.`
+197: `🏅 ¡Premios de insignia por recoger: ${achN}!`
+198: `🏁 El desafío de hoy te espera: ${CH[chIdx()].name}`
+199: '🎡 ¡Giro gratis listo!' : `🎡 Giro gratis en ${fmt(S.wheel.next - Date.now())}.`
+200: pop(tg.x, tg.y, '¡Quemada!', '#ff7a3c', 16)
+201: toast('⭐ ¡Lluvia de oro!')
+202: label('Combo ' + combo
+203: (left ? Math.ceil(left) + ' s' : 'listo')
+204: '⏱ ' + Math.ceil(timeLeft) + ' s' : 'Nivel ' + level()
+205: label(`Meta ${Math.min(score, c.goal)}/${c.goal}`
+206: label('⭐ LLUVIA DE ORO ⭐'
+207: toast('🔈 Música apagada, efectos encendidos')
+208: toast('🔇 Todo el sonido apagado')
+209: toast('🎵 Música y efectos encendidos')
+210: `+${run.earned * 2} monedas (¡doble!) · XP añadida`
+211: toast(`📺 +${run.earned} monedas`)

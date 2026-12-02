@@ -18,7 +18,7 @@ body{background:var(--bg);color:var(--ink);font:16px/1.4 Nunito,system-ui,sans-s
 .bar{display:flex;align-items:center;gap:10px;padding:10px 16px;background:var(--panel);border-bottom:3px solid var(--gold2)}
 .bar h1{font:400 22px/1 "Lilita One",sans-serif;color:var(--gold);margin:0;margin-right:auto;white-space:nowrap}
 .stat{display:flex;flex-direction:column;align-items:flex-end;line-height:1.05}
-.stat small{font-size:13px;color:var(--dim)}
+.stat small{font-size:13px;color:var(--dim);white-space:nowrap}
 .stat b{font:400 22px/1 "Lilita One",sans-serif;font-variant-numeric:tabular-nums}
 .stat.w b{color:var(--gold)}
 .lives{font-size:18px;letter-spacing:1px;color:var(--red);white-space:nowrap;font-variant-numeric:tabular-nums}
@@ -549,7 +549,7 @@ function checkAch(silent) {
 
 /* ---------- dil ---------- */
 // Oyunun her dil için ayrı bir kopyası üretilir (app/scripts/build-game.mjs). Dil seçilince sayfa o dille yeniden açılır.
-const LANGS = [['en', '🇬🇧', 'English'], ['tr', '🇹🇷', 'Türkçe']]; // i18n:keep
+const LANGS = window.__LANGS || [['en', '🇬🇧', 'English'], ['tr', '🇹🇷', 'Türkçe']]; // i18n:keep
 const LANG = window.__LANG || 'tr';
 function langGo(code) {
   try { localStorage.setItem('coinYakalaLang', code); } catch (e) {}

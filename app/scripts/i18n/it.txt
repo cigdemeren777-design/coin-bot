@@ -1,0 +1,215 @@
+#code it
+#flag 🇮🇹
+#name Italiano
+0: aria-label="Vite"
+1: <small>Punti</small>
+2: <small>Monete</small>
+3: aria-label="Musica e suoni"
+4: aria-label="Pausa"
+5: <span>Record <b id="mBest">
+6: >Lv. 1<
+7: <button data-gm="classic">Classica</button>
+8: <button data-gm="time">60 secondi</button>
+9: <button data-gm="ch">Sfida<
+10: <button data-rec="classic">Classica</button>
+11: <button data-rec="time">60 secondi</button>
+12: <button data-rec="ch">Sfida</button>
+13: id="start">Gioca<
+14: </span>Negozio</button>
+15: </span>Missioni<
+16: </span>Ruota<
+17: </span>Via delle stelle<
+18: </span>Giornaliero<
+19: </span>Medaglie<
+20: </span>Record</button>
+21: </span>Profilo</button>
+22: <h2>Negozio</h2>
+23: <h3>Animali</h3>
+24: <h3>Potenziamenti</h3>
+25: <h3>Cestini</h3>
+26: <h3>Temi</h3>
+27: >Indietro</button>
+28: <h2>Premio giornaliero</h2>
+29: id="claimDaily">Riscuoti premio<
+30: <h2>Missioni giornaliere</h2>
+31: <h2>Ruota della fortuna</h2>
+32: id="spin">Gira<
+33: 📺 Guarda una pubblicità, gira gratis
+34: <h2>Via delle stelle</h2>
+35: <span>⭐ questa settimana</span>
+36: <h2>Medaglie</h2>
+37: <h2>I tuoi record</h2>
+38: <h2>Profilo</h2>
+39: <h2>Lingua · Language</h2>
+40: <h3>Come si gioca</h3>
+41: Moneta +1 · Gemma +5 · Forziere +25
+42: Una bomba toglie 1 vita. Dal livello 3 alcune vanno a zigzag
+43: I cristalli di ghiaccio congelano il cestino per 1,5 secondi. Evitali!
+44: Calamita: attira le monete nel cestino (8 s)
+45: Rallenta: tutto cade più piano (6 s)
+46: Monete doppie: punti e monete raddoppiano (8 s)
+47: Scudo: blocca una bomba
+48: Stella: avanzi sulla Via delle stelle. Ogni tanto parte una pioggia d’oro
+49: <h2>Vite finite!</h2>
+50: <p>Vuoi continuare da dove eri rimasto?</p>
+51: 📺 Guarda una pubblicità, continua gratis
+52: >Continua · 🪙 50<
+53: >No, termina<
+54: <h2 id="overH">Partita finita</h2>
+55: <p id="finalTxt">punti</p>
+56: >Nuovo record!<
+57: 📺 Guarda una pubblicità, raddoppia le monete</button>
+58: id="again">Gioca ancora<
+59: >Menu</button>
+60: <h2>In pausa</h2>
+61: <p>Continua quando sei pronto.</p>
+62: id="resume">Riprendi<
+63: id="quit">Termina partita<
+64: name: 'Cestino di vimini', price: 0, perk: 'Il classico cestino iniziale'
+65: name: 'Secchio d’oro', price: 200, perk: 'Più largo del 12%'
+66: name: 'Forziere', price: 500, perk: '1 scudo anti-bomba in ogni partita'
+67: name: 'Astronave', price: 1000, lvl: 4, perk: 'Calamita per monete + 12% più larga'
+68: name: 'Ciotola di cristallo', price: 1800, lvl: 7, perk: 'Scudo + calamita + 20% più larga'
+69: name: 'Cestino stellare', price: 0, excl: 1, perk: 'Solo premio della Via delle stelle: 2 scudi + 15% più largo'
+70: name: 'Città di notte', price: 0, perk: 'Stelle e luci della città'
+71: name: 'Tramonto', price: 150, perk: 'Un caldo cielo serale'
+72: name: 'Sotto il mare', price: 300, perk: 'Bolle e alghe'
+73: name: 'Bosco innevato', price: 450, lvl: 3, perk: 'Neve che cade e pini'
+74: name: 'Galassia', price: 800, lvl: 5, perk: 'Un pianeta con anelli e la superficie lunare'
+75: name: 'Zampe di gatto', price: 400, lvl: 2, perk: 'Prende le monete che sfiorano il cestino'
+76: name: 'Gufo saggio', price: 900, lvl: 4, perk: 'Ti porta una moneta dallo schermo ogni 8 secondi'
+77: name: 'Draghetto', price: 1500, lvl: 6, perk: 'Brucia la bomba più vicina ogni 12 secondi'
+78: name: 'Scudo', perk: 'Inizia la partita con 1 scudo'
+79: name: 'Calamita', perk: 'Calamita per monete nei primi 15 secondi'
+80: name: 'Vita extra', perk: '4 vite in Classica, +10 s in 60 secondi'
+81: name: 'Giorno delle gemme', desc: 'Le gemme cadono 3 volte più spesso'
+82: name: 'Tempesta di bombe', desc: 'Molte più bombe'
+83: name: 'Treno veloce', desc: 'Tutto è più veloce del 40%'
+84: name: 'Una vita sola', desc: 'Hai solo 1 vita e non cadono cuori'
+85: name: 'Cestino gigante', desc: 'Il cestino è più grande del 40%, ma ci sono bombe ovunque'
+86: name: 'Festa dei poteri', desc: 'Potenziamenti 3 volte più spesso'
+87: name: 'Mini cestino', desc: 'Il cestino è più piccolo del 30%'
+88: `Raccogli ${n} monete in una partita`
+89: `Fai ${n} punti in una partita`
+90: `Prendi ${n} monete di fila senza mancarne una`
+91: `Resisti ${n} secondi senza toccare bombe`
+92: `Raggiungi il livello ${n} in una partita`
+93: `Prendi ${n} gemme in totale`
+94: `Prendi ${n} cuori in totale`
+95: `Gioca ${n} partite`
+96: `Prendi ${n} potenziamenti in totale`
+97: `Fai ${n} punti nella modalità 60 secondi`
+98: `Prendi ${n} forzieri in totale`
+99: [['Facile', 40], ['Media', 70], ['Difficile', 120]]
+100: 'Primo passo', 'Gioca 1 partita'
+101: 'Abitudine', 'Gioca 10 partite'
+102: 'Maratoneta', 'Gioca 50 partite'
+103: 'Cacciatore di monete', 'Raccogli 100 monete in totale'
+104: 'Re delle monete', 'Raccogli 1000 monete in totale'
+105: 'Centenario', 'Fai 100 punti in una partita'
+106: 'Maestro', 'Fai 300 punti in una partita'
+107: 'Maestro delle combo', 'Prendi 25 monete di fila senza mancarne una'
+108: 'Occhio di gemma', 'Prendi 20 gemme in totale'
+109: 'Collezionista di poteri', 'Prendi 10 potenziamenti'
+110: 'Sopravvissuto', 'Resisti 90 secondi senza toccare bombe'
+111: 'Stella nascente', 'Raggiungi il livello giocatore 5'
+112: 'Giocatore fedele', 'Accedi 7 giorni di fila'
+113: 'Collezionista', 'Possiedi 3 cestini'
+114: 'Fortunato', 'Gira la ruota 5 volte'
+115: 'Cacciatore di missioni', 'Completa 10 missioni giornaliere'
+116: 'Nuovo amico', 'Prendi un animale'
+117: 'Sfidante', 'Supera 3 sfide giornaliere'
+118: 'Maestro della velocità', 'Fai 150 punti nella modalità 60 secondi'
+119: 'Cacciatore di stelle', 'Raccogli 20 stelle in una settimana'
+120: 'Cacciatore di tesori', 'Prendi 5 forzieri in totale'
+121: `${d} g ${h} h`
+122: `${h} h ${m} min`
+123: `${m} min ${s} s`
+124: `${s} s`
+125: toast(`⭐ +${n} stell${n > 1 ? 'e' : 'a'}${why ? ' · ' + why : ''}`)
+126: toast('🎯 Missione completata: ' + mText(m))
+127: toast('🏅 Medaglia sbloccata: ' + a[2])
+128: textContent = 'Lv. ' + L.l
+129: '🎡 Giro gratis pronto!' : `🎡 Ruota: ${fmt(w)}`, `🎯 Nuove missioni: ${fmt(toMidnight())}`
+130: `<b>Classica:</b> 3 vite. Evita le bombe e resisti il più a lungo possibile. Record: <b>${S.best}</b>`
+131: `<b>60 secondi:</b> Niente vite, una corsa contro il tempo. Bomba −5 s, cuore +5 s. Record: <b>${S.best60}</b>`
+132: `<b>Oggi: ${c.name}.</b> ${c.desc}. Obiettivo <b>${c.goal} punti</b>
+133: ' · <b style="color:var(--green)">✓ Fatto!</b>'
+134: '<span>Potenziamenti iniziali (tocca per attivare/disattivare)</span>'
+135: data-sel="p:">Togli</button>
+136: disabled>Scelto</button>
+137: }">Scegli</button>`
+138: disabled>⭐ Via delle stelle</button>
+139: disabled>🔒 Lv. ${it.lvl}</button>
+140: Giorno ${i + 1}<b>
+141: `Premio di oggi: ${DAILY[st.idx]} monete + 1 ⭐. Serie: ${st.streak} giorni. Se salti un giorno, la serie si azzera!`
+142: `Hai già preso il premio di oggi. Torna domani per ${DAILY[st.streak % 7]} monete! Serie: ${st.streak} giorni.`
+143: 'Nuove missioni tra ' + fmt(toMidnight()) + '. Ogni missione dà +1 ⭐.'
+144: ' · miglior tentativo'
+145: data-claim="${i}">Riscuoti</button>
+146: '🎁 Hai aperto il forziere del giorno! Domani ne arriva uno nuovo.'
+147: `🎁 Forziere del giorno: completa 3 missioni → ${CHEST} monete + un potenziamento + 2 ⭐ (${got}/3)`
+148: id="openChest">Apri forziere</button>
+149: return `🪙 ${r.c} monete`
+150: '🪙 500 monete' : '🧺 Cestino stellare (esclusivo!)'
+151: `La via si azzera tra ${fmt(toWeekEnd())}. Guadagna stelle con le missioni giornaliere, il forziere, l’accesso giornaliero, le sfide, le partite da 50+ punti e le ⭐ che cadono in gioco.`
+152: <small>Si sblocca con ${r[0]} stelle</small>
+153: data-track="${i}">Riscuoti</button>
+154: ${r[0] - S.wk.stars} ⭐ mancanti</span>
+155: `${done} / ${ACH.length} medaglie sbloccate`
+156: Riscuoti 🪙 ${a[4]}</button>
+157: '<div class="empty">Ancora nessuna partita in questa modalità. Giocane una!</div>'
+158: ['Partite', s.games], ['Monete totali', s.coins], ['Record classica', S.best], ['Record 60 s', S.best60], ['Miglior combo', s.bestCombo], ['Gemme', s.gems], ['Forzieri', s.chests], ['Potenziamenti', s.power], ['Sopravvivenza più lunga', s.bestTime + ' s'], ['Serie più lunga', s.maxStreak + ' giorni'], ['Missioni', s.missions], ['Sfide', s.chDone], ['Medaglie',
+159: ['Animali', S.pets.length
+160: toast('Guarda tutta la pubblicità per avere il premio')
+161: toast('La pubblicità non si è caricata, riprova tra poco')
+162: 'Il tuo giro gratis è pronto!' : `Prossimo giro gratis: ${fmt(S.wheel.next - Date.now())}`
+163: 'Gira gratis' : `Gira · 🪙 ${SPIN_COST}`
+164: toast(`🎡 Hai vinto ${s.c} monete!`)
+165: toast(`🎡 Hai vinto: ${BOOSTS.find(b => b.id === s.b).name}!`)
+166: toast('🛒 ' + it.name + ' è tuo!')
+167: toast(b.icon + ' ' + b.name + ' acquistato')
+168: toast('+' + m.r + ' monete')
+169: toast(`🎁 +${CHEST} monete e ${b.name}!`)
+170: toast('⭐ Premio: ' + label)
+171: toast(`🏅 +${a[4]} monete`)
+172: toast('📅 +' + v + ' monete')
+173: toast('👆 Muovi il cestino con il dito, il mouse o le frecce'); toast('💣 Evita le bombe e stai lontano dal ❄ ghiaccio!')
+174: toast('🏁 ' + CH[chIdx()].name + ': obiettivo ' + CH[chIdx()].goal + ' punti')
+175: toast('Potenziamenti iniziali: ' + used.join(' '))
+176: toast('🏁 Obiettivo raggiunto!')
+177: pop(it.x, it.y, 'Scudo!', '#4de1ff', 12)
+178: pop(it.x, it.y, '-5 s', '#ff4d5e', 14)
+179: pop(it.x, it.y, 'Congelato!', '#4de1ff', 12)
+180: pop(it.x, it.y, '+5 s', '#ff4d5e')
+181: { magnet: 'Calamita!', slow: 'Rallenta!', double: 'Monete doppie!', shield: 'Scudo!' }
+182: toast('Continua! Hai 1 scudo 🛡')
+183: lvTxt = `⭐ Sei salito al livello ${nl.l}! +${rw} monete`
+184: toLocaleDateString('it-IT')
+185: chR.textContent = `🏁 ${c.name} superata! +${CH_REWARD} monete`; addStars(CH_STARS, 'sfida')
+186: '🏁 Hai già superato la sfida di oggi. Domani ce n’è una nuova!'
+187: `🏁 Obiettivo ${c.goal} punti · mancano ${c.goal - score} punti. Riprova!`
+188: addStars(1, '50+ punti')
+189: 'Tempo scaduto!' : 'Partita finita'
+190: 'punti · ' + (gm === 'time' ? '60 secondi' : gm === 'ch' ? 'Sfida' : 'Classica') + ' · livello ' + level() + (run.cont ? ' · continuata' : '')
+191: `+${run.earned} monete · +${xpGain} XP`
+192: `📺 Guarda una pubblicità, raddoppia le monete (+${run.earned})`
+193: `🎯 Premi missione da riscuotere: ${claim}!`
+194: `🎯 Missioni rimaste oggi: ${left}.`
+195: `⭐ Premi della Via delle stelle pronti: ${tr}!`
+196: `⭐ Mancano ${nx[0] - S.wk.stars} stelle al prossimo premio della Via delle stelle.`
+197: `🏅 Premi medaglia da riscuotere: ${achN}!`
+198: `🏁 La sfida di oggi ti aspetta: ${CH[chIdx()].name}`
+199: '🎡 Giro gratis pronto!' : `🎡 Giro gratis tra ${fmt(S.wheel.next - Date.now())}.`
+200: pop(tg.x, tg.y, 'Bruciata!', '#ff7a3c', 16)
+201: toast('⭐ Pioggia d’oro!')
+202: label('Combo ' + combo
+203: (left ? Math.ceil(left) + ' s' : 'pronto')
+204: '⏱ ' + Math.ceil(timeLeft) + ' s' : 'Livello ' + level()
+205: label(`Obiettivo ${Math.min(score, c.goal)}/${c.goal}`
+206: label('⭐ PIOGGIA D’ORO ⭐'
+207: toast('🔈 Musica spenta, effetti accesi')
+208: toast('🔇 Tutti i suoni spenti')
+209: toast('🎵 Musica ed effetti accesi')
+210: `+${run.earned * 2} monete (raddoppiate!) · XP aggiunti`
+211: toast(`📺 +${run.earned} monete`)

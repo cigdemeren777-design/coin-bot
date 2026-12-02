@@ -1,0 +1,215 @@
+#code de
+#flag 🇩🇪
+#name Deutsch
+0: aria-label="Leben"
+1: <small>Punkte</small>
+2: <small>Münzen</small>
+3: aria-label="Musik und Ton"
+4: aria-label="Pause"
+5: <span>Rekord <b id="mBest">
+6: >Lv. 1<
+7: <button data-gm="classic">Klassisch</button>
+8: <button data-gm="time">60 Sekunden</button>
+9: <button data-gm="ch">Challenge<
+10: <button data-rec="classic">Klassisch</button>
+11: <button data-rec="time">60 Sekunden</button>
+12: <button data-rec="ch">Challenge</button>
+13: id="start">Spielen<
+14: </span>Shop</button>
+15: </span>Aufgaben<
+16: </span>Glücksrad<
+17: </span>Sternenweg<
+18: </span>Täglich<
+19: </span>Abzeichen<
+20: </span>Rekorde</button>
+21: </span>Profil</button>
+22: <h2>Shop</h2>
+23: <h3>Haustiere</h3>
+24: <h3>Booster</h3>
+25: <h3>Körbe</h3>
+26: <h3>Themen</h3>
+27: >Zurück</button>
+28: <h2>Tagesbelohnung</h2>
+29: id="claimDaily">Belohnung holen<
+30: <h2>Tagesaufgaben</h2>
+31: <h2>Glücksrad</h2>
+32: id="spin">Drehen<
+33: 📺 Werbung ansehen, gratis drehen
+34: <h2>Sternenweg</h2>
+35: <span>⭐ diese Woche</span>
+36: <h2>Abzeichen</h2>
+37: <h2>Deine Rekorde</h2>
+38: <h2>Profil</h2>
+39: <h2>Sprache · Language</h2>
+40: <h3>So wird gespielt</h3>
+41: Münze +1 · Edelstein +5 · Schatztruhe +25
+42: Eine Bombe kostet 1 Leben. Ab Level 3 fliegen manche im Zickzack
+43: Eiskristalle frieren deinen Korb 1,5 Sekunden lang ein. Weich ihnen aus!
+44: Magnet: zieht Münzen in deinen Korb (8 s)
+45: Zeitlupe: alles fällt langsamer (6 s)
+46: Doppelte Münzen: Punkte und Münzen zählen doppelt (8 s)
+47: Schild: hält eine Bombe ab
+48: Stern: bringt dich auf dem Sternenweg voran. Ab und zu startet ein Goldregen
+49: <h2>Keine Leben mehr!</h2>
+50: <p>Möchtest du dort weitermachen, wo du aufgehört hast?</p>
+51: 📺 Werbung ansehen, gratis weiterspielen
+52: >Weiter · 🪙 50<
+53: >Nein, beenden<
+54: <h2 id="overH">Spiel vorbei</h2>
+55: <p id="finalTxt">Punkte</p>
+56: >Neuer Rekord!<
+57: 📺 Werbung ansehen, Münzen verdoppeln</button>
+58: id="again">Nochmal spielen<
+59: >Menü</button>
+60: <h2>Pausiert</h2>
+61: <p>Mach weiter, wenn du bereit bist.</p>
+62: id="resume">Weiter<
+63: id="quit">Spiel beenden<
+64: name: 'Weidenkorb', price: 0, perk: 'Der klassische Startkorb'
+65: name: 'Goldener Eimer', price: 200, perk: '12 % breiter'
+66: name: 'Schatztruhe', price: 500, perk: '1 Bombenschild in jedem Spiel'
+67: name: 'Raumschiff', price: 1000, lvl: 4, perk: 'Münzmagnet + 12 % breiter'
+68: name: 'Kristallschale', price: 1800, lvl: 7, perk: 'Schild + Magnet + 20 % breiter'
+69: name: 'Sternenkorb', price: 0, excl: 1, perk: 'Nur als Sternenweg-Belohnung: 2 Schilde + 15 % breiter'
+70: name: 'Stadt bei Nacht', price: 0, perk: 'Sterne und Lichter der Stadt'
+71: name: 'Sonnenuntergang', price: 150, perk: 'Ein warmer Abendhimmel'
+72: name: 'Unter dem Meer', price: 300, perk: 'Blasen und Seetang'
+73: name: 'Verschneiter Wald', price: 450, lvl: 3, perk: 'Schneefall und Tannen'
+74: name: 'Galaxie', price: 800, lvl: 5, perk: 'Ein Ringplanet und die Mondoberfläche'
+75: name: 'Katzenpfoten', price: 400, lvl: 2, perk: 'Fängt Münzen, die knapp am Korb vorbeifallen'
+76: name: 'Weise Eule', price: 900, lvl: 4, perk: 'Holt alle 8 Sekunden eine Münze vom Bildschirm'
+77: name: 'Kleiner Drache', price: 1500, lvl: 6, perk: 'Verbrennt alle 12 Sekunden die nächste Bombe'
+78: name: 'Schild', perk: 'Starte das Spiel mit 1 Schild'
+79: name: 'Magnet', perk: 'Münzmagnet für die ersten 15 Sekunden'
+80: name: 'Extraleben', perk: '4 Leben in Klassisch, +10 s in 60 Sekunden'
+81: name: 'Edelsteintag', desc: 'Edelsteine fallen 3-mal so oft'
+82: name: 'Bombensturm', desc: 'Viel mehr Bomben'
+83: name: 'Schnellzug', desc: 'Alles ist 40 % schneller'
+84: name: 'Nur ein Leben', desc: 'Du hast nur 1 Leben und es fallen keine Herzen'
+85: name: 'Riesenkorb', desc: 'Dein Korb ist 40 % größer, aber überall sind Bomben'
+86: name: 'Power-Fest', desc: 'Booster kommen 3-mal so oft'
+87: name: 'Minikorb', desc: 'Dein Korb ist 30 % kleiner'
+88: `Sammle ${n} Münzen in einem Spiel`
+89: `Erziele ${n} Punkte in einem Spiel`
+90: `Fange ${n} Münzen am Stück, ohne eine zu verpassen`
+91: `Halte ${n} Sekunden durch, ohne eine Bombe zu berühren`
+92: `Erreiche Level ${n} in einem Spiel`
+93: `Fange insgesamt ${n} Edelsteine`
+94: `Fange insgesamt ${n} Herzen`
+95: `Spiele ${n} Spiele`
+96: `Fange insgesamt ${n} Booster`
+97: `Erziele ${n} Punkte im 60-Sekunden-Modus`
+98: `Fange insgesamt ${n} Schatztruhen`
+99: [['Leicht', 40], ['Mittel', 70], ['Schwer', 120]]
+100: 'Erster Schritt', 'Spiele 1 Spiel'
+101: 'Gewohnheit', 'Spiele 10 Spiele'
+102: 'Marathonläufer', 'Spiele 50 Spiele'
+103: 'Münzjäger', 'Sammle insgesamt 100 Münzen'
+104: 'Münzkönig', 'Sammle insgesamt 1000 Münzen'
+105: 'Hunderter', 'Erziele 100 Punkte in einem Spiel'
+106: 'Meister', 'Erziele 300 Punkte in einem Spiel'
+107: 'Kombo-Meister', 'Fange 25 Münzen am Stück, ohne eine zu verpassen'
+108: 'Edelsteinauge', 'Fange insgesamt 20 Edelsteine'
+109: 'Booster-Sammler', 'Fange 10 Booster'
+110: 'Überlebender', 'Halte 90 Sekunden durch, ohne eine Bombe zu berühren'
+111: 'Aufsteigender Stern', 'Erreiche Spielerlevel 5'
+112: 'Treuer Spieler', 'Melde dich 7 Tage in Folge an'
+113: 'Sammler', 'Besitze 3 Körbe'
+114: 'Glückspilz', 'Drehe das Glücksrad 5-mal'
+115: 'Aufgabenjäger', 'Schließe 10 Tagesaufgaben ab'
+116: 'Neuer Freund', 'Hol dir ein Haustier'
+117: 'Herausforderer', 'Schaffe 3 Tages-Challenges'
+118: 'Tempomeister', 'Erziele 150 Punkte im 60-Sekunden-Modus'
+119: 'Sternenjäger', 'Sammle 20 Sterne in einer Woche'
+120: 'Schatzjäger', 'Fange insgesamt 5 Schatztruhen'
+121: `${d} T ${h} Std`
+122: `${h} Std ${m} Min`
+123: `${m} Min ${s} s`
+124: `${s} s`
+125: toast(`⭐ +${n} Stern${n > 1 ? 'e' : ''}${why ? ' · ' + why : ''}`)
+126: toast('🎯 Aufgabe geschafft: ' + mText(m))
+127: toast('🏅 Abzeichen freigeschaltet: ' + a[2])
+128: textContent = 'Lv. ' + L.l
+129: '🎡 Gratis-Dreh bereit!' : `🎡 Glücksrad: ${fmt(w)}`, `🎯 Neue Aufgaben: ${fmt(toMidnight())}`
+130: `<b>Klassisch:</b> 3 Leben. Weiche den Bomben aus und halte so lange wie möglich durch. Rekord: <b>${S.best}</b>`
+131: `<b>60 Sekunden:</b> Keine Leben, ein Rennen gegen die Uhr. Bombe −5 s, Herz +5 s. Rekord: <b>${S.best60}</b>`
+132: `<b>Heute: ${c.name}.</b> ${c.desc}. Ziel <b>${c.goal} Punkte</b>
+133: ' · <b style="color:var(--green)">✓ Geschafft!</b>'
+134: '<span>Start-Booster (antippen zum Ein-/Ausschalten)</span>'
+135: data-sel="p:">Entfernen</button>
+136: disabled>Ausgewählt</button>
+137: }">Auswählen</button>`
+138: disabled>⭐ Sternenweg</button>
+139: disabled>🔒 Lv. ${it.lvl}</button>
+140: Tag ${i + 1}<b>
+141: `Heutige Belohnung: ${DAILY[st.idx]} Münzen + 1 ⭐. Serie: ${st.streak} Tage. Verpasst du einen Tag, beginnt die Serie von vorn!`
+142: `Du hast die heutige Belohnung geholt. Komm morgen wieder für ${DAILY[st.streak % 7]} Münzen! Serie: ${st.streak} Tage.`
+143: 'Neue Aufgaben in ' + fmt(toMidnight()) + '. Jede Aufgabe gibt +1 ⭐.'
+144: ' · bester Versuch'
+145: data-claim="${i}">Holen</button>
+146: '🎁 Du hast die Tagestruhe geöffnet! Morgen kommt eine neue.'
+147: `🎁 Tagestruhe: schließe 3 Aufgaben ab → ${CHEST} Münzen + ein Booster + 2 ⭐ (${got}/3)`
+148: id="openChest">Truhe öffnen</button>
+149: return `🪙 ${r.c} Münzen`
+150: '🪙 500 Münzen' : '🧺 Sternenkorb (exklusiv!)'
+151: `Der Weg wird in ${fmt(toWeekEnd())} zurückgesetzt. Sterne gibt es für Tagesaufgaben, die Truhe, den täglichen Login, Challenges, Spiele mit 50+ Punkten und ⭐, die im Spiel fallen.`
+152: <small>Ab ${r[0]} Sternen</small>
+153: data-track="${i}">Holen</button>
+154: noch ${r[0] - S.wk.stars} ⭐</span>
+155: `${done} / ${ACH.length} Abzeichen freigeschaltet`
+156: 🪙 ${a[4]} holen</button>
+157: '<div class="empty">In diesem Modus gibt es noch keine Spiele. Leg los!</div>'
+158: ['Spiele', s.games], ['Münzen gesamt', s.coins], ['Rekord Klassisch', S.best], ['Rekord 60 s', S.best60], ['Beste Kombo', s.bestCombo], ['Edelsteine', s.gems], ['Schatztruhen', s.chests], ['Booster', s.power], ['Längstes Überleben', s.bestTime + ' s'], ['Längste Serie', s.maxStreak + ' Tage'], ['Aufgaben', s.missions], ['Challenges', s.chDone], ['Abzeichen',
+159: ['Haustiere', S.pets.length
+160: toast('Sieh dir die ganze Werbung an, um die Belohnung zu bekommen')
+161: toast('Die Werbung konnte gerade nicht geladen werden, versuch es gleich nochmal')
+162: 'Dein Gratis-Dreh ist bereit!' : `Nächster Gratis-Dreh: ${fmt(S.wheel.next - Date.now())}`
+163: 'Gratis drehen' : `Drehen · 🪙 ${SPIN_COST}`
+164: toast(`🎡 Du gewinnst ${s.c} Münzen!`)
+165: toast(`🎡 Du gewinnst: ${BOOSTS.find(b => b.id === s.b).name}!`)
+166: toast('🛒 ' + it.name + ' gehört dir!')
+167: toast(b.icon + ' ' + b.name + ' gekauft')
+168: toast('+' + m.r + ' Münzen')
+169: toast(`🎁 +${CHEST} Münzen und ${b.name}!`)
+170: toast('⭐ Belohnung: ' + label)
+171: toast(`🏅 +${a[4]} Münzen`)
+172: toast('📅 +' + v + ' Münzen')
+173: toast('👆 Bewege den Korb mit dem Finger, der Maus oder den Pfeiltasten'); toast('💣 Weiche Bomben aus und meide das ❄ Eis!')
+174: toast('🏁 ' + CH[chIdx()].name + ': Ziel ' + CH[chIdx()].goal + ' Punkte')
+175: toast('Start-Booster: ' + used.join(' '))
+176: toast('🏁 Ziel erreicht!')
+177: pop(it.x, it.y, 'Schild!', '#4de1ff', 12)
+178: pop(it.x, it.y, '-5 s', '#ff4d5e', 14)
+179: pop(it.x, it.y, 'Eingefroren!', '#4de1ff', 12)
+180: pop(it.x, it.y, '+5 s', '#ff4d5e')
+181: { magnet: 'Magnet!', slow: 'Zeitlupe!', double: 'Doppelte Münzen!', shield: 'Schild!' }
+182: toast('Weiter so! Du hast 1 Schild 🛡')
+183: lvTxt = `⭐ Du hast Level ${nl.l} erreicht! +${rw} Münzen`
+184: toLocaleDateString('de-DE')
+185: chR.textContent = `🏁 ${c.name} geschafft! +${CH_REWARD} Münzen`; addStars(CH_STARS, 'Challenge')
+186: '🏁 Du hast die heutige Challenge schon geschafft. Morgen gibt es eine neue!'
+187: `🏁 Ziel ${c.goal} Punkte · noch ${c.goal - score} Punkte. Versuch es nochmal!`
+188: addStars(1, '50+ Punkte')
+189: 'Zeit abgelaufen!' : 'Spiel vorbei'
+190: 'Punkte · ' + (gm === 'time' ? '60 Sekunden' : gm === 'ch' ? 'Challenge' : 'Klassisch') + ' · Level ' + level() + (run.cont ? ' · fortgesetzt' : '')
+191: `+${run.earned} Münzen · +${xpGain} XP`
+192: `📺 Werbung ansehen, Münzen verdoppeln (+${run.earned})`
+193: `🎯 Aufgabenbelohnungen warten: ${claim}!`
+194: `🎯 Heute noch offene Aufgaben: ${left}.`
+195: `⭐ Sternenweg-Belohnungen bereit: ${tr}!`
+196: `⭐ Noch ${nx[0] - S.wk.stars} Sterne bis zur nächsten Sternenweg-Belohnung.`
+197: `🏅 Abzeichen-Belohnungen zum Abholen: ${achN}!`
+198: `🏁 Die heutige Challenge wartet: ${CH[chIdx()].name}`
+199: '🎡 Gratis-Dreh bereit!' : `🎡 Gratis-Dreh in ${fmt(S.wheel.next - Date.now())}.`
+200: pop(tg.x, tg.y, 'Verbrannt!', '#ff7a3c', 16)
+201: toast('⭐ Goldregen!')
+202: label('Kombo ' + combo
+203: (left ? Math.ceil(left) + ' s' : 'bereit')
+204: '⏱ ' + Math.ceil(timeLeft) + ' s' : 'Level ' + level()
+205: label(`Ziel ${Math.min(score, c.goal)}/${c.goal}`
+206: label('⭐ GOLDREGEN ⭐'
+207: toast('🔈 Musik aus, Effekte an')
+208: toast('🔇 Alle Töne aus')
+209: toast('🎵 Musik und Effekte an')
+210: `+${run.earned * 2} Münzen (verdoppelt!) · XP gutgeschrieben`
+211: toast(`📺 +${run.earned} Münzen`)
