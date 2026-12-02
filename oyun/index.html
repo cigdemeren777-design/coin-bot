@@ -4,9 +4,9 @@
 <link href="https://fonts.googleapis.com/css2?family=Lilita+One&family=Nunito:wght@600;800&display=swap" rel="stylesheet">
 <style>
 /* VOICE occasion: a bright arcade toy
-   IDEA a coin-drop arcade cabinet at night over a city, with a prize counter
-   PICTURE the live playfield itself: falling coins, bombs, gems and the basket
-   COLOUR midnight blue sky, gold coins, red danger, cyan gems
+   IDEA a coin-drop arcade cabinet with a prize counter, a lucky wheel and a badge wall
+   PICTURE the live playfield itself: falling coins, bombs, gems, power-ups and the basket
+   COLOUR midnight blue, gold coins, red danger, cyan gems, green success
    TYPE Lilita One + Nunito
    LAYOUT one screen: slim score bar on top, playfield fills the rest; panels float over it */
 :root{color-scheme:dark;--bg:#0a1430;--panel:#13224d;--panel2:#1b2d63;--line:#2c3f7a;--ink:#fff8e7;--dim:#b9c4e6;--gold:#ffc93c;--gold2:#e69b00;--red:#ff4d5e;--cyan:#4de1ff;--green:#5ee07a}
@@ -27,33 +27,47 @@ body{background:var(--bg);color:var(--ink);font:16px/1.4 Nunito,system-ui,sans-s
 button:focus-visible{outline:3px solid var(--cyan);outline-offset:2px}
 .stage{position:relative;flex:1;touch-action:none;cursor:none;overflow:hidden}
 .stage canvas#cv{position:absolute;inset:0;width:100%;height:100%}
-.ov{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;padding:14px;background:rgba(6,12,32,.5);cursor:auto}
-.card{background:var(--panel);border:3px solid var(--gold2);border-radius:22px;padding:20px;max-width:380px;width:100%;max-height:100%;overflow-y:auto;text-align:center;box-shadow:0 8px 0 #060c20}
-.card h2{font:400 36px/1.05 "Lilita One",sans-serif;color:var(--gold);margin:0 0 6px;letter-spacing:-.01em}
-.card h3{font:400 20px/1.1 "Lilita One",sans-serif;color:var(--ink);margin:16px 0 8px;text-align:left}
+.ov{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;padding:12px;background:rgba(6,12,32,.55);cursor:auto}
+.card{background:var(--panel);border:3px solid var(--gold2);border-radius:22px;padding:18px;max-width:390px;width:100%;max-height:100%;overflow-y:auto;text-align:center;box-shadow:0 8px 0 #060c20}
+.card h2{font:400 34px/1.05 "Lilita One",sans-serif;color:var(--gold);margin:0 0 6px;letter-spacing:-.01em}
+.card h3{font:400 19px/1.1 "Lilita One",sans-serif;color:var(--ink);margin:14px 0 8px;text-align:left}
 .card p{margin:0 0 12px;color:var(--dim)}
-.purse{display:flex;justify-content:center;gap:18px;margin:0 0 14px;font-weight:800}
-.purse b{font:400 22px "Lilita One",sans-serif;color:var(--gold)}
-.rules{display:grid;grid-template-columns:auto 1fr auto 1fr;gap:6px 8px;text-align:left;margin:0 0 16px;font-weight:600;font-size:14px;align-items:center}
-.rules i{font:400 18px/1 "Lilita One",sans-serif;font-style:normal;text-align:center}
-.big{font:400 56px/1 "Lilita One",sans-serif;color:var(--ink);margin:4px 0 2px}
+.purse{display:flex;justify-content:center;gap:16px;margin:0 0 10px;font-weight:800;flex-wrap:wrap}
+.purse b{font:400 21px "Lilita One",sans-serif;color:var(--gold)}
+.lv{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:8px;align-items:center;margin:0 0 12px;font-weight:800;font-size:14px}
+.lv .chip{background:var(--gold);color:#3a2300;border-radius:999px;padding:2px 10px;font:400 16px "Lilita One",sans-serif;white-space:nowrap}
+.track{height:10px;border-radius:5px;background:#0d1838;overflow:hidden}
+.track i{display:block;height:100%;background:var(--cyan);border-radius:5px;transition:width .5s}
+.lv small{color:var(--dim);font-size:13px;white-space:nowrap}
+.rules{display:grid;grid-template-columns:auto 1fr auto 1fr;gap:5px 8px;text-align:left;margin:0 0 12px;font-weight:600;font-size:14px;align-items:center}
+.rules i{font:400 17px/1 "Lilita One",sans-serif;font-style:normal;text-align:center}
+.boosts{display:flex;gap:6px;justify-content:center;margin:0 0 12px;flex-wrap:wrap}
+.boosts>span{width:100%;font-size:13px;color:var(--dim)}
+.bchip{min-height:36px;padding:0 12px;border-radius:999px;border:2px solid var(--line);background:var(--panel2);color:var(--dim);font:800 14px Nunito,sans-serif;cursor:pointer;white-space:nowrap}
+.bchip.on{border-color:var(--gold);color:var(--ink);background:#3a2d0c}
+.bchip:disabled{opacity:.45;cursor:default}
+.big{font:400 54px/1 "Lilita One",sans-serif;color:var(--ink);margin:2px 0}
 .btn{display:block;width:100%;min-height:52px;border:0;border-radius:16px;background:var(--gold);color:#3a2300;font:400 24px "Lilita One",sans-serif;cursor:pointer;box-shadow:0 5px 0 var(--gold2)}
 .btn:hover{filter:brightness(1.06)}
 .btn:active{transform:translateY(3px);box-shadow:0 2px 0 var(--gold2)}
+.btn:disabled{background:#2a3355;color:#7c87ab;box-shadow:0 5px 0 #1a2140;cursor:not-allowed}
 .btn.ghost{background:var(--panel2);color:var(--ink);box-shadow:0 5px 0 #0b1636;font-size:20px;min-height:46px;margin-top:12px}
-.menu-btns{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:14px}
-.sbtn{position:relative;min-height:62px;border-radius:14px;border:2px solid var(--line);background:var(--panel2);color:var(--ink);font:800 14px Nunito,sans-serif;cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px}
+.btn.green{background:var(--green);color:#0c3318;box-shadow:0 5px 0 #2a9a48}
+.menu-btns{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:12px}
+.sbtn{position:relative;min-height:58px;border-radius:14px;border:2px solid var(--line);background:var(--panel2);color:var(--ink);font:800 13px Nunito,sans-serif;cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px}
 .sbtn span{font-size:20px;line-height:1}
 .sbtn:hover{background:#24397a}
-.dot{position:absolute;top:-7px;right:-7px;min-width:22px;height:22px;padding:0 6px;border-radius:11px;background:var(--red);color:#fff;font:800 13px/22px Nunito,sans-serif}
-.hint{font-size:13px;color:var(--dim);margin-top:12px}
-.new{color:var(--gold);font-weight:800;margin-bottom:10px}
-.earn{display:inline-block;background:var(--panel2);border:2px solid var(--gold2);border-radius:999px;padding:4px 14px;margin:0 0 14px;font-weight:800;color:var(--gold)}
+.dot{position:absolute;top:-7px;right:-7px;min-width:22px;height:22px;padding:0 6px;border-radius:11px;background:var(--red);color:#fff;font:800 13px/22px Nunito,sans-serif;font-style:normal}
+.hint{font-size:13px;color:var(--dim);margin-top:10px}
+.new{color:var(--gold);font-weight:800;margin-bottom:8px}
+.earn{display:inline-block;background:var(--panel2);border:2px solid var(--gold2);border-radius:999px;padding:4px 14px;margin:0 0 10px;font-weight:800;color:var(--gold)}
+.lvup{background:#173d2c;border:2px solid var(--green);border-radius:14px;padding:8px;margin:0 0 10px;font-weight:800;color:var(--green)}
+.nudge{font-size:14px;color:var(--dim);margin:10px 0 0;text-align:left;display:grid;gap:4px}
 .row{display:grid;grid-template-columns:76px minmax(0,1fr) auto;gap:10px;align-items:center;text-align:left;padding:10px;border-radius:14px;background:var(--panel2);margin-bottom:8px;border:2px solid transparent}
 .row.sel{border-color:var(--gold)}
 .row b{display:block;font-weight:800}
 .row small{display:block;color:var(--dim);font-size:13px;line-height:1.3}
-.prev{width:76px;height:46px;border-radius:10px;display:block}
+.prev{width:76px;height:46px;border-radius:10px;display:flex;align-items:center;justify-content:center;font-size:24px;background:#0d1838}
 .buy{min-width:84px;min-height:40px;border-radius:12px;border:0;background:var(--gold);color:#3a2300;font:800 14px Nunito,sans-serif;cursor:pointer;white-space:nowrap;padding:0 10px}
 .buy.sec{background:#2a3f80;color:var(--ink)}
 .buy.on{background:transparent;color:var(--gold);border:2px solid var(--gold);cursor:default}
@@ -65,19 +79,37 @@ button:focus-visible{outline:3px solid var(--cyan);outline-offset:2px}
 .day.got b{color:var(--green)}
 .day.now{border-color:var(--gold);background:#3a2d0c}
 .day.now b{color:var(--gold)}
-.day.last{grid-column:span 1}
 .mis{text-align:left;padding:12px;border-radius:14px;background:var(--panel2);margin-bottom:8px}
 .mis .top{display:flex;justify-content:space-between;gap:10px;align-items:center}
 .mis b{font-weight:800}
 .mis .rw{color:var(--gold);font-weight:800;white-space:nowrap}
-.track{height:10px;border-radius:5px;background:#0d1838;margin-top:8px;overflow:hidden}
-.track i{display:block;height:100%;background:var(--cyan);border-radius:5px}
+.mis .track{margin-top:8px}
 .mis.done .track i{background:var(--green)}
+.mis.got{opacity:.55}
 .mis .buy{margin-top:10px;width:100%}
-.toast{position:absolute;left:50%;top:44px;transform:translateX(-50%);background:var(--panel);border:2px solid var(--green);color:var(--ink);border-radius:999px;padding:8px 16px;font-weight:800;font-size:14px;white-space:nowrap;pointer-events:none;max-width:calc(100% - 24px);overflow:hidden;text-overflow:ellipsis;animation:tin .25s ease-out}
+.mis small{color:var(--dim);font-size:13px}
+.tier{font-size:13px;font-weight:800;color:var(--cyan)}
+.chest{background:#3a2d0c;border:2px solid var(--gold);border-radius:14px;padding:12px;margin:4px 0 4px;font-weight:800}
+.chest .buy{width:100%;margin-top:8px}
+.wheelbox{position:relative;width:min(270px,100%);aspect-ratio:1;margin:4px auto 12px}
+.wheelbox canvas{width:100%;height:100%;display:block}
+.ptr{position:absolute;left:50%;top:-6px;transform:translateX(-50%);width:0;height:0;border-left:14px solid transparent;border-right:14px solid transparent;border-top:24px solid var(--red);filter:drop-shadow(0 2px 0 #060c20)}
+.ach{display:grid;grid-template-columns:44px minmax(0,1fr) auto;gap:10px;align-items:center;text-align:left;padding:10px;border-radius:14px;background:var(--panel2);margin-bottom:8px}
+.ach .ic{width:44px;height:44px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:22px;background:#0d1838;border:2px solid var(--line)}
+.ach.lock .ic{filter:grayscale(1);opacity:.5}
+.ach.open .ic{border-color:var(--gold);background:#3a2d0c}
+.ach.got .ic{border-color:var(--green);background:#173d2c}
+.ach b{display:block;font-weight:800}
+.ach small{display:block;color:var(--dim);font-size:13px;line-height:1.3}
+.ach .rw{color:var(--gold);font-weight:800;font-size:14px;white-space:nowrap}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(9em,1fr));gap:8px;margin:0 0 4px}
+.stats div{background:var(--panel2);border-radius:12px;padding:10px;text-align:left}
+.stats small{display:block;color:var(--dim);font-size:13px}
+.stats b{font:400 22px "Lilita One",sans-serif;font-variant-numeric:tabular-nums}
+.toast{position:absolute;left:50%;top:44px;transform:translateX(-50%);background:var(--panel);border:2px solid var(--green);color:var(--ink);border-radius:999px;padding:8px 16px;font-weight:800;font-size:14px;white-space:nowrap;pointer-events:none;max-width:calc(100% - 24px);overflow:hidden;text-overflow:ellipsis;animation:tin .25s ease-out;z-index:5}
 @keyframes tin{from{opacity:0;transform:translate(-50%,-8px)}}
-@media(prefers-reduced-motion:reduce){.toast{animation:none}}
-@media(max-width:380px){.bar{gap:6px;padding:8px 10px}.bar h1{font-size:18px}.stat b{font-size:19px}.card{padding:16px}.row{grid-template-columns:60px minmax(0,1fr) auto}.prev{width:60px}}
+@media(prefers-reduced-motion:reduce){.toast{animation:none}.track i{transition:none}}
+@media(max-width:380px){.bar{gap:6px;padding:8px 10px}.bar h1{font-size:18px}.stat b{font-size:19px}.card{padding:14px}.row{grid-template-columns:60px minmax(0,1fr) auto}.prev{width:60px}}
 </style>
 
 <div class="cab">
@@ -96,21 +128,25 @@ button:focus-visible{outline:3px solid var(--cyan);outline-offset:2px}
     <div class="ov" id="menu">
       <div class="card">
         <h2>Coin Yakala</h2>
-        <p>Sepeti kaydır, coinleri topla, bombalardan kaç!</p>
-        <div class="purse"><span>🪙 <b id="mWallet">0</b></span><span>Rekor <b id="mBest">0</b></span></div>
+        <div class="purse"><span>🪙 <b class="wv">0</b></span><span>Rekor <b id="mBest">0</b></span></div>
+        <div class="lv"><span class="chip" id="mLvl">Sv. 1</span><div class="track"><i id="mXp" style="width:0"></i></div><small id="mXpTxt">0/100 XP</small></div>
         <div class="rules">
           <i style="color:var(--gold)">●</i><span>Coin +1</span>
           <i style="color:var(--cyan)">◆</i><span>Elmas +5</span>
           <i style="color:var(--red)">♥</i><span>Kalp +1 can</span>
           <i>💣</i><span>Bomba −1 can</span>
         </div>
+        <div class="boosts" id="boostRow"></div>
         <button class="btn" id="start">Başla</button>
         <div class="menu-btns">
           <button class="sbtn" data-open="shop"><span>🛒</span>Mağaza</button>
-          <button class="sbtn" data-open="daily"><span>📅</span>Günlük<em class="dot" id="dDot" hidden>!</em></button>
-          <button class="sbtn" data-open="missions"><span>🎯</span>Görevler<em class="dot" id="mDot" hidden>0</em></button>
+          <button class="sbtn" data-open="missions"><span>🎯</span>Görevler<em class="dot" id="dotMis" hidden></em></button>
+          <button class="sbtn" data-open="wheel"><span>🎡</span>Çark<em class="dot" id="dotWheel" hidden>!</em></button>
+          <button class="sbtn" data-open="daily"><span>📅</span>Günlük<em class="dot" id="dotDaily" hidden>!</em></button>
+          <button class="sbtn" data-open="ach"><span>🏅</span>Rozetler<em class="dot" id="dotAch" hidden></em></button>
+          <button class="sbtn" data-open="profile"><span>👤</span>Profil</button>
         </div>
-        <div class="hint">Parmağınla ya da fareyle kaydır · klavyede ← →</div>
+        <div class="hint" id="mHint">Parmağınla ya da fareyle kaydır · klavyede ← →</div>
       </div>
     </div>
 
@@ -118,6 +154,8 @@ button:focus-visible{outline:3px solid var(--cyan);outline-offset:2px}
       <div class="card">
         <h2>Mağaza</h2>
         <div class="purse"><span>🪙 <b class="wv">0</b></span></div>
+        <h3>Güçlendiriciler</h3>
+        <div id="shopP"></div>
         <h3>Sepetler</h3>
         <div id="shopB"></div>
         <h3>Temalar</h3>
@@ -129,7 +167,7 @@ button:focus-visible{outline:3px solid var(--cyan);outline-offset:2px}
     <div class="ov" id="daily" hidden>
       <div class="card">
         <h2>Günlük ödül</h2>
-        <p id="dTxt">Her gün gel, ödülün büyüsün.</p>
+        <p id="dTxt"></p>
         <div class="cal" id="cal"></div>
         <button class="btn" id="claimDaily">Ödülü al</button>
         <button class="btn ghost" data-open="menu">Geri</button>
@@ -138,10 +176,57 @@ button:focus-visible{outline:3px solid var(--cyan);outline-offset:2px}
 
     <div class="ov" id="missions" hidden>
       <div class="card">
-        <h2>Görevler</h2>
-        <p>Görevi bitir, ödülünü al. Yerine yenisi gelir.</p>
+        <h2>Günlük görevler</h2>
+        <p id="misTime">Görevler her gece yenilenir.</p>
         <div id="misList"></div>
+        <div class="chest" id="chest"></div>
         <button class="btn ghost" data-open="menu">Geri</button>
+      </div>
+    </div>
+
+    <div class="ov" id="wheel" hidden>
+      <div class="card">
+        <h2>Şans çarkı</h2>
+        <p id="wTxt"></p>
+        <div class="wheelbox"><canvas id="wcv"></canvas><div class="ptr"></div></div>
+        <button class="btn" id="spin">Çevir</button>
+        <button class="btn ghost" data-open="menu" id="wBack">Geri</button>
+      </div>
+    </div>
+
+    <div class="ov" id="ach" hidden>
+      <div class="card">
+        <h2>Rozetler</h2>
+        <p id="achTxt"></p>
+        <div id="achList"></div>
+        <button class="btn ghost" data-open="menu">Geri</button>
+      </div>
+    </div>
+
+    <div class="ov" id="profile" hidden>
+      <div class="card">
+        <h2>Profil</h2>
+        <div class="lv"><span class="chip" id="pLvl">Sv. 1</span><div class="track"><i id="pXp"></i></div><small id="pXpTxt"></small></div>
+        <div class="stats" id="stats"></div>
+        <h3>Güçlendiriciler (oyunda düşer)</h3>
+        <div class="rules" style="grid-template-columns:auto 1fr">
+          <i>🧲</i><span>Mıknatıs: coinleri sepete çeker (8 sn)</span>
+          <i>⏱</i><span>Yavaşlat: her şey yavaş düşer (6 sn)</span>
+          <i style="color:var(--gold)">×2</i><span>Çift coin: puan ve coin ikiye katlanır (8 sn)</span>
+          <i>🛡</i><span>Kalkan: bir bombayı engeller</span>
+          <i>⭐</i><span>Altın yağmuru: arada bir gökten sadece coin yağar</span>
+        </div>
+        <button class="btn ghost" data-open="menu">Geri</button>
+      </div>
+    </div>
+
+    <div class="ov" id="cont" hidden>
+      <div class="card">
+        <h2>Canın bitti!</h2>
+        <p>Kaldığın yerden devam etmek ister misin?</p>
+        <div class="big" id="contT">5</div>
+        <button class="btn green" id="contYes">Devam et · 🪙 50</button>
+        <button class="btn ghost" id="contNo">Hayır, bitir</button>
       </div>
     </div>
 
@@ -151,9 +236,12 @@ button:focus-visible{outline:3px solid var(--cyan);outline-offset:2px}
         <div class="big" id="final">0</div>
         <p id="finalTxt">puan</p>
         <div class="new" id="newBest" hidden>Yeni rekor!</div>
-        <div class="earn" id="earned">+0 coin cüzdana</div>
+        <div class="earn" id="earned">+0 coin</div>
+        <div class="lv"><span class="chip" id="oLvl">Sv. 1</span><div class="track"><i id="oXp"></i></div><small id="oXpTxt"></small></div>
+        <div class="lvup" id="lvUp" hidden></div>
         <button class="btn" id="again">Tekrar oyna</button>
         <button class="btn ghost" data-open="menu">Menü</button>
+        <div class="nudge" id="nudge"></div>
       </div>
     </div>
 
@@ -162,6 +250,7 @@ button:focus-visible{outline:3px solid var(--cyan);outline-offset:2px}
         <h2>Durdu</h2>
         <p>Hazır olunca devam et.</p>
         <button class="btn" id="resume">Devam</button>
+        <button class="btn ghost" id="quit">Oyunu bitir</button>
       </div>
     </div>
   </div>
@@ -171,43 +260,87 @@ button:focus-visible{outline:3px solid var(--cyan);outline-offset:2px}
 {
 const $ = id => document.getElementById(id);
 const stage = $('stage'), cv = $('cv'), ctx = cv.getContext('2d');
+const HOUR = 3600000, WHEEL_CD = 6 * HOUR, SPIN_COST = 100, CONT_COST = 50;
 
 const BASKETS = [
   { id: 'hasir', name: 'Hasır Sepet', price: 0, perk: 'Klasik başlangıç sepeti' },
   { id: 'kova', name: 'Altın Kova', price: 200, perk: '%12 daha geniş', wide: 1.12 },
   { id: 'sandik', name: 'Hazine Sandığı', price: 500, perk: 'Her oyunda 1 bomba kalkanı', shield: 1 },
-  { id: 'uzay', name: 'Uzay Gemisi', price: 1000, perk: 'Coin mıknatısı + %12 geniş', wide: 1.12, magnet: 1 }
+  { id: 'uzay', name: 'Uzay Gemisi', price: 1000, lvl: 4, perk: 'Coin mıknatısı + %12 geniş', wide: 1.12, magnet: 1 },
+  { id: 'kristal', name: 'Kristal Kase', price: 1800, lvl: 7, perk: 'Kalkan + mıknatıs + %20 geniş', wide: 1.2, magnet: 1, shield: 1 }
 ];
 const THEMES = [
-  { id: 'gece', name: 'Gece Şehri', price: 0, perk: 'Yıldızlar ve şehir ışıkları', sky: ['#0a1430', '#1d3a78'], far: '#16295a', win: 'rgba(255,201,60,.35)', ground: '#0d1a3d', line: '#e69b00', orb: 'moon', scene: 'city' },
-  { id: 'gunbatimi', name: 'Gün Batımı', price: 150, perk: 'Sıcak akşam gökyüzü', sky: ['#3d0f24', '#ff8a3c'], far: '#5a1a2b', win: 'rgba(255,230,150,.45)', ground: '#2a0c18', line: '#ffc93c', orb: 'sun', scene: 'city' },
-  { id: 'deniz', name: 'Deniz Altı', price: 300, perk: 'Kabarcıklar ve yosunlar', sky: ['#022435', '#0b7392'], far: '#05425a', win: '', ground: '#c9a86b', line: '#ffe0a0', orb: '', scene: 'sea' }
+  { id: 'gece', name: 'Gece Şehri', price: 0, perk: 'Yıldızlar ve şehir ışıkları', sky: ['#0a1430', '#1d3a78'], far: '#16295a', win: 'rgba(255,201,60,.35)', ground: '#0d1a3d', line: '#e69b00', scene: 'city', orb: 'moon' },
+  { id: 'gunbatimi', name: 'Gün Batımı', price: 150, perk: 'Sıcak akşam gökyüzü', sky: ['#3d0f24', '#ff8a3c'], far: '#5a1a2b', win: 'rgba(255,230,150,.45)', ground: '#2a0c18', line: '#ffc93c', scene: 'city', orb: 'sun' },
+  { id: 'deniz', name: 'Deniz Altı', price: 300, perk: 'Kabarcıklar ve yosunlar', sky: ['#022435', '#0b7392'], far: '#05425a', ground: '#c9a86b', line: '#ffe0a0', scene: 'sea' },
+  { id: 'orman', name: 'Karlı Orman', price: 450, lvl: 3, perk: 'Kar yağışı ve çam ağaçları', sky: ['#0f2a44', '#6b9cc4'], far: '#1d4a3a', ground: '#e8f1fa', line: '#ffffff', scene: 'snow' },
+  { id: 'galaksi', name: 'Galaksi', price: 800, lvl: 5, perk: 'Halkalı gezegen ve ay yüzeyi', sky: ['#04020d', '#1c1446'], far: '#2a2350', ground: '#4a4f66', line: '#9aa3c0', scene: 'space' }
+];
+const BOOSTS = [
+  { id: 'shield', icon: '🛡', name: 'Kalkan', perk: 'Oyuna 1 kalkanla başla', price: 60 },
+  { id: 'magnet', icon: '🧲', name: 'Mıknatıs', perk: 'İlk 15 saniye coin mıknatısı', price: 80 },
+  { id: 'life', icon: '❤', name: 'Ekstra can', perk: 'Oyuna 4 canla başla', price: 120 }
 ];
 const DAILY = [20, 30, 40, 60, 80, 100, 250];
 const MTPL = [
-  { k: 'coins', run: 1, t: n => `Tek oyunda ${n} coin topla`, o: [[30, 40], [50, 60], [80, 100]] },
-  { k: 'score', run: 1, t: n => `Tek oyunda ${n} puan yap`, o: [[60, 50], [120, 80], [200, 140]] },
-  { k: 'combo', run: 1, t: n => `${n} coini hiç kaçırmadan topla`, o: [[10, 50], [20, 80], [30, 120]] },
-  { k: 'safe', run: 1, t: n => `Bombaya değmeden ${n} saniye dayan`, o: [[30, 60], [60, 100]] },
-  { k: 'gems', t: n => `Toplam ${n} elmas yakala`, o: [[3, 50], [8, 90]] },
-  { k: 'hearts', t: n => `Toplam ${n} kalp yakala`, o: [[2, 40], [4, 70]] },
-  { k: 'games', t: n => `${n} oyun oyna`, o: [[3, 30], [5, 50]] }
+  { k: 'coins', run: 1, t: n => `Tek oyunda ${n} coin topla`, n: [30, 50, 80] },
+  { k: 'score', run: 1, t: n => `Tek oyunda ${n} puan yap`, n: [60, 120, 220] },
+  { k: 'combo', run: 1, t: n => `${n} coini hiç kaçırmadan topla`, n: [10, 20, 30] },
+  { k: 'safe', run: 1, t: n => `Bombaya değmeden ${n} saniye dayan`, n: [25, 45, 70] },
+  { k: 'lvl', run: 1, t: n => `Bir oyunda ${n}. seviyeye ulaş`, n: [2, 3, 5] },
+  { k: 'gems', t: n => `Toplam ${n} elmas yakala`, n: [2, 4, 7] },
+  { k: 'hearts', t: n => `Toplam ${n} kalp yakala`, n: [1, 2, 4] },
+  { k: 'games', t: n => `${n} oyun oyna`, n: [2, 4, 6] },
+  { k: 'power', t: n => `Toplam ${n} güçlendirici yakala`, n: [2, 4, 7] }
+];
+const TIER = [['Kolay', 40], ['Orta', 70], ['Zor', 120]];
+const CHEST = 150;
+const WHEEL = [
+  { l: '25', c: 25, w: 20, col: '#ffc93c' }, { l: '🛡', b: 'shield', w: 12, col: '#2a4596' },
+  { l: '50', c: 50, w: 18, col: '#4de1ff' }, { l: '🧲', b: 'magnet', w: 12, col: '#2a4596' },
+  { l: '100', c: 100, w: 12, col: '#ffc93c' }, { l: '❤', b: 'life', w: 8, col: '#ff4d5e' },
+  { l: '250', c: 250, w: 6, col: '#5ee07a' }, { l: '500', c: 500, w: 2, col: '#ff8a3c' }
+];
+const ACH = [
+  ['ilk', '🎮', 'İlk adım', '1 oyun oyna', 20, s => s.games >= 1],
+  ['g10', '🕹', 'Alışkanlık', '10 oyun oyna', 60, s => s.games >= 10],
+  ['g50', '🏃', 'Maratoncu', '50 oyun oyna', 200, s => s.games >= 50],
+  ['c100', '🪙', 'Coin avcısı', 'Toplam 100 coin topla', 50, s => s.coins >= 100],
+  ['c1000', '👑', 'Coin kralı', 'Toplam 1000 coin topla', 200, s => s.coins >= 1000],
+  ['s100', '💯', 'Yüzlük', 'Tek oyunda 100 puan yap', 60, () => bestNow() >= 100],
+  ['s300', '🔥', 'Usta', 'Tek oyunda 300 puan yap', 150, () => bestNow() >= 300],
+  ['k25', '⚡', 'Kombo ustası', '25 coini hiç kaçırmadan topla', 80, s => s.bestCombo >= 25],
+  ['g20', '💎', 'Elmas gözü', 'Toplam 20 elmas yakala', 80, s => s.gems >= 20],
+  ['p10', '🧲', 'Güç toplayıcı', '10 güçlendirici yakala', 60, s => s.power >= 10],
+  ['sv90', '🛡', 'Hayatta kalan', 'Bombaya değmeden 90 saniye dayan', 100, s => s.bestTime >= 90],
+  ['lv5', '⭐', 'Yükselen yıldız', 'Oyuncu seviyesi 5 ol', 100, () => lvl().l >= 5],
+  ['seri7', '📅', 'Sadık oyuncu', '7 günlük giriş serisi yap', 200, s => s.maxStreak >= 7],
+  ['kol3', '🧺', 'Koleksiyoncu', '3 sepete sahip ol', 100, () => S.owned.b.length >= 3],
+  ['spin5', '🎡', 'Şanslı', 'Çarkı 5 kez çevir', 50, s => s.spins >= 5],
+  ['gorev10', '🎯', 'Görev avcısı', '10 günlük görev tamamla', 120, s => s.missions >= 10]
 ];
 
 let S = null;
 let W = 0, H = 0, dpr = 1, stars = [], city = [];
-let mode = 'menu', score = 0, lives = 3, combo = 0, t = 0, spawnT = 0, shake = 0, flash = 0, shield = 0;
-let items = [], parts = [], bx = 0, tx = 0, keys = {}, ac = null, last = 0, run = null, toastT = 0;
+let mode = 'menu', score = 0, lives = 3, maxLives = 3, combo = 0, t = 0, spawnT = 0, shake = 0, flash = 0, shield = 0;
+let items = [], parts = [], bx = 0, tx = 0, keys = {}, ac = null, last = 0, run = null;
+let pw = {}, rushNext = 0, rushEnd = 0, contT = 0, toastQ = [], toastT = 0, hintT = 0;
+let wRot = 0, wAnim = null;
 
-function fresh() { return { best: 0, sound: true, wallet: 0, owned: { b: ['hasir'], t: ['gece'] }, sel: { b: 'hasir', t: 'gece' }, daily: { last: '', streak: 0 }, missions: [] }; }
+function fresh() {
+  return { v: 2, best: 0, sound: true, wallet: 0, xp: 0, owned: { b: ['hasir'], t: ['gece'] }, sel: { b: 'hasir', t: 'gece' },
+    boosts: { shield: 0, magnet: 0, life: 0 }, useB: { shield: true, magnet: true, life: true },
+    daily: { last: '', streak: 0 }, dm: { day: '', list: [], bonus: false }, ach: {}, wheel: { next: 0 },
+    st: { games: 0, coins: 0, gems: 0, power: 0, bestCombo: 0, bestTime: 0, spins: 0, missions: 0, maxStreak: 0 } };
+}
 function merge(d) {
   const f = fresh(); if (!d || typeof d !== 'object') return f;
   const o = Object.assign(f, d);
   o.owned = { b: Array.isArray(d.owned?.b) ? d.owned.b : f.owned.b, t: Array.isArray(d.owned?.t) ? d.owned.t : f.owned.t };
-  o.sel = Object.assign({ b: 'hasir', t: 'gece' }, d.sel);
-  o.daily = Object.assign({ last: '', streak: 0 }, d.daily);
-  o.missions = Array.isArray(d.missions) ? d.missions.filter(m => MTPL.some(x => x.k === m.k)) : [];
-  o.best = d.best | 0; o.wallet = d.wallet | 0;
+  for (const k of ['sel', 'boosts', 'useB', 'daily', 'wheel', 'st']) o[k] = Object.assign(fresh()[k], d[k]);
+  o.dm = d.dm && Array.isArray(d.dm.list) ? d.dm : f.dm;
+  o.ach = d.ach && typeof d.ach === 'object' ? d.ach : {};
+  o.best = d.best | 0; o.wallet = d.wallet | 0; o.xp = d.xp | 0;
   return o;
 }
 const save = () => { try { localStorage.setItem('coinYakala', JSON.stringify(S)); } catch (e) {} };
@@ -215,130 +348,242 @@ window.claude?.hot?.snapshot?.(() => S);
 
 const basket = () => BASKETS.find(b => b.id === S.sel.b) || BASKETS[0];
 const theme = () => THEMES.find(x => x.id === S.sel.t) || THEMES[0];
+function lvl(xp = S.xp) { let l = 1, need = 100; while (xp >= need) { xp -= need; l++; need = 100 + (l - 1) * 60; } return { l, cur: xp, need }; }
+const bestNow = () => Math.max(S.best, mode === 'play' || mode === 'cont' ? score : 0);
+const fmt = ms => { ms = Math.max(0, ms); const h = Math.floor(ms / HOUR), m = Math.floor(ms % HOUR / 60000), s = Math.floor(ms % 60000 / 1000); return h ? `${h} sa ${m} dk` : m ? `${m} dk ${s} sn` : `${s} sn`; };
+function dayKey(d) { return d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate(); }
+const toMidnight = () => { const n = new Date(), m = new Date(n); m.setHours(24, 0, 0, 0); return m - n; };
 
 function startApp(d) {
   let src = d && d.wallet != null ? d : null;
   if (!src) { try { src = JSON.parse(localStorage.getItem('coinYakala') || 'null'); } catch (e) {} }
-  S = merge(src);
-  while (S.missions.length < 3) S.missions.push(newMission());
+  S = merge(src); ensureDM();
   $('snd').style.opacity = S.sound ? 1 : .45;
-  new ResizeObserver(resize).observe(stage); resize(); poseMenu(); hud(); badges();
+  new ResizeObserver(resize).observe(stage); resize(); poseMenu();
+  checkAch(true);
   show(dailyState().can ? 'daily' : 'menu');
   requestAnimationFrame(loop);
 }
 
-/* ---------- missions & daily ---------- */
-function newMission() {
-  const active = (S?.missions || []).map(m => m.k);
-  const pool = MTPL.filter(x => !active.includes(x.k));
-  const tp = pool[Math.random() * pool.length | 0], [n, r] = tp.o[Math.random() * tp.o.length | 0];
-  return { k: tp.k, n, r, p: 0, done: false };
+/* ---------- daily missions ---------- */
+function ensureDM() {
+  const today = dayKey(new Date());
+  if (S.dm.day === today && S.dm.list.length === 3) return;
+  const pool = MTPL.slice(), list = [];
+  for (let i = 0; i < 3; i++) { const tp = pool.splice(Math.random() * pool.length | 0, 1)[0]; list.push({ k: tp.k, n: tp.n[i], r: TIER[i][1], tier: i, p: 0, done: false, got: false }); }
+  S.dm = { day: today, list, bonus: false }; save();
 }
 const mText = m => MTPL.find(x => x.k === m.k).t(m.n);
 function bumpMission(k, val, isRun) {
-  for (const m of S.missions) {
+  for (const m of S.dm.list) {
     if (m.k !== k || m.done) continue;
     m.p = isRun ? Math.max(m.p, val) : m.p + val;
     if (m.p >= m.n) { m.p = m.n; m.done = true; toast('🎯 Görev tamam: ' + mText(m)); beep(980, .25, 'triangle', .08); }
   }
 }
-function dayKey(d) { return d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate(); }
 function dailyState() {
   const now = new Date(), today = dayKey(now), y = new Date(now); y.setDate(y.getDate() - 1);
   const can = S.daily.last !== today;
   const streak = (S.daily.last === today || S.daily.last === dayKey(y)) ? S.daily.streak : 0;
   return { can, streak, today, idx: streak % 7 };
 }
+function checkAch(silent) {
+  for (const a of ACH) if (!S.ach[a[0]] && a[5](S.st)) { S.ach[a[0]] = 1; if (!silent) { toast('🏅 Rozet açıldı: ' + a[2]); beep(1200, .3, 'triangle', .08); } }
+}
 
 /* ---------- UI ---------- */
-const OVS = ['menu', 'shop', 'daily', 'missions', 'over', 'paused'];
+const OVS = ['menu', 'shop', 'daily', 'missions', 'wheel', 'ach', 'profile', 'cont', 'over', 'paused'];
 function show(id) {
+  if (wAnim && id !== 'wheel') return;
   OVS.forEach(o => $(o).hidden = o !== id);
   if (id === 'shop') renderShop();
   if (id === 'daily') renderDaily();
-  if (id === 'missions') renderMissions();
-  if (id === 'menu') { mode = 'menu'; poseMenu(); }
+  if (id === 'missions') { ensureDM(); renderMissions(); }
+  if (id === 'wheel') renderWheel();
+  if (id === 'ach') renderAch();
+  if (id === 'profile') renderProfile();
+  if (id === 'menu') { mode = 'menu'; ensureDM(); poseMenu(); renderBoosts(); }
   hud(); badges();
 }
+function lvBar(p) {
+  const L = lvl(); $(p + 'Lvl').textContent = 'Sv. ' + L.l;
+  $(p + 'Xp').style.width = Math.round(L.cur / L.need * 100) + '%'; $(p + 'XpTxt').textContent = L.cur + '/' + L.need + ' XP';
+}
 function hud() {
-  $('score').textContent = score;
-  $('wallet').textContent = S.wallet;
-  $('lives').textContent = '♥'.repeat(Math.max(lives, 0)) + '♡'.repeat(Math.max(3 - lives, 0));
-  $('mWallet').textContent = S.wallet; $('mBest').textContent = S.best;
+  $('score').textContent = score; $('wallet').textContent = S.wallet;
+  $('lives').textContent = '♥'.repeat(Math.max(lives, 0)) + '♡'.repeat(Math.max(maxLives - lives, 0));
+  $('mBest').textContent = S.best; lvBar('m');
   document.querySelectorAll('.wv').forEach(e => e.textContent = S.wallet);
 }
+function setDot(id, n) { $(id).hidden = !n; if (typeof n === 'number') $(id).textContent = n; }
 function badges() {
-  $('dDot').hidden = !dailyState().can;
-  const n = S.missions.filter(m => m.done).length;
-  $('mDot').hidden = !n; $('mDot').textContent = n;
+  setDot('dotDaily', dailyState().can);
+  setDot('dotWheel', Date.now() >= S.wheel.next);
+  setDot('dotMis', S.dm.list.filter(m => m.done && !m.got).length + (S.dm.list.every(m => m.got) && !S.dm.bonus ? 1 : 0));
+  setDot('dotAch', Object.values(S.ach).filter(v => v === 1).length);
 }
-function toast(msg) { const el = $('toast'); el.textContent = msg; el.hidden = false; el.style.animation = 'none'; el.offsetWidth; el.style.animation = ''; toastT = 2.4; }
+function toast(msg) { toastQ.push(msg); if (toastT <= 0) nextToast(); }
+function nextToast() {
+  const el = $('toast'), m = toastQ.shift();
+  if (!m) { el.hidden = true; toastT = 0; return; }
+  el.textContent = m; el.hidden = false; el.style.animation = 'none'; el.offsetWidth; el.style.animation = ''; toastT = 2.2;
+}
+function menuHint() {
+  const w = S.wheel.next - Date.now(), parts = [];
+  parts.push(w <= 0 ? '🎡 Ücretsiz çark hazır!' : `🎡 Ücretsiz çark: ${fmt(w)}`);
+  parts.push(`🎯 Yeni görevler: ${fmt(toMidnight())}`);
+  $('mHint').textContent = parts.join(' · ');
+}
 
+function renderBoosts() {
+  $('boostRow').innerHTML = '<span>Başlangıç güçleri (dokunarak aç/kapat)</span>' + BOOSTS.map(b => {
+    const n = S.boosts[b.id], on = n > 0 && S.useB[b.id];
+    return `<button class="bchip${on ? ' on' : ''}" data-boost="${b.id}" ${n ? '' : 'disabled'}>${b.icon} ${b.name} ×${n}</button>`;
+  }).join('');
+}
 function itemRow(it, kind) {
-  const owned = S.owned[kind].includes(it.id), sel = S.sel[kind] === it.id;
+  const owned = S.owned[kind].includes(it.id), sel = S.sel[kind] === it.id, locked = it.lvl && lvl().l < it.lvl && !owned;
   let btn;
   if (sel) btn = `<button class="buy on" disabled>Seçili</button>`;
   else if (owned) btn = `<button class="buy sec" data-sel="${kind}:${it.id}">Seç</button>`;
+  else if (locked) btn = `<button class="buy" disabled>🔒 Sv. ${it.lvl}</button>`;
   else btn = `<button class="buy" data-buy="${kind}:${it.id}" ${S.wallet < it.price ? 'disabled' : ''}>🪙 ${it.price}</button>`;
   const prev = kind === 'b' ? `<canvas class="prev" data-b="${it.id}"></canvas>` : `<span class="prev" style="background:linear-gradient(${it.sky[0]},${it.sky[1]} 70%,${it.ground} 70%)"></span>`;
   return `<div class="row${sel ? ' sel' : ''}">${prev}<div><b>${it.name}</b><small>${it.perk}</small></div>${btn}</div>`;
 }
 function renderShop() {
+  $('shopP').innerHTML = BOOSTS.map(b => `<div class="row"><span class="prev">${b.icon}</span><div><b>${b.name} <span style="color:var(--dim)">×${S.boosts[b.id]}</span></b><small>${b.perk}</small></div><button class="buy" data-bbuy="${b.id}" ${S.wallet < b.price ? 'disabled' : ''}>🪙 ${b.price}</button></div>`).join('');
   $('shopB').innerHTML = BASKETS.map(b => itemRow(b, 'b')).join('');
   $('shopT').innerHTML = THEMES.map(x => itemRow(x, 't')).join('');
   document.querySelectorAll('canvas.prev').forEach(c => {
     const r = Math.min(window.devicePixelRatio || 1, 2), w = c.clientWidth || 76, h = c.clientHeight || 46;
     c.width = w * r; c.height = h * r; const g = c.getContext('2d'); g.setTransform(r, 0, 0, r, 0, 0);
-    g.fillStyle = '#0d1838'; g.fillRect(0, 0, w, h);
     drawBasket(g, c.dataset.b, w / 2, h - 30, w * .72, false, 0);
   });
   hud();
 }
 function renderDaily() {
   const st = dailyState(), lastGot = st.can ? st.idx - 1 : (st.streak - 1) % 7;
-  $('cal').innerHTML = DAILY.map((v, i) => {
-    const cls = i <= lastGot ? 'got' : (st.can && i === st.idx ? 'now' : '');
-    return `<div class="day ${cls}">${i + 1}. gün<b>${i <= lastGot ? '✓' : v}</b></div>`;
-  }).join('');
-  const shown = st.can ? st.streak : st.streak;
-  $('dTxt').textContent = st.can
-    ? `Bugünün ödülü: ${DAILY[st.idx]} coin. Seri: ${shown} gün.`
-    : `Bugünkü ödülünü aldın. Yarın tekrar gel! Seri: ${shown} gün.`;
+  $('cal').innerHTML = DAILY.map((v, i) => `<div class="day ${i <= lastGot ? 'got' : (st.can && i === st.idx ? 'now' : '')}">${i + 1}. gün<b>${i <= lastGot ? '✓' : v}</b></div>`).join('');
+  $('dTxt').textContent = st.can ? `Bugünün ödülü: ${DAILY[st.idx]} coin. Seri: ${st.streak} gün. Bir gün kaçırırsan seri sıfırlanır!` : `Bugünkü ödülünü aldın. Yarın gel, ${DAILY[(st.streak) % 7]} coin seni bekliyor! Seri: ${st.streak} gün.`;
   $('claimDaily').hidden = !st.can;
 }
 function renderMissions() {
-  $('misList').innerHTML = S.missions.map((m, i) => `
-    <div class="mis${m.done ? ' done' : ''}">
-      <div class="top"><b>${mText(m)}</b><span class="rw">🪙 ${m.r}</span></div>
+  $('misTime').textContent = 'Yeni görevler ' + fmt(toMidnight()) + ' sonra.';
+  $('misList').innerHTML = S.dm.list.map((m, i) => `
+    <div class="mis${m.done ? ' done' : ''}${m.got ? ' got' : ''}">
+      <div class="top"><span><span class="tier">${TIER[m.tier][0]}</span><br><b>${mText(m)}</b></span><span class="rw">${m.got ? '✓' : '🪙 ' + m.r}</span></div>
       <div class="track"><i style="width:${Math.round(m.p / m.n * 100)}%"></i></div>
-      <small style="color:var(--dim);font-size:13px">${m.p} / ${m.n}${MTPL.find(x => x.k === m.k).run && !m.done ? ' · en iyi deneme' : ''}</small>
-      ${m.done ? `<button class="buy" data-claim="${i}">Ödülü al</button>` : ''}
+      <small>${m.p} / ${m.n}${MTPL.find(x => x.k === m.k).run && !m.done ? ' · en iyi deneme' : ''}</small>
+      ${m.done && !m.got ? `<button class="buy" data-claim="${i}">Ödülü al</button>` : ''}
     </div>`).join('');
+  const got = S.dm.list.filter(m => m.got).length;
+  $('chest').innerHTML = S.dm.bonus ? '🎁 Günlük sandığı açtın! Yarın yenisi gelecek.'
+    : `🎁 Günlük sandık: 3 görevi bitir → ${CHEST} coin + güçlendirici (${got}/3)` + (got === 3 ? `<button class="buy" id="openChest">Sandığı aç</button>` : '');
+}
+function renderAch() {
+  const done = ACH.filter(a => S.ach[a[0]]).length;
+  $('achTxt').textContent = `${done} / ${ACH.length} rozet açıldı`;
+  $('achList').innerHTML = ACH.map(a => {
+    const s = S.ach[a[0]] || 0;
+    return `<div class="ach ${s === 2 ? 'got' : s === 1 ? 'open' : 'lock'}"><span class="ic">${a[1]}</span><div><b>${a[2]}</b><small>${a[3]}</small></div>${s === 1 ? `<button class="buy" data-ach="${a[0]}">🪙 ${a[4]} al</button>` : `<span class="rw">${s === 2 ? '✓' : '🪙 ' + a[4]}</span>`}</div>`;
+  }).join('');
+}
+function renderProfile() {
+  lvBar('p'); const s = S.st;
+  const rows = [['Oyun', s.games], ['Toplam coin', s.coins], ['Rekor puan', S.best], ['En iyi kombo', s.bestCombo], ['Elmas', s.gems], ['Güçlendirici', s.powerl ?? s.power], ['En uzun dayanma', s.bestTime + ' sn'], ['En uzun seri', s.maxStreak + ' gün'], ['Görev', s.missions], ['Rozet', ACH.filter(a => S.ach[a[0]]).length + '/' + ACH.length]];
+  $('stats').innerHTML = rows.map(r => `<div><small>${r[0]}</small><b>${r[1]}</b></div>`).join('');
 }
 
+/* ---------- wheel ---------- */
+function renderWheel() {
+  const free = Date.now() >= S.wheel.next;
+  $('wTxt').textContent = free ? 'Ücretsiz çevirme hakkın hazır!' : `Sonraki ücretsiz çevirme: ${fmt(S.wheel.next - Date.now())}`;
+  $('spin').textContent = free ? 'Ücretsiz çevir' : `Çevir · 🪙 ${SPIN_COST}`;
+  $('spin').disabled = !!wAnim || (!free && S.wallet < SPIN_COST);
+  $('wBack').disabled = !!wAnim;
+  drawWheel();
+}
+function drawWheel() {
+  const c = $('wcv'), w = c.clientWidth; if (!w) return;
+  const r = Math.min(window.devicePixelRatio || 1, 2);
+  if (c.width !== w * r) { c.width = c.height = w * r; }
+  const g = c.getContext('2d'); g.setTransform(r, 0, 0, r, 0, 0); g.clearRect(0, 0, w, w);
+  const cx = w / 2, R = w / 2 - 6, A = Math.PI * 2 / WHEEL.length;
+  g.fillStyle = '#e69b00'; g.beginPath(); g.arc(cx, cx, R + 5, 0, 7); g.fill();
+  WHEEL.forEach((s, i) => {
+    const a0 = wRot + i * A - Math.PI / 2 - A / 2;
+    g.fillStyle = s.col; g.beginPath(); g.moveTo(cx, cx); g.arc(cx, cx, R, a0, a0 + A); g.closePath(); g.fill();
+    g.strokeStyle = '#13224d'; g.lineWidth = 2; g.stroke();
+    g.save(); g.translate(cx, cx); g.rotate(a0 + A / 2); g.textAlign = 'right'; g.textBaseline = 'middle';
+    g.fillStyle = s.col === '#2a4596' ? '#fff8e7' : '#1a1206'; g.font = `400 ${Math.round(R * .17)}px "Lilita One",sans-serif`;
+    g.fillText(s.l, R - 12, 0); g.restore();
+  });
+  g.fillStyle = '#13224d'; g.beginPath(); g.arc(cx, cx, R * .17, 0, 7); g.fill();
+  g.fillStyle = '#ffc93c'; g.beginPath(); g.arc(cx, cx, R * .1, 0, 7); g.fill();
+}
+function spin() {
+  if (wAnim) return;
+  const free = Date.now() >= S.wheel.next;
+  if (!free) { if (S.wallet < SPIN_COST) return; S.wallet -= SPIN_COST; } else S.wheel.next = Date.now() + WHEEL_CD;
+  const tot = WHEEL.reduce((a, s) => a + s.w, 0); let r = Math.random() * tot, i = 0;
+  while ((r -= WHEEL[i].w) > 0) i++;
+  const A = Math.PI * 2 / WHEEL.length, TAU = Math.PI * 2;
+  const target = Math.ceil(wRot / TAU) * TAU + 5 * TAU - i * A + (Math.random() - .5) * A * .6;
+  wAnim = { from: wRot, to: target, t: 0, dur: 3.4, i };
+  S.st.spins++; save(); renderWheel(); hud(); beep(500, .1);
+}
+function wheelDone(i) {
+  const s = WHEEL[i]; wAnim = null;
+  if (s.c) { S.wallet += s.c; toast(`🎡 Kazandın: ${s.c} coin!`); }
+  else { S.boosts[s.b]++; toast(`🎡 Kazandın: ${BOOSTS.find(b => b.id === s.b).name}!`); }
+  beep(1040, .35, 'triangle', .09); checkAch(); save(); renderWheel(); hud(); badges();
+}
+
+/* ---------- clicks ---------- */
 stage.addEventListener('click', e => {
-  const o = e.target.closest('[data-open]'); if (o) { beep(600, .06); show(o.dataset.open); return; }
-  const b = e.target.closest('[data-buy]');
-  if (b) {
-    const [k, id] = b.dataset.buy.split(':'), it = (k === 'b' ? BASKETS : THEMES).find(x => x.id === id);
+  const q = s => e.target.closest(s);
+  let el;
+  if ((el = q('[data-open]')) && !el.disabled) { beep(600, .06); show(el.dataset.open); return; }
+  if (el = q('[data-buy]')) {
+    const [k, id] = el.dataset.buy.split(':'), it = (k === 'b' ? BASKETS : THEMES).find(x => x.id === id);
     if (it && S.wallet >= it.price && !S.owned[k].includes(id)) {
-      S.wallet -= it.price; S.owned[k].push(id); S.sel[k] = id; save(); beep(880, .2, 'triangle', .08); toast('🛒 ' + it.name + ' senin!'); renderShop(); poseMenu();
+      S.wallet -= it.price; S.owned[k].push(id); S.sel[k] = id; beep(880, .2, 'triangle', .08); toast('🛒 ' + it.name + ' senin!'); checkAch(); save(); renderShop(); poseMenu();
     }
     return;
   }
-  const s = e.target.closest('[data-sel]');
-  if (s) { const [k, id] = s.dataset.sel.split(':'); S.sel[k] = id; save(); beep(700, .08); renderShop(); poseMenu(); return; }
-  const c = e.target.closest('[data-claim]');
-  if (c) {
-    const i = +c.dataset.claim, m = S.missions[i];
-    if (m && m.done) { S.wallet += m.r; toast('+' + m.r + ' coin'); beep(1040, .2, 'triangle', .08); S.missions.splice(i, 1); S.missions.splice(i, 0, newMission()); save(); renderMissions(); hud(); badges(); }
+  if (el = q('[data-bbuy]')) {
+    const b = BOOSTS.find(x => x.id === el.dataset.bbuy);
+    if (b && S.wallet >= b.price) { S.wallet -= b.price; S.boosts[b.id]++; S.useB[b.id] = true; beep(880, .15, 'triangle', .07); toast(b.icon + ' ' + b.name + ' alındı'); save(); renderShop(); }
+    return;
   }
+  if (el = q('[data-sel]')) { const [k, id] = el.dataset.sel.split(':'); S.sel[k] = id; save(); beep(700, .08); renderShop(); poseMenu(); return; }
+  if (el = q('[data-claim]')) {
+    const m = S.dm.list[+el.dataset.claim];
+    if (m && m.done && !m.got) { m.got = true; S.wallet += m.r; S.st.missions++; toast('+' + m.r + ' coin'); beep(1040, .2, 'triangle', .08); checkAch(); save(); renderMissions(); hud(); badges(); }
+    return;
+  }
+  if (q('#openChest')) {
+    if (!S.dm.bonus && S.dm.list.every(m => m.got)) {
+      const b = BOOSTS[Math.random() * BOOSTS.length | 0];
+      S.dm.bonus = true; S.wallet += CHEST; S.boosts[b.id]++; toast(`🎁 +${CHEST} coin ve ${b.name}!`); beep(1200, .4, 'triangle', .09); save(); renderMissions(); hud(); badges();
+    }
+    return;
+  }
+  if (el = q('[data-ach]')) {
+    const a = ACH.find(x => x[0] === el.dataset.ach);
+    if (a && S.ach[a[0]] === 1) { S.ach[a[0]] = 2; S.wallet += a[4]; toast(`🏅 +${a[4]} coin`); beep(1040, .2, 'triangle', .08); save(); renderAch(); hud(); badges(); }
+    return;
+  }
+  if (el = q('[data-boost]')) { const id = el.dataset.boost; S.useB[id] = !S.useB[id]; save(); renderBoosts(); beep(650, .05); }
 });
 $('claimDaily').onclick = () => {
   const st = dailyState(); if (!st.can) return;
-  const v = DAILY[st.idx]; S.wallet += v; S.daily = { last: st.today, streak: st.streak + 1 }; save();
+  const v = DAILY[st.idx]; S.wallet += v; S.daily = { last: st.today, streak: st.streak + 1 };
+  S.st.maxStreak = Math.max(S.st.maxStreak, S.daily.streak); checkAch(); save();
   beep(880, .3, 'triangle', .09); toast('📅 +' + v + ' coin'); renderDaily(); hud(); badges();
 };
+$('spin').onclick = spin;
 
 /* ---------- game ---------- */
 function seeded(s) { return () => (s = s * 16807 % 2147483647) / 2147483647; }
@@ -352,36 +597,47 @@ function resize() {
   while (x < W + 10) { const w = 24 + r() * 46; city.push({ x, w, h: 40 + r() * H * .22, l: r() }); x += w + 2; }
   if (!bx) bx = tx = W / 2;
   bx = Math.min(Math.max(bx, bw() / 2), W - bw() / 2); tx = bx;
+  if (!$('wheel').hidden) drawWheel();
 }
 const bw = () => Math.max(78, Math.min(W * .24, 124)) * (basket().wide || 1);
 const by = () => H - 56;
+const on = k => pw[k] > t;
 
 function poseMenu() {
   items = [
-    { type: 'coin', x: W * .22, y: H * .2, r: 17, vy: 0, rot: .4 },
-    { type: 'bomb', x: W * .74, y: H * .28, r: 18, vy: 0, rot: 0 },
-    { type: 'coin', x: W * .5, y: H * .48, r: 17, vy: 0, rot: 1.3 },
-    { type: 'gem', x: W * .84, y: H * .6, r: 16, vy: 0, rot: 0 },
-    { type: 'coin', x: W * .3, y: H * .68, r: 17, vy: 0, rot: 2.2 }
+    { type: 'coin', x: W * .2, y: H * .16, r: 17, rot: .4 },
+    { type: 'bomb', x: W * .8, y: H * .26, r: 18, rot: 0 },
+    { type: 'pow', kind: 'magnet', x: W * .12, y: H * .5, r: 17, rot: 0 },
+    { type: 'gem', x: W * .86, y: H * .6, r: 16, rot: 0 },
+    { type: 'coin', x: W * .3, y: H * .7, r: 17, rot: 2.2 }
   ];
-  bx = tx = W * .36; parts = [];
+  bx = tx = W * .4; parts = [];
 }
 function reset() {
-  score = 0; lives = 3; combo = 0; t = 0; spawnT = .4; items = []; parts = []; bx = tx = W / 2;
+  score = 0; maxLives = 3; lives = 3; combo = 0; t = 0; spawnT = .4; items = []; parts = []; bx = tx = W / 2; pw = {};
   shield = basket().shield || 0;
-  run = { coins: 0, earned: 0, maxCombo: 0, safe: 0 };
-  mode = 'play'; show(null); hud();
+  const used = [];
+  if (S.boosts.shield && S.useB.shield) { S.boosts.shield--; shield++; used.push('🛡'); }
+  if (S.boosts.magnet && S.useB.magnet) { S.boosts.magnet--; pw.magnet = 15; used.push('🧲'); }
+  if (S.boosts.life && S.useB.life) { S.boosts.life--; maxLives = lives = 4; used.push('❤'); }
+  if (used.length) toast('Başlangıç güçleri: ' + used.join(' '));
+  rushNext = 30 + Math.random() * 20; rushEnd = 0;
+  run = { coins: 0, earned: 0, maxCombo: 0, safe: 0, cont: false };
+  mode = 'play'; show(null); save(); hud();
 }
 const level = () => 1 + Math.floor(t / 15);
 
-function spawn() {
+function spawn(forceCoin) {
   const lv = level(), r = Math.random(), bombP = Math.min(.18 + lv * .03, .38);
-  let type = 'coin';
-  if (r < bombP) type = 'bomb';
-  else if (r < bombP + .06) type = 'gem';
-  else if (r < bombP + .085 && lives < 3) type = 'heart';
+  let type = 'coin', kind;
+  if (!forceCoin) {
+    if (r < bombP) type = 'bomb';
+    else if (r < bombP + .06) type = 'gem';
+    else if (r < bombP + .085 && lives < maxLives) type = 'heart';
+    else if (r < bombP + .13) { type = 'pow'; kind = ['magnet', 'slow', 'double', 'shield'][Math.random() * 4 | 0]; }
+  }
   const rad = type === 'bomb' ? 18 : type === 'gem' ? 16 : 17;
-  items.push({ type, r: rad, x: rad + Math.random() * (W - rad * 2), y: -rad, vy: (150 + lv * 22) * (.85 + Math.random() * .35), rot: Math.random() * 6 });
+  items.push({ type, kind, r: rad, x: rad + Math.random() * (W - rad * 2), y: -rad, vy: (150 + lv * 22) * (.85 + Math.random() * .35) * (forceCoin ? 1.15 : 1), rot: Math.random() * 6 });
 }
 
 function beep(f, d, type = 'square', v = .06) {
@@ -405,47 +661,80 @@ function catchIt(it) {
     combo = 0; run.safe = 0;
     if (shield > 0) { shield--; beep(300, .25, 'triangle', .08); pop(it.x, it.y, 'Kalkan!', '#4de1ff', 12); hud(); return; }
     lives--; shake = .35; flash = .3; beep(160, .35, 'sawtooth', .09); pop(it.x, it.y, '-1 ♥', '#ff4d5e', 14);
-    if (lives <= 0) return end();
+    if (lives <= 0) return die();
   } else if (it.type === 'heart') {
-    lives = Math.min(3, lives + 1); beep(660, .2, 'triangle', .08); pop(it.x, it.y, '+1 ♥', '#ff4d5e');
+    lives = Math.min(maxLives, lives + 1); beep(660, .2, 'triangle', .08); pop(it.x, it.y, '+1 ♥', '#ff4d5e');
     bumpMission('hearts', 1);
+  } else if (it.type === 'pow') {
+    const names = { magnet: 'Mıknatıs!', slow: 'Yavaşlat!', double: 'Çift coin!', shield: 'Kalkan!' };
+    if (it.kind === 'shield') shield++; else pw[it.kind] = t + (it.kind === 'slow' ? 6 : 8);
+    S.st.power++; bumpMission('power', 1); beep(900, .25, 'triangle', .08); pop(it.x, it.y, names[it.kind], '#5ee07a', 12);
   } else {
-    combo++; run.maxCombo = Math.max(run.maxCombo, combo);
-    const base = it.type === 'gem' ? 5 : 1, pts = base * (1 + Math.floor(combo / 10));
-    score += pts; S.wallet += base; run.earned += base;
-    if (it.type === 'coin') run.coins++; else bumpMission('gems', 1);
+    combo++; run.maxCombo = Math.max(run.maxCombo, combo); S.st.bestCombo = Math.max(S.st.bestCombo, combo);
+    const mul = on('double') ? 2 : 1, base = (it.type === 'gem' ? 5 : 1) * mul, pts = base * (1 + Math.floor(combo / 10));
+    score += pts; S.wallet += base; run.earned += base; S.st.coins += base;
+    if (it.type === 'coin') run.coins++; else { S.st.gems++; bumpMission('gems', 1); }
     beep(it.type === 'gem' ? 1040 : 780 + Math.min(combo, 20) * 12, .09);
     pop(it.x, it.y, '+' + pts, it.type === 'gem' ? '#4de1ff' : '#ffc93c');
     bumpMission('coins', run.coins, 1); bumpMission('combo', combo, 1); bumpMission('score', score, 1);
   }
-  hud();
+  checkAch(); hud();
 }
-function end() {
+function die() {
+  if (!run.cont && S.wallet >= CONT_COST) { mode = 'cont'; contT = 5; $('contT').textContent = 5; show('cont'); return; }
+  finish();
+}
+function contYes() {
+  if (mode !== 'cont' || S.wallet < CONT_COST) return;
+  S.wallet -= CONT_COST; run.cont = true; lives = 1; items = items.filter(i => i.type !== 'bomb'); shield++;
+  mode = 'play'; show(null); last = performance.now(); toast('Devam! Yanında 1 kalkan var 🛡');
+}
+function finish() {
   mode = 'over';
-  bumpMission('games', 1);
-  const isNew = score > S.best; if (isNew) S.best = score; save();
-  $('final').textContent = score; $('finalTxt').textContent = 'puan · seviye ' + level();
-  $('newBest').hidden = !isNew; $('earned').textContent = '+' + run.earned + ' coin cüzdana';
+  S.st.games++; bumpMission('games', 1);
+  const old = lvl(), xpGain = score + 10; S.xp += xpGain; const nl = lvl();
+  let lvTxt = '';
+  if (nl.l > old.l) { let rw = 0; for (let l = old.l + 1; l <= nl.l; l++) rw += 40 + l * 10; S.wallet += rw; lvTxt = `⭐ Seviye ${nl.l} oldun! +${rw} coin`; beep(1300, .5, 'triangle', .09); }
+  const isNew = score > S.best; if (isNew) S.best = score;
+  checkAch(); save();
+  $('final').textContent = score; $('finalTxt').textContent = 'puan · seviye ' + level() + (run.cont ? ' · devam edildi' : '');
+  $('newBest').hidden = !isNew; $('earned').textContent = `+${run.earned} coin · +${xpGain} XP`;
+  $('lvUp').hidden = !lvTxt; $('lvUp').textContent = lvTxt;
+  lvBar('o');
+  const n = [], left = S.dm.list.filter(m => !m.done).length, claim = S.dm.list.filter(m => m.done && !m.got).length, achN = Object.values(S.ach).filter(v => v === 1).length;
+  if (claim) n.push(`🎯 ${claim} görev ödülü seni bekliyor!`); else if (left) n.push(`🎯 Bugün ${left} görev kaldı.`);
+  if (achN) n.push(`🏅 ${achN} rozet ödülü alınmayı bekliyor!`);
+  n.push(Date.now() >= S.wheel.next ? '🎡 Ücretsiz çark hazır!' : `🎡 Ücretsiz çark ${fmt(S.wheel.next - Date.now())} sonra.`);
+  const toNext = nl.need - nl.cur; n.push(`⭐ Sonraki seviyeye ${toNext} XP kaldı.`);
+  $('nudge').innerHTML = n.map(x => `<span>${x}</span>`).join('');
   show('over');
 }
-function pause(on) {
-  if (on && mode === 'play') { mode = 'pause'; show('paused'); }
-  else if (!on && mode === 'pause') { mode = 'play'; show(null); last = performance.now(); }
+function pause(onp) {
+  if (onp && mode === 'play') { mode = 'pause'; show('paused'); }
+  else if (!onp && mode === 'pause') { mode = 'play'; show(null); last = performance.now(); }
 }
 
 function update(dt) {
-  t += dt; run.safe += dt; bumpMission('safe', Math.floor(run.safe), 1);
+  t += dt; run.safe += dt;
+  const sf = Math.floor(run.safe);
+  if (sf > S.st.bestTime) { S.st.bestTime = sf; checkAch(); }
+  bumpMission('safe', sf, 1); bumpMission('lvl', level(), 1);
   if (keys.ArrowLeft || keys.a) tx -= 520 * dt;
   if (keys.ArrowRight || keys.d) tx += 520 * dt;
-  const half = bw() / 2, mag = basket().magnet;
+  const half = bw() / 2, mag = basket().magnet || on('magnet'), slow = on('slow') ? .55 : 1;
   tx = Math.min(Math.max(tx, half), W - half);
   bx += (tx - bx) * Math.min(1, dt * 18);
+  if (t >= rushNext && !rushEnd) { rushEnd = t + 5; toast('⭐ Altın yağmuru!'); beep(1100, .4, 'triangle', .08); }
+  if (rushEnd && t >= rushEnd) { rushEnd = 0; rushNext = t + 40 + Math.random() * 25; }
   spawnT -= dt;
-  if (spawnT <= 0) { spawn(); spawnT = Math.max(.32, .95 - level() * .07) * (.7 + Math.random() * .6); }
+  if (spawnT <= 0) {
+    if (rushEnd) { spawn(true); spawnT = .13; }
+    else { spawn(false); spawnT = Math.max(.32, .95 - level() * .07) * (.7 + Math.random() * .6); }
+  }
   const top = by() - 8;
   for (const it of items) {
-    it.y += it.vy * dt; it.rot += dt * 4;
-    if (mag && it.type !== 'bomb' && it.y > H * .45 && Math.abs(it.x - bx) < 130) it.x += (bx - it.x) * Math.min(1, dt * 4);
+    it.y += it.vy * dt * slow; it.rot += dt * 4;
+    if (mag && it.type !== 'bomb' && it.y > H * .4 && Math.abs(it.x - bx) < 140) it.x += (bx - it.x) * Math.min(1, dt * 4);
     if (!it.done && it.y + it.r >= top && it.y - it.r <= top + 18 && Math.abs(it.x - bx) < half + it.r * .4) { it.done = true; catchIt(it); if (mode !== 'play') return; }
     if (!it.done && it.y - it.r > H) { it.done = true; if (it.type === 'coin' || it.type === 'gem') combo = 0; }
   }
@@ -489,6 +778,25 @@ function drawHeart(x, y, r, rot) {
   ctx.fillStyle = 'rgba(255,255,255,.55)'; ctx.beginPath(); ctx.ellipse(-8, -8, 4, 2.5, -.6, 0, 7); ctx.fill();
   ctx.restore();
 }
+function drawPow(x, y, r, rot, kind) {
+  const col = { magnet: '#ff4d5e', slow: '#4de1ff', double: '#ffc93c', shield: '#5ee07a' }[kind];
+  ctx.save(); ctx.translate(x, y);
+  ctx.globalAlpha = .35 + Math.sin(rot * 2) * .15; ctx.fillStyle = col; ctx.beginPath(); ctx.arc(0, 0, r + 6, 0, 7); ctx.fill(); ctx.globalAlpha = 1;
+  ctx.fillStyle = '#13224d'; ctx.beginPath(); ctx.arc(0, 0, r, 0, 7); ctx.fill();
+  ctx.strokeStyle = col; ctx.lineWidth = 3; ctx.stroke();
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  if (kind === 'double') { ctx.fillStyle = col; ctx.font = `400 ${r * .95}px "Lilita One",sans-serif`; ctx.fillText('×2', 0, 1); }
+  else if (kind === 'magnet') {
+    ctx.lineWidth = 5; ctx.strokeStyle = '#ff4d5e'; ctx.beginPath(); ctx.arc(0, -1, r * .42, Math.PI, 0, true); ctx.stroke();
+    ctx.strokeStyle = '#e8eef8'; ctx.beginPath(); ctx.moveTo(-r * .42, -1); ctx.lineTo(-r * .42, r * .45); ctx.moveTo(r * .42, -1); ctx.lineTo(r * .42, r * .45); ctx.stroke();
+  } else if (kind === 'slow') {
+    ctx.strokeStyle = col; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.arc(0, 0, r * .55, 0, 7); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(0, -r * .38); ctx.moveTo(0, 0); ctx.lineTo(r * .28, r * .12); ctx.stroke();
+  } else {
+    ctx.fillStyle = col; ctx.beginPath(); ctx.moveTo(0, -r * .6); ctx.lineTo(r * .5, -r * .35); ctx.quadraticCurveTo(r * .45, r * .35, 0, r * .62); ctx.quadraticCurveTo(-r * .45, r * .35, -r * .5, -r * .35); ctx.closePath(); ctx.fill();
+  }
+  ctx.restore();
+}
 function trap(c, x, y, w, h, inset) { c.beginPath(); c.moveTo(x, y); c.lineTo(x + w, y); c.lineTo(x + w - inset, y + h); c.lineTo(x + inset, y + h); c.closePath(); }
 function drawBasket(c, type, cx, y, w, sh, time) {
   const x = cx - w / 2, h = 34;
@@ -514,6 +822,16 @@ function drawBasket(c, type, cx, y, w, sh, time) {
     const cols = ['#4de1ff', '#ff4d5e', '#5ee07a', '#ffc93c'];
     for (let i = 0; i < 5; i++) { c.fillStyle = cols[(i + Math.floor(time * 4)) % 4]; c.beginPath(); c.arc(x + w * (.18 + i * .16), y + 12, 3, 0, 7); c.fill(); }
     c.fillStyle = '#4de1ff'; c.beginPath(); c.roundRect(x - 4, y - 6, w + 8, 8, 4); c.fill();
+  } else if (type === 'kristal') {
+    c.save(); c.beginPath(); c.moveTo(x, y); c.lineTo(x + w, y); c.lineTo(x + w * .78, y + h); c.lineTo(x + w * .22, y + h); c.closePath();
+    const g = c.createLinearGradient(x, y, x + w, y + h); g.addColorStop(0, 'rgba(160,240,255,.95)'); g.addColorStop(.5, 'rgba(77,225,255,.75)'); g.addColorStop(1, 'rgba(40,120,220,.9)');
+    c.fillStyle = g; c.fill(); c.clip();
+    c.strokeStyle = 'rgba(255,255,255,.7)'; c.lineWidth = 1.5;
+    for (let i = 0; i < 5; i++) { c.beginPath(); c.moveTo(x + w * i / 4, y); c.lineTo(cx, y + h); c.stroke(); }
+    c.fillStyle = 'rgba(255,255,255,.5)'; c.fillRect(x, y + h * .45 + Math.sin(time * 3) * 3, w, 2);
+    c.restore();
+    c.fillStyle = '#e8fbff'; c.beginPath(); c.roundRect(x - 4, y - 6, w + 8, 8, 4); c.fill();
+    c.fillStyle = '#fff'; for (let i = 0; i < 3; i++) { const sx = x + w * (.2 + .3 * i), sy = y - 12 - Math.abs(Math.sin(time * 2 + i)) * 6; c.fillRect(sx - 1, sy - 4, 2, 8); c.fillRect(sx - 4, sy - 1, 8, 2); }
   } else {
     trap(c, x, y, w, h, 10); c.fillStyle = '#9a5a2b'; c.fill();
     c.save(); c.clip(); c.strokeStyle = '#7a4219'; c.lineWidth = 3;
@@ -543,6 +861,28 @@ function drawScene(now) {
         ctx.stroke();
       }
     }
+  } else if (th.scene === 'snow') {
+    for (const b of city) {
+      const cx = b.x + b.w / 2, hh = b.h * .9, ww = b.w * .75;
+      for (let k = 0; k < 3; k++) {
+        const ty = gy - hh * (k * .3), tw = ww * (1 - k * .25), tt = gy - hh * (k * .3 + .45);
+        ctx.fillStyle = th.far; ctx.beginPath(); ctx.moveTo(cx - tw, ty); ctx.lineTo(cx + tw, ty); ctx.lineTo(cx, tt); ctx.fill();
+        ctx.fillStyle = '#f2f7fc'; ctx.beginPath(); ctx.moveTo(cx - tw * .3, tt + (ty - tt) * .3); ctx.lineTo(cx + tw * .3, tt + (ty - tt) * .3); ctx.lineTo(cx, tt); ctx.fill();
+      }
+    }
+    ctx.fillStyle = '#fff';
+    for (const s of stars) { const y = ((s.y + now * .03 * s.s) % H + H) % H; ctx.globalAlpha = .8; ctx.beginPath(); ctx.arc(s.x + Math.sin(now / 900 + s.p) * 10, y, s.s * 1.3, 0, 7); ctx.fill(); }
+    ctx.globalAlpha = 1;
+  } else if (th.scene === 'space') {
+    for (const s of stars) { ctx.globalAlpha = .5 + Math.sin(now / 500 + s.p) * .4; ctx.fillStyle = s.p > 4 ? '#bcd4ff' : '#fff'; ctx.fillRect(s.x, s.y, s.s * 1.2, s.s * 1.2); }
+    ctx.globalAlpha = 1;
+    const px = W * .26, py = H * .22, pr = Math.min(W, H) * .1;
+    ctx.strokeStyle = '#c9b6ff'; ctx.lineWidth = 4; ctx.beginPath(); ctx.ellipse(px, py, pr * 1.8, pr * .45, -.3, Math.PI, 0); ctx.stroke();
+    const pg = ctx.createLinearGradient(px - pr, py - pr, px + pr, py + pr); pg.addColorStop(0, '#ff9f6b'); pg.addColorStop(1, '#a8325a');
+    ctx.fillStyle = pg; ctx.beginPath(); ctx.arc(px, py, pr, 0, 7); ctx.fill();
+    ctx.fillStyle = 'rgba(255,255,255,.18)'; ctx.fillRect(px - pr, py - pr * .2, pr * 2, pr * .18);
+    ctx.beginPath(); ctx.ellipse(px, py, pr * 1.8, pr * .45, -.3, 0, Math.PI); ctx.stroke();
+    ctx.fillStyle = '#e8ecf8'; ctx.beginPath(); ctx.arc(W * .84, H * .12, 10, 0, 7); ctx.fill();
   } else {
     const sa = th.orb === 'sun' ? .25 : 1;
     for (const s of stars) { if (s.y > H * .7) continue; ctx.globalAlpha = sa * (.45 + Math.sin(now / 600 + s.p) * .35); ctx.fillStyle = '#fff8e7'; ctx.fillRect(s.x, s.y, s.s, s.s); }
@@ -561,25 +901,41 @@ function drawScene(now) {
     }
   }
   ctx.fillStyle = th.ground; ctx.fillRect(0, gy, W, 22);
+  if (th.scene === 'space') { ctx.fillStyle = '#383c50'; for (const b of city) if (b.l > .5) { ctx.beginPath(); ctx.ellipse(b.x + b.w / 2, gy + 11, b.w * .2, 4, 0, 0, 7); ctx.fill(); } }
   ctx.fillStyle = th.line; ctx.fillRect(0, gy, W, 3);
 }
 
+function label(txt, x, y, col, size, align) {
+  ctx.font = `400 ${size}px "Lilita One",sans-serif`; ctx.textAlign = align; ctx.lineWidth = 4; ctx.strokeStyle = '#0a1430';
+  ctx.strokeText(txt, x, y); ctx.fillStyle = col; ctx.fillText(txt, x, y);
+}
 function draw(now) {
   ctx.save();
   if (shake > 0) ctx.translate((Math.random() - .5) * 12 * shake, (Math.random() - .5) * 12 * shake);
   drawScene(now);
-  for (const it of items) ({ coin: drawCoin, bomb: drawBomb, gem: drawGem, heart: drawHeart })[it.type](it.x, it.y, it.r, it.rot);
-  drawBasket(ctx, S.sel.b, bx, by() - 8, bw(), mode === 'play' && shield > 0, now / 1000);
+  if (rushEnd && mode !== 'menu') { ctx.fillStyle = `rgba(255,201,60,${.08 + Math.sin(now / 120) * .04})`; ctx.fillRect(0, 0, W, H); }
+  const D = { coin: drawCoin, bomb: drawBomb, gem: drawGem, heart: drawHeart };
+  for (const it of items) it.type === 'pow' ? drawPow(it.x, it.y, it.r, it.rot, it.kind) : D[it.type](it.x, it.y, it.r, it.rot);
+  drawBasket(ctx, S.sel.b, bx, by() - 8, bw(), (mode === 'play' || mode === 'cont') && shield > 0, now / 1000);
   for (const p of parts) {
     ctx.globalAlpha = Math.max(0, p.life);
-    if (p.txt) { ctx.font = '400 24px "Lilita One",sans-serif'; ctx.textAlign = 'center'; ctx.lineWidth = 4; ctx.strokeStyle = '#0a1430'; ctx.strokeText(p.txt, p.x, p.y); ctx.fillStyle = p.col; ctx.fillText(p.txt, p.x, p.y); }
+    if (p.txt) label(p.txt, p.x, p.y, p.col, 22, 'center');
     else { ctx.fillStyle = p.col; ctx.fillRect(p.x - 2, p.y - 2, 4, 4); }
   }
   ctx.globalAlpha = 1;
-  if (mode === 'play') {
-    ctx.lineWidth = 4; ctx.strokeStyle = '#0a1430';
-    if (combo >= 10) { ctx.font = '400 20px "Lilita One",sans-serif'; ctx.textAlign = 'left'; ctx.fillStyle = '#ffc93c'; const s = 'Kombo ' + combo + '  ×' + (1 + Math.floor(combo / 10)); ctx.strokeText(s, 14, 30); ctx.fillText(s, 14, 30); }
-    ctx.font = '800 13px Nunito,sans-serif'; ctx.textAlign = 'right'; ctx.fillStyle = '#fff8e7'; const lv = 'Seviye ' + level(); ctx.strokeText(lv, W - 14, 26); ctx.fillText(lv, W - 14, 26);
+  if (mode === 'play' || mode === 'pause' || mode === 'cont') {
+    let y = 30;
+    if (combo >= 10) { label('Kombo ' + combo + '  ×' + (1 + Math.floor(combo / 10)), 14, y, '#ffc93c', 20, 'left'); y += 26; }
+    const P = [['magnet', '🧲', '#ff4d5e', 8], ['slow', '⏱', '#4de1ff', 6], ['double', '×2', '#ffc93c', 8]];
+    for (const [k, ic, col, dur] of P) if (on(k)) {
+      const left = pw[k] - t, frac = Math.min(1, left / (k === 'magnet' && pw[k] > 8 && t < 15 ? 15 : dur));
+      ctx.fillStyle = 'rgba(10,20,48,.75)'; ctx.beginPath(); ctx.roundRect(12, y - 14, 96, 22, 11); ctx.fill();
+      ctx.fillStyle = col; ctx.beginPath(); ctx.roundRect(40, y - 6, 60 * frac, 6, 3); ctx.fill();
+      ctx.font = '800 13px Nunito,sans-serif'; ctx.textAlign = 'left'; ctx.fillStyle = col; ctx.fillText(ic, 18, y + 2); y += 28;
+    }
+    if (shield > 0) { ctx.font = '800 14px Nunito,sans-serif'; ctx.fillStyle = '#4de1ff'; ctx.textAlign = 'left'; ctx.fillText('🛡 ×' + shield, 16, y); }
+    label('Seviye ' + level(), W - 14, 26, '#fff8e7', 15, 'right');
+    if (rushEnd) label('⭐ ALTIN YAĞMURU ⭐', W / 2, H * .3, '#ffc93c', 26 + Math.sin(now / 100) * 2, 'center');
   }
   ctx.restore();
   if (flash > 0) { ctx.fillStyle = `rgba(255,77,94,${flash})`; ctx.fillRect(0, 0, W, H); }
@@ -589,10 +945,24 @@ function loop(now) {
   const dt = Math.min(.033, (now - (last || now)) / 1000); last = now;
   if (mode === 'play') update(dt);
   else if (mode === 'menu') for (const it of items) it.rot += dt * 2;
+  else if (mode === 'cont') { contT -= dt; $('contT').textContent = Math.max(0, Math.ceil(contT)); if (contT <= 0) finish(); }
   for (const p of parts) { p.life -= dt * (p.txt ? 1 : 1.6); p.y += p.vy * dt; if (p.vx) { p.x += p.vx * dt; p.vy += 300 * dt; } }
   parts = parts.filter(p => p.life > 0);
   shake = Math.max(0, shake - dt); flash = Math.max(0, flash - dt);
-  if (toastT > 0) { toastT -= dt; if (toastT <= 0) $('toast').hidden = true; }
+  if (toastT > 0) { toastT -= dt; if (toastT <= 0) nextToast(); }
+  if (wAnim) {
+    wAnim.t += dt; const k = Math.min(1, wAnim.t / wAnim.dur), e = 1 - (1 - k) ** 3;
+    const prev = wRot; wRot = wAnim.from + (wAnim.to - wAnim.from) * e;
+    if (Math.floor(prev / (Math.PI / 4)) !== Math.floor(wRot / (Math.PI / 4))) beep(1400, .02, 'square', .03);
+    drawWheel(); if (k >= 1) wheelDone(wAnim.i);
+  }
+  hintT -= dt;
+  if (hintT <= 0) {
+    hintT = 1;
+    if (!$('menu').hidden) { menuHint(); badges(); }
+    if (!$('wheel').hidden && !wAnim) renderWheel();
+    if (!$('missions').hidden) $('misTime').textContent = 'Yeni görevler ' + fmt(toMidnight()) + ' sonra.';
+  }
   draw(now); requestAnimationFrame(loop);
 }
 
@@ -613,6 +983,9 @@ document.addEventListener('visibilitychange', () => { if (document.hidden) { pau
 $('start').onclick = () => { beep(520, .12); reset(); };
 $('again').onclick = () => { beep(520, .12); reset(); };
 $('resume').onclick = () => pause(false);
+$('quit').onclick = () => { if (mode === 'pause') finish(); };
+$('contYes').onclick = contYes;
+$('contNo').onclick = () => { if (mode === 'cont') finish(); };
 $('pause').onclick = () => mode === 'pause' ? pause(false) : pause(true);
 $('snd').onclick = () => { S.sound = !S.sound; $('snd').style.opacity = S.sound ? 1 : .45; save(); if (S.sound) beep(700, .08); };
 
