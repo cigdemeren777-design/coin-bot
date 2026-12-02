@@ -130,6 +130,9 @@
   #layBar div { display: flex; flex-wrap: wrap; gap: 5px; justify-content: center; }
   #layBar button { background: #333; color: #fff; border: 2px solid #777; border-radius: 9px; padding: 5px 9px; font: bold 13px system-ui; cursor: pointer; }
   #layBar button.ok { background: #2a7a3a; border-color: #6c6; }
+  .gfxp, .gfxo { display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px; margin: 4px 0 8px; }
+  .gfxp button, .gfxo button { display: flex; flex-direction: column; gap: 2px; text-align: left; padding: 7px 9px; border-radius: 10px; border: 2px solid #666; background: #2a2a2a; color: #fff; font: 13px system-ui; cursor: pointer; }
+  .gfxp button small, .gfxo button small { font-size: 10.5px; opacity: .75; } .gfxp button.on { border-color: #ffd040; background: #6a4a10; } .gfxo button.on { border-color: #5c5; background: #1e4a2a; }
   #mgbar { position: absolute; left: 50%; top: 96px; transform: translateX(-50%); max-width: 80vw; background: rgba(20,20,40,.75); border: 2px solid #ffd040; border-radius: 12px; padding: 6px 14px; font: bold 14px system-ui; text-align: center; }
   #mgblind { position: absolute; inset: 0; background: #000; display: flex; flex-direction: column; align-items: center; justify-content: center; font: bold 26px system-ui; color: #fff; z-index: 5; }
   #mgblind div { font-size: 80px; }
@@ -4194,7 +4197,7 @@ function dungeonTick(dt) {
   }
 }
 // gölgeler (yüksek grafik)
-const shadowsOn = () => settings.gfx === 'yuksek';
+const shadowsOn = () => settings.fx ? !!settings.fx.shadow : settings.gfx === 'yuksek';
 function applyShadows() {
   const on = shadowsOn();
   if (renderer.shadowMap.enabled === on && sunLight.castShadow === on) return;
@@ -4315,12 +4318,12 @@ function openSettings() {
   $('setBox').innerHTML = `<label>👀 Bakış hassasiyeti: <b id="svSens">${settings.sens.toFixed(1)}</b><input type="range" min="0.3" max="2.5" step="0.1" value="${settings.sens}" data-r="sens"></label>
     <label>🎵 Müzik sesi<input type="range" min="0" max="1" step="0.05" value="${settings.music}" data-r="music"></label>
     <label>🔊 Efekt sesi<input type="range" min="0" max="1" step="0.05" value="${settings.sfx}" data-r="sfx"></label>
-    <label>🖼️ Grafik kalitesi</label>${opt('gfx', [['dusuk', '🐢 Düşük (hızlı)'], ['orta', '⚖️ Orta'], ['yuksek', '✨ Yüksek']])}
+    <button class="btn" id="setGfx" style="background:#b0601a;margin:6px 0">🎬 Görüntü Ayarları: kalite ve efektler</button>
     <label>📱 Dokunmatik tuş boyutu</label>${opt('btn', [[0.8, 'Küçük'], [1, 'Orta'], [1.25, 'Büyük']])}
     <label>✋ Tuş yerleşimi</label>${opt('left', [[false, '🕹️ Joystick solda'], [true, '🕹️ Joystick sağda (solak)']])}
     <label>🗺️ Mini harita</label>${opt('map', [[true, 'Göster'], [false, 'Gizle']])}
     <button class="btn" id="setLay" style="background:#6a3fa0;margin-top:10px">🧩 Ekran Düzeni: butonların yerini değiştir</button>`;
-  $('setLay').onclick = openLayout;
+  $('setLay').onclick = openLayout; $('setGfx').onclick = () => { SFX.click(); openGfx(); };
   $('setBox').querySelectorAll('input[type=range]').forEach(r => r.oninput = () => { settings[r.dataset.r] = +r.value; if (r.dataset.r === 'sens') $('svSens').textContent = (+r.value).toFixed(1); applySettings(); });
   $('setBox').querySelectorAll('button[data-k]').forEach(b => b.onclick = () => { const k = b.dataset.k, v = b.dataset.v; settings[k] = v === 'true' ? true : v === 'false' ? false : isNaN(v) ? v : +v; SFX.click(); applySettings(); openSettings(); });
 }
@@ -5261,6 +5264,215 @@ function cullChunks() {
 }
 let last = performance.now();
 let perfT = 0, perfN = 0;
+// =====================================================
+//  SİNEMATİK GÖRÜNTÜ: parlama, ışık huzmeleri, renk ayarı,
+//  alan derinliği, kenar yumuşatma, parçacıklar…
+// =====================================================
+const FX_PRESETS = {
+  dusuk: { gfx: 'dusuk', bloom: 0, rays: 0, grade: 0, vig: 0, aa: 0, dof: 0, grain: 0, ca: 0, bars: 0, shadow: 0, parts: 0, glow: 0, live: 0 },
+  orta: { gfx: 'orta', bloom: 1, rays: 0, grade: 1, vig: 1, aa: 1, dof: 0, grain: 0, ca: 0, bars: 0, shadow: 0, parts: 1, glow: 1, live: 1 },
+  yuksek: { gfx: 'yuksek', bloom: 1, rays: 1, grade: 1, vig: 1, aa: 1, dof: 0, grain: 0, ca: 0, bars: 0, shadow: 1, parts: 1, glow: 1, live: 1 },
+  sinema: { gfx: 'yuksek', bloom: 1, rays: 1, grade: 1, vig: 1, aa: 1, dof: 1, grain: 1, ca: 1, bars: 1, shadow: 1, parts: 1, glow: 1, live: 1 },
+};
+const FX_OPTS = [['bloom', '✨ Parlama', 'Güneş, fener, ateş ve parlak yerler ışıl ışıl parlar'], ['rays', '☀️ Işık huzmeleri', 'Güneş ağaçların, bulutların arasından ışın saçar'],
+  ['grade', '🎞️ Sinematik renkler', 'Gün batımında altın, gece mavi tonlar'], ['shadow', '🌑 Gölgeler', 'Ağaçlar, evler, canlılar gölge düşürür'],
+  ['glow', '🏮 Fener parıltısı', 'Fener ve kamp ateşi etrafına ışık halesi saçar'], ['parts', '🧚 Uçuşan ışıklar', 'Gündüz havada toz zerreleri, gece ateş böcekleri'],
+  ['live', '💥 Canlı ekran efektleri', 'Hasar alınca kırmızı nabız, su altında dalgalanma, koşunca hız etkisi'],
+  ['aa', '🔲 Kenar yumuşatma', 'Tırtıklı kenarları düzeltir'], ['vig', '⚫ Kenar karartma', 'Ekran kenarları hafif kararır, göz ortaya odaklanır'],
+  ['dof', '🌫️ Uzak bulanıklığı', 'Uzaktaki dağlar film gibi hafif bulanık'], ['grain', '🎥 Film greni', 'Sinema filmi gibi ince doku'],
+  ['ca', '🌈 Lens renk kayması', 'Ekran kenarlarında kamera merceği etkisi'], ['bars', '🎬 Sinema şeritleri', 'Üstte ve altta siyah film şeritleri']];
+if (!settings.fx) settings.fx = Object.assign({}, FX_PRESETS[settings.gfx === 'dusuk' ? 'dusuk' : settings.gfx === 'yuksek' ? 'yuksek' : 'orta'], { preset: settings.gfx === 'dusuk' ? 'dusuk' : settings.gfx === 'yuksek' ? 'yuksek' : 'orta' });
+settings.fx = Object.assign({ expo: 1.25, sat: 1.1, con: 1.05, bloomK: 1 }, settings.fx);
+const FX = (() => {
+  const fsCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1), fsScene = new THREE.Scene();
+  const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2)); quad.frustumCulled = false; fsScene.add(quad);
+  const VS = 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }';
+  const mk = (fs, u) => new THREE.ShaderMaterial({ uniforms: u, vertexShader: VS, fragmentShader: fs, depthTest: false, depthWrite: false });
+  const ext = renderer.extensions;
+  const HDR = ext.has('EXT_color_buffer_float') || ext.has('EXT_color_buffer_half_float');
+  const rt = (depth, ldr) => { const r = new THREE.WebGLRenderTarget(4, 4, { type: ldr || !HDR ? THREE.UnsignedByteType : THREE.HalfFloatType, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, depthBuffer: !!depth });
+    if (depth) { r.depthTexture = new THREE.DepthTexture(4, 4); r.depthTexture.type = THREE.UnsignedIntType; } return r; };
+  const T = { s: rt(true), h: rt(true), l: rt(false, true), a: rt(), b: rt(), c: rt(), d: rt(), r: rt(), r2: rt() };
+  const sz = new THREE.Vector2(); let W = 0, H = 0;
+  const bright = mk(`uniform sampler2D tSrc; uniform vec2 tx; uniform float thr; varying vec2 vUv;
+    void main(){ vec3 c = (texture2D(tSrc, vUv + tx * vec2(-1.0,-1.0)).rgb + texture2D(tSrc, vUv + tx * vec2(1.0,-1.0)).rgb + texture2D(tSrc, vUv + tx * vec2(-1.0,1.0)).rgb + texture2D(tSrc, vUv + tx).rgb) * 0.25;
+      c = min(c, vec3(40.0));
+      if (thr < 0.0) { gl_FragColor = vec4(c, 1.0); return; }
+      float l = max(c.r, max(c.g, c.b)); gl_FragColor = vec4(c * smoothstep(thr, thr + 0.7, l), 1.0); }`, { tSrc: { value: null }, tx: { value: new THREE.Vector2() }, thr: { value: 1 } });
+  const blur = mk(`uniform sampler2D tSrc; uniform vec2 dir; varying vec2 vUv;
+    void main(){ vec3 c = texture2D(tSrc, vUv).rgb * 0.227027;
+      c += (texture2D(tSrc, vUv + dir * 1.3846).rgb + texture2D(tSrc, vUv - dir * 1.3846).rgb) * 0.3162162;
+      c += (texture2D(tSrc, vUv + dir * 3.2308).rgb + texture2D(tSrc, vUv - dir * 3.2308).rgb) * 0.0702703;
+      gl_FragColor = vec4(c, 1.0); }`, { tSrc: { value: null }, dir: { value: new THREE.Vector2() } });
+  const rays = mk(`uniform sampler2D tDepth; uniform vec2 sun; uniform float asp; varying vec2 vUv;
+    void main(){ vec2 d = vUv - sun; vec2 st = d / 40.0; vec2 uv = vUv; float acc = 0.0, w = 1.0;
+      for (int i = 0; i < 40; i++) { uv -= st; vec2 q = clamp(uv, 0.001, 0.999); acc += (texture2D(tDepth, q).x > 0.99999 ? 1.0 : 0.0) * w; w *= 0.965; }
+      float fall = 1.0 - smoothstep(0.0, 0.85, length(d * vec2(asp, 1.0)));
+      gl_FragColor = vec4(vec3(acc / 40.0 * fall), 1.0); }`, { tDepth: { value: null }, sun: { value: new THREE.Vector2() }, asp: { value: 1 } });
+  const fin = mk(`uniform sampler2D tScene, tDepth, tB1, tB2, tRay, tHeld; uniform vec2 tx; uniform vec3 rayCol, tint;
+    uniform float expo, bloomK, rayK, sat, con, vig, grain, ca, bars, time, dof, focus, cn, cf, hurt, low, water, speed;
+    varying vec2 vUv;
+    const vec2 PO[12] = vec2[](vec2(-0.326,-0.406), vec2(-0.840,-0.074), vec2(-0.696,0.457), vec2(-0.203,0.621), vec2(0.962,-0.195), vec2(0.473,-0.480),
+      vec2(0.519,0.767), vec2(0.185,-0.893), vec2(0.507,0.064), vec2(0.896,0.412), vec2(-0.322,-0.933), vec2(-0.792,-0.598));
+    float lin(float z) { return 2.0 * cn * cf / (cf + cn - (z * 2.0 - 1.0) * (cf - cn)); }
+    vec3 rrt(vec3 v) { vec3 a = v * (v + 0.0245786) - 0.000090537; vec3 b = v * (0.983729 * v + 0.4329510) + 0.238081; return a / b; }
+    vec3 aces(vec3 c) { const mat3 I = mat3(vec3(0.59719, 0.07600, 0.02840), vec3(0.35458, 0.90834, 0.13383), vec3(0.04823, 0.01566, 0.83777));
+      const mat3 O = mat3(vec3(1.60475, -0.10208, -0.00327), vec3(-0.53108, 1.10813, -0.07276), vec3(-0.07367, -0.00605, 1.07602));
+      c *= expo / 0.6; c = I * c; c = rrt(c); c = O * c; return clamp(c, 0.0, 1.0); }
+    vec3 srgb(vec3 c) { return mix(c * 12.92, 1.055 * pow(c, vec3(0.41666)) - 0.055, step(0.0031308, c)); }
+    float hash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
+    void main() {
+      vec2 uv = vUv, dc = uv - 0.5;
+      if (water > 0.0) uv += vec2(sin(uv.y * 28.0 + time * 2.2), cos(uv.x * 22.0 + time * 1.7)) * 0.0035 * water;
+      vec3 c;
+      if (ca > 0.0) { vec2 o = dc * dot(dc, dc) * ca * 0.012; c = vec3(texture2D(tScene, uv + o).r, texture2D(tScene, uv).g, texture2D(tScene, uv - o).b); }
+      else c = texture2D(tScene, uv).rgb;
+      if (dof > 0.0) { float zr = texture2D(tDepth, uv).x; float z = lin(zr); float coc = clamp((z - focus - 18.0) / 70.0, 0.0, 1.0) * dof * (zr > 0.99999 ? 0.35 : 1.0);
+        if (coc > 0.02) { vec3 acc = c; for (int i = 0; i < 12; i++) acc += texture2D(tScene, uv + PO[i] * tx * coc * 5.0).rgb; c = acc / 13.0; } }
+      if (speed > 0.01) { vec3 acc = c; for (int i = 1; i < 6; i++) acc += texture2D(tScene, uv - dc * float(i) * 0.006 * speed).rgb; c = mix(c, acc / 6.0, smoothstep(0.15, 0.5, length(dc))); }
+      vec4 hd = texture2D(tHeld, vUv); c = mix(c, hd.rgb, hd.a);
+      c += (texture2D(tB1, uv).rgb * 0.55 + texture2D(tB2, uv).rgb * 0.85) * bloomK;
+      c += texture2D(tRay, uv).r * rayCol * rayK;
+      c *= tint; c = min(c, vec3(64.0));
+      c = aces(c);
+      float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
+      c = mix(vec3(l), c, sat * (1.0 - low * 0.7)); c = clamp(0.18 * pow(max(c, vec3(0.0)) / 0.18, vec3(con)), 0.0, 1.0);
+      float r = length(dc * vec2(1.15, 1.0));
+      c *= 1.0 - vig * smoothstep(0.38, 0.95, r);
+      c = mix(c, vec3(0.75, 0.02, 0.02), hurt * smoothstep(0.3, 0.85, r));
+      c = srgb(c);
+      if (grain > 0.0) c += (hash(uv * 731.0 + fract(time) * 97.0) - 0.5) * grain * 0.035;
+      if (abs(dc.y) > 0.5 - bars) c = vec3(0.0);
+      if (any(isnan(c))) c = vec3(0.0);
+      gl_FragColor = vec4(c, 1.0); }`,
+    { tScene: { value: null }, tHeld: { value: null }, tDepth: { value: null }, tB1: { value: null }, tB2: { value: null }, tRay: { value: null }, tx: { value: new THREE.Vector2() }, rayCol: { value: new THREE.Color() }, tint: { value: new THREE.Color(1, 1, 1) },
+      expo: { value: 1.25 }, bloomK: { value: 0 }, rayK: { value: 0 }, sat: { value: 1 }, con: { value: 1 }, vig: { value: 0 }, grain: { value: 0 }, ca: { value: 0 }, bars: { value: 0 }, time: { value: 0 }, dof: { value: 0 },
+      focus: { value: 20 }, cn: { value: 0.05 }, cf: { value: 170 }, hurt: { value: 0 }, low: { value: 0 }, water: { value: 0 }, speed: { value: 0 } });
+  const aa = mk(`uniform sampler2D tSrc; uniform vec2 px; varying vec2 vUv;
+    void main(){ vec3 nw = texture2D(tSrc, vUv + vec2(-1.0,-1.0) * px).rgb, ne = texture2D(tSrc, vUv + vec2(1.0,-1.0) * px).rgb, sw = texture2D(tSrc, vUv + vec2(-1.0,1.0) * px).rgb, se = texture2D(tSrc, vUv + px).rgb, m = texture2D(tSrc, vUv).rgb;
+      vec3 lw = vec3(0.299, 0.587, 0.114); float a = dot(nw, lw), b = dot(ne, lw), c = dot(sw, lw), d = dot(se, lw), e = dot(m, lw);
+      float mn = min(e, min(min(a, b), min(c, d))), mx = max(e, max(max(a, b), max(c, d)));
+      vec2 dir = vec2(-((a + b) - (c + d)), ((a + c) - (b + d)));
+      float red = max((a + b + c + d) * 0.03125, 0.0078125), rcp = 1.0 / (min(abs(dir.x), abs(dir.y)) + red);
+      dir = clamp(dir * rcp, -8.0, 8.0) * px;
+      vec3 A = 0.5 * (texture2D(tSrc, vUv + dir * (-0.1667)).rgb + texture2D(tSrc, vUv + dir * 0.1667).rgb);
+      vec3 B2 = A * 0.5 + 0.25 * (texture2D(tSrc, vUv - dir * 0.5).rgb + texture2D(tSrc, vUv + dir * 0.5).rgb);
+      float lb = dot(B2, lw); gl_FragColor = vec4((lb < mn || lb > mx) ? A : B2, 1.0); }`, { tSrc: { value: null }, px: { value: new THREE.Vector2() } });
+  const black = new THREE.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1); black.needsUpdate = true;
+  const clearTex = new THREE.DataTexture(new Uint8Array([0, 0, 0, 0]), 1, 1); clearTex.needsUpdate = true; const cc = new THREE.Color();
+  function pass(m, target) { quad.material = m; renderer.setRenderTarget(target); renderer.render(fsScene, fsCam); }
+  function size() {
+    renderer.getDrawingBufferSize(sz); if (sz.x === W && sz.y === H) return; W = sz.x; H = sz.y;
+    T.s.setSize(W, H); T.h.setSize(W, H); T.l.setSize(W, H);
+    const qw = Math.max(1, W >> 2), qh = Math.max(1, H >> 2), ew = Math.max(1, W >> 3), eh = Math.max(1, H >> 3);
+    T.a.setSize(qw, qh); T.b.setSize(qw, qh); T.c.setSize(ew, eh); T.d.setSize(ew, eh); T.r.setSize(qw, qh); T.r2.setSize(qw, qh);
+  }
+  // fener haleleri ve uçuşan ışıklar
+  const glowTex = canvasTex(64, 64, (c, w, h) => { const g = c.createRadialGradient(32, 32, 0, 32, 32, 32); g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(0.25, 'rgba(255,255,255,.5)'); g.addColorStop(1, 'rgba(255,255,255,0)'); c.fillStyle = g; c.fillRect(0, 0, w, h); });
+  const glows = lightPool.map(() => { const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, fog: false })); s.visible = false; scene.add(s); return s; });
+  const N = 260, pg = new THREE.BufferGeometry(), pa = [], ph = [];
+  for (let i = 0; i < N; i++) { pa.push(Math.random() * 36, Math.random() * 18, Math.random() * 36); ph.push(Math.random() * 100); }
+  pg.setAttribute('position', new THREE.Float32BufferAttribute(pa, 3)); pg.setAttribute('ph', new THREE.Float32BufferAttribute(ph, 1));
+  const pU = { time: { value: 0 }, cam: { value: new THREE.Vector3() }, col: { value: new THREE.Color() }, night: { value: 0 }, alpha: { value: 0 }, pr: { value: 1 } };
+  const motes = new THREE.Points(pg, new THREE.ShaderMaterial({ uniforms: pU, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+    vertexShader: `attribute float ph; uniform float time, night, pr; uniform vec3 cam; varying float vA;
+      void main(){ vec3 p = position + vec3(sin(time * 0.3 + ph) * 1.5 + time * 0.25, sin(time * 0.5 + ph * 1.7) * 1.2 - mix(time * 0.08, 0.0, night), cos(time * 0.27 + ph) * 1.5);
+        p = mod(p - cam + vec3(18.0, 6.0, 18.0), vec3(36.0, 18.0, 36.0)) - vec3(18.0, 6.0, 18.0) + cam;
+        vec4 mv = modelViewMatrix * vec4(p, 1.0); gl_Position = projectionMatrix * mv;
+        float blink = night > 0.5 ? max(0.0, sin(time * 2.3 + ph * 3.0)) : 0.6 + 0.4 * sin(time + ph);
+        vA = blink * (1.0 - smoothstep(10.0, 18.0, length(mv.xyz)));
+        gl_PointSize = (night > 0.5 ? 70.0 : 34.0) * pr / max(1.0, -mv.z); }`,
+    fragmentShader: `uniform vec3 col; uniform float alpha; varying float vA; void main(){ float d = length(gl_PointCoord - 0.5); if (d > 0.5) discard; gl_FragColor = vec4(col, (1.0 - d * 2.0) * vA * alpha); }` }));
+  motes.frustumCulled = false; motes.visible = false; scene.add(motes);
+  sunMesh.material.depthWrite = false; moonMesh.material.depthWrite = false; stars.material.depthWrite = false;
+  const duskTint = new THREE.Color(1.14, 0.98, 0.8), sunBase = sunMesh.material.color.clone(), v3 = new THREE.Vector3(), fw = new THREE.Vector3();
+  let focusZ = 20;
+  const on = () => { const f = settings.fx; return !!(f.bloom || f.rays || f.grade || f.vig || f.aa || f.dof || f.grain || f.ca || f.bars || f.live); };
+  function tick(dt) {
+    const f = settings.fx, t = performance.now() / 1000, dl = player ? daylight() : 1, night = player && isNight();
+    sunMesh.material.color.copy(sunBase); if (f.bloom && on()) sunMesh.material.color.multiplyScalar(3.2);
+    lightPool.forEach((L, i) => { const g = glows[i]; g.visible = !!(f.glow && L.intensity > 0.05); if (!g.visible) return;
+      const fire = L.userData.on === B.CAMPFIRE; g.position.set(L.position.x, L.position.y - (fire ? 0.75 : 0.55), L.position.z);
+      const k = L.intensity / 2; g.scale.setScalar((fire ? 1.7 : 1.3) * (0.9 + 0.1 * Math.sin(t * 9 + i)));
+      g.material.color.setRGB(fire ? 1.3 * k : 1.1 * k, fire ? 0.65 * k : 0.85 * k, fire ? 0.2 * k : 0.45 * k); });
+    motes.visible = !!(f.parts && player && state !== 'menu'); if (motes.visible) {
+      const under = get(Math.floor(camera.position.x), Math.floor(camera.position.y), Math.floor(camera.position.z)) === B.WATER;
+      pU.time.value = t; pU.cam.value.copy(camera.position); pU.night.value = night ? 1 : 0; pU.pr.value = renderer.getPixelRatio() * innerHeight / 700;
+      if (night) pU.col.value.setRGB(1.6, 2.2, 0.5); else pU.col.value.setRGB(1.3, 1.15, 0.85);
+      pU.alpha.value = (night ? 1 : 0.35 * dl) * (1 - wx.k) * (under ? 0 : 1);
+    }
+  }
+  function render(dt) {
+    tick(dt);
+    if (!on()) return false;
+    const f = settings.fx; size();
+    renderer.setRenderTarget(T.s); renderer.clear(); renderer.render(scene, camera);
+    const U = fin.uniforms;
+    if (player && state !== 'menu' && held.visible) { fpCamera.aspect = camera.aspect; fpCamera.updateProjectionMatrix(); renderer.getClearColor(cc); const ca0 = renderer.getClearAlpha();
+      renderer.setRenderTarget(T.h); renderer.setClearColor(0x000000, 0); renderer.clear(); renderer.render(fpScene, fpCamera); renderer.setClearColor(cc, ca0); U.tHeld.value = T.h.texture; } else U.tHeld.value = clearTex;
+    const dl = player ? daylight() : 1, night = player && isNight(), t = performance.now() / 1000;
+    if (f.bloom) {
+      bright.uniforms.tSrc.value = T.s.texture; bright.uniforms.tx.value.set(1 / W, 1 / H); bright.uniforms.thr.value = 1.05; pass(bright, T.a);
+      blur.uniforms.tSrc.value = T.a.texture; blur.uniforms.dir.value.set(1 / T.a.width, 0); pass(blur, T.b);
+      blur.uniforms.tSrc.value = T.b.texture; blur.uniforms.dir.value.set(0, 1 / T.a.height); pass(blur, T.a);
+      bright.uniforms.tSrc.value = T.a.texture; bright.uniforms.tx.value.set(0.5 / T.a.width, 0.5 / T.a.height); bright.uniforms.thr.value = -1; pass(bright, T.c);
+      blur.uniforms.tSrc.value = T.c.texture; blur.uniforms.dir.value.set(1 / T.c.width, 0); pass(blur, T.d);
+      blur.uniforms.tSrc.value = T.d.texture; blur.uniforms.dir.value.set(0, 1 / T.c.height); pass(blur, T.c);
+      U.tB1.value = T.a.texture; U.tB2.value = T.c.texture; U.bloomK.value = 0.55 * f.bloomK;
+    } else { U.tB1.value = U.tB2.value = black; U.bloomK.value = 0; }
+    // ışık huzmeleri: güneş (gece ay) ekrandaysa
+    let rk = 0;
+    if (f.rays) {
+      const src = night ? moonMesh : sunMesh; camera.getWorldDirection(fw); v3.copy(src.position).sub(camera.position).normalize();
+      const facing = fw.dot(v3);
+      if (facing > 0.05) {
+        v3.copy(src.position).project(camera);
+        const dusk = 1 - Math.abs(dl - 0.5) * 2;
+        rk = Math.pow(facing, 3) * (night ? 0.35 * (1 - dl) : 0.55 + dusk * 0.9) * (1 - wx.k * 0.9);
+        rays.uniforms.tDepth.value = T.s.depthTexture; rays.uniforms.sun.value.set(v3.x * 0.5 + 0.5, v3.y * 0.5 + 0.5); rays.uniforms.asp.value = W / H; pass(rays, T.r);
+        blur.uniforms.tSrc.value = T.r.texture; blur.uniforms.dir.value.set(1 / T.r.width, 1 / T.r.height); pass(blur, T.r2);
+        U.tRay.value = T.r2.texture;
+        if (night) U.rayCol.value.setRGB(0.35, 0.45, 0.8); else U.rayCol.value.setRGB(1.2, 0.95 - dusk * 0.25, 0.6 - dusk * 0.3);
+      }
+    }
+    if (!rk) U.tRay.value = black; U.rayK.value = rk;
+    // alan derinliği için odak: ekranın ortasındaki uzaklık
+    if (f.dof && player) { const hit = raycast(eyePos(), lookDir(), 60); const z = hit ? Math.hypot(hit.x + 0.5 - camera.position.x, hit.y + 0.5 - camera.position.y, hit.z + 0.5 - camera.position.z) : 60; focusZ += (z - focusZ) * Math.min(1, dt * 4); }
+    U.tScene.value = T.s.texture; U.tDepth.value = T.s.depthTexture; U.tx.value.set(1 / W, 1 / H); U.cn.value = camera.near; U.cf.value = camera.far;
+    U.expo.value = f.expo * (f.grade ? 1 + 0.45 * (1 - dl) : 1); U.sat.value = f.grade ? f.sat : 1; U.con.value = f.grade ? f.con : 1; U.vig.value = f.vig ? 0.55 : 0; U.grain.value = f.grain ? 1 : 0; U.ca.value = f.ca ? 1 : 0;
+    U.bars.value = f.bars && state !== 'menu' ? 0.06 : 0; U.time.value = t; U.dof.value = f.dof ? 1 : 0; U.focus.value = focusZ;
+    const under = player && get(Math.floor(camera.position.x), Math.floor(camera.position.y), Math.floor(camera.position.z)) === B.WATER;
+    if (f.grade) { const dusk = player ? 1 - Math.abs(dl - 0.5) * 2 : 0; U.tint.value.setRGB(0.93 + 0.07 * dl, 0.96 + 0.03 * dl, 1.12 - 0.15 * dl); if (dl > 0 && dl < 1) U.tint.value.lerp(duskTint, dusk * 0.55);
+      if (under) U.tint.value.setRGB(0.7, 0.95, 1.2); } else U.tint.value.setRGB(1, 1, 1);
+    const live = f.live && player && state !== 'menu';
+    U.hurt.value = live ? Math.min(0.55, hurtTime * 1.8) + (player.hp < 25 ? (0.12 + 0.08 * Math.sin(t * 6)) : 0) : 0;
+    U.low.value = live && player.hp < 25 ? 1 - player.hp / 25 : 0; U.water.value = live && under ? 1 : 0;
+    U.speed.value = live && player.sprinting && !player.flying ? Math.min(1, Math.hypot(player.mvx || 0, player.mvz || 0) / 7) : live && player.flying ? Math.min(1, Math.hypot(player.mvx || 0, player.mvz || 0) / 14) : 0;
+    if (f.aa) { pass(fin, T.l); aa.uniforms.tSrc.value = T.l.texture; aa.uniforms.px.value.set(1 / W, 1 / H); pass(aa, null); } else pass(fin, null);
+    renderer.setRenderTarget(null);
+    return true;
+  }
+  return { render, on, T, get HDR() { return HDR; } };
+})();
+applyShadows();
+function applyFxPreset(k) { const p = FX_PRESETS[k]; if (!p) return; Object.assign(settings.fx, p, { preset: k }); settings.gfx = p.gfx;
+  if (k === 'sinema') Object.assign(settings.fx, { expo: 1.3, sat: 1.18, con: 1.1, bloomK: 1.2 }); else Object.assign(settings.fx, { expo: 1.25, sat: 1.1, con: 1.05, bloomK: 1 }); }
+function openGfx() {
+  const f = settings.fx, P = [['dusuk', '🐢 Düşük', 'En hızlı, efekt yok'], ['orta', '⚖️ Orta', 'Parlama, renkler'], ['yuksek', '✨ Yüksek', '+ ışık huzmeleri, gölgeler'], ['sinema', '🎬 Sinematik', 'Her şey açık, film gibi']];
+  const sl = (k, n, a, b, st) => `<label>${n}: <b id="gv_${k}">${(+f[k]).toFixed(2)}</b><input type="range" min="${a}" max="${b}" step="${st}" value="${f[k]}" data-g="${k}"></label>`;
+  $('setBox').innerHTML = `<h3 style="margin:2px 0 6px">🎬 Görüntü Ayarları</h3>
+    <label>Hazır kalite</label><div class="gfxp">${P.map(([k, n, d]) => `<button data-p="${k}" class="${f.preset === k ? 'on' : ''}"><b>${n}</b><small>${d}</small></button>`).join('')}</div>
+    <label>Efektler (tek tek aç / kapat)</label><div class="gfxo">${FX_OPTS.map(([k, n, d]) => `<button data-o="${k}" class="${f[k] ? 'on' : ''}" title="${d}"><b>${n}</b><small>${d}</small></button>`).join('')}</div>
+    ${sl('expo', '💡 Parlaklık', 0.7, 2, 0.05)}${sl('sat', '🎨 Renk canlılığı', 0.5, 1.7, 0.05)}${sl('con', '🌗 Kontrast', 0.8, 1.5, 0.05)}${sl('bloomK', '✨ Parlama gücü', 0, 2.5, 0.05)}
+    <label>🖼️ Çözünürlük</label><div class="row2">${[['dusuk', 'Düşük'], ['orta', 'Orta'], ['yuksek', 'Yüksek']].map(([v, n]) => `<button data-r="${v}" class="${settings.gfx === v ? 'on' : ''}">${n}</button>`).join('')}</div>
+    <button class="btn alt" id="gfxBack" style="margin-top:8px">⬅️ Ayarlara dön</button>`;
+  const B2 = $('setBox');
+  B2.querySelectorAll('[data-p]').forEach(b => b.onclick = () => { applyFxPreset(b.dataset.p); SFX.click(); applySettings(); openGfx(); });
+  B2.querySelectorAll('[data-o]').forEach(b => b.onclick = () => { f[b.dataset.o] = f[b.dataset.o] ? 0 : 1; f.preset = 'ozel'; SFX.click(); applySettings(); openGfx(); });
+  B2.querySelectorAll('[data-r]').forEach(b => b.onclick = () => { settings.gfx = b.dataset.r; SFX.click(); applySettings(); openGfx(); });
+  B2.querySelectorAll('input[data-g]').forEach(r => r.oninput = () => { f[r.dataset.g] = +r.value; $('gv_' + r.dataset.g).textContent = (+r.value).toFixed(2); applySettings(); });
+  $('gfxBack').onclick = () => { SFX.click(); openSettings(); };
+}
 function loop(now) {
   const raw = (now - last) / 1000, dt = Math.min(0.05, raw); last = now;
   // yavaş cihazda çözünürlüğü düşür, hızlıda yükselt
@@ -5285,8 +5497,10 @@ function loop(now) {
     updateClouds(now / 1000, 0, 0);
   }
   avRender(dt); if (player && state !== 'menu') { mapTick(dt); musicTick(dt); weatherTick(dt); if (state === 'play') dungeonTick(dt); }
+  if (!FX.render(dt)) {
   renderer.clear(); renderer.render(scene, camera);
   if (player && state !== 'menu' && held.visible) { fpCamera.aspect = camera.aspect; fpCamera.updateProjectionMatrix(); renderer.clearDepth(); renderer.render(fpScene, fpCamera); }
+  }
   if (snapNow) { snapNow = false; takePhoto(); }
   requestAnimationFrame(loop);
 }
@@ -6362,7 +6576,7 @@ function ustaLoad(list) {
   }
 }
 
-window.G = { lay: { openLayout, closeLayout, applyLayout, LAY, get ed() { return layEd; } }, ar: { get arena() { return arena; }, startArena, openArenaSel, arenaKill, arenaDeath, arenaTp, HOTBAR, ARENA_MAPS }, p4: { mgStart, mgEnd, get mg() { return mg; }, giveGift, openGames, friendInfo, continueFriend, get saveSlot() { return saveSlot; }, get giftOn() { return giftOn; }, set giftOn(v) { giftOn = v; } }, p3: { spawnBoss, rideHorse, mountUp, dismount, useRod, reelIn, get fish() { return fish; }, get mount() { return mount; }, petInteract, tameTry, useHoe, openTrade, merchantSpawn: () => { merchantT = 0; }, eat, placeBlock, bossReward, MERCHANT }, biomeAt, get wx() { return wx; }, blueprint, get settings() { return settings; }, applySettings, openChat, sendChat, openBigMap, closeBigMap, enterPhoto, exitPhoto, get mapTiles() { return mapTiles; }, get mus() { return mus; }, get photo() { return photo; }, vc, toggleMic, toggleSpk, get profile() { return profile; }, openProfile, closeProfile, get state() { return state; }, get player() { return player; }, get inv() { return inv; }, get ents() { return ents; },
+window.G = { sunPos: () => sunMesh.position.clone(), fx: { FX, applyFxPreset, openGfx, FX_PRESETS }, lay: { openLayout, closeLayout, applyLayout, LAY, get ed() { return layEd; } }, ar: { get arena() { return arena; }, startArena, openArenaSel, arenaKill, arenaDeath, arenaTp, HOTBAR, ARENA_MAPS }, p4: { mgStart, mgEnd, get mg() { return mg; }, giveGift, openGames, friendInfo, continueFriend, get saveSlot() { return saveSlot; }, get giftOn() { return giftOn; }, set giftOn(v) { giftOn = v; } }, p3: { spawnBoss, rideHorse, mountUp, dismount, useRod, reelIn, get fish() { return fish; }, get mount() { return mount; }, petInteract, tameTry, useHoe, openTrade, merchantSpawn: () => { merchantT = 0; }, eat, placeBlock, bossReward, MERCHANT }, biomeAt, get wx() { return wx; }, blueprint, get settings() { return settings; }, applySettings, openChat, sendChat, openBigMap, closeBigMap, enterPhoto, exitPhoto, get mapTiles() { return mapTiles; }, get mus() { return mus; }, get photo() { return photo; }, vc, toggleMic, toggleSpk, get profile() { return profile; }, openProfile, closeProfile, get state() { return state; }, get player() { return player; }, get inv() { return inv; }, get ents() { return ents; },
   get clock() { return clock; }, set clock(v) { clock = v; }, get day() { return day; }, set day(v) { day = v; }, set selected(v) { selected = v; },
   renderer, scene, camera, update,
   net, netOn, mates, openInvite, joinGame, usta: { parseOrder, buildJob, ustaCommand, placeEgg, openUsta, renderUsta, UBUILD, GEN, nearBuilder, get fast() { return ustaSpeed === 'hizli'; }, set fast(v) { ustaSpeed = v ? 'hizli' : 'normal'; }, get speed() { return ustaSpeed; }, set speed(v) { ustaSpeed = v; } },
