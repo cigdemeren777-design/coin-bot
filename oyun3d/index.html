@@ -39,6 +39,9 @@
   #hurt { position: absolute; inset: 0; background: radial-gradient(ellipse at center, rgba(255,0,0,0) 45%, rgba(255,0,0,.55) 100%); opacity: 0; transition: opacity .15s; }
   #water { position: absolute; inset: 0; background: rgba(30,80,200,.35); }
   #topbtns { position: absolute; right: 12px; top: 96px; display: flex; gap: 6px; pointer-events: auto; }
+  #invLink { width: min(340px, 86vw); margin: 10px auto 4px; padding: 10px; font: 14px monospace; color: #fff; background: rgba(0,0,0,.5); border: 2px solid #888; border-radius: 8px; text-align: center; box-sizing: border-box; }
+  #invStatus { max-width: 420px; }
+  .tb.on { background: rgba(30,150,60,.8); border-color: #9f9; }
   .tb { width: 42px; height: 42px; border-radius: 10px; background: rgba(0,0,0,.55); border: 2px solid #888; font-size: 20px; display: flex; align-items: center; justify-content: center; cursor: pointer; }
 
   .screen { position: fixed; inset: 0; background: rgba(0,0,0,.72); display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 20px; box-sizing: border-box; }
@@ -88,6 +91,9 @@
     #bBreak { right: 22px; bottom: 16px; width: 62px; height: 62px; font-size: 27px; }
     #bPlace { right: 96px; bottom: 10px; width: 48px; height: 48px; font-size: 20px; }
     #bJump { right: 28px; bottom: 90px; width: 48px; height: 48px; font-size: 20px; }
+    .screen .btn { padding: 9px; margin: 5px auto; font-size: 15px; }
+    .screen h1 { margin-bottom: 4px; }
+    #invLink { margin: 4px auto; padding: 7px; }
     #craft { max-height: 92vh; padding: 8px 10px; } .rec { padding: 4px 6px; margin: 3px 0; }
   }
 </style>
@@ -107,6 +113,7 @@
     <div class="tb" id="btnCraft" title="Üretim (E)">🛠️</div>
     <div class="tb" id="btnEat" title="Ye (F)">🍖</div>
     <div class="tb" id="btnSound" title="Ses (M)">🔊</div>
+    <div class="tb" id="btnInvite" title="Arkadaşını davet et">👥</div>
     <div class="tb" id="btnPause" title="Duraklat (P)">⏸️</div>
   </div>
   <div id="water" class="hidden"></div>
@@ -136,7 +143,16 @@
 <div id="pause" class="screen hidden">
   <h1>⏸️ Duraklatıldı</h1>
   <button class="btn" id="resume">▶ Devam Et</button>
+  <button class="btn" id="pInvite" style="background:#1565c0">👥 Arkadaşını Davet Et</button>
   <button class="btn alt" id="toMenu">🏠 Ana Menü (kaydeder)</button>
+</div>
+<div id="invite" class="screen hidden">
+  <h1 style="font-size:min(34px,8vw)">👥 Arkadaşınla Oyna</h1>
+  <p id="invStatus"></p>
+  <input id="invLink" readonly>
+  <button class="btn" id="invShare" style="background:#1565c0">📤 Bağlantıyı Gönder</button>
+  <button class="btn alt" id="invCopy">📋 Kopyala</button>
+  <button class="btn alt" id="invClose">▶ Oyuna Dön</button>
 </div>
 <div id="over" class="screen hidden">
   <h1 style="color:#ff5050">💀 Öldün</h1>
@@ -632,7 +648,7 @@ function setBlock(x, y, z, id, record = true) {
   if (!inB(x, y, z)) return;
   const i = idx(x, y, z), old = world[i];
   world[i] = id;
-  if (record) diff.set(i, id);
+  if (record) { diff.set(i, id); if (!net.applying) netSend({ t: 'b', i, id }); }
   if (BL[old]?.light) lightBlocks.delete(i);
   if (BL[id]?.light) lightBlocks.set(i, { x, y, z, id });
   if (old === B.BUSH) bushCount--;
@@ -847,12 +863,13 @@ const ANIMAL_TARGET = { rabbit: 8, boar: 5, deer: 5, chicken: 8 };
 const FLEE = { rabbit: { r: 6, sp: 4.4 }, deer: { r: 10, sp: 5.4 }, chicken: { r: 2.5, sp: 2.6 } };
 const WANDER = { rabbit: 1.6, boar: 1.1, deer: 1.2, chicken: 0.9 };
 const MEAT = { rabbit: 1, boar: 3, deer: 3, chicken: 1, shadow: 0 };
-let ents = [];
+let ents = [], entSeq = 0;
 function spawnEnt(kind, x, y, z) {
   const k = KINDS[kind], g = new THREE.Group(), mats = [];
   const e = { kind, x, y, z, vx: 0, vy: 0, vz: 0, kx: 0, kz: 0, hw: k.hw, h: k.h, hp: k.hp, maxHp: k.hp, group: g, mats,
               yaw: Math.random() * 6.28, timer: 0, wx: 0, wz: 0, scared: 0, angry: 0, atk: 0, hurt: 0, walk: 0, onGround: false,
               voice: rand(2, 12) };
+  e.id = ++entSeq;
   k.build(g, mats, e);
   g.position.set(x, y, z); g.rotation.y = e.yaw;
   scene.add(g); ents.push(e);
@@ -941,11 +958,13 @@ function newGame(data) {
   buildHotbar(); updateHUD(true);
   show('hud'); hide('menu'); hide('pause'); hide('over'); hide('craft');
   if (touchMode) show('touch');
+  if (net.role === 'host' && netOn()) hostWelcome();
 }
 function hasSave() { return !!localStorage.getItem(SAVE_KEY); }
 function saveInfo() { try { return JSON.parse(localStorage.getItem(SAVE_KEY)); } catch (e) { return null; } }
 function saveGame(manual) {
   if (state !== 'play' && state !== 'pause') return;
+  if (net.noSave) { if (manual) showMsg('Arkadaşının dünyası onun cihazında kaydedilir.'); return; }
   const p = player, r2 = v => Math.round(v * 100) / 100;
   const data = { v: 1, seed, clock, day, diff: [...diff.entries()], inv,
                  p: { x: r2(p.x), y: r2(p.y), z: r2(p.z), yaw: r2(p.yaw), pitch: r2(p.pitch), hp: p.hp, hunger: p.hunger, tools: p.tools } };
@@ -999,6 +1018,7 @@ function placeBlock() {
   if (cur !== B.AIR && cur !== B.WATER && !CROSS[cur]) return;
   if (CROSS[get(x, y - 1, z)]) return;
   if (overlapsBody(x, y, z, player) || ents.some(e => overlapsBody(x, y, z, e))) return;
+  if (netOn() && net.mate && overlapsBody(x, y, z, { x: net.mate.x, y: net.mate.y, z: net.mate.z, hw: 0.3, h: 1.75 })) return;
   setBlock(x, y, z, id); inv[id]--;
   SFX.place(); swing = 0.25;
   if (id === B.CAMPFIRE) showMsg('🔥 Kamp ateşi canavarları uzak tutar. Çiğ eti üstüne sağ tıklayarak pişir.');
@@ -1007,9 +1027,14 @@ function placeBlock() {
 function hitEntity(e, dir) {
   player.atkCd = 0.4; swing = 0.25;
   const dmg = player.tools.sword ? 7 : 3;
+  SFX.hit();
+  // misafir: vuruşu dünyanın sahibine bildir, hayvanı o yönetir
+  if (net.role === 'guest') { e.hurt = 0.2; ANIMAL_SFX[e.kind].hurt(at(e)); netSend({ t: 'hit', id: e.id, dmg, dx: dir.x, dz: dir.z }); return; }
+  applyHit(e, dir, dmg, false);
+}
+function applyHit(e, dir, dmg, byMate) {
   e.hp -= dmg; e.hurt = 0.2;
   e.kx += dir.x * 7; e.kz += dir.z * 7; e.vy = 4;
-  SFX.hit();
   if (e.kind === 'boar') e.angry = 12; else if (e.kind !== 'shadow') e.scared = 8;
   // sürüdeki diğer geyikler de kaçar
   if (e.kind === 'deer') for (const o of ents) if (o.kind === 'deer' && Math.hypot(o.x - e.x, o.z - e.z) < 14) o.scared = 8;
@@ -1017,7 +1042,7 @@ function hitEntity(e, dir) {
   if (e.hp <= 0 && snd.die) snd.die(at(e)); else snd.hurt(at(e));
   if (e.hp <= 0) {
     const meat = MEAT[e.kind];
-    if (meat) { addItem('meat', meat); showMsg(`+${meat} 🥩 çiğ et`); }
+    if (meat) { if (byMate) netSend({ t: 'meat', n: meat }); else { addItem('meat', meat); showMsg(`+${meat} 🥩 çiğ et`); } }
     burstBlock(e.x - 0.5, e.y, e.z - 0.5, e.kind === 'shadow' ? 0x5a2070 : 0xb03030, 14);
   }
 }
@@ -1125,6 +1150,28 @@ function toggleCraft(open = !craftOpen) {
 // =====================================================
 //  GÜNCELLEME
 // =====================================================
+function entVisual(e) {
+    if (e.wings) { const fl = !e.onGround || e.scared > 0 ? Math.sin(performance.now() / 40) * 0.8 : 0; e.wings[0].rotation.z = fl; e.wings[1].rotation.z = -fl; }
+    // görsel
+    e.group.position.set(e.x, e.y + (e.kind === 'shadow' ? Math.sin(e.walk * 2) * 0.05 + 0.08 : 0), e.z);
+    e.group.rotation.y = e.yaw;
+    if (e.armL) { e.armL.rotation.x = Math.sin(e.walk * 2) * 0.5; e.armR.rotation.x = -Math.sin(e.walk * 2) * 0.5; }
+    if (e.legs) e.legs.forEach((lg, i) => lg.rotation.x = Math.sin(e.walk * 3 + (i % 2 ? Math.PI : 0)) * 0.5);
+    if (e.eyes) e.eyes.forEach(m => m.material.color.setHex(e.angry > 0 ? 0xff2020 : 0x111111));
+    const fl = e.hurt > 0 ? 0.8 : 0;
+    for (const m of e.mats) m.emissive.setRGB(fl, 0, 0);
+}
+function entVoice(e, dt) { // her canlı ara sıra kendi sesini çıkarır
+  e.voice -= dt;
+  if (e.voice <= 0) {
+    e.voice = e.kind === 'chicken' ? rand(3, 9) : e.kind === 'shadow' ? rand(3, 7) : rand(6, 16);
+    if (Math.hypot(e.x - player.x, e.z - player.z) < 28) ANIMAL_SFX[e.kind].idle(at(e));
+  }
+}
+function hurtTarget(tp, n, kx, kz, vy) {
+  if (tp === player) { damage(n); player.kx = kx; player.kz = kz; player.vy = vy; }
+  else netSend({ t: 'dmg', n, kx, kz, vy });
+}
 function update(dt) {
   const p = player;
   if (msgTime > 0) { msgTime -= dt; if (msgTime <= 0) $('msg').style.opacity = 0; }
@@ -1218,6 +1265,8 @@ function update(dt) {
   if (p.hunger < 25 && before >= 25) showMsg('Karnın acıktı. F (🍖) ile ye.');
   if (p.hunger < 8 && before >= 8) showMsg('Açlıktan halsizsin! Hemen bir şey ye.');
 
+  netTick(dt);
+  if (net.role !== 'guest') {
   // çalılar yeniden büyür
   bushTimer -= dt;
   if (bushTimer <= 0) { bushTimer = 15; if (!isNight() && bushCount < 70) { const s = findSpawn(10, 0, true); if (s) setBlock(Math.floor(s.x), s.y, Math.floor(s.z), B.BUSH); } }
@@ -1241,14 +1290,20 @@ function update(dt) {
     }
   }
 
+  }
   // canlılar
   const dl = daylight();
+  if (net.role === 'guest') guestEnts(dt);
+  else {
+  // iki kişi oynarken her canlı en yakındaki oyuncuyla ilgilenir
+  const mate = net.role === 'host' && netOn() && net.mate ? net.mate : null;
   for (const e of ents) {
-    if (Math.abs(e.x - p.x) > 70 || Math.abs(e.z - p.z) > 70) continue;
+    const tp = mate && Math.hypot(mate.x - e.x, mate.z - e.z) < Math.hypot(p.x - e.x, p.z - e.z) ? mate : p;
+    if (Math.abs(e.x - tp.x) > 70 || Math.abs(e.z - tp.z) > 70) continue;
     if (e.hurt > 0) e.hurt -= dt;
     if (e.atk > 0) e.atk -= dt;
     e.timer -= dt;
-    const dx = p.x - e.x, dz = p.z - e.z, dp = Math.hypot(dx, dz);
+    const dx = tp.x - e.x, dz = tp.z - e.z, dp = Math.hypot(dx, dz);
     let tx = 0, tz = 0, sp = 0;
     if (e.kind === 'shadow') {
       if (dl > 0.5) { e.hp -= dt * 8; if (Math.random() < dt * 12) burstBlock(e.x - 0.5, e.y + 0.6, e.z - 0.5, 0x555555, 1); }
@@ -1257,18 +1312,18 @@ function update(dt) {
         const lx = e.x - (l.x + 0.5), lz = e.z - (l.z + 0.5), d = Math.hypot(lx, lz);
         if (d < 7 && Math.abs(l.y - e.y) < 6) { tx = lx / (d || 1); tz = lz / (d || 1); sp = 3; }
       }
-      if (dp < 0.95 && Math.abs(p.y - e.y) < 1.5 && e.atk <= 0) {
-        e.atk = 1; damage(12); ANIMAL_SFX.shadow.attack(at(e));
-        p.kx = dx / (dp || 1) * 9; p.kz = dz / (dp || 1) * 9; p.vy = 4.5;
+      if (dp < 0.95 && Math.abs(tp.y - e.y) < 1.5 && e.atk <= 0) {
+        e.atk = 1; ANIMAL_SFX.shadow.attack(at(e));
+        hurtTarget(tp, 12, dx / (dp || 1) * 9, dz / (dp || 1) * 9, 4.5);
       }
     } else if (FLEE[e.kind] && (dp < FLEE[e.kind].r || e.scared > 0)) {
       if (e.scared <= 0 && e.kind === 'deer') { e.scared = 4; ANIMAL_SFX.deer.hurt(at(e)); } // geyik seni fark edince alarm verir
       e.scared -= dt; tx = -dx; tz = -dz; sp = FLEE[e.kind].sp;
     } else if (e.kind === 'boar' && e.angry > 0) {
       e.angry -= dt; tx = dx; tz = dz; sp = 3.4;
-      if (dp < 1.1 && Math.abs(p.y - e.y) < 1.2 && e.atk <= 0) {
-        e.atk = 1.2; damage(8); ANIMAL_SFX.boar.angry(at(e));
-        p.kx = dx / (dp || 1) * 7; p.kz = dz / (dp || 1) * 7; p.vy = 3.5;
+      if (dp < 1.1 && Math.abs(tp.y - e.y) < 1.2 && e.atk <= 0) {
+        e.atk = 1.2; ANIMAL_SFX.boar.angry(at(e));
+        hurtTarget(tp, 8, dx / (dp || 1) * 7, dz / (dp || 1) * 7, 3.5);
       }
     } else {
       if (e.timer <= 0) {
@@ -1282,12 +1337,7 @@ function update(dt) {
         if (get(ax, ay, az) === B.WATER || get(ax, ay - 1, az) === B.WATER) { e.wx = -tx; e.wz = -tz; tx = e.wx; tz = e.wz; }
       }
     }
-    // her canlı ara sıra kendi sesini çıkarır
-    e.voice -= dt;
-    if (e.voice <= 0) {
-      e.voice = e.kind === 'chicken' ? rand(3, 9) : e.kind === 'shadow' ? rand(3, 7) : rand(6, 16);
-      if (dp < 28) ANIMAL_SFX[e.kind].idle(at(e));
-    }
+    entVoice(e, dt);
     const l = Math.hypot(tx, tz);
     if (l > 0.01) {
       tx /= l; tz /= l;
@@ -1304,18 +1354,12 @@ function update(dt) {
       else if (e.timer > 0.5 && e.kind !== 'shadow' && !e.angry && e.scared <= 0) e.timer = 0;
     }
     if (e.inWater && e.kind !== 'shadow') e.vy = Math.max(e.vy, 1.2);
-    if (e.wings) { const fl = !e.onGround || e.scared > 0 ? Math.sin(performance.now() / 40) * 0.8 : 0; e.wings[0].rotation.z = fl; e.wings[1].rotation.z = -fl; }
-    // görsel
-    e.group.position.set(e.x, e.y + (e.kind === 'shadow' ? Math.sin(e.walk * 2) * 0.05 + 0.08 : 0), e.z);
-    e.group.rotation.y = e.yaw;
-    if (e.armL) { e.armL.rotation.x = Math.sin(e.walk * 2) * 0.5; e.armR.rotation.x = -Math.sin(e.walk * 2) * 0.5; }
-    if (e.legs) e.legs.forEach((lg, i) => lg.rotation.x = Math.sin(e.walk * 3 + (i % 2 ? Math.PI : 0)) * 0.5);
     if (e.kind === 'rabbit' && l > 0.01 && e.onGround && sp > 2) e.vy = 3.5;
-    if (e.eyes) e.eyes.forEach(m => m.material.color.setHex(e.angry > 0 ? 0xff2020 : 0x111111));
-    const fl = e.hurt > 0 ? 0.8 : 0;
-    for (const m of e.mats) m.emissive.setRGB(fl, 0, 0);
+    entVisual(e);
   }
   ents = ents.filter(e => { if (e.hp <= 0 || e.y < -10) { removeEnt(e); return false; } return true; });
+  }
+  updateMate(dt);
 
   // parçacıklar
   for (const q of particles) { q.vy -= 12 * dt; q.m.position.x += q.vx * dt; q.m.position.y += q.vy * dt; q.m.position.z += q.vz * dt; q.life -= dt; q.m.scale.setScalar(Math.max(0.1, q.life * 1.4)); }
@@ -1350,7 +1394,15 @@ function update(dt) {
     windFilter.frequency.setTargetAtTime(300 + Math.sin(t * 0.37) * 120 + Math.sin(t * 0.11) * 80, actx.currentTime, 0.5);
   }
 
-  // ölüm
+  // ölüm: iki kişi oynarken arkadaşının yanında yeniden doğarsın
+  if (p.hp <= 0 && netOn()) {
+    SFX.death(); netSend({ t: 'dead' });
+    const m = net.mate;
+    if (m) { p.x = m.x; p.y = m.y + 0.2; p.z = m.z; }
+    p.hp = 100; p.hunger = Math.max(p.hunger, 50); p.air = 15; p.vx = p.vy = p.vz = p.kx = p.kz = p.mvx = p.mvz = 0;
+    inv.meat = 0; inv.cooked = 0; inv.berry = 0; unstick(p);
+    showMsg('💀 Öldün! Yiyeceklerini kaybettin, arkadaşının yanında yeniden doğdun.'); updateHUD(true);
+  }
   if (p.hp <= 0) {
     state = 'over'; SFX.death();
     localStorage.removeItem(SAVE_KEY);
@@ -1466,6 +1518,7 @@ function updateHUD(force) {
   if (mining && !mining.warned) { mb.classList.remove('hidden'); mb.firstChild.style.width = Math.min(100, mining.p / hardness(get(mining.x, mining.y, mining.z) || 1) * 100) + '%'; }
   else mb.classList.add('hidden');
   $('btnSound').textContent = muted ? '🔇' : '🔊';
+  $('btnInvite').classList.toggle('on', netOn());
 }
 function toggleMute() { muted = !muted; localStorage.setItem('hayattaKalSes', muted ? '0' : '1'); if (master) master.gain.value = muted ? 0 : 1; if (!muted) { initAudio(); SFX.click(); } showMsg(muted ? '🔇 Ses kapalı' : '🔊 Ses açık'); updateHUD(); }
 
@@ -1482,11 +1535,279 @@ function renderMenu() {
        <p>1-0 / tekerlek: blok seç · E: üretim · F: ye · P: duraklat · M: ses · K: kaydet</p>`;
   const s = saveInfo();
   const best3 = best ? `<p>🏆 Rekor: ${best} gün</p>` : '';
-  $('menubtns').innerHTML = (s ? `<button class="btn" id="mCont">▶ Devam Et (${s.day}. gün)</button><button class="btn alt" id="mNew">✨ Yeni Dünya</button>`
+  const join = JOIN_CODE ? `<button class="btn" id="mJoin" style="background:#1565c0">🤝 Arkadaşının Dünyasına Katıl</button><p id="joinSt"></p>` : '';
+  $('menubtns').innerHTML = join + (s ? `<button class="btn" id="mCont">▶ Devam Et (${s.day}. gün)</button><button class="btn alt" id="mNew">✨ Yeni Dünya</button>`
                                : `<button class="btn" id="mNew">▶ Başla</button>`) + best3;
   if (s) $('mCont').onclick = () => { initAudio(); continueGame(); lockPointer(); };
   $('mNew').onclick = () => { initAudio(); newGame(); lockPointer(); };
+  if (JOIN_CODE) $('mJoin').onclick = () => { initAudio(); joinGame(JOIN_CODE); };
 }
+
+// =====================================================
+//  İKİ KİŞİLİK OYUN: davet bağlantısı (WebRTC, sunucusuz)
+//  Dünyanın sahibi (host) hayvanları ve zamanı yönetir,
+//  misafir (guest) blok değişikliklerini ve konumunu paylaşır.
+// =====================================================
+const NET_PREFIX = 'hayattakal3d-';
+const JOIN_CODE = (new URLSearchParams(location.search).get('katil') || '').replace(/[^a-z0-9]/gi, '').toLowerCase().slice(0, 12) || null;
+const KIND_LIST = Object.keys(KINDS);
+const PEER_OPTS = { debug: 0, config: { iceServers: [
+  { urls: 'stun:stun.l.google.com:19302' }, { urls: 'stun:stun1.l.google.com:19302' }, { urls: 'stun:stun.cloudflare.com:3478' }] } };
+const net = { role: null, peer: null, conn: null, code: null, status: '', mate: null, avatar: null,
+              sendT: 0, entT: 0, applying: false, noSave: false, entMap: new Map(), joinTimer: 0 };
+const netOn = () => !!(net.conn && net.conn.open);
+function netSend(m) { if (netOn()) { try { net.conn.send(m); } catch (e) {} } }
+function inviteLink() { return location.origin + location.pathname + '?katil=' + net.code; }
+function loadPeerLib() {
+  if (window.Peer) return Promise.resolve();
+  return new Promise((ok, bad) => {
+    const sc = document.createElement('script'); sc.src = 'peerjs.min.js';
+    sc.onload = ok; sc.onerror = () => bad(new Error('yüklenemedi')); document.head.appendChild(sc);
+  });
+}
+function netErr(err) {
+  const t = err && err.type;
+  if (t === 'peer-unavailable') return 'Arkadaşının oyunu bulunamadı. Onun oyunu açık mı ve bağlantı doğru mu?';
+  if (t === 'browser-incompatible') return 'Bu tarayıcı çok oyunculu oyunu desteklemiyor. Safari ya da Chrome dene.';
+  if (t === 'network' || t === 'server-error' || t === 'socket-error' || t === 'socket-closed') return 'Bağlantı sunucusuna ulaşılamadı. İnternetini kontrol et.';
+  return 'Bağlantı hatası (' + (t || 'bilinmiyor') + ').';
+}
+function wireConn(c) {
+  c.on('data', onNetData);
+  c.on('close', () => onNetClose(c));
+  c.on('error', () => onNetClose(c));
+}
+
+// ---------- Dünyanın sahibi ----------
+function renderInvite() {
+  const ready = !!net.code && !netOn();
+  $('invStatus').innerHTML = netOn() ? '✅ Arkadaşın bağlı, birlikte oynuyorsunuz!' : net.status;
+  $('invLink').value = net.code ? inviteLink() : '';
+  for (const id of ['invLink', 'invShare', 'invCopy']) $(id).style.display = ready ? '' : 'none';
+}
+function copyInvite() {
+  const el = $('invLink'), url = inviteLink();
+  const done = () => { net.status = '📋 Kopyalandı! Mesajla arkadaşına gönder.'; renderInvite(); };
+  if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(url).then(done, () => { el.select(); document.execCommand('copy'); done(); });
+  else { el.select(); document.execCommand('copy'); done(); }
+}
+async function openInvite() {
+  if (!player) return;
+  if (net.role === 'guest') { showMsg('👥 Arkadaşının dünyasındasın.'); return; }
+  if (document.pointerLockElement) document.exitPointerLock();
+  if (state === 'play') { state = 'pause'; input.left = input.right = false; }
+  if (state !== 'pause') return;
+  if (craftOpen) toggleCraft(false);
+  hide('pause'); show('invite');
+  if (net.peer && !net.peer.destroyed) { renderInvite(); return; }
+  net.status = '⏳ Davet bağlantısı hazırlanıyor…'; net.code = null; renderInvite();
+  try { await loadPeerLib(); } catch (e) { net.status = '⚠️ Çok oyunculu modül yüklenemedi. İnternetini kontrol et.'; renderInvite(); return; }
+  const code = Math.random().toString(36).slice(2, 8);
+  const peer = new Peer(NET_PREFIX + code, PEER_OPTS);
+  net.peer = peer; net.role = 'host';
+  peer.on('open', () => {
+    net.code = code;
+    net.status = 'Bu bağlantıyı arkadaşına gönder. Açınca seninle aynı dünyada oynar.<br><small>Oyunun açık kalmalı. Bağlantı sadece bu oturumda geçerli.</small>';
+    renderInvite();
+  });
+  peer.on('connection', c => {
+    if (netOn()) { c.on('open', () => { c.send({ t: 'full' }); setTimeout(() => c.close(), 800); }); return; }
+    c.on('open', () => { net.conn = c; net.lastRx = performance.now(); hostWelcome(); });
+    wireConn(c);
+  });
+  peer.on('disconnected', () => { if (!peer.destroyed) setTimeout(() => { try { if (peer.disconnected && !peer.destroyed) peer.reconnect(); } catch (e) {} }, 1500); });
+  peer.on('error', err => {
+    if (err.type === 'unavailable-id') { peer.destroy(); net.peer = null; openInvite(); return; }
+    if (err.type === 'peer-unavailable') return;
+    if (!net.code) { net.status = '⚠️ ' + netErr(err); renderInvite(); }
+  });
+}
+function hostWelcome() {
+  netSend({ t: 'init', seed, clock, day, diff: [...diff.entries()], x: player.x, y: player.y, z: player.z });
+  sendEnts();
+  showMsg('👥 Arkadaşın oyuna katıldı!'); SFX.morning();
+  if (!$('invite').classList.contains('hidden')) { hide('invite'); resumeGame(); }
+  updateHUD(true);
+}
+function sendEnts() {
+  const r2 = v => Math.round(v * 100) / 100, l = [];
+  for (const e of ents) l.push([e.id, KIND_LIST.indexOf(e.kind), r2(e.x), r2(e.y), r2(e.z), r2(e.yaw), (e.hurt > 0 ? 1 : 0) | (e.angry > 0 ? 2 : 0) | (e.scared > 0 ? 4 : 0)]);
+  netSend({ t: 'e', l });
+}
+
+// ---------- Misafir ----------
+function joinStatus(t) { const el = $('joinSt'); if (el) el.innerHTML = t; }
+async function joinGame(code) {
+  if (net.peer && !net.peer.destroyed) return;
+  joinStatus('⏳ Arkadaşına bağlanılıyor…');
+  try { await loadPeerLib(); } catch (e) { joinStatus('⚠️ Çok oyunculu modül yüklenemedi.'); return; }
+  const peer = new Peer(PEER_OPTS);
+  net.peer = peer; net.role = 'guest';
+  const fail = msg => { if (state !== 'menu') return; joinStatus('⚠️ ' + msg); clearTimeout(net.joinTimer); try { peer.destroy(); } catch (e) {} net.peer = null; net.conn = null; net.role = null; };
+  net.joinTimer = setTimeout(() => fail('Bağlanamadı. Arkadaşının oyunu açık mı? Aynı Wi-Fi\'da ya da başka bir ağda tekrar dene.'), 25000);
+  peer.on('open', () => {
+    const c = peer.connect(NET_PREFIX + code, { reliable: true });
+    net.conn = c; net.lastRx = performance.now(); wireConn(c);
+  });
+  peer.on('error', err => fail(netErr(err)));
+}
+function startGuest(m) {
+  clearTimeout(net.joinTimer);
+  net.noSave = true; net.entMap.clear();
+  newGame({ seed: m.seed, diff: m.diff, clock: m.clock, day: m.day, inv: {}, p: { x: m.x, y: m.y + 0.1, z: m.z } });
+  showMsg('🤝 Arkadaşının dünyasına katıldın!'); SFX.morning();
+  lockPointer();
+}
+function applyEnts(l) {
+  const seen = new Set();
+  for (const [id, k, x, y, z, yaw, f] of l) {
+    seen.add(id);
+    let e = net.entMap.get(id);
+    if (!e) { e = spawnEnt(KIND_LIST[k], x, y, z); e.id = id; e.yaw = yaw; net.entMap.set(id, e); }
+    e.tx = x; e.ty = y; e.tz = z; e.tyaw = yaw;
+    if (f & 1) e.hurt = Math.max(e.hurt, 0.15);
+    e.angry = f & 2 ? 1 : 0; e.scared = f & 4 ? 1 : 0;
+  }
+  for (const e of ents) if (!seen.has(e.id)) {
+    if (e.hurt > 0) burstBlock(e.x - 0.5, e.y, e.z - 0.5, e.kind === 'shadow' ? 0x5a2070 : 0xb03030, 14);
+    e.hp = 0; net.entMap.delete(e.id);
+  }
+}
+function guestEnts(dt) {
+  const k = Math.min(1, dt * 10);
+  for (const e of ents) {
+    if (e.tx === undefined) continue;
+    const mx = (e.tx - e.x) * k, mz = (e.tz - e.z) * k, my = e.ty - e.y;
+    e.x += mx; e.z += mz; e.y += my * k;
+    if (Math.abs(e.tx - e.x) > 6 || Math.abs(e.tz - e.z) > 6) { e.x = e.tx; e.y = e.ty; e.z = e.tz; }
+    let dy = e.tyaw - e.yaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy)); e.yaw += dy * k;
+    e.walk += Math.hypot(mx, mz) * 3;
+    e.onGround = Math.abs(my) < 0.05;
+    if (e.hurt > 0) e.hurt -= dt;
+    entVoice(e, dt);
+    entVisual(e);
+  }
+  ents = ents.filter(e => { if (e.hp <= 0) { removeEnt(e); return false; } return true; });
+}
+
+// ---------- İki taraf ----------
+function onNetData(m) {
+  if (!m || typeof m !== 'object') return;
+  net.lastRx = performance.now();
+  switch (m.t) {
+    case 'init': if (net.role === 'guest') startGuest(m); break;
+    case 'full': joinStatus('⚠️ Bu dünyada zaten 2 kişi oynuyor.'); break;
+    case 'p': {
+      const first = !net.mate;
+      net.mate = Object.assign(net.mate || {}, m);
+      if (first && net.avatar) { net.avatar.position.set(m.x, m.y, m.z); }
+      if (net.role === 'guest' && m.clock !== undefined && player) {
+        if (m.day !== day) { day = m.day; showMsg(`☀️ Sabah oldu! ${day}. gün`); }
+        clock = m.clock;
+      }
+      break;
+    }
+    case 'b': {
+      if (!player || typeof m.i !== 'number' || m.i < 0 || m.i >= world.length) break;
+      const x = m.i % WX, z = Math.floor(m.i / WX) % WZ, y = Math.floor(m.i / (WX * WZ)), old = world[m.i];
+      net.applying = true; setBlock(x, y, z, m.id | 0); net.applying = false;
+      if (old && BL[old] && (m.id === B.AIR || m.id === B.WATER)) burstBlock(x, y, z, BL[old].color, CROSS[old] ? 4 : 8);
+      break;
+    }
+    case 'e': if (net.role === 'guest' && player) applyEnts(m.l); break;
+    case 'hit': {
+      if (net.role !== 'host') break;
+      const e = ents.find(o => o.id === m.id);
+      if (e && e.hp > 0) applyHit(e, { x: m.dx || 0, z: m.dz || 0 }, Math.min(7, m.dmg || 3), true);
+      break;
+    }
+    case 'meat': addItem('meat', m.n | 0); showMsg(`+${m.n | 0} 🥩 çiğ et`); updateHUD(true); break;
+    case 'dmg': if (player && state !== 'over') { damage(m.n | 0); player.kx = m.kx || 0; player.kz = m.kz || 0; player.vy = m.vy || 0; } break;
+    case 'dead': showMsg('💀 Arkadaşın öldü! Senin yanında yeniden doğdu.'); break;
+  }
+}
+function onNetClose(c) {
+  if (c !== net.conn) return;
+  net.conn = null; net.mate = null;
+  if (net.avatar) net.avatar.visible = false;
+  if (net.role === 'guest') {
+    // bağlantı koptu: misafir aynı dünyada tek başına devam eder (kaydetmeden)
+    net.role = 'lost';
+    try { net.peer.destroy(); } catch (e) {}
+    net.peer = null;
+    if (state === 'menu') joinStatus('⚠️ Bağlantı kapandı.');
+    else showMsg('⚠️ Arkadaşınla bağlantı koptu. Tek başına devam ediyorsun.');
+  } else if (net.role === 'host') {
+    showMsg('👥 Arkadaşın oyundan ayrıldı.');
+  }
+  updateHUD(true);
+}
+function netLeave() {
+  try { if (net.conn) net.conn.close(); } catch (e) {}
+  try { if (net.peer) net.peer.destroy(); } catch (e) {}
+  clearTimeout(net.joinTimer);
+  Object.assign(net, { role: null, peer: null, conn: null, code: null, status: '', mate: null, noSave: false });
+  net.entMap.clear();
+  if (net.avatar) net.avatar.visible = false;
+}
+function netTick(dt) {
+  if (!netOn()) return;
+  // 20 saniye hiç haber gelmezse arkadaş gitmiş say
+  if (net.lastRx && performance.now() - net.lastRx > 20000) { const c = net.conn; try { c.close(); } catch (e) {} onNetClose(c); return; }
+  net.sendT -= dt;
+  if (net.sendT <= 0) {
+    net.sendT = 1 / 12;
+    const p = player, r2 = v => Math.round(v * 100) / 100;
+    const m = { t: 'p', x: r2(p.x), y: r2(p.y), z: r2(p.z), yaw: r2(p.yaw), pitch: r2(p.pitch), sw: swing > 0 ? 1 : 0 };
+    if (net.role === 'host') { m.clock = Math.round(clock * 10) / 10; m.day = day; }
+    netSend(m);
+  }
+  if (net.role === 'host') { net.entT -= dt; if (net.entT <= 0) { net.entT = 0.1; sendEnts(); } }
+}
+// arkadaşın karakteri
+function buildMate() {
+  const g = new THREE.Group(), mats = [], a = {};
+  a.body = part(g, mats, 0.5, 0.7, 0.28, 0x2f6fd0, 0, 1.08, 0);
+  a.head = new THREE.Group(); a.head.position.set(0, 1.62, 0); g.add(a.head);
+  part(a.head, mats, 0.42, 0.42, 0.42, 0xe8b88a, 0, 0, 0);
+  part(a.head, mats, 0.44, 0.12, 0.44, 0x4a2f1a, 0, 0.2, 0);
+  part(a.head, mats, 0.07, 0.07, 0.02, 0x222222, -0.1, 0.03, -0.215);
+  part(a.head, mats, 0.07, 0.07, 0.02, 0x222222, 0.1, 0.03, -0.215);
+  a.armL = part(g, mats, 0.16, 0.66, 0.16, 0xe8b88a, -0.34, 1.1, 0);
+  a.armR = part(g, mats, 0.16, 0.66, 0.16, 0xe8b88a, 0.34, 1.1, 0);
+  a.legL = part(g, mats, 0.21, 0.72, 0.24, 0x3a3a5a, -0.12, 0.36, 0);
+  a.legR = part(g, mats, 0.21, 0.72, 0.24, 0x3a3a5a, 0.12, 0.36, 0);
+  const cv = document.createElement('canvas'); cv.width = 256; cv.height = 64;
+  const c = cv.getContext('2d'); c.fillStyle = 'rgba(0,0,0,.55)'; if (c.roundRect) { c.beginPath(); c.roundRect(8, 8, 240, 48, 14); c.fill(); } else c.fillRect(8, 8, 240, 48);
+  c.font = 'bold 30px system-ui'; c.fillStyle = '#fff'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('👥 Arkadaşın', 128, 33);
+  const tag = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(cv), depthTest: false, transparent: true }));
+  tag.scale.set(1.3, 0.33, 1); tag.position.y = 2.2; tag.renderOrder = 998; g.add(tag);
+  g.userData = a; g.visible = false; scene.add(g);
+  return g;
+}
+function updateMate(dt) {
+  const m = net.mate;
+  if (!netOn() || !m) { if (net.avatar) net.avatar.visible = false; return; }
+  if (!net.avatar) { net.avatar = buildMate(); net.avatar.position.set(m.x, m.y, m.z); }
+  const g = net.avatar, a = g.userData, k = Math.min(1, dt * 12);
+  g.visible = true;
+  const ox = g.position.x, oz = g.position.z;
+  g.position.x += (m.x - ox) * k; g.position.y += (m.y - g.position.y) * k; g.position.z += (m.z - oz) * k;
+  let dy = m.yaw - g.rotation.y; dy = Math.atan2(Math.sin(dy), Math.cos(dy)); g.rotation.y += dy * k;
+  a.head.rotation.x = m.pitch || 0;
+  const v = Math.hypot(g.position.x - ox, g.position.z - oz) / Math.max(dt, 1e-3);
+  a.walk = (a.walk || 0) + dt * Math.min(v, 6) * 2.2;
+  const sw = Math.sin(a.walk) * Math.min(1, v / 3) * 0.7;
+  a.legL.rotation.x = sw; a.legR.rotation.x = -sw; a.armL.rotation.x = -sw;
+  a.swing = m.sw ? Math.min(1, (a.swing || 0) + dt * 8) : Math.max(0, (a.swing || 0) - dt * 6);
+  a.armR.rotation.x = a.swing ? -1.2 - Math.sin(performance.now() / 70) * 0.5 * a.swing : sw;
+}
+addEventListener('pagehide', () => { try { if (net.conn) net.conn.close(); } catch (e) {} });
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) return;
+  // telefonda başka uygulamaya geçip dönünce davet sunucusuna yeniden bağlan
+  if (!document.hidden && net.peer && net.peer.disconnected && !net.peer.destroyed) { try { net.peer.reconnect(); } catch (e) {} }
+});
 
 // =====================================================
 //  GİRDİ
@@ -1498,12 +1819,21 @@ document.addEventListener('pointerlockchange', () => {
 function pauseGame() { if (state !== 'play') return; state = 'pause'; saveGame(); show('pause'); input.left = input.right = false; }
 function resumeGame() { state = 'play'; hide('pause'); lockPointer(); }
 $('resume').onclick = resumeGame;
-$('toMenu').onclick = () => { saveGame(); state = 'menu'; hide('pause'); hide('hud'); hide('touch'); renderMenu(); show('menu'); };
+$('toMenu').onclick = () => { saveGame(); netLeave(); state = 'menu'; hide('pause'); hide('hud'); hide('touch'); renderMenu(); show('menu'); };
 $('again').onclick = () => { newGame(); lockPointer(); };
 const tapBtn = (id, fn) => { const el = $(id); el.addEventListener('click', e => { e.stopPropagation(); fn(); }); el.addEventListener('touchstart', e => { e.preventDefault(); e.stopPropagation(); fn(); }, { passive: false }); };
 tapBtn('btnCraft', () => toggleCraft());
 tapBtn('btnEat', () => eat());
 tapBtn('btnSound', toggleMute);
+tapBtn('btnInvite', openInvite);
+$('pInvite').onclick = openInvite;
+$('invClose').onclick = () => { hide('invite'); resumeGame(); };
+$('invCopy').onclick = copyInvite;
+$('invShare').onclick = () => {
+  const url = inviteLink();
+  if (navigator.share) navigator.share({ title: 'Hayatta Kal 3D', text: 'Benimle Hayatta Kal 3D oyna! 🌲⛏️', url }).catch(() => {});
+  else copyInvite();
+};
 tapBtn('btnPause', () => { if (document.pointerLockElement) document.exitPointerLock(); pauseGame(); });
 
 addEventListener('keydown', e => {
@@ -1511,7 +1841,7 @@ addEventListener('keydown', e => {
   keys[k] = true;
   if (k === ' ' || k.startsWith('arrow')) e.preventDefault();
   if (k === 'm') { toggleMute(); return; }
-  if (state === 'menu' && k === 'enter') { initAudio(); hasSave() ? continueGame() : newGame(); lockPointer(); return; }
+  if (state === 'menu' && k === 'enter') { initAudio(); if (JOIN_CODE) { joinGame(JOIN_CODE); return; } hasSave() ? continueGame() : newGame(); lockPointer(); return; }
   if (state === 'over' && k === 'enter') { newGame(); lockPointer(); return; }
   if (state === 'pause' && (k === 'p' || k === 'enter')) { resumeGame(); return; }
   if (state !== 'play') return;
@@ -1592,7 +1922,8 @@ addEventListener('beforeunload', () => saveGame());
 let last = performance.now();
 function loop(now) {
   const dt = Math.min(0.05, (now - last) / 1000); last = now;
-  if (player && (state === 'play')) update(dt);
+  // iki kişi oynarken duraklatma menüsü açıkken de dünya akmaya devam eder
+  if (player && (state === 'play' || (state === 'pause' && netOn()))) update(dt);
   if (player) {
     for (const k of dirty) { const [cx, cz] = k.split(',').map(Number); buildChunk(cx, cz); }
     dirty.clear();
@@ -1618,6 +1949,7 @@ requestAnimationFrame(loop);
 window.G = { get state() { return state; }, get player() { return player; }, get inv() { return inv; }, get ents() { return ents; },
   get clock() { return clock; }, set clock(v) { clock = v; }, get day() { return day; }, set selected(v) { selected = v; },
   renderer, scene, camera, update,
+  net, netOn, openInvite, joinGame,
   newGame, continueGame, saveGame, placeBlock, breakBlock, get, setBlock, raycast, eyePos, lookDir, toggleCraft, doCraft, eat, spawnEnt, B, input };
 </script>
 </body>
