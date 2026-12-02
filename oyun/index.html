@@ -125,6 +125,10 @@ button:focus-visible{outline:3px solid var(--cyan);outline-offset:2px}
 .empty{color:var(--dim);padding:14px 0}
 .toast{position:absolute;left:50%;top:44px;transform:translateX(-50%);background:var(--panel);border:2px solid var(--green);color:var(--ink);border-radius:999px;padding:8px 16px;font-weight:800;font-size:14px;white-space:nowrap;pointer-events:none;max-width:calc(100% - 24px);overflow:hidden;text-overflow:ellipsis;animation:tin .25s ease-out;z-index:5}
 .toast.low{top:auto;bottom:10px}
+.adonly{display:none!important}
+body.ads .adonly{display:block!important}
+body.ads .adonly[hidden]{display:none!important}
+.btn.ad{background:var(--cyan);color:#062033;box-shadow:0 5px 0 #1a8fb0;font-size:20px;margin-bottom:10px}
 @keyframes tin{from{opacity:0;transform:translate(-50%,-8px)}}
 @media(prefers-reduced-motion:reduce){.toast{animation:none}.track i{transition:none}}
 @media(max-width:380px){.bar{gap:6px;padding:8px 10px}.bar h1{font-size:18px}.stat b{font-size:19px}.card{padding:14px}.row{grid-template-columns:60px minmax(0,1fr) auto}.prev{width:60px}.sbtn{font-size:11px}}
@@ -212,6 +216,7 @@ button:focus-visible{outline:3px solid var(--cyan);outline-offset:2px}
         <p id="wTxt"></p>
         <div class="wheelbox"><canvas id="wcv"></canvas><div class="ptr"></div></div>
         <button class="btn" id="spin">Çevir</button>
+        <button class="btn ad adonly" id="spinAd" style="margin-top:10px">📺 Reklam izle, ücretsiz çevir</button>
         <button class="btn ghost" data-open="menu" id="wBack">Geri</button>
       </div>
     </div>
@@ -273,6 +278,7 @@ button:focus-visible{outline:3px solid var(--cyan);outline-offset:2px}
         <h2>Canın bitti!</h2>
         <p>Kaldığın yerden devam etmek ister misin?</p>
         <div class="big" id="contT">5</div>
+        <button class="btn ad adonly" id="contAd">📺 Reklam izle, ücretsiz devam et</button>
         <button class="btn green" id="contYes">Devam et · 🪙 50</button>
         <button class="btn ghost" id="contNo">Hayır, bitir</button>
       </div>
@@ -286,6 +292,7 @@ button:focus-visible{outline:3px solid var(--cyan);outline-offset:2px}
         <div class="new" id="newBest" hidden>Yeni rekor!</div>
         <div class="lvup" id="chRes" hidden></div>
         <div class="earn" id="earned">+0 coin</div>
+        <button class="btn ad adonly" id="dblAd">📺 Reklam izle, coinleri 2'ye katla</button>
         <div class="lv"><span class="chip" id="oLvl">Sv. 1</span><div class="track"><i id="oXp"></i></div><small id="oXpTxt"></small></div>
         <div class="lvup" id="lvUp" hidden></div>
         <button class="btn" id="again">Tekrar oyna</button>
@@ -487,6 +494,7 @@ function startApp(d) {
   show(dailyState().can ? 'daily' : 'menu');
   requestAnimationFrame(loop);
   cloudInit();
+  Ads.init();
 }
 
 /* ---------- daily systems ---------- */
@@ -654,9 +662,47 @@ function renderProfile() {
   $('stats').innerHTML = rows.map(r => `<div><small>${r[0]}</small><b>${r[1]}</b></div>`).join('');
 }
 
+/* ---------- reklamlar (yalnızca Android uygulamasında açılır; web'de görünmez) ---------- */
+// Şimdilik Google'ın TEST reklam kimlikleri. Yayından önce AdMob'daki kendi kimliklerinle değiştir.
+const AD_IDS = { rewarded: 'ca-app-pub-3940256099942544/5224354917', interstitial: 'ca-app-pub-3940256099942544/1033173712' };
+const AD_TESTING = true, AD_EVERY = 3, AD_GAP = 90000;
+const Ads = {
+  on: false, p: null, got: false, last: 0, games: 0,
+  async init() {
+    try {
+      const C = window.Capacitor;
+      if (!C || !C.isNativePlatform || !C.isNativePlatform()) return;
+      const p = C.registerPlugin ? C.registerPlugin('AdMob') : C.Plugins && C.Plugins.AdMob;
+      if (!p) return;
+      await p.initialize({ initializeForTesting: AD_TESTING });
+      await p.addListener('onRewardedVideoAdReward', () => { this.got = true; });
+      this.p = p; this.on = true; document.body.classList.add('ads');
+    } catch (e) {}
+  },
+  async rewarded() {
+    if (!this.on) return false;
+    this.got = false;
+    try {
+      await this.p.prepareRewardVideoAd({ adId: AD_IDS.rewarded, isTesting: AD_TESTING });
+      await this.p.showRewardVideoAd();
+      await new Promise(r => setTimeout(r, 300));
+      this.last = Date.now();
+      if (!this.got) toast('Ödül için reklamı sonuna kadar izlemelisin');
+      return this.got;
+    } catch (e) { toast('Reklam şu an yüklenemedi, biraz sonra tekrar dene'); return false; }
+  },
+  async interstitial() {
+    if (!this.on || Date.now() - this.last < AD_GAP) return;
+    try { await this.p.prepareInterstitial({ adId: AD_IDS.interstitial, isTesting: AD_TESTING }); await this.p.showInterstitial(); this.last = Date.now(); } catch (e) {}
+  }
+};
+let adBusy = false;
+async function adFor(fn) { if (adBusy) return; adBusy = true; try { const ok = await Ads.rewarded(); if (ok) fn(); } finally { adBusy = false; } }
+
 /* ---------- wheel ---------- */
 function renderWheel() {
   const free = Date.now() >= S.wheel.next;
+  $('spinAd').hidden = free || !!wAnim;
   $('wTxt').textContent = free ? 'Ücretsiz çevirme hakkın hazır!' : `Sonraki ücretsiz çevirme: ${fmt(S.wheel.next - Date.now())}`;
   $('spin').textContent = free ? 'Ücretsiz çevir' : `Çevir · 🪙 ${SPIN_COST}`;
   $('spin').disabled = !!wAnim || (!free && S.wallet < SPIN_COST);
@@ -681,10 +727,11 @@ function drawWheel() {
   g.fillStyle = '#13224d'; g.beginPath(); g.arc(cx, cx, R * .17, 0, 7); g.fill();
   g.fillStyle = '#ffc93c'; g.beginPath(); g.arc(cx, cx, R * .1, 0, 7); g.fill();
 }
-function spin() {
+function spin(viaAd) {
   if (wAnim) return;
   const free = Date.now() >= S.wheel.next;
-  if (!free) { if (S.wallet < SPIN_COST) return; S.wallet -= SPIN_COST; } else S.wheel.next = Date.now() + WHEEL_CD;
+  if (viaAd === true) { /* reklam izlendi: ücretsiz, bekleme süresi değişmez */ }
+  else if (!free) { if (S.wallet < SPIN_COST) return; S.wallet -= SPIN_COST; } else S.wheel.next = Date.now() + WHEEL_CD;
   const tot = WHEEL.reduce((a, s) => a + s.w, 0); let r = Math.random() * tot, i = 0;
   while ((r -= WHEEL[i].w) > 0) i++;
   const A = Math.PI * 2 / WHEEL.length, TAU = Math.PI * 2;
@@ -763,7 +810,8 @@ $('claimDaily').onclick = () => {
   S.st.maxStreak = Math.max(S.st.maxStreak, S.daily.streak);
   beep(880, .3, 'triangle', .09); toast('📅 +' + v + ' coin'); addStars(1); checkAch(); save(); renderDaily(); hud(); badges();
 };
-$('spin').onclick = spin;
+$('spin').onclick = () => spin(false);
+$('spinAd').onclick = () => adFor(() => spin(true));
 
 /* ---------- game ---------- */
 function seeded(s) { return () => (s = s * 16807 % 2147483647) / 2147483647; }
@@ -886,12 +934,15 @@ function catchIt(it) {
   checkAch(); hud();
 }
 function die() {
-  if (!run.cont && S.wallet >= CONT_COST) { mode = 'cont'; contT = 5; $('contT').textContent = 5; show('cont'); return; }
+  if (!run.cont && (S.wallet >= CONT_COST || Ads.on)) {
+    mode = 'cont'; contT = 5; $('contT').textContent = 5; $('contYes').hidden = S.wallet < CONT_COST; show('cont'); return;
+  }
   finish();
 }
-function contYes() {
-  if (mode !== 'cont' || S.wallet < CONT_COST) return;
-  S.wallet -= CONT_COST; run.cont = true; lives = 1; items = items.filter(i => i.type !== 'bomb'); shield++;
+function contYes(free) {
+  if (mode !== 'cont' && mode !== 'adwait') return;
+  if (free !== true) { if (S.wallet < CONT_COST) return; S.wallet -= CONT_COST; }
+  run.cont = true; lives = 1; items = items.filter(i => i.type !== 'bomb'); shield++;
   mode = 'play'; show(null); last = performance.now(); toast('Devam! Yanında 1 kalkan var 🛡');
 }
 function finish() {
@@ -917,6 +968,8 @@ function finish() {
   $('final').textContent = score;
   $('finalTxt').textContent = 'puan · ' + (gm === 'time' ? '60 Saniye' : gm === 'ch' ? 'Meydan Okuma' : 'Klasik') + ' · seviye ' + level() + (run.cont ? ' · devam edildi' : '');
   $('newBest').hidden = !isNew; $('earned').textContent = `+${run.earned} coin · +${xpGain} XP`;
+  Ads.games++; run.dbl = false;
+  $('dblAd').hidden = run.earned < 5; $('dblAd').textContent = `📺 Reklam izle, coinleri 2'ye katla (+${run.earned})`;
   $('lvUp').hidden = !lvTxt; $('lvUp').textContent = lvTxt;
   lvBar('o');
   const n = [], left = S.dm.list.filter(m => !m.done).length, claim = S.dm.list.filter(m => m.done && !m.got).length, achN = Object.values(S.ach).filter(v => v === 1).length, tr = trackClaimable();
@@ -1296,7 +1349,24 @@ addEventListener('keyup', e => { keys[e.key] = false; });
 addEventListener('blur', () => { keys = {}; });
 document.addEventListener('visibilitychange', () => { if (document.hidden) { pause(true); save(); } });
 $('start').onclick = () => { beep(520, .12); reset(); };
-$('again').onclick = () => { beep(520, .12); reset(); };
+$('again').onclick = async () => {
+  if (adBusy) return;
+  beep(520, .12);
+  if (Ads.on && Ads.games % AD_EVERY === 0 && !run.adUsed) { adBusy = true; try { await Ads.interstitial(); } finally { adBusy = false; } }
+  reset();
+};
+$('contAd').onclick = () => {
+  if (mode !== 'cont' || adBusy) return;
+  mode = 'adwait';
+  adFor(() => { run.adUsed = true; contYes(true); }).then(() => { if (mode === 'adwait') finish(); });
+};
+$('dblAd').onclick = () => {
+  if (run.dbl) return;
+  adFor(() => {
+    run.dbl = true; run.adUsed = true; S.wallet += run.earned; S.st.coins += run.earned; save(); hud();
+    $('dblAd').hidden = true; $('earned').textContent = `+${run.earned * 2} coin (2 kat!) · XP alındı`; toast(`📺 +${run.earned} coin`); beep(1200, .3, 'triangle', .09);
+  });
+};
 $('resume').onclick = () => pause(false);
 $('quit').onclick = () => { if (mode === 'pause') finish(); };
 $('contYes').onclick = contYes;

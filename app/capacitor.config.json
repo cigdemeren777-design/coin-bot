@@ -1,0 +1,7 @@
+{
+  "appId": "com.coinyakala.app",
+  "appName": "Coin Yakala",
+  "webDir": "www",
+  "android": { "backgroundColor": "#0a1430" },
+  "plugins": {}
+}
