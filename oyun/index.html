@@ -140,7 +140,7 @@ body.ads .adonly[hidden]{display:none!important}
     <div class="lives" id="lives" aria-label="Can">♥♥♥</div>
     <div class="stat"><small>Puan</small><b id="score">0</b></div>
     <div class="stat w"><small>Cüzdan</small><b id="wallet">0</b></div>
-    <button class="ib" id="snd" aria-label="Sesi aç/kapat">♪</button>
+    <button class="ib" id="snd" aria-label="Müzik ve ses">♫</button>
     <button class="ib" id="pause" aria-label="Duraklat">❚❚</button>
   </div>
   <div class="stage" id="stage">
@@ -408,7 +408,7 @@ let pw = {}, rushNext = 0, rushEnd = 0, contT = 0, toastQ = [], toastT = 0, hint
 let wRot = 0, wAnim = null;
 
 function fresh() {
-  return { v: 3, ts: 0, best: 0, best60: 0, sound: true, wallet: 0, xp: 0, gm: 'classic', owned: { b: ['hasir'], t: ['gece'] }, sel: { b: 'hasir', t: 'gece' },
+  return { v: 3, ts: 0, best: 0, best60: 0, sound: true, music: true, wallet: 0, xp: 0, gm: 'classic', owned: { b: ['hasir'], t: ['gece'] }, sel: { b: 'hasir', t: 'gece' },
     pets: [], pet: '', boosts: { shield: 0, magnet: 0, life: 0 }, useB: { shield: true, magnet: true, life: true },
     daily: { last: '', streak: 0 }, dm: { day: '', list: [], bonus: false }, ach: {}, wheel: { next: 0 },
     ch: { day: '', done: false }, wk: { week: '', stars: 0, got: [] }, hist: { classic: [], time: [], ch: [] },
@@ -466,7 +466,7 @@ async function cloudInit() {
       if (parsed) {
         S = merge(parsed); ensureDM(); ensureWeek(); ensureCh();
         store(JSON.stringify(S));
-        $('snd').style.opacity = S.sound ? 1 : .45;
+        sndIcon();
         const open = OVS.find(o => !$(o).hidden);
         show(open === 'daily' && !dailyState().can ? 'menu' : open || 'menu');
         return;
@@ -494,7 +494,7 @@ function startApp(d) {
   let src = d && d.wallet != null ? d : null;
   if (!src) { try { src = JSON.parse(store() || 'null'); } catch (e) {} }
   S = merge(src); ensureDM(); ensureWeek(); ensureCh();
-  $('snd').style.opacity = S.sound ? 1 : .45;
+  sndIcon();
   new ResizeObserver(resize).observe(stage); resize(); poseMenu();
   checkAch(true);
   show(dailyState().can ? 'daily' : 'menu');
@@ -911,7 +911,7 @@ function spawn(forceCoin) {
 function beep(f, d, type = 'square', v = .06) {
   if (!S || !S.sound || Ads.mute) return;
   try {
-    ac = ac || new (window.AudioContext || window.webkitAudioContext)();
+    if (!getAC()) return;
     const o = ac.createOscillator(), g = ac.createGain();
     o.type = type; o.frequency.setValueAtTime(f, ac.currentTime);
     o.frequency.exponentialRampToValueAtTime(f * (type === 'sawtooth' ? .4 : 1.6), ac.currentTime + d);
@@ -919,6 +919,60 @@ function beep(f, d, type = 'square', v = .06) {
     o.connect(g).connect(ac.destination); o.start(); o.stop(ac.currentTime + d);
   } catch (e) {}
 }
+function getAC() {
+  try { ac = ac || new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { ac = null; }
+  return ac;
+}
+
+/* ---------- fon müziği (WebAudio ile üretilir, ses dosyası yok) ---------- */
+// Do–La minör–Fa–Sol akorları üzerinde yumuşak arpej, bas ve her iki turda bir melodi. 96 BPM, sekizlik notalar.
+const PROG = [[48, 52, 55, 60], [45, 48, 52, 57], [41, 45, 48, 53], [43, 47, 50, 55]];
+const TUNE = [76, 0, 79, 0, 81, 79, 76, 0, 72, 0, 76, 0, 79, 0, 76, 74, 72, 0, 69, 72, 74, 0, 72, 0, 74, 76, 74, 71, 0, 0, 0, 0,
+  79, 0, 81, 0, 84, 81, 79, 76, 76, 0, 72, 0, 76, 79, 81, 0, 81, 79, 77, 0, 76, 0, 72, 0, 74, 0, 71, 0, 74, 0, 0, 0];
+const ARP = [0, 1, 2, 3, 2, 1, 2, 1];
+const MUS = { out: null, next: 0, step: 0, timer: 0, vol: 0 };
+const hz = n => 440 * Math.pow(2, (n - 69) / 12);
+function mNote(n, at, dur, type, vol) {
+  const o = ac.createOscillator(), g = ac.createGain();
+  o.type = type; o.frequency.value = hz(n);
+  g.gain.setValueAtTime(0.0001, at); g.gain.exponentialRampToValueAtTime(vol, at + .015); g.gain.exponentialRampToValueAtTime(0.0001, at + dur);
+  o.connect(g).connect(MUS.out); o.start(at); o.stop(at + dur + .05);
+}
+function mTick() {
+  if (!ac || !MUS.out || ac.state !== 'running' || !MUS.vol) return;
+  const E = 60 / 96 / 2;
+  if (MUS.next < ac.currentTime) MUS.next = ac.currentTime + .05;
+  while (MUS.next < ac.currentTime + .25) {
+    const st = MUS.step, at = MUS.next, ch = PROG[(st >> 3) % 4], loop = Math.floor(st / 64);
+    if (st % 8 === 0 || st % 8 === 4) mNote(ch[0] - 12, at, .55, 'triangle', .5);
+    mNote(ch[ARP[st % 8]] + 12, at, .3, 'sine', .16);
+    const m = TUNE[st % 64];
+    if (m && loop % 2 === 1) mNote(m, at, .32, 'triangle', .22);
+    MUS.step = (st + 1) % 256; MUS.next += E;
+  }
+}
+function musicVol() {
+  const v = S && S.music && !Ads.mute && !document.hidden ? (mode === 'play' ? .05 : .04) : 0;
+  if (!MUS.out || v === MUS.vol) return;
+  MUS.vol = v; MUS.out.gain.setTargetAtTime(Math.max(v, .0001), ac.currentTime, .3);
+}
+function musicStart() {
+  if (!S || !S.music || !getAC()) return;
+  if (ac.state === 'suspended' && !Ads.mute) ac.resume().catch(() => {});
+  if (!MUS.out) {
+    const lp = ac.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 2200;
+    MUS.out = ac.createGain(); MUS.out.gain.value = .0001; MUS.out.connect(lp).connect(ac.destination);
+    MUS.timer = setInterval(() => { musicVol(); mTick(); }, 100);
+  }
+  musicVol();
+}
+function sndIcon() {
+  const b = $('snd');
+  b.textContent = S.music && S.sound ? '♫' : '♪';
+  b.style.opacity = S.sound || S.music ? 1 : .45;
+}
+addEventListener('pointerdown', musicStart, true);
+addEventListener('keydown', musicStart, true);
 const buzz = ms => { try { navigator.vibrate?.(ms); } catch (e) {} };
 function pop(x, y, txt, col, n = 8) {
   parts.push({ x, y, txt, col, life: 1, vy: -60 });
@@ -1380,7 +1434,10 @@ addEventListener('keydown', e => {
 });
 addEventListener('keyup', e => { keys[e.key] = false; });
 addEventListener('blur', () => { keys = {}; });
-document.addEventListener('visibilitychange', () => { if (document.hidden) { pause(true); save(); } });
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) { pause(true); save(); try { ac && ac.suspend(); } catch (e) {} }
+  else if (ac && !Ads.mute) { try { ac.resume(); } catch (e) {} }
+});
 $('start').onclick = () => { beep(520, .12); reset(); };
 $('again').onclick = async () => {
   if (adBusy) return;
@@ -1405,7 +1462,13 @@ $('quit').onclick = () => { if (mode === 'pause') finish(); };
 $('contYes').onclick = contYes;
 $('contNo').onclick = () => { if (mode === 'cont') finish(); };
 $('pause').onclick = () => mode === 'pause' ? pause(false) : pause(true);
-$('snd').onclick = () => { S.sound = !S.sound; $('snd').style.opacity = S.sound ? 1 : .45; save(); if (S.sound) beep(700, .08); };
+// Ses düğmesi sırayla: müzik + efekt → yalnız efekt → hepsi kapalı
+$('snd').onclick = () => {
+  if (S.music && S.sound) { S.music = false; toast('🔈 Müzik kapalı, efektler açık'); }
+  else if (S.sound) { S.sound = false; toast('🔇 Tüm sesler kapalı'); }
+  else { S.sound = S.music = true; toast('🎵 Müzik ve efektler açık'); musicStart(); }
+  sndIcon(); musicVol(); save(); if (S.sound) beep(700, .08);
+};
 
 async function boot() {
   const k = window.CrazyGames && window.CrazyGames.SDK;

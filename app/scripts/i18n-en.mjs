@@ -5,7 +5,7 @@ export const EN = [
   ['aria-label="Can"', 'aria-label="Lives"'],
   ['<small>Puan</small>', '<small>Score</small>'],
   ['<small>Cüzdan</small>', '<small>Wallet</small>'],
-  ['aria-label="Sesi aç/kapat"', 'aria-label="Sound on/off"'],
+  ['aria-label="Müzik ve ses"', 'aria-label="Music and sound"'],
   ['aria-label="Duraklat"', 'aria-label="Pause"'],
   ['<span>Rekor <b id="mBest">', '<span>Best <b id="mBest">'],
   ['>Sv. 1<', '>Lv. 1<', 3],
@@ -220,6 +220,9 @@ export const EN = [
   ["'⏱ ' + Math.ceil(timeLeft) + ' sn' : 'Seviye ' + level()", "'⏱ ' + Math.ceil(timeLeft) + ' s' : 'Level ' + level()"],
   ['label(`Hedef ${Math.min(score, c.goal)}/${c.goal}`', 'label(`Goal ${Math.min(score, c.goal)}/${c.goal}`'],
   ["label('⭐ ALTIN YAĞMURU ⭐'", "label('⭐ GOLD RUSH ⭐'"],
+  ["toast('🔈 Müzik kapalı, efektler açık')", "toast('🔈 Music off, sound effects on')"],
+  ["toast('🔇 Tüm sesler kapalı')", "toast('🔇 All sound off')"],
+  ["toast('🎵 Müzik ve efektler açık')", "toast('🎵 Music and sound effects on')"],
   ['`+${run.earned * 2} coin (2 kat!) · XP alındı`', '`+${run.earned * 2} coins (doubled!) · XP added`'],
   ['toast(`📺 +${run.earned} coin`)', 'toast(`📺 +${run.earned} coins`)'],
 ];
