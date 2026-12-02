@@ -401,7 +401,7 @@ let pw = {}, rushNext = 0, rushEnd = 0, contT = 0, toastQ = [], toastT = 0, hint
 let wRot = 0, wAnim = null;
 
 function fresh() {
-  return { v: 3, best: 0, best60: 0, sound: true, wallet: 0, xp: 0, gm: 'classic', owned: { b: ['hasir'], t: ['gece'] }, sel: { b: 'hasir', t: 'gece' },
+  return { v: 3, ts: 0, best: 0, best60: 0, sound: true, wallet: 0, xp: 0, gm: 'classic', owned: { b: ['hasir'], t: ['gece'] }, sel: { b: 'hasir', t: 'gece' },
     pets: [], pet: '', boosts: { shield: 0, magnet: 0, life: 0 }, useB: { shield: true, magnet: true, life: true },
     daily: { last: '', streak: 0 }, dm: { day: '', list: [], bonus: false }, ach: {}, wheel: { next: 0 },
     ch: { day: '', done: false }, wk: { week: '', stars: 0, got: [] }, hist: { classic: [], time: [], ch: [] },
@@ -418,9 +418,51 @@ function merge(d) {
   o.pets = Array.isArray(d.pets) ? d.pets : [];
   if (!['classic', 'time', 'ch'].includes(o.gm)) o.gm = 'classic';
   for (const k of ['best', 'best60', 'wallet', 'xp']) o[k] = d[k] | 0;
+  o.ts = +d.ts || 0;
   return o;
 }
-const save = () => { try { localStorage.setItem('coinYakala', JSON.stringify(S)); } catch (e) {} };
+/* Kayıt: tarayıcı hafızası + artifact'ın kişiye özel kalıcı deposu (hangisi yeniyse o kullanılır) */
+const cloud = { ref: null, busy: false, dirty: false, timer: 0 };
+function save() {
+  if (!S) return;
+  S.ts = Date.now();
+  try { localStorage.setItem('coinYakala', JSON.stringify(S)); } catch (e) {}
+  if (cloud.ref) { clearTimeout(cloud.timer); cloud.timer = setTimeout(cloudPush, 1200); }
+}
+async function cloudPush() {
+  if (!cloud.ref) return;
+  if (cloud.busy) { cloud.dirty = true; return; }
+  cloud.busy = true; cloud.dirty = false;
+  try { await cloud.ref.set({ ts: S.ts, json: JSON.stringify(S) }); }
+  catch (e) { if (e && (e.code === 'invalid_argument' || e.code === 'revoked' || e.code === 'not_granted')) cloud.ref = null; }
+  cloud.busy = false;
+  if (cloud.dirty) cloudPush();
+}
+async function cloudInit() {
+  try {
+    if (!window.claude || !window.claude.use) return;
+    const [db, user] = await Promise.all([window.claude.use('db'), window.claude.use('user')]);
+    const uid = db && user ? await user.id() : null;
+    if (!uid) return;
+    const ref = db.doc('data/users/' + uid + '/save');
+    const snap = await Promise.race([ref.get(), new Promise((_, rej) => setTimeout(() => rej({ code: 'timeout' }), 10000))]);
+    cloud.ref = ref;
+    const d = snap.exists ? snap.data() : null;
+    if (d && typeof d.json === 'string' && (d.ts || 0) > (S.ts || 0) && mode !== 'play' && mode !== 'cont') {
+      let parsed = null; try { parsed = JSON.parse(d.json); } catch (e) {}
+      if (parsed) {
+        S = merge(parsed); ensureDM(); ensureWeek(); ensureCh();
+        try { localStorage.setItem('coinYakala', JSON.stringify(S)); } catch (e) {}
+        $('snd').style.opacity = S.sound ? 1 : .45;
+        const open = OVS.find(o => !$(o).hidden);
+        show(open === 'daily' && !dailyState().can ? 'menu' : open || 'menu');
+        return;
+      }
+    }
+    if ((S.ts || 0) > ((d && d.ts) || 0)) cloudPush();
+  } catch (e) {}
+}
+addEventListener('pagehide', () => { if (cloud.ref && S) { clearTimeout(cloud.timer); cloudPush(); } });
 window.claude?.hot?.snapshot?.(() => S);
 
 const basket = () => BASKETS.find(b => b.id === S.sel.b) || BASKETS[0];
@@ -444,6 +486,7 @@ function startApp(d) {
   checkAch(true);
   show(dailyState().can ? 'daily' : 'menu');
   requestAnimationFrame(loop);
+  cloudInit();
 }
 
 /* ---------- daily systems ---------- */
