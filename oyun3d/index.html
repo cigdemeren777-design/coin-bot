@@ -106,6 +106,21 @@
   .utext button, .ub button { font: bold 12px system-ui; padding: 7px 8px; border-radius: 8px; border: 2px solid #ffd040; background: #2e7d32; color: #fff; cursor: pointer; }
   .ub { display: flex; gap: 3px; flex: none; } .uex { display: flex; flex-wrap: wrap; gap: 4px; justify-content: center; } .uex span { font-size: 12px; padding: 3px 7px; border-radius: 10px; background: rgba(255,255,255,.1); cursor: pointer; }
   #craft select { font: 13px system-ui; padding: 4px; border-radius: 6px; background: #222; color: #fff; border: 1px solid #aaa; } .row2 label { font-size: 13px; }
+  #avWrap { position: absolute; left: max(14px, 6vw); top: 50%; transform: translateY(-50%); cursor: pointer; text-align: center; z-index: 2; }
+  #avWrap canvas, #pfPrev canvas { width: 170px; height: 240px; display: block; margin: 0 auto; }
+  #avName { display: inline-block; padding: 6px 14px; background: rgba(0,0,0,.6); border: 2px solid #ffd040; border-radius: 12px; font: bold 17px system-ui; max-width: 190px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #avHint { font-size: 12px; color: #ffd040; text-shadow: 0 1px 2px #000; margin-top: 2px; }
+  #profile { overflow-y: auto; justify-content: flex-start; }
+  #profile .pfbox { display: flex; gap: 16px; align-items: flex-start; justify-content: center; flex-wrap: wrap; max-width: 760px; }
+  #pfPrev { background: rgba(255,255,255,.06); border-radius: 14px; padding: 6px; }
+  #pfOpts { text-align: left; max-width: 420px; }
+  #pName { width: 100%; box-sizing: border-box; padding: 10px; font: bold 18px system-ui; border-radius: 10px; border: 2px solid #ffd040; background: rgba(0,0,0,.5); color: #fff; -webkit-user-select: text; user-select: text; touch-action: manipulation; }
+  .pfrow { margin: 8px 0; } .pfrow b { display: block; font-size: 13px; color: #ffd040; margin-bottom: 3px; }
+  .sw { display: inline-block; width: 30px; height: 30px; border-radius: 8px; border: 3px solid rgba(255,255,255,.25); margin: 2px; cursor: pointer; vertical-align: middle; font-size: 18px; line-height: 26px; text-align: center; background: #333; }
+  .sw.on { border-color: #ffd040; box-shadow: 0 0 8px #ffd040; }
+  @media (max-width: 760px) and (min-height: 501px) { #avWrap { position: static; transform: none; margin-bottom: 4px; } #avWrap canvas { width: 104px; height: 146px; } #avName { font-size: 15px; } }
+  #avHint { max-width: 180px; margin-left: auto; margin-right: auto; }
+  @media (max-height: 500px) { #menu { padding-left: 160px; overflow-y: auto; justify-content: safe center; } #menu h1 { font-size: min(34px, 6vw); } #howto { padding: 6px 12px; margin: 4px 0; } #howto p { font-size: 12px; margin: 2px 0; } #avWrap { left: max(8px, env(safe-area-inset-left)); } #avWrap canvas { width: 110px; height: 156px; } #avName { font-size: 14px; max-width: 140px; } #avHint { max-width: 140px; font-size: 11px; } #pfPrev canvas { width: 120px; height: 170px; } }
   @media (max-width: 500px) {
     #bars { width: 158px; }
     #day { font-size: 12px; max-width: 168px; } #day b { font-size: 15px; }
@@ -183,9 +198,15 @@
 <div id="sleepfade"></div>
 
 <div id="menu" class="screen">
+  <div id="avWrap" title="Karakterini düzenle"><div id="avName"></div><canvas id="avCv" width="340" height="480"></canvas><div id="avHint">✏️ Dokun: adını ve kıyafetini değiştir</div></div>
   <h1>⛏️ HAYATTA KAL 3D 🌙</h1>
   <div class="box" id="howto"></div>
   <div id="menubtns"></div>
+</div>
+<div id="profile" class="screen hidden">
+  <h1 style="font-size:min(32px,8vw)">👤 Karakterin</h1>
+  <div class="pfbox"><div id="pfPrev"></div><div id="pfOpts"></div></div>
+  <button class="btn" id="pfOk">✅ Kaydet</button>
 </div>
 <div id="pause" class="screen hidden">
   <h1>⏸️ Duraklatıldı</h1>
@@ -2930,7 +2951,7 @@ const mates = () => { const l = []; for (const m of net.mates.values()) if (m.x 
 function netSend(m, except) { for (const [id, c] of net.links) if (id !== except && c.open) { try { c.send(m); } catch (e) {} } }
 // tek bir oyuncuya gönder (misafirler birbirine dünyanın sahibi üzerinden ulaşır)
 function sendTo(id, m) { if (net.role === 'host') { const c = net.links.get(id); if (c && c.open) { try { c.send(m); } catch (e) {} } } else { m.to = id; netSend(m); } }
-const RELAY = new Set(['p', 'b', 'bb', 'shot', 'prime', 'boom', 'chest', 'dead', 'umsg']);
+const RELAY = new Set(['me', 'p', 'b', 'bb', 'shot', 'prime', 'boom', 'chest', 'dead', 'umsg']);
 const MATE_COLORS = [0x2f6fd0, 0xd0402f, 0x2fa04a, 0xc08a1a, 0x8a3fc0, 0x1aa0a0, 0xd05fa0, 0x606060];
 function inviteLink() { return location.origin + location.pathname + '?katil=' + net.code; }
 function loadPeerLib() {
@@ -3078,7 +3099,20 @@ function onNetData(m, c) {
   const from = m.from || 'host';
   switch (m.t) {
     case 'init': if (net.role === 'guest') startGuest(m); break;
-    case 'left': removeMate(m.id); updateHUD(true); showMsg(`👥 Bir oyuncu ayrıldı. (${net.mates.size + 1} kişi)`); break;
+    case 'me': {
+      if (from === net.peer?.id) break;
+      let mt = net.mates.get(from);
+      if (!mt) { mt = { id: from, n: net.mates.size + 1 }; net.mates.set(from, mt); }
+      const nm = cleanName(m.name) || mt.name, lk = cleanLook(m.look), key = nm + JSON.stringify(lk);
+      if (mt.meKey !== key) {
+        if (!mt.name && nm) showMsg(`👋 ${nm} oyunda!`);
+        mt.meKey = key; mt.name = nm; mt.look = lk;
+        if (mt.avatar) { const p = mt.avatar.position.clone(); scene.remove(mt.avatar); mt.avatar = buildMate(mt.n, mt.id === 'host', mt.look, mt.name); mt.avatar.position.copy(p); }
+      }
+      break;
+    }
+    case 'left': { const lm = net.mates.get(m.id); if (lm && lm.name) { removeMate(m.id); updateHUD(true); showMsg(`👋 ${lm.name} ayrıldı. (${net.mates.size + 1} kişi)`); break; } }
+      removeMate(m.id); updateHUD(true); showMsg(`👥 Bir oyuncu ayrıldı. (${net.mates.size + 1} kişi)`); break;
     case 'p': {
       if (from === net.peer?.id) break;
       let mt = net.mates.get(from);
@@ -3143,8 +3177,8 @@ function onNetClose(c) {
     if (state === 'menu') joinStatus('⚠️ Bağlantı kapandı.');
     else showMsg('⚠️ Arkadaşınla bağlantı koptu. Tek başına devam ediyorsun.');
   } else if (net.role === 'host') {
-    removeMate(id); netSend({ t: 'left', id });
-    showMsg(`👥 Bir oyuncu ayrıldı. (${net.links.size + 1} kişi)`); renderInvite();
+    const nm = net.mates.get(id)?.name; removeMate(id); netSend({ t: 'left', id });
+    showMsg(`👋 ${nm || 'Bir oyuncu'} ayrıldı. (${net.links.size + 1} kişi)`); renderInvite();
   }
   updateHUD(true);
 }
@@ -3249,7 +3283,7 @@ function voiceUpdate(dt) {
   if (!netOn()) { if (vc.calls.size || vc.on) { voiceStop(); updateHUD(true); } return; }
   for (const [k, mt] of net.mates) {
     if (!vc.on && !mt.mic) { if (vc.calls.has(k)) voiceDrop(k); continue; }
-    const p = vc.pend.get(k); if (p && performance.now() - p > 12000 && !vc.audios.has(k)) voiceDrop(k);
+    const p = vc.pend.get(k); if (p && mt.mic && performance.now() - p > 12000 && !vc.audios.has(k)) voiceDrop(k);
     if (!vc.calls.has(k) && voiceIsCaller(k)) voiceCall(k);
   }
 }
@@ -3277,24 +3311,115 @@ function netTick(dt) {
     netSend(m);
   }
   if (net.role === 'host') { net.entT -= dt; if (net.entT <= 0) { net.entT = 0.1; sendEnts(); } }
+  net.meT = (net.meT || 0) - dt; if (net.meT <= 0) { net.meT = 3; sendMe(); }
 }
+
+// ---------- Oyuncu profili: ad ve kıyafet (ana ekranda görünür, oyunda arkadaşlara gider) ----------
+const LOOK = {
+  shirt: [0x2f6fd0, 0xd0402f, 0x2fa04a, 0xc08a1a, 0x8a3fc0, 0x1aa0a0, 0xd05fa0, 0x606060, 0xf0f0f0, 0x202020],
+  pants: [0x34405a, 0x222222, 0x5a3a20, 0x2a5a2a, 0x7a7a80, 0x1e2a6a, 0x8a2a2a],
+  hair: [0x4a2f1a, 0x1a1410, 0xd8b048, 0xa04a1a, 0xe0e0e0, 0x6a3fa0, 0x2a6ad0],
+  skin: [0xf2cfa8, 0xe8b88a, 0xc08a5a, 0x8a5a3a, 0x5a3a24],
+};
+const HATS = [['none', '🚫', 'Yok'], ['cap', '🧢', 'Şapka'], ['crown', '👑', 'Taç'], ['cowboy', '🤠', 'Kovboy'], ['helmet', '⛑️', 'Kask'], ['beanie', '🧶', 'Bere'], ['wizard', '🧙', 'Büyücü'], ['bunny', '🐰', 'Tavşan']];
+const cleanName = t => String(t || '').replace(/[<>&"']/g, '').replace(/\s+/g, ' ').trim().slice(0, 16);
+function cleanLook(l) {
+  l = l && typeof l === 'object' ? l : {}; const o = {};
+  for (const k in LOOK) o[k] = LOOK[k].includes(l[k]) ? l[k] : LOOK[k][0];
+  o.hat = HATS.some(h => h[0] === l.hat) ? l.hat : 'none';
+  return o;
+}
+let profile = (() => { try { const d = JSON.parse(localStorage.getItem('oyuncuProfil')); if (d && cleanName(d.name)) return { name: cleanName(d.name), look: cleanLook(d.look) }; } catch (e) {}
+  return { name: 'Oyuncu' + (10 + Math.floor(Math.random() * 90)), look: cleanLook({ shirt: LOOK.shirt[Math.floor(Math.random() * 8)] }) }; })();
+const saveProfile = () => { try { localStorage.setItem('oyuncuProfil', JSON.stringify(profile)); } catch (e) {} };
+function addHat(H, m, hat, col) {
+  if (hat === 'cap') { part(H, m, 0.42, 0.12, 0.4, col, 0, 0.53, 0); part(H, m, 0.36, 0.03, 0.2, col, 0, 0.48, 0.27); }
+  else if (hat === 'crown') { part(H, m, 0.42, 0.1, 0.4, 0xf0c020, 0, 0.53, 0); for (const [x, z] of [[-0.17, -0.16], [0.17, -0.16], [-0.17, 0.16], [0.17, 0.16], [0, 0.17], [0, -0.17]]) part(H, m, 0.07, 0.1, 0.07, 0xf0c020, x, 0.62, z); part(H, m, 0.08, 0.06, 0.02, 0xe02040, 0, 0.53, 0.205, true); }
+  else if (hat === 'cowboy') { part(H, m, 0.74, 0.03, 0.7, 0x7a4a22, 0, 0.5, 0); part(H, m, 0.4, 0.18, 0.38, 0x7a4a22, 0, 0.6, 0); part(H, m, 0.41, 0.04, 0.39, 0x3a2010, 0, 0.53, 0); }
+  else if (hat === 'helmet') { part(H, m, 0.44, 0.17, 0.42, 0xf0c020, 0, 0.53, 0); part(H, m, 0.48, 0.03, 0.5, 0xf0c020, 0, 0.46, 0.03); }
+  else if (hat === 'beanie') { part(H, m, 0.42, 0.15, 0.4, col, 0, 0.53, 0); part(H, m, 0.43, 0.05, 0.41, 0xf0f0f0, 0, 0.47, 0); part(H, m, 0.1, 0.1, 0.1, 0xf0f0f0, 0, 0.66, 0); }
+  else if (hat === 'wizard') { const c = 0x5a2fa0; part(H, m, 0.6, 0.03, 0.58, c, 0, 0.5, 0); [[0.38, 0.56], [0.28, 0.68], [0.18, 0.8], [0.09, 0.9]].forEach(([w, y]) => part(H, m, w, 0.13, w, c, 0, y, 0)); part(H, m, 0.06, 0.06, 0.02, 0xffe060, 0.06, 0.62, 0.15, true); }
+  else if (hat === 'bunny') { for (const sx of [-1, 1]) { part(H, m, 0.08, 0.32, 0.05, 0xf0f0f0, sx * 0.1, 0.66, 0); part(H, m, 0.04, 0.24, 0.02, 0xf0a0b0, sx * 0.1, 0.65, 0.03); } }
+}
+function makeTag(text) {
+  const cv = document.createElement('canvas'); cv.width = 320; cv.height = 64;
+  const c = cv.getContext('2d'); c.font = 'bold 30px system-ui'; const w = Math.min(304, c.measureText(text).width + 36);
+  c.fillStyle = 'rgba(0,0,0,.55)'; if (c.roundRect) { c.beginPath(); c.roundRect(160 - w / 2, 8, w, 48, 14); c.fill(); } else c.fillRect(160 - w / 2, 8, w, 48);
+  c.fillStyle = '#fff'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(text, 160, 33, 290);
+  const t = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(cv), depthTest: false, transparent: true }));
+  t.scale.set(1.6, 0.32, 1); t.renderOrder = 998; return t;
+}
+// insan modeli: gövde +z'ye bakar
+function avatarBody(look) {
+  const body = new THREE.Group(), mats = [], a = {};
+  const H = humanoid(body, mats, a, { skin: look.skin, hair: look.hair, shirt: look.shirt, pants: look.pants, shoes: 0x222222, belt: 0x3a2a1a, collar: 0xf0f0f0, eye: 0x3a5a8a });
+  addHat(H, mats, look.hat, look.shirt);
+  a.legL = a.legs[0]; a.legR = a.legs[1];
+  return { body, a };
+}
+// ana ekrandaki karakter
+const av = { r: null, scene: null, cam: null, model: null, t: 0 };
+function avInit() {
+  if (av.r) return true;
+  try { av.r = new THREE.WebGLRenderer({ canvas: $('avCv'), antialias: true, alpha: true }); } catch (e) { return false; }
+  av.r.setPixelRatio(1); av.r.setSize(340, 480, false); av.r.toneMapping = THREE.ACESFilmicToneMapping;
+  av.scene = new THREE.Scene();
+  av.scene.add(new THREE.HemisphereLight(0xeaf2ff, 0x5a4a30, 1.6));
+  const dl = new THREE.DirectionalLight(0xfff0dd, 2.2); dl.position.set(1.5, 3, 3); av.scene.add(dl);
+  av.cam = new THREE.PerspectiveCamera(30, 340 / 480, 0.1, 20); av.cam.position.set(0, 1.25, 4.6); av.cam.lookAt(0, 1.0, 0);
+  avRebuild(); return true;
+}
+function avRebuild() {
+  if (!av.scene) return;
+  if (av.model) av.scene.remove(av.model);
+  const { body, a } = avatarBody(profile.look); av.model = body; av.model.userData = a; av.scene.add(body);
+  $('avName').textContent = profile.name;
+}
+function avRender(dt) {
+  const show = state === 'menu' && !$('menu').classList.contains('hidden') || !$('profile').classList.contains('hidden');
+  if (!show || !avInit()) return;
+  av.t += dt; const a = av.model.userData;
+  av.model.rotation.y = Math.sin(av.t * 0.6) * 0.6;
+  a.armR.rotation.x = Math.sin(av.t * 1.6) * 0.15; a.armL.rotation.x = -Math.sin(av.t * 1.6) * 0.15;
+  a.head.rotation.y = Math.sin(av.t * 0.9) * 0.25;
+  if (av.wave > 0) { av.wave -= dt; a.armR.rotation.z = 2.6 + Math.sin(av.t * 14) * 0.35; } else a.armR.rotation.z = 0;
+  av.r.render(av.scene, av.cam);
+}
+function openProfile() {
+  initAudio(); SFX.click(); av.wave = 1.2;
+  $('pfPrev').appendChild($('avCv')); hide('menu'); show('profile'); renderProfile();
+}
+function renderProfile() {
+  const L = profile.look, hex = v => '#' + v.toString(16).padStart(6, '0');
+  const row = (k, title) => `<div class="pfrow"><b>${title}</b>${LOOK[k].map(v => `<span class="sw${L[k] === v ? ' on' : ''}" data-k="${k}" data-v="${v}" style="background:${hex(v)}"></span>`).join('')}</div>`;
+  $('pfOpts').innerHTML = `<div class="pfrow"><b>✏️ Adın (oyunda başının üstünde görünür)</b><input id="pName" maxlength="16" autocomplete="off" value="${profile.name}"></div>`
+    + row('shirt', '👕 Tişört') + row('pants', '👖 Pantolon') + row('hair', '💇 Saç') + row('skin', '🙂 Ten')
+    + `<div class="pfrow"><b>🎩 Şapka</b>${HATS.map(([k, ic, n]) => `<span class="sw${L.hat === k ? ' on' : ''}" data-k="hat" data-v="${k}" title="${n}">${ic}</span>`).join('')}</div>`;
+  $('pfOpts').querySelectorAll('.sw').forEach(el => el.onclick = () => { const k = el.dataset.k; L[k] = k === 'hat' ? el.dataset.v : +el.dataset.v; SFX.click(); avRebuild(); renderProfile(); });
+  const inp = $('pName'); inp.oninput = () => { const n = cleanName(inp.value); if (n) { profile.name = n; $('avName').textContent = n; } };
+  inp.onkeydown = e => { if (e.key === 'Enter') closeProfile(); };
+}
+function closeProfile() {
+  profile.name = cleanName($('pName')?.value) || profile.name; saveProfile(); avRebuild();
+  $('avWrap').insertBefore($('avCv'), $('avHint')); hide('profile'); show('menu'); SFX.craft(); av.wave = 1.2;
+  if (netOn()) sendMe();
+}
+$('avWrap').onclick = openProfile;
+$('pfOk').onclick = closeProfile;
+function sendMe() { netSend({ t: 'me', name: profile.name, look: profile.look }); }
 // arkadaşın karakteri
-function buildMate(n, isHost) {
-  const g = new THREE.Group(), mats = [], a = {};
-  const body = new THREE.Group(); body.rotation.y = Math.PI; g.add(body); // model +z'ye bakar, oyuncu -z'ye
-  humanoid(body, mats, a, { skin: 0xe8b88a, hair: 0x4a2f1a, shirt: MATE_COLORS[(n - 1) % MATE_COLORS.length], pants: 0x34405a, shoes: 0x222222, belt: 0x3a2a1a, collar: 0xf0f0f0, eye: 0x3a5a8a });
-  a.legL = a.legs[0]; a.legR = a.legs[1]; a.mirror = true;
-  const cv = document.createElement('canvas'); cv.width = 256; cv.height = 64;
-  const c = cv.getContext('2d'); c.fillStyle = 'rgba(0,0,0,.55)'; if (c.roundRect) { c.beginPath(); c.roundRect(8, 8, 240, 48, 14); c.fill(); } else c.fillRect(8, 8, 240, 48);
-  c.font = 'bold 30px system-ui'; c.fillStyle = '#fff'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(isHost ? '👑 Kurucu' : `👥 Oyuncu ${n + 1}`, 128, 33);
-  const tag = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(cv), depthTest: false, transparent: true }));
-  tag.scale.set(1.3, 0.33, 1); tag.position.y = 2.2; tag.renderOrder = 998; g.add(tag);
+function buildMate(n, isHost, look, name) {
+  const g = new THREE.Group();
+  const { body, a } = avatarBody(look || cleanLook({ shirt: MATE_COLORS[(n - 1) % MATE_COLORS.length], hair: 0x4a2f1a, skin: 0xe8b88a }));
+  body.rotation.y = Math.PI; g.add(body); // model +z'ye bakar, oyuncu -z'ye
+  a.mirror = true;
+  const tag = makeTag((isHost ? '👑 ' : '') + (name || (isHost ? 'Kurucu' : `Oyuncu ${n + 1}`))); tag.position.y = 2.25 + (look && look.hat === 'wizard' ? 0.25 : 0); g.add(tag);
   g.userData = a; g.visible = false; scene.add(g);
   return g;
 }
 function updateMate(dt) { if (netOn()) for (const m of mates()) updateOneMate(m, dt); }
 function updateOneMate(m, dt) {
-  if (!m.avatar) { m.avatar = buildMate(m.n, m.id === 'host'); m.avatar.position.set(m.x, m.y, m.z); }
+  if (!m.avatar) { m.avatar = buildMate(m.n, m.id === 'host', m.look, m.name); m.avatar.position.set(m.x, m.y, m.z); }
   const g = m.avatar, a = g.userData, k = Math.min(1, dt * 12);
   g.visible = true;
   const ox = g.position.x, oz = g.position.z;
@@ -3495,6 +3620,7 @@ function loop(now) {
     camera.lookAt(0, 18, 0);
     updateClouds(now / 1000, 0, 0);
   }
+  avRender(dt);
   renderer.clear(); renderer.render(scene, camera);
   if (player && state !== 'menu' && held.visible) { fpCamera.aspect = camera.aspect; fpCamera.updateProjectionMatrix(); renderer.clearDepth(); renderer.render(fpScene, fpCamera); }
   requestAnimationFrame(loop);
@@ -4506,7 +4632,7 @@ function ustaLoad(list) {
   }
 }
 
-window.G = { vc, toggleMic, toggleSpk, get state() { return state; }, get player() { return player; }, get inv() { return inv; }, get ents() { return ents; },
+window.G = { vc, toggleMic, toggleSpk, get profile() { return profile; }, openProfile, closeProfile, get state() { return state; }, get player() { return player; }, get inv() { return inv; }, get ents() { return ents; },
   get clock() { return clock; }, set clock(v) { clock = v; }, get day() { return day; }, set selected(v) { selected = v; },
   renderer, scene, camera, update,
   net, netOn, mates, openInvite, joinGame, usta: { parseOrder, buildJob, ustaCommand, placeEgg, openUsta, renderUsta, UBUILD, GEN, nearBuilder, get fast() { return ustaSpeed === 'hizli'; }, set fast(v) { ustaSpeed = v ? 'hizli' : 'normal'; }, get speed() { return ustaSpeed; }, set speed(v) { ustaSpeed = v; } },
