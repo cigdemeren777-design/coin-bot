@@ -2,11 +2,14 @@
 <html lang="tr">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
 <title>Hayatta Kal!</title>
 <style>
-  html, body { margin: 0; padding: 0; overflow: hidden; background: #111; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; }
-  canvas { display: block; cursor: crosshair; }
+  html, body { margin: 0; padding: 0; overflow: hidden; background: #111; font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+               touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; overscroll-behavior: none; }
+  canvas { display: block; cursor: crosshair; touch-action: none; }
 </style>
 </head>
 <body>
@@ -14,15 +17,30 @@
 <script>
 // =====================================================
 //  HAYATTA KAL! - Basit bir survival oyunu
-//  Hareket: WASD / Yön tuşları   Vur/Topla: Sol tık veya Boşluk
-//  1: Duvar  2: Kamp Ateşi  3: Kılıç  4: Balta  F: Ye  P: Duraklat
+//  Hareket: WASD / Yön tuşları     Vur/Topla: Sol tık veya Boşluk
+//  1: Duvar  2: Kapı  3: Kamp Ateşi  4: Sandık  5: Kılıç  6: Balta
+//  E: Etkileşim (sandık aç / et pişir)   F: Ye   P: Duraklat   M: Ses   K: Kaydet
+//  Telefonda: sol alt joystick, ⚔️ vur, ✋ etkileşim
 // =====================================================
 
 const canvas = document.getElementById('c');
 const ctx = canvas.getContext('2d');
 let VW = 0, VH = 0;
-function resize() { VW = canvas.width = innerWidth; VH = canvas.height = innerHeight; }
+function resize() {
+  const dpr = Math.min(2, window.devicePixelRatio || 1);
+  VW = innerWidth; VH = innerHeight;
+  canvas.width = VW * dpr; canvas.height = VH * dpr;
+  canvas.style.width = VW + 'px'; canvas.style.height = VH + 'px';
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+}
 addEventListener('resize', resize); resize();
+
+if (!CanvasRenderingContext2D.prototype.roundRect) {
+  CanvasRenderingContext2D.prototype.roundRect = function (x, y, w, h, r) {
+    this.moveTo(x + r, y); this.arcTo(x + w, y, x + w, y + h, r); this.arcTo(x + w, y + h, x, y + h, r);
+    this.arcTo(x, y + h, x, y, r); this.arcTo(x, y, x + w, y, r); this.closePath();
+  };
+}
 
 // ---------- Ayarlar ----------
 const WORLD = 3000;
@@ -30,58 +48,198 @@ const TILE = 40;
 const DAY_LEN = 80;     // gündüz süresi (sn)
 const NIGHT_LEN = 50;   // gece süresi (sn)
 const CYCLE = DAY_LEN + NIGHT_LEN;
+const CAP = 30;         // çantada her eşyadan en fazla
+const SAVE_KEY = 'hayattaKalKayit';
 
 const RECIPES = {
-  wall:  { name: 'Duvar',      wood: 5, stone: 0, key: '1' },
-  fire:  { name: 'Kamp Ateşi', wood: 3, stone: 2, key: '2' },
-  sword: { name: 'Kılıç',      wood: 5, stone: 5, key: '3' },
-  axe:   { name: 'Balta',      wood: 3, stone: 3, key: '4' },
+  wall:  { name: 'Duvar',  wood: 5, stone: 0, icon: '🧱', build: true },
+  door:  { name: 'Kapı',   wood: 6, stone: 0, icon: '🚪', build: true },
+  fire:  { name: 'Ateş',   wood: 3, stone: 2, icon: '🔥', build: true },
+  chest: { name: 'Sandık', wood: 8, stone: 0, icon: '📦', build: true },
+  sword: { name: 'Kılıç',  wood: 5, stone: 5, icon: '🗡️' },
+  axe:   { name: 'Balta',  wood: 3, stone: 3, icon: '🪓' },
 };
+const HOTBAR = ['wall', 'door', 'fire', 'chest', 'sword', 'axe'];
+const ITEMS = {
+  wood:   { icon: '🪵', name: 'Odun' },
+  stone:  { icon: '🪨', name: 'Taş' },
+  berry:  { icon: '🫐', name: 'Meyve' },
+  meat:   { icon: '🥩', name: 'Çiğ Et' },
+  cooked: { icon: '🍖', name: 'Pişmiş Et' },
+};
+const STRUCT_HP = { wall: 100, door: 120, fire: 1, chest: 80 };
+const ANIMAL_TARGET = { rabbit: 28, boar: 12 };
 
 // ---------- Oyun durumu ----------
 let state = 'menu'; // menu | play | pause | over
-let player, inv, resources, structures, monsters, particles, floats, grass;
-let clock, day, buildMode, spawnTimer, message, messageTime;
+let player, inv, resources, structures, monsters, animals, particles, floats, grass;
+let clock, day, buildMode, spawnTimer, animalTimer, saveTimer, message, messageTime, savedIcon;
+let chestOpen = null;
 let best = +localStorage.getItem('hayattaKalRekor') || 0;
 
 const keys = {};
 const mouse = { x: 0, y: 0, down: false };
 const cam = { x: 0, y: 0 };
+const isTouchDevice = ('ontouchstart' in window) || navigator.maxTouchPoints > 0;
+let touchMode = false;
+const joy = { id: null, bx: 0, by: 0, x: 0, y: 0, dx: 0, dy: 0 };
+let attackTouchId = null;
 
 function rand(a, b) { return a + Math.random() * (b - a); }
 function dist(a, b) { return Math.hypot(a.x - b.x, a.y - b.y); }
 function clamp(v, a, b) { return Math.max(a, Math.min(b, v)); }
+function center(s) { return { x: s.x + TILE / 2, y: s.y + TILE / 2 }; }
 
-function newGame() {
+// =====================================================
+//  SES (Web Audio ile üretilen efektler, dosya gerekmez)
+// =====================================================
+let actx = null, noiseBuf = null;
+let muted = localStorage.getItem('hayattaKalSes') === '0';
+function initAudio() {
+  if (!actx) { try { actx = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { return; } }
+  if (actx.state === 'suspended') actx.resume();
+}
+function tone(freq, dur, type = 'square', vol = 0.15, slide = 0, delay = 0) {
+  if (!actx || muted) return;
+  const t = actx.currentTime + delay;
+  const o = actx.createOscillator(), g = actx.createGain();
+  o.type = type; o.frequency.setValueAtTime(freq, t);
+  if (slide) o.frequency.exponentialRampToValueAtTime(Math.max(20, freq + slide), t + dur);
+  g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+  o.connect(g); g.connect(actx.destination);
+  o.start(t); o.stop(t + dur + 0.02);
+}
+function noise(dur, vol = 0.2, freq = 1000, delay = 0, type = 'lowpass') {
+  if (!actx || muted) return;
+  if (!noiseBuf) {
+    noiseBuf = actx.createBuffer(1, actx.sampleRate, actx.sampleRate);
+    const d = noiseBuf.getChannelData(0);
+    for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+  }
+  const t = actx.currentTime + delay;
+  const s = actx.createBufferSource(); s.buffer = noiseBuf;
+  const f = actx.createBiquadFilter(); f.type = type; f.frequency.value = freq;
+  const g = actx.createGain(); g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+  s.connect(f); f.connect(g); g.connect(actx.destination);
+  s.start(t, Math.random() * 0.5); s.stop(t + dur + 0.02);
+}
+const SFX = {
+  wood()    { noise(0.12, 0.35, 600); tone(140, 0.1, 'triangle', 0.25, -60); },
+  stone()   { noise(0.08, 0.25, 3000, 0, 'highpass'); tone(900, 0.06, 'square', 0.05, -300); },
+  berry()   { tone(600, 0.08, 'sine', 0.2, 400); },
+  swing()   { noise(0.08, 0.07, 2500, 0, 'bandpass'); },
+  hit()     { tone(200, 0.12, 'sawtooth', 0.15, -120); noise(0.1, 0.2, 800); },
+  hurt()    { tone(300, 0.25, 'sawtooth', 0.2, -200); },
+  mdie()    { tone(400, 0.4, 'sawtooth', 0.15, -350); noise(0.3, 0.15, 500); },
+  groan()   { tone(85, 0.6, 'sawtooth', 0.06, 25); },
+  build()   { noise(0.06, 0.3, 500); tone(220, 0.08, 'square', 0.1); tone(330, 0.1, 'square', 0.1, 0, 0.08); },
+  craft()   { [523, 659, 784].forEach((f, i) => tone(f, 0.15, 'triangle', 0.15, 0, i * 0.09)); },
+  eat()     { noise(0.06, 0.25, 1500); noise(0.06, 0.25, 1500, 0.13); noise(0.06, 0.2, 1500, 0.26); },
+  cook()    { noise(0.6, 0.12, 4000, 0, 'highpass'); tone(500, 0.2, 'sine', 0.1, 300, 0.45); },
+  night()   { tone(110, 1.6, 'sine', 0.25, -40); tone(165, 1.6, 'sine', 0.15, -60, 0.25); },
+  morning() { [523, 659, 784, 1047].forEach((f, i) => tone(f, 0.3, 'sine', 0.15, 0, i * 0.12)); },
+  death()   { [400, 300, 200, 100].forEach((f, i) => tone(f, 0.35, 'square', 0.13, -30, i * 0.25)); },
+  rabbit()  { tone(900, 0.1, 'sine', 0.12, -500); },
+  boar()    { tone(120, 0.3, 'sawtooth', 0.18, 70); },
+  deny()    { tone(150, 0.15, 'square', 0.08); },
+  click()   { tone(700, 0.04, 'square', 0.06); },
+  save()    { tone(880, 0.08, 'sine', 0.1); tone(1320, 0.1, 'sine', 0.1, 0, 0.08); },
+  crackle() { noise(0.03, 0.06, 3000, 0, 'highpass'); },
+  door()    { tone(260, 0.12, 'triangle', 0.08, 60); },
+};
+function toggleMute() {
+  muted = !muted; localStorage.setItem('hayattaKalSes', muted ? '0' : '1');
+  if (!muted) { initAudio(); SFX.click(); }
+  showMsg(muted ? '🔇 Ses kapalı' : '🔊 Ses açık');
+}
+
+// =====================================================
+//  OYUN KURULUMU, KAYDETME / YÜKLEME
+// =====================================================
+function makeAnimal(kind, x, y, hp) {
+  const k = kind === 'rabbit' ? { r: 10, maxHp: 15, wander: 55, run: 150 } : { r: 17, maxHp: 50, wander: 40, run: 160 };
+  return { kind, x, y, r: k.r, hp: hp ?? k.maxHp, maxHp: k.maxHp, wander: k.wander, run: k.run,
+           vx: 0, vy: 0, timer: rand(0, 3), scared: 0, angry: 0, atk: 0, hurt: 0, face: 1, walk: 0, moving: false };
+}
+function spawnAnimal(kind, far) {
+  for (let t = 0; t < 60; t++) {
+    const x = rand(60, WORLD - 60), y = rand(60, WORLD - 60);
+    const dp = Math.hypot(x - player.x, y - player.y);
+    if (far ? dp < 650 : dp < 160) continue;
+    if (resources.some(o => o.hp > 0 && o.type !== 'bush' && Math.hypot(o.x - x, o.y - y) < o.r + 22)) continue;
+    if (structures.some(s => s.type !== 'fire' && circleRect({ x, y, r: 22 }, s.x, s.y))) continue;
+    animals.push(makeAnimal(kind, x, y));
+    return;
+  }
+}
+
+function newGame(data) {
   player = { x: WORLD / 2, y: WORLD / 2, r: 16, speed: 190, hp: 100, hunger: 100,
              dir: { x: 1, y: 0 }, atkCd: 0, swing: 0, hurt: 0, sword: false, axe: false, walk: 0 };
-  inv = { wood: 0, stone: 0, berry: 0 };
-  resources = []; structures = []; monsters = []; particles = []; floats = [];
-  clock = 0; day = 1; buildMode = null; spawnTimer = 0;
-  message = ''; messageTime = 0;
+  inv = { wood: 0, stone: 0, berry: 0, meat: 0, cooked: 0 };
+  resources = []; structures = []; monsters = []; animals = []; particles = []; floats = [];
+  clock = 0; day = 1; buildMode = null; spawnTimer = 0; animalTimer = 4; saveTimer = 15;
+  message = ''; messageTime = 0; savedIcon = 0; chestOpen = null;
 
-  // Kaynakları dünyaya dağıt
-  const place = (type, count, r, hp) => {
-    let tries = 0;
-    while (count > 0 && tries++ < 20000) {
-      const x = rand(60, WORLD - 60), y = rand(60, WORLD - 60);
-      if (Math.hypot(x - WORLD / 2, y - WORLD / 2) < 120) continue;
-      if (resources.some(o => Math.hypot(o.x - x, o.y - y) < o.r + r + 25)) continue;
-      resources.push({ type, x, y, r, hp, maxHp: hp, respawn: 0, seed: Math.random() });
-      count--;
-    }
-  };
-  place('tree', 230, 22, 5);
-  place('rock', 90, 20, 6);
-  place('bush', 70, 16, 3);
+  if (data) {
+    Object.assign(player, data.player);
+    Object.assign(inv, data.inv);
+    resources = data.resources.map(a => ({ type: a[0], x: a[1], y: a[2], r: a[3], hp: a[4], maxHp: a[5], respawn: a[6], shake: 0 }));
+    structures = data.structures.map(s => ({ ...s, flicker: Math.random() * 10, open: 0 }));
+    animals = data.animals.map(a => makeAnimal(a.kind, a.x, a.y, a.hp));
+    monsters = data.monsters.map(m => ({ ...m, r: 15, atk: 0, hurt: 0, wob: Math.random() * 10 }));
+    clock = data.clock; day = data.day;
+    showMsg(`💾 Kayıt yüklendi: ${day}. gün`);
+  } else {
+    const place = (type, count, r, hp) => {
+      let tries = 0;
+      while (count > 0 && tries++ < 20000) {
+        const x = rand(60, WORLD - 60), y = rand(60, WORLD - 60);
+        if (Math.hypot(x - WORLD / 2, y - WORLD / 2) < 120) continue;
+        if (resources.some(o => Math.hypot(o.x - x, o.y - y) < o.r + r + 25)) continue;
+        resources.push({ type, x, y, r, hp, maxHp: hp, respawn: 0, shake: 0 });
+        count--;
+      }
+    };
+    place('tree', 230, 22, 5);
+    place('rock', 90, 20, 6);
+    place('bush', 70, 16, 3);
+    for (const k in ANIMAL_TARGET) for (let i = 0; i < ANIMAL_TARGET[k]; i++) spawnAnimal(k, false);
+    showMsg('İlk gece gelmeden odun ve taş topla!');
+  }
 
-  // Çimen süsleri
   grass = [];
   for (let i = 0; i < 1800; i++) grass.push({ x: rand(0, WORLD), y: rand(0, WORLD), s: rand(2, 5), c: Math.random() < 0.5 ? '#3f8f3a' : '#57a84a' });
-
-  showMsg('İlk gece gelmeden odun ve taş topla!');
   state = 'play';
 }
+
+function hasSave() { return !!localStorage.getItem(SAVE_KEY); }
+function saveInfo() { try { return JSON.parse(localStorage.getItem(SAVE_KEY)); } catch (e) { return null; } }
+function saveGame(manual) {
+  if (state !== 'play' && state !== 'pause') return;
+  const r = Math.round;
+  const data = {
+    v: 1, clock, day,
+    player: { x: r(player.x), y: r(player.y), hp: player.hp, hunger: player.hunger, sword: player.sword, axe: player.axe },
+    inv,
+    resources: resources.map(o => [o.type, r(o.x), r(o.y), o.r, o.hp, o.maxHp, r(o.respawn)]),
+    structures: structures.map(s => ({ type: s.type, x: s.x, y: s.y, hp: s.hp, maxHp: s.maxHp, store: s.store })),
+    animals: animals.map(a => ({ kind: a.kind, x: r(a.x), y: r(a.y), hp: a.hp })),
+    monsters: monsters.map(m => ({ x: r(m.x), y: r(m.y), hp: m.hp, maxHp: m.maxHp, speed: m.speed })),
+  };
+  try { localStorage.setItem(SAVE_KEY, JSON.stringify(data)); } catch (e) { return; }
+  savedIcon = 2;
+  if (manual) { SFX.save(); showMsg('💾 Oyun kaydedildi'); }
+}
+function continueGame() {
+  const d = saveInfo();
+  if (d) { try { newGame(d); return; } catch (e) { localStorage.removeItem(SAVE_KEY); } }
+  newGame();
+}
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden && state === 'play') { saveGame(); state = 'pause'; }
+});
+addEventListener('beforeunload', () => saveGame());
 
 function showMsg(t) { message = t; messageTime = 3.5; }
 function addFloat(x, y, text, color) { floats.push({ x, y, text, color, life: 1 }); }
@@ -92,7 +250,6 @@ function burst(x, y, color, n = 8) {
 // ---------- Gece / gündüz ----------
 function isNight() { return clock >= DAY_LEN; }
 function darkness() {
-  // 0 = tam aydınlık, ~0.85 = tam karanlık, geçişler yumuşak
   const t = clock, fade = 8;
   if (t < DAY_LEN - fade) return 0;
   if (t < DAY_LEN) return 0.85 * (t - (DAY_LEN - fade)) / fade;
@@ -100,136 +257,207 @@ function darkness() {
   return 0.85 * (CYCLE - t) / fade;
 }
 
-// ---------- Girdi ----------
-addEventListener('keydown', e => {
-  const k = e.key.toLowerCase();
-  keys[k] = true;
-  if (k === ' ' || k.startsWith('arrow')) e.preventDefault();
+// =====================================================
+//  ENVANTER, SANDIKLAR, İNŞA
+// =====================================================
+function addItem(t, n) {
+  const can = Math.max(0, Math.min(n, CAP - inv[t]));
+  inv[t] += can;
+  if (can < n) showMsg(`🎒 Çantan dolu! (en fazla ${CAP} ${ITEMS[t].name.toLowerCase()}) Sandık yap.`);
+  return can;
+}
+function nearChests() { return structures.filter(s => s.type === 'chest' && dist(center(s), player) < 200); }
+function total(t) { return inv[t] + nearChests().reduce((a, c) => a + c.store[t], 0); }
+function canAfford(r) { return total('wood') >= r.wood && total('stone') >= r.stone; }
+function pay(r) {
+  for (const t of ['wood', 'stone']) {
+    let need = r[t];
+    let take = Math.min(inv[t], need); inv[t] -= take; need -= take;
+    for (const c of nearChests()) { if (need <= 0) break; take = Math.min(c.store[t], need); c.store[t] -= take; need -= take; }
+  }
+}
+function costText(r) { return `${r.wood}🪵` + (r.stone ? ` ${r.stone}🪨` : ''); }
 
-  if (state === 'menu' || state === 'over') { if (k === 'enter' || k === ' ') newGame(); return; }
-  if (k === 'p') { state = state === 'pause' ? 'play' : (state === 'play' ? 'pause' : state); return; }
-  if (state !== 'play') return;
-
-  if (k === '1') buildMode = buildMode === 'wall' ? null : 'wall';
-  if (k === '2') buildMode = buildMode === 'fire' ? null : 'fire';
-  if (k === '3') craftTool('sword');
-  if (k === '4') craftTool('axe');
-  if (k === 'f') eat();
-  if (k === 'escape') buildMode = null;
-  if (k === ' ') attack();
-});
-addEventListener('keyup', e => { keys[e.key.toLowerCase()] = false; });
-canvas.addEventListener('mousemove', e => { mouse.x = e.clientX; mouse.y = e.clientY; });
-canvas.addEventListener('contextmenu', e => { e.preventDefault(); buildMode = null; });
-canvas.addEventListener('mousedown', e => {
-  if (state === 'menu' || state === 'over') { newGame(); return; }
-  if (state !== 'play' || e.button !== 0) return;
-  if (buildMode) tryBuild(); else attack();
-});
-
-function canAfford(r) { return inv.wood >= r.wood && inv.stone >= r.stone; }
-function pay(r) { inv.wood -= r.wood; inv.stone -= r.stone; }
+function selectSlot(i) {
+  const k = HOTBAR[i];
+  if (!k) return;
+  SFX.click();
+  if (RECIPES[k].build) {
+    buildMode = buildMode === k ? null : k;
+    chestOpen = null;
+    if (buildMode && touchMode) { // telefonda önizleme karakterin önünde başlasın
+      mouse.x = player.x - cam.x + player.dir.x * 60; mouse.y = player.y - cam.y + player.dir.y * 60;
+    }
+  } else craftTool(k);
+}
 
 function craftTool(type) {
   const r = RECIPES[type];
   if (player[type]) { showMsg(`Zaten bir ${r.name.toLowerCase()} var.`); return; }
-  if (!canAfford(r)) { showMsg(`${r.name} için ${r.wood} odun, ${r.stone} taş lazım.`); return; }
-  pay(r); player[type] = true;
-  showMsg(type === 'sword' ? 'Kılıç yaptın! Canavarlara daha çok hasar verirsin.' : 'Balta yaptın! Daha hızlı toplarsın.');
+  if (!canAfford(r)) { SFX.deny(); showMsg(`${r.name} için ${r.wood} odun, ${r.stone} taş lazım.`); return; }
+  pay(r); player[type] = true; SFX.craft();
+  showMsg(type === 'sword' ? '🗡️ Kılıç yaptın! Daha çok hasar verirsin.' : '🪓 Balta yaptın! Daha hızlı toplarsın.');
 }
 
+function bestFood() { return inv.cooked > 0 ? 'cooked' : inv.berry > 0 ? 'berry' : inv.meat > 0 ? 'meat' : null; }
 function eat() {
-  if (inv.berry <= 0) { showMsg('Hiç meyven yok. Çalılardan topla!'); return; }
-  if (player.hunger >= 100) { showMsg('Karnın tok.'); return; }
-  inv.berry--; player.hunger = Math.min(100, player.hunger + 20); player.hp = Math.min(100, player.hp + 5);
-  addFloat(player.x, player.y - 30, '+20 tokluk', '#ffb347');
+  const f = bestFood();
+  if (!f) { SFX.deny(); showMsg('Yiyeceğin yok! Meyve topla ya da hayvan avla.'); return; }
+  if (player.hunger >= 99) { showMsg('Karnın tok.'); return; }
+  inv[f]--; SFX.eat();
+  if (f === 'cooked') { player.hunger = Math.min(100, player.hunger + 40); player.hp = Math.min(100, player.hp + 10); addFloat(player.x, player.y - 30, '+40 tokluk 🍖', '#ffb347'); }
+  if (f === 'berry')  { player.hunger = Math.min(100, player.hunger + 20); player.hp = Math.min(100, player.hp + 5);  addFloat(player.x, player.y - 30, '+20 tokluk 🫐', '#ffb347'); }
+  if (f === 'meat')   { player.hunger = Math.min(100, player.hunger + 10); player.hp -= 5; player.hurt = 0.2;
+                        addFloat(player.x, player.y - 30, '-5 can 🤢', '#90ff60'); showMsg('Çiğ et midene dokundu! Kamp ateşinde pişir (E).'); }
+}
+
+function nearInteract() {
+  let bestS = null, bd = Infinity;
+  for (const s of structures) {
+    if (s.type !== 'chest' && s.type !== 'fire') continue;
+    const d = dist(center(s), player);
+    if (d < (s.type === 'chest' ? 75 : 90) && d < bd) { bd = d; bestS = s; }
+  }
+  return bestS;
+}
+function interact() {
+  const s = nearInteract();
+  if (!s) { showMsg('Yakında kullanılacak bir şey yok. (Sandık veya kamp ateşine yaklaş)'); return; }
+  if (s.type === 'chest') { chestOpen = chestOpen === s ? null : s; buildMode = null; SFX.click(); return; }
+  if (inv.meat <= 0) { showMsg('Pişirecek çiğ etin yok. Hayvan avla!'); SFX.deny(); return; }
+  const n = Math.min(inv.meat, CAP - inv.cooked);
+  if (n <= 0) { showMsg('Pişmiş et için çantanda yer yok.'); return; }
+  inv.meat -= n; inv.cooked += n; SFX.cook();
+  const c = center(s); burst(c.x, c.y - 10, '#ffcc66', 12);
+  addFloat(c.x, c.y - 30, `+${n} 🍖`, '#ffcc66');
+  showMsg(`🍖 ${n} et pişirdin! F ile ye.`);
+}
+
+function chestMove(t, toChest) {
+  const c = chestOpen; if (!c) return;
+  if (toChest) { c.store[t] += inv[t]; inv[t] = 0; }
+  else { const n = Math.min(c.store[t], CAP - inv[t]); c.store[t] -= n; inv[t] += n; if (c.store[t] > 0) showMsg('🎒 Çantan dolu!'); }
+  SFX.click();
 }
 
 function mouseWorld() { return { x: mouse.x + cam.x, y: mouse.y + cam.y }; }
+function blocksPlayer(t) { return t === 'wall' || t === 'chest'; }
+function blocksCreature(t) { return t !== 'fire'; }
 
 function ghostTile() {
   const m = mouseWorld();
   const gx = Math.floor(m.x / TILE) * TILE, gy = Math.floor(m.y / TILE) * TILE;
-  const center = { x: gx + TILE / 2, y: gy + TILE / 2 };
-  let ok = dist(center, player) < 160 && gx >= 0 && gy >= 0 && gx < WORLD && gy < WORLD;
+  let ok = dist({ x: gx + TILE / 2, y: gy + TILE / 2 }, player) < 160 && gx >= 0 && gy >= 0 && gx < WORLD && gy < WORLD;
   if (ok && structures.some(s => s.x === gx && s.y === gy)) ok = false;
   if (ok && resources.some(o => o.hp > 0 && circleRect(o, gx, gy))) ok = false;
-  if (ok && buildMode === 'wall' && (circleRect(player, gx, gy) || monsters.some(mo => circleRect(mo, gx, gy)))) ok = false;
+  if (ok && blocksPlayer(buildMode) && circleRect(player, gx, gy)) ok = false;
+  if (ok && blocksCreature(buildMode) && (monsters.some(e => circleRect(e, gx, gy)) || animals.some(e => circleRect(e, gx, gy)))) ok = false;
   return { gx, gy, ok };
 }
 
 function tryBuild() {
   const r = RECIPES[buildMode];
-  if (!canAfford(r)) { showMsg(`${r.name} için ${r.wood} odun${r.stone ? ', ' + r.stone + ' taş' : ''} lazım.`); return; }
+  if (!canAfford(r)) { SFX.deny(); showMsg(`${r.name} için ${costText(r)} lazım.`); return; }
   const g = ghostTile();
-  if (!g.ok) { showMsg('Buraya inşa edemezsin.'); return; }
+  if (!g.ok) { SFX.deny(); showMsg('Buraya inşa edemezsin.'); return; }
   pay(r);
-  structures.push({ type: buildMode, x: g.gx, y: g.gy, hp: buildMode === 'wall' ? 100 : 1, maxHp: 100, flicker: Math.random() * 10 });
-  burst(g.gx + TILE / 2, g.gy + TILE / 2, buildMode === 'wall' ? '#a0703c' : '#ffa030', 10);
+  const s = { type: buildMode, x: g.gx, y: g.gy, hp: STRUCT_HP[buildMode], maxHp: STRUCT_HP[buildMode], flicker: Math.random() * 10, open: 0 };
+  if (buildMode === 'chest') s.store = { wood: 0, stone: 0, berry: 0, meat: 0, cooked: 0 };
+  structures.push(s);
+  SFX.build();
+  burst(g.gx + TILE / 2, g.gy + TILE / 2, buildMode === 'fire' ? '#ffa030' : '#a0703c', 10);
+  if (buildMode === 'door') showMsg('🚪 Kapıdan sen geçebilirsin, canavarlar geçemez!');
+  if (buildMode === 'chest') showMsg('📦 Sandığı E ile aç. Yakınındayken içindekilerle inşa edebilirsin.');
+  if (buildMode === 'fire' && !structures.some(x => x !== s && x.type === 'fire')) showMsg('🔥 Çiğ eti ateşin yanında E ile pişirebilirsin.');
   if (!canAfford(r)) buildMode = null;
+}
+
+// =====================================================
+//  SALDIRI
+// =====================================================
+function autoAim() { // telefonda en yakın hedefe otomatik dön
+  let tgt = null, bd = 95;
+  const consider = (list, extra) => { for (const o of list) { if (o.hp <= 0) continue; const d = dist(o, player) - o.r; if (d < bd + extra) { bd = d; tgt = o; } } };
+  consider(monsters, 30); if (!tgt) consider(animals, 10); if (!tgt) consider(resources, 0);
+  if (tgt) { const d = dist(tgt, player) || 1; player.dir = { x: (tgt.x - player.x) / d, y: (tgt.y - player.y) / d }; }
 }
 
 function attack() {
   if (player.atkCd > 0) return;
+  if (touchMode) autoAim();
   player.atkCd = 0.35; player.swing = 0.15;
   const reach = 42;
-  const hx = player.x + player.dir.x * 20, hy = player.y + player.dir.y * 20;
-  const hitPoint = { x: hx, y: hy };
+  const hp = { x: player.x + player.dir.x * 20, y: player.y + player.dir.y * 20 };
+  const nearest = list => { let t = null, bd = Infinity; for (const o of list) { if (o.hp <= 0) continue; const d = dist(o, hp); if (d < o.r + reach && d < bd) { bd = d; t = o; } } return t; };
+  const knock = (t, n) => { const d = dist(t, player) || 1; t.x += (t.x - player.x) / d * n; t.y += (t.y - player.y) / d * n; };
+  const dmg = player.sword ? 25 : 10;
 
-  // Önce canavarlar
-  let target = null, bestD = Infinity;
-  for (const m of monsters) {
-    const d = dist(m, hitPoint);
-    if (d < m.r + reach && d < bestD) { bestD = d; target = m; }
-  }
+  // 1) Canavarlar
+  let target = nearest(monsters);
   if (target) {
-    const dmg = player.sword ? 25 : 10;
-    target.hp -= dmg;
-    const d = dist(target, player) || 1;
-    target.x += (target.x - player.x) / d * 25; target.y += (target.y - player.y) / d * 25;
-    target.hurt = 0.15;
-    addFloat(target.x, target.y - 25, '-' + dmg, '#ff6060');
-    burst(target.x, target.y, '#7a2f8f', 6);
+    target.hp -= dmg; knock(target, 25); target.hurt = 0.15;
+    addFloat(target.x, target.y - 25, '-' + dmg, '#ff6060'); burst(target.x, target.y, '#7a2f8f', 6);
+    if (target.hp <= 0) SFX.mdie(); else SFX.hit();
     return;
   }
-
-  // Sonra kaynaklar
-  bestD = Infinity;
-  for (const o of resources) {
-    if (o.hp <= 0) continue;
-    const d = dist(o, hitPoint);
-    if (d < o.r + reach && d < bestD) { bestD = d; target = o; }
-  }
+  // 2) Hayvanlar
+  target = nearest(animals);
   if (target) {
+    target.hp -= dmg; knock(target, 15); target.hurt = 0.15;
+    addFloat(target.x, target.y - 22, '-' + dmg, '#ff9090'); burst(target.x, target.y, '#b03030', 5);
+    if (target.kind === 'rabbit') { target.scared = 4; SFX.rabbit(); } else { target.angry = 10; SFX.boar(); }
+    if (target.hp <= 0) {
+      const got = addItem('meat', target.kind === 'rabbit' ? 1 : 3);
+      if (got) addFloat(target.x, target.y - 35, `+${got} 🥩`, '#ff8080');
+      burst(target.x, target.y, '#b03030', 10);
+      if (inv.meat === got && !structures.some(s => s.type === 'fire')) showMsg('🥩 Et aldın! Kamp ateşi yap ve E ile pişir.');
+    }
+    return;
+  }
+  // 3) Kaynaklar
+  target = nearest(resources);
+  if (target) {
+    const item = target.type === 'tree' ? 'wood' : target.type === 'rock' ? 'stone' : 'berry';
     const amount = (player.axe && target.type !== 'bush') ? 2 : 1;
+    const got = addItem(item, amount);
+    if (!got) { SFX.deny(); return; }
     target.hp -= 1; target.shake = 0.15;
-    if (target.type === 'tree') { inv.wood += amount; addFloat(target.x, target.y - 30, '+' + amount + ' 🪵', '#e0b070'); burst(target.x, target.y, '#2f7a2f', 5); }
-    if (target.type === 'rock') { inv.stone += amount; addFloat(target.x, target.y - 30, '+' + amount + ' 🪨', '#ccc'); burst(target.x, target.y, '#999', 5); }
-    if (target.type === 'bush') { inv.berry += 1; addFloat(target.x, target.y - 30, '+1 🫐', '#c060ff'); burst(target.x, target.y, '#c03050', 5); }
+    addFloat(target.x, target.y - 30, `+${got} ${ITEMS[item].icon}`, item === 'wood' ? '#e0b070' : item === 'stone' ? '#ddd' : '#c060ff');
+    burst(target.x, target.y, item === 'wood' ? '#2f7a2f' : item === 'stone' ? '#999' : '#c03050', 5);
+    SFX[item === 'wood' ? 'wood' : item === 'stone' ? 'stone' : 'berry']();
     if (target.hp <= 0) target.respawn = target.type === 'bush' ? 40 : 70;
     return;
   }
-
-  // Duvar sökme (yakındaki kendi duvarına vurursan geri alırsın)
+  // 4) Kendi duvarını / kapını sökme
   for (const s of structures) {
-    if (s.type === 'wall' && circleRect({ x: hx, y: hy, r: 14 }, s.x, s.y)) {
-      s.hp -= 34; burst(s.x + TILE / 2, s.y + TILE / 2, '#a0703c', 4);
-      if (s.hp <= 0) { inv.wood += 2; addFloat(s.x + 20, s.y, '+2 🪵', '#e0b070'); }
+    if ((s.type === 'wall' || s.type === 'door') && circleRect({ x: hp.x, y: hp.y, r: 14 }, s.x, s.y)) {
+      s.hp -= 34; burst(s.x + 20, s.y + 20, '#a0703c', 4); SFX.wood();
+      if (s.hp <= 0) { const g = addItem('wood', 2); if (g) addFloat(s.x + 20, s.y, `+${g} 🪵`, '#e0b070'); }
       return;
     }
   }
+  SFX.swing();
 }
 
-// ---------- Çarpışma ----------
+function damagePlayer(n) {
+  player.hp -= n; player.hurt = 0.25;
+  addFloat(player.x, player.y - 30, '-' + n, '#ff4040');
+  SFX.hurt();
+  if (touchMode && navigator.vibrate) navigator.vibrate(60);
+}
+
+// =====================================================
+//  ÇARPIŞMA
+// =====================================================
 function circleRect(c, rx, ry) {
   const cx = clamp(c.x, rx, rx + TILE), cy = clamp(c.y, ry, ry + TILE);
   return Math.hypot(c.x - cx, c.y - cy) < c.r;
 }
 function pushOutRect(e, s) {
   const cx = clamp(e.x, s.x, s.x + TILE), cy = clamp(e.y, s.y, s.y + TILE);
-  let dx = e.x - cx, dy = e.y - cy, d = Math.hypot(dx, dy);
+  const dx = e.x - cx, dy = e.y - cy, d = Math.hypot(dx, dy);
   if (d >= e.r) return false;
-  if (d === 0) { // merkez kutunun içinde
+  if (d === 0) {
     const l = e.x - s.x, r = s.x + TILE - e.x, t = e.y - s.y, b = s.y + TILE - e.y;
     const m = Math.min(l, r, t, b);
     if (m === l) e.x = s.x - e.r; else if (m === r) e.x = s.x + TILE + e.r;
@@ -242,58 +470,124 @@ function pushOutRect(e, s) {
 function pushOutCircle(e, o) {
   const dx = e.x - o.x, dy = e.y - o.y, d = Math.hypot(dx, dy) || 0.01;
   const min = e.r + o.r * 0.7;
-  if (d < min) { e.x = o.x + dx / d * min; e.y = o.y + dy / d * min; }
+  if (d < min) { e.x = o.x + dx / d * min; e.y = o.y + dy / d * min; return true; }
+  return false;
 }
-function collideWorld(e) {
-  for (const o of resources) if (o.hp > 0 && o.type !== 'bush' && Math.abs(o.x - e.x) < 60 && Math.abs(o.y - e.y) < 60) pushOutCircle(e, o);
-  let hitWall = null;
-  for (const s of structures) if (s.type === 'wall' && Math.abs(s.x + 20 - e.x) < 60 && Math.abs(s.y + 20 - e.y) < 60) if (pushOutRect(e, s)) hitWall = s;
+function collideWorld(e, isPlayer) {
+  let hit = null;
+  for (const o of resources) if (o.hp > 0 && o.type !== 'bush' && Math.abs(o.x - e.x) < 60 && Math.abs(o.y - e.y) < 60) if (pushOutCircle(e, o)) hit = hit || true;
+  for (const s of structures) {
+    if (isPlayer ? !blocksPlayer(s.type) : !blocksCreature(s.type)) continue;
+    if (Math.abs(s.x + 20 - e.x) < 60 && Math.abs(s.y + 20 - e.y) < 60 && pushOutRect(e, s)) hit = s;
+  }
+  const bx = e.x, by = e.y;
   e.x = clamp(e.x, e.r, WORLD - e.r); e.y = clamp(e.y, e.r, WORLD - e.r);
-  return hitWall;
+  if (bx !== e.x || by !== e.y) hit = hit || true;
+  return hit;
 }
 
-// ---------- Güncelleme ----------
+// =====================================================
+//  GÜNCELLEME
+// =====================================================
 function update(dt) {
   if (messageTime > 0) messageTime -= dt;
+  if (savedIcon > 0) savedIcon -= dt;
 
   // Zaman
   const wasNight = isNight();
   clock += dt;
-  if (clock >= CYCLE) { clock -= CYCLE; day++; showMsg(`☀️ Sabah oldu! ${day}. gün`); }
-  if (!wasNight && isNight()) showMsg('🌙 Gece geldi! Canavarlara dikkat et!');
+  if (clock >= CYCLE) { clock -= CYCLE; day++; showMsg(`☀️ Sabah oldu! ${day}. gün`); SFX.morning(); saveGame(); }
+  if (!wasNight && isNight()) { showMsg('🌙 Gece geldi! Canavarlara dikkat et!'); SFX.night(); }
 
-  // Oyuncu hareketi
+  // Otomatik kayıt
+  saveTimer -= dt;
+  if (saveTimer <= 0) { saveTimer = 15; saveGame(); }
+
+  // Oyuncu hareketi (klavye + joystick)
   let mx = 0, my = 0;
   if (keys['w'] || keys['arrowup']) my -= 1;
   if (keys['s'] || keys['arrowdown']) my += 1;
   if (keys['a'] || keys['arrowleft']) mx -= 1;
   if (keys['d'] || keys['arrowright']) mx += 1;
-  const len = Math.hypot(mx, my);
+  let len = Math.hypot(mx, my);
+  if (len) { mx /= len; my /= len; }
+  if (joy.id !== null) { mx += joy.dx; my += joy.dy; }
+  len = Math.hypot(mx, my);
+  if (len > 1) { mx /= len; my /= len; len = 1; }
   const spd = player.speed * (player.hunger <= 0 ? 0.7 : 1);
-  if (len) { player.x += mx / len * spd * dt; player.y += my / len * spd * dt; player.walk += dt * 10; }
-  collideWorld(player);
+  if (len > 0.05) { player.x += mx * spd * dt; player.y += my * spd * dt; player.walk += dt * 10 * len; }
+  collideWorld(player, true);
 
-  // Fareye bak
-  const mw = mouseWorld();
-  const ddx = mw.x - player.x, ddy = mw.y - player.y, dl = Math.hypot(ddx, ddy);
-  if (dl > 5) player.dir = { x: ddx / dl, y: ddy / dl };
+  // Bakış yönü
+  if (!touchMode) {
+    const mw = mouseWorld();
+    const ddx = mw.x - player.x, ddy = mw.y - player.y, dl = Math.hypot(ddx, ddy);
+    if (dl > 5) player.dir = { x: ddx / dl, y: ddy / dl };
+  } else if (len > 0.2) player.dir = { x: mx / len, y: my / len };
 
   if (player.atkCd > 0) player.atkCd -= dt;
   if (player.swing > 0) player.swing -= dt;
   if (player.hurt > 0) player.hurt -= dt;
-  if (mouse.down && !buildMode) attack();
+  if ((mouse.down || attackTouchId !== null) && !buildMode && !chestOpen) attack();
+
+  // Sandıktan uzaklaşınca kapat
+  if (chestOpen && (dist(center(chestOpen), player) > 110 || !structures.includes(chestOpen))) chestOpen = null;
 
   // Açlık ve can
+  const before = player.hunger;
   player.hunger = Math.max(0, player.hunger - dt * 0.65);
   if (player.hunger <= 0) player.hp -= dt * 3;
-  else if (player.hunger > 50 && player.hp < 100) player.hp = Math.min(100, player.hp + dt * 1);
-  if (player.hunger < 25 && player.hunger + dt * 0.65 >= 25) showMsg('Çok açsın! F ile meyve ye.');
+  else if (player.hunger > 50 && player.hp < 100) player.hp = Math.min(100, player.hp + dt);
+  if (player.hunger < 25 && before >= 25) showMsg('Çok açsın! F ile ye.');
 
   // Kaynakların yeniden çıkması
   for (const o of resources) {
     if (o.shake > 0) o.shake -= dt;
     if (o.hp <= 0) { o.respawn -= dt; if (o.respawn <= 0 && dist(o, player) > 200) o.hp = o.maxHp; }
   }
+
+  // Kapılar: oyuncu yakınsa açılır
+  for (const s of structures) if (s.type === 'door') {
+    const near = dist(center(s), player) < 52;
+    if (near && s.open < 0.5 && s.open + dt * 6 >= 0.5) SFX.door();
+    s.open = clamp(s.open + (near ? dt * 6 : -dt * 6), 0, 1);
+  }
+
+  // Hayvanlar
+  if (!isNight()) {
+    animalTimer -= dt;
+    if (animalTimer <= 0) {
+      animalTimer = 4;
+      for (const k in ANIMAL_TARGET) if (animals.filter(a => a.kind === k).length < ANIMAL_TARGET[k]) spawnAnimal(k, true);
+    }
+  }
+  for (const a of animals) {
+    if (a.hurt > 0) a.hurt -= dt;
+    if (a.atk > 0) a.atk -= dt;
+    a.timer -= dt;
+    const dp = dist(a, player);
+    let dx, dy, sp, wandering = false;
+    if (a.kind === 'rabbit' && (dp < 120 || a.scared > 0)) {
+      a.scared -= dt; dx = a.x - player.x; dy = a.y - player.y; sp = a.run;
+    } else if (a.kind === 'boar' && a.angry > 0) {
+      a.angry -= dt; dx = player.x - a.x; dy = player.y - a.y; sp = a.run;
+      if (dp < a.r + player.r + 3 && a.atk <= 0) { damagePlayer(6); a.atk = 1; SFX.boar(); }
+    } else {
+      wandering = true;
+      if (a.timer <= 0) {
+        a.timer = rand(1.5, 4);
+        if (Math.random() < 0.35) { a.vx = 0; a.vy = 0; }
+        else { const ang = rand(0, Math.PI * 2); a.vx = Math.cos(ang); a.vy = Math.sin(ang); }
+      }
+      dx = a.vx; dy = a.vy; sp = a.wander;
+    }
+    const l = Math.hypot(dx, dy);
+    a.moving = l > 0.01;
+    if (a.moving) { a.x += dx / l * sp * dt; a.y += dy / l * sp * dt; if (Math.abs(dx) > 0.01) a.face = dx < 0 ? -1 : 1; a.walk += dt * (sp > 100 ? 18 : 10); }
+    const hit = collideWorld(a, false);
+    if (hit && wandering) a.timer = 0;
+  }
+  animals = animals.filter(a => a.hp > 0);
 
   // Canavar doğması
   const fires = structures.filter(s => s.type === 'fire');
@@ -302,8 +596,8 @@ function update(dt) {
     const cap = 3 + day * 2;
     if (spawnTimer <= 0 && monsters.length < cap) {
       spawnTimer = Math.max(0.8, 3.5 - day * 0.3);
-      const a = rand(0, Math.PI * 2), r = rand(550, 750);
-      const x = clamp(player.x + Math.cos(a) * r, 30, WORLD - 30), y = clamp(player.y + Math.sin(a) * r, 30, WORLD - 30);
+      const ang = rand(0, Math.PI * 2), r = rand(550, 750);
+      const x = clamp(player.x + Math.cos(ang) * r, 30, WORLD - 30), y = clamp(player.y + Math.sin(ang) * r, 30, WORLD - 30);
       const hp = 40 + day * 8;
       monsters.push({ x, y, r: 15, hp, maxHp: hp, speed: rand(85, 105) + day * 4, atk: 0, hurt: 0, wob: Math.random() * 10 });
     }
@@ -316,28 +610,27 @@ function update(dt) {
     if (!isNight()) { m.hp -= dt * 30; if (Math.random() < 0.3) burst(m.x, m.y, '#ff8030', 1); }
 
     let vx = player.x - m.x, vy = player.y - m.y;
-    // Kamp ateşinden kork
-    for (const f of fires) {
-      const fx = f.x + TILE / 2, fy = f.y + TILE / 2, d = Math.hypot(m.x - fx, m.y - fy);
-      if (d < 140) { vx = (m.x - fx) / d * 400; vy = (m.y - fy) / d * 400; }
+    for (const f of fires) { // kamp ateşinden kork
+      const c = center(f), d = Math.hypot(m.x - c.x, m.y - c.y) || 1;
+      if (d < 140) { vx = (m.x - c.x) / d * 400; vy = (m.y - c.y) / d * 400; }
     }
     const vl = Math.hypot(vx, vy) || 1;
     m.x += vx / vl * m.speed * dt; m.y += vy / vl * m.speed * dt;
-    // Canavarlar birbirini itsin
     for (const o of monsters) if (o !== m) {
       const dx = m.x - o.x, dy = m.y - o.y, d = Math.hypot(dx, dy);
       if (d > 0 && d < m.r + o.r) { m.x += dx / d * 0.5; m.y += dy / d * 0.5; }
     }
-    const wall = collideWorld(m);
+    const hit = collideWorld(m, false);
     if (m.atk > 0) m.atk -= dt;
-    if (wall && m.atk <= 0) { wall.hp -= 15; m.atk = 1; burst(wall.x + 20, wall.y + 20, '#a0703c', 4); }
-    if (dist(m, player) < m.r + player.r + 2 && m.atk <= 0) {
-      player.hp -= 10; player.hurt = 0.25; m.atk = 0.9;
-      addFloat(player.x, player.y - 30, '-10', '#ff4040');
-    }
+    if (hit && hit !== true && m.atk <= 0) { hit.hp -= 15; m.atk = 1; burst(hit.x + 20, hit.y + 20, '#a0703c', 4); SFX.wood(); }
+    if (dist(m, player) < m.r + player.r + 2 && m.atk <= 0) { damagePlayer(10); m.atk = 0.9; }
+    if (dist(m, player) < 400 && Math.random() < dt * 0.12) SFX.groan();
   }
   monsters = monsters.filter(m => { if (m.hp <= 0) { burst(m.x, m.y, '#5a2070', 14); return false; } return true; });
-  structures = structures.filter(s => s.hp > 0);
+  structures = structures.filter(s => { if (s.hp <= 0) { burst(s.x + 20, s.y + 20, '#a0703c', 12); return false; } return true; });
+
+  // Ateş çıtırtısı
+  if (fires.some(f => dist(center(f), player) < 220) && Math.random() < dt * 4) SFX.crackle();
 
   // Efektler
   for (const p of particles) { p.x += p.vx * dt; p.y += p.vy * dt; p.vy += 400 * dt; p.life -= dt; }
@@ -350,62 +643,163 @@ function update(dt) {
   cam.y = clamp(player.y - VH / 2, 0, Math.max(0, WORLD - VH));
 
   if (player.hp <= 0) {
-    state = 'over';
+    state = 'over'; SFX.death(); chestOpen = null; buildMode = null;
+    localStorage.removeItem(SAVE_KEY);
     if (day > best) { best = day; localStorage.setItem('hayattaKalRekor', best); }
   }
 }
 
-// ---------- Çizim ----------
+// =====================================================
+//  GİRDİ (klavye, fare, dokunmatik)
+// =====================================================
+let ui = []; // her karede çizilen tıklanabilir butonlar
+function addUI(x, y, w, h, action, hold) { ui.push({ x, y, w, h, action, hold }); }
+function hitUI(px, py) {
+  for (let i = ui.length - 1; i >= 0; i--) { const b = ui[i]; if (px >= b.x && px <= b.x + b.w && py >= b.y && py <= b.y + b.h) return b; }
+  return null;
+}
+
+addEventListener('keydown', e => {
+  const k = e.key.toLowerCase();
+  keys[k] = true;
+  if (k === ' ' || k.startsWith('arrow')) e.preventDefault();
+  initAudio();
+  if (k === 'm') { toggleMute(); return; }
+  if (state === 'menu') {
+    if (k === 'enter' || k === ' ') { hasSave() ? continueGame() : newGame(); }
+    if (k === 'n') newGame();
+    return;
+  }
+  if (state === 'over') { if (k === 'enter' || k === ' ') newGame(); return; }
+  if (k === 'p' || (k === 'escape' && state === 'pause')) { state = state === 'pause' ? 'play' : 'pause'; if (state === 'pause') saveGame(); return; }
+  if (state !== 'play') return;
+
+  if (k.length === 1 && k >= '1' && k <= '6') selectSlot(+k - 1);
+  if (k === 'f') eat();
+  if (k === 'e') interact();
+  if (k === 'k') saveGame(true);
+  if (k === 'escape') { buildMode = null; chestOpen = null; }
+  if (k === ' ' && !buildMode) attack();
+});
+addEventListener('keyup', e => { keys[e.key.toLowerCase()] = false; });
+
+function pointerDown(x, y, touchId) {
+  initAudio();
+  const isTouch = touchId !== undefined;
+  if (state === 'menu') { const b = hitUI(x, y); if (b) b.action(); return; }
+  if (state === 'over') { const b = hitUI(x, y); if (b) b.action(); return; }
+  if (state === 'pause') { const b = hitUI(x, y); if (b && b.pauseOk) b.action(); else state = 'play'; return; }
+
+  const b = hitUI(x, y);
+  if (b) { b.action(touchId); return; }
+  if (chestOpen) { chestOpen = null; return; }
+  if (isTouch && joy.id === null && x < VW * 0.45 && y > VH * 0.5) {
+    joy.id = touchId; joy.bx = x; joy.by = y; joy.x = x; joy.y = y; joy.dx = 0; joy.dy = 0;
+    return;
+  }
+  mouse.x = x; mouse.y = y;
+  if (buildMode) { tryBuild(); return; }
+  if (isTouch) { // dokunulan yere doğru vur
+    const w = mouseWorld(), d = Math.hypot(w.x - player.x, w.y - player.y);
+    if (d > 5) player.dir = { x: (w.x - player.x) / d, y: (w.y - player.y) / d };
+  } else mouse.down = true;
+  attack();
+}
+
+canvas.addEventListener('mousemove', e => { touchMode = false; mouse.x = e.clientX; mouse.y = e.clientY; });
+canvas.addEventListener('mousedown', e => {
+  touchMode = false;
+  if (e.button === 2) { buildMode = null; return; }
+  if (e.button === 0) pointerDown(e.clientX, e.clientY);
+});
+addEventListener('mouseup', () => { mouse.down = false; });
+canvas.addEventListener('contextmenu', e => e.preventDefault());
+
+canvas.addEventListener('touchstart', e => {
+  e.preventDefault(); touchMode = true;
+  for (const t of e.changedTouches) pointerDown(t.clientX, t.clientY, t.identifier);
+}, { passive: false });
+canvas.addEventListener('touchmove', e => {
+  e.preventDefault();
+  for (const t of e.changedTouches) if (t.identifier === joy.id) {
+    let dx = t.clientX - joy.bx, dy = t.clientY - joy.by;
+    const d = Math.hypot(dx, dy), max = 55;
+    if (d > max) { dx = dx / d * max; dy = dy / d * max; }
+    joy.x = joy.bx + dx; joy.y = joy.by + dy; joy.dx = dx / max; joy.dy = dy / max;
+  }
+}, { passive: false });
+function touchEnd(e) {
+  e.preventDefault();
+  for (const t of e.changedTouches) {
+    if (t.identifier === joy.id) { joy.id = null; joy.dx = joy.dy = 0; }
+    if (t.identifier === attackTouchId) attackTouchId = null;
+  }
+}
+canvas.addEventListener('touchend', touchEnd, { passive: false });
+canvas.addEventListener('touchcancel', touchEnd, { passive: false });
+
+// =====================================================
+//  ÇİZİM - DÜNYA
+// =====================================================
 function onScreen(x, y, m = 80) { return x > cam.x - m && x < cam.x + VW + m && y > cam.y - m && y < cam.y + VH + m; }
+function shadow(x, y, w, h) { ctx.fillStyle = 'rgba(0,0,0,0.22)'; ctx.beginPath(); ctx.ellipse(x, y, w, h, 0, 0, Math.PI * 2); ctx.fill(); }
 
 function drawTree(o) {
   const sx = o.shake > 0 ? Math.sin(o.shake * 80) * 3 : 0;
-  ctx.fillStyle = 'rgba(0,0,0,0.2)';
-  ctx.beginPath(); ctx.ellipse(o.x, o.y + 18, 22, 8, 0, 0, Math.PI * 2); ctx.fill();
+  shadow(o.x, o.y + 18, 22, 8);
   ctx.fillStyle = '#6b4423'; ctx.fillRect(o.x - 5, o.y - 2, 10, 20);
-  ctx.fillStyle = '#1f6b2a';
-  ctx.beginPath(); ctx.arc(o.x + sx, o.y - 14, 24, 0, Math.PI * 2); ctx.fill();
-  ctx.fillStyle = '#2e8b3a';
-  ctx.beginPath(); ctx.arc(o.x - 7 + sx, o.y - 20, 15, 0, Math.PI * 2); ctx.fill();
-  ctx.fillStyle = '#3fa64a';
-  ctx.beginPath(); ctx.arc(o.x - 10 + sx, o.y - 25, 7, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#1f6b2a'; ctx.beginPath(); ctx.arc(o.x + sx, o.y - 14, 24, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#2e8b3a'; ctx.beginPath(); ctx.arc(o.x - 7 + sx, o.y - 20, 15, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#3fa64a'; ctx.beginPath(); ctx.arc(o.x - 10 + sx, o.y - 25, 7, 0, Math.PI * 2); ctx.fill();
 }
 function drawRock(o) {
   const sx = o.shake > 0 ? Math.sin(o.shake * 80) * 2 : 0;
-  ctx.fillStyle = 'rgba(0,0,0,0.2)';
-  ctx.beginPath(); ctx.ellipse(o.x, o.y + 12, 22, 7, 0, 0, Math.PI * 2); ctx.fill();
-  ctx.fillStyle = '#7d7d85';
-  ctx.beginPath();
+  shadow(o.x, o.y + 12, 22, 7);
+  ctx.fillStyle = '#7d7d85'; ctx.beginPath();
   ctx.moveTo(o.x - 20 + sx, o.y + 10); ctx.lineTo(o.x - 16 + sx, o.y - 8); ctx.lineTo(o.x - 2 + sx, o.y - 16);
   ctx.lineTo(o.x + 14 + sx, o.y - 10); ctx.lineTo(o.x + 21 + sx, o.y + 10); ctx.closePath(); ctx.fill();
-  ctx.fillStyle = '#a0a0a8';
-  ctx.beginPath(); ctx.moveTo(o.x - 12 + sx, o.y - 6); ctx.lineTo(o.x - 2 + sx, o.y - 13); ctx.lineTo(o.x + 6 + sx, o.y - 6); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = '#a0a0a8'; ctx.beginPath();
+  ctx.moveTo(o.x - 12 + sx, o.y - 6); ctx.lineTo(o.x - 2 + sx, o.y - 13); ctx.lineTo(o.x + 6 + sx, o.y - 6); ctx.closePath(); ctx.fill();
 }
 function drawBush(o) {
-  ctx.fillStyle = 'rgba(0,0,0,0.2)';
-  ctx.beginPath(); ctx.ellipse(o.x, o.y + 10, 18, 6, 0, 0, Math.PI * 2); ctx.fill();
-  ctx.fillStyle = '#2b7a35';
-  ctx.beginPath(); ctx.arc(o.x - 8, o.y, 11, 0, Math.PI * 2); ctx.arc(o.x + 8, o.y, 11, 0, Math.PI * 2); ctx.arc(o.x, o.y - 8, 12, 0, Math.PI * 2); ctx.fill();
+  shadow(o.x, o.y + 10, 18, 6);
+  ctx.fillStyle = '#2b7a35'; ctx.beginPath();
+  ctx.arc(o.x - 8, o.y, 11, 0, Math.PI * 2); ctx.arc(o.x + 8, o.y, 11, 0, Math.PI * 2); ctx.arc(o.x, o.y - 8, 12, 0, Math.PI * 2); ctx.fill();
   ctx.fillStyle = '#d0304a';
-  const n = o.hp;
   const spots = [[-8, -2], [6, -8], [9, 3], [-2, 4], [-4, -12]];
-  for (let i = 0; i < Math.min(5, n + 2); i++) { ctx.beginPath(); ctx.arc(o.x + spots[i][0], o.y + spots[i][1], 3, 0, Math.PI * 2); ctx.fill(); }
+  for (let i = 0; i < Math.min(5, o.hp + 2); i++) { ctx.beginPath(); ctx.arc(o.x + spots[i][0], o.y + spots[i][1], 3, 0, Math.PI * 2); ctx.fill(); }
 }
 function drawStump(o) {
   ctx.fillStyle = o.type === 'tree' ? '#5a3a1e' : (o.type === 'rock' ? '#5c5c60' : '#2a4a2a');
   ctx.beginPath(); ctx.ellipse(o.x, o.y + 8, o.type === 'bush' ? 6 : 9, 5, 0, 0, Math.PI * 2); ctx.fill();
 }
+function hpBar(x, y, w, frac, color) {
+  ctx.fillStyle = '#300'; ctx.fillRect(x, y, w, 4);
+  ctx.fillStyle = color; ctx.fillRect(x, y, w * Math.max(0, frac), 4);
+}
 function drawStructure(s) {
+  const cx = s.x + TILE / 2, cy = s.y + TILE / 2;
   if (s.type === 'wall') {
     ctx.fillStyle = '#8a5a2b'; ctx.fillRect(s.x, s.y, TILE, TILE);
     ctx.strokeStyle = '#5e3b18'; ctx.lineWidth = 2;
     for (let i = 0; i < 3; i++) ctx.strokeRect(s.x + 1, s.y + 1 + i * 13, TILE - 2, 13);
-    if (s.hp < s.maxHp) {
-      ctx.fillStyle = '#300'; ctx.fillRect(s.x + 4, s.y - 6, TILE - 8, 4);
-      ctx.fillStyle = '#e0a040'; ctx.fillRect(s.x + 4, s.y - 6, (TILE - 8) * s.hp / s.maxHp, 4);
-    }
+  } else if (s.type === 'door') {
+    // kasa
+    ctx.fillStyle = '#4a2f14'; ctx.fillRect(s.x, s.y, 5, TILE); ctx.fillRect(s.x + TILE - 5, s.y, 5, TILE); ctx.fillRect(s.x, s.y, TILE, 5);
+    const w = (TILE - 10) * (1 - s.open * 0.8);
+    ctx.fillStyle = '#b07a3e'; ctx.fillRect(s.x + 5, s.y + 5, w, TILE - 5);
+    ctx.strokeStyle = '#7a4f22'; ctx.lineWidth = 1.5;
+    for (let i = 1; i < 3; i++) { ctx.beginPath(); ctx.moveTo(s.x + 5 + w * i / 3, s.y + 5); ctx.lineTo(s.x + 5 + w * i / 3, s.y + TILE); ctx.stroke(); }
+    ctx.fillStyle = '#555'; ctx.fillRect(s.x + 5, s.y + 11, w, 3); ctx.fillRect(s.x + 5, s.y + 29, w, 3);
+    if (s.open < 0.5) { ctx.fillStyle = '#ffd040'; ctx.beginPath(); ctx.arc(s.x + 5 + w - 6, cy + 2, 2.5, 0, Math.PI * 2); ctx.fill(); }
+  } else if (s.type === 'chest') {
+    shadow(cx, s.y + TILE - 2, 18, 5);
+    ctx.fillStyle = '#9a6430'; ctx.beginPath(); ctx.roundRect(s.x + 4, s.y + 12, TILE - 8, TILE - 16, 3); ctx.fill();
+    ctx.fillStyle = '#7a4a20'; ctx.beginPath(); ctx.roundRect(s.x + 3, s.y + 6, TILE - 6, 12, 5); ctx.fill();
+    ctx.fillStyle = '#c9a040'; ctx.fillRect(s.x + 3, s.y + 16, TILE - 6, 3);
+    ctx.fillStyle = '#ffd040'; ctx.fillRect(cx - 4, s.y + 14, 8, 9);
+    ctx.fillStyle = '#333'; ctx.fillRect(cx - 1, s.y + 18, 2, 3);
   } else {
-    const cx = s.x + TILE / 2, cy = s.y + TILE / 2;
     ctx.fillStyle = '#666';
     for (let i = 0; i < 6; i++) { const a = i / 6 * Math.PI * 2; ctx.beginPath(); ctx.arc(cx + Math.cos(a) * 13, cy + Math.sin(a) * 9 + 4, 5, 0, Math.PI * 2); ctx.fill(); }
     s.flicker += 0.2;
@@ -413,29 +807,24 @@ function drawStructure(s) {
     ctx.fillStyle = '#ff6a00'; ctx.beginPath(); ctx.moveTo(cx - 9, cy + 4); ctx.quadraticCurveTo(cx, cy - h * 1.6, cx + 9, cy + 4); ctx.fill();
     ctx.fillStyle = '#ffd040'; ctx.beginPath(); ctx.moveTo(cx - 5, cy + 4); ctx.quadraticCurveTo(cx, cy - h, cx + 5, cy + 4); ctx.fill();
   }
+  if (s.type !== 'fire' && s.hp < s.maxHp) hpBar(s.x + 4, s.y - 6, TILE - 8, s.hp / s.maxHp, '#e0a040');
 }
 function drawPlayer() {
   const p = player;
   const bob = Math.sin(p.walk) * 2;
-  ctx.fillStyle = 'rgba(0,0,0,0.25)';
-  ctx.beginPath(); ctx.ellipse(p.x, p.y + 16, 15, 6, 0, 0, Math.PI * 2); ctx.fill();
-  // ayaklar
+  shadow(p.x, p.y + 16, 15, 6);
   ctx.fillStyle = '#3a2a1a';
   ctx.beginPath(); ctx.arc(p.x - 6, p.y + 13 + Math.sin(p.walk) * 3, 5, 0, Math.PI * 2); ctx.arc(p.x + 6, p.y + 13 - Math.sin(p.walk) * 3, 5, 0, Math.PI * 2); ctx.fill();
-  // gövde
   ctx.fillStyle = p.hurt > 0 ? '#ff5050' : '#3c6fd0';
   ctx.beginPath(); ctx.arc(p.x, p.y + bob, p.r, 0, Math.PI * 2); ctx.fill();
-  // yüz
   ctx.fillStyle = '#f2c79a';
   ctx.beginPath(); ctx.arc(p.x + p.dir.x * 4, p.y - 4 + bob + p.dir.y * 2, 11, 0, Math.PI * 2); ctx.fill();
   ctx.fillStyle = '#222';
   const ex = p.x + p.dir.x * 8, ey = p.y - 6 + bob + p.dir.y * 4;
   ctx.beginPath(); ctx.arc(ex - 4, ey, 2, 0, Math.PI * 2); ctx.arc(ex + 4, ey, 2, 0, Math.PI * 2); ctx.fill();
-  // saç
   ctx.fillStyle = '#5a3418';
   ctx.beginPath(); ctx.arc(p.x, p.y - 10 + bob, 10, Math.PI, 0); ctx.fill();
 
-  // alet ve vuruş
   const ang = Math.atan2(p.dir.y, p.dir.x);
   const swingA = p.swing > 0 ? (p.swing / 0.15 - 0.5) * 2.2 : 0.6;
   ctx.save(); ctx.translate(p.x, p.y + bob); ctx.rotate(ang + swingA);
@@ -450,8 +839,7 @@ function drawPlayer() {
 }
 function drawMonster(m) {
   const wob = Math.sin(m.wob) * 2;
-  ctx.fillStyle = 'rgba(0,0,0,0.25)';
-  ctx.beginPath(); ctx.ellipse(m.x, m.y + 15, 14, 5, 0, 0, Math.PI * 2); ctx.fill();
+  shadow(m.x, m.y + 15, 14, 5);
   ctx.fillStyle = m.hurt > 0 ? '#fff' : '#6b2d85';
   ctx.beginPath(); ctx.arc(m.x, m.y + wob, m.r, Math.PI, 0);
   ctx.lineTo(m.x + m.r, m.y + m.r + wob);
@@ -461,10 +849,37 @@ function drawMonster(m) {
   ctx.fillStyle = '#ffee44';
   ctx.beginPath(); ctx.arc(m.x - 5 + Math.cos(a) * 3, m.y - 3 + wob + Math.sin(a) * 2, 3.5, 0, Math.PI * 2);
   ctx.arc(m.x + 5 + Math.cos(a) * 3, m.y - 3 + wob + Math.sin(a) * 2, 3.5, 0, Math.PI * 2); ctx.fill();
-  if (m.hp < m.maxHp) {
-    ctx.fillStyle = '#300'; ctx.fillRect(m.x - 15, m.y - 26, 30, 4);
-    ctx.fillStyle = '#c040ff'; ctx.fillRect(m.x - 15, m.y - 26, 30 * Math.max(0, m.hp) / m.maxHp, 4);
-  }
+  if (m.hp < m.maxHp) hpBar(m.x - 15, m.y - 26, 30, m.hp / m.maxHp, '#c040ff');
+}
+function drawRabbit(a) {
+  const f = a.face, hop = a.moving ? Math.abs(Math.sin(a.walk)) * 5 : 0;
+  shadow(a.x, a.y + 9, 10, 4);
+  const y = a.y - hop;
+  const body = a.hurt > 0 ? '#fff' : '#d9cfc2';
+  ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(a.x - f * 10, y + 1, 4, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = body; ctx.beginPath(); ctx.ellipse(a.x, y + 2, 11, 8, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.beginPath(); ctx.arc(a.x + f * 9, y - 4, 6.5, 0, Math.PI * 2); ctx.fill();
+  ctx.beginPath(); ctx.ellipse(a.x + f * 7, y - 14, 2.5, 7, -f * 0.2, 0, Math.PI * 2); ctx.ellipse(a.x + f * 11, y - 13, 2.5, 7, f * 0.3, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#e8a0a8'; ctx.beginPath(); ctx.ellipse(a.x + f * 7, y - 14, 1, 4.5, -f * 0.2, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#222'; ctx.beginPath(); ctx.arc(a.x + f * 11, y - 5, 1.5, 0, Math.PI * 2); ctx.fill();
+  if (a.hp < a.maxHp) hpBar(a.x - 12, a.y - 26, 24, a.hp / a.maxHp, '#60d060');
+}
+function drawBoar(a) {
+  const f = a.face, step = a.moving ? Math.sin(a.walk) * 3 : 0;
+  shadow(a.x, a.y + 14, 18, 6);
+  ctx.fillStyle = '#3a2618';
+  ctx.fillRect(a.x - 11, a.y + 4 + step, 4, 9); ctx.fillRect(a.x + 7, a.y + 4 - step, 4, 9);
+  ctx.fillRect(a.x - 6, a.y + 4 - step, 4, 9); ctx.fillRect(a.x + 2, a.y + 4 + step, 4, 9);
+  ctx.fillStyle = a.hurt > 0 ? '#fff' : '#6e4a30';
+  ctx.beginPath(); ctx.ellipse(a.x, a.y, 18, 12, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#4a3020'; ctx.beginPath(); ctx.ellipse(a.x - f * 2, a.y - 10, 12, 4, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = a.hurt > 0 ? '#fff' : '#6e4a30';
+  ctx.beginPath(); ctx.arc(a.x + f * 16, a.y - 2, 9, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#b07a68'; ctx.beginPath(); ctx.ellipse(a.x + f * 24, a.y + 1, 4, 5, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.moveTo(a.x + f * 21, a.y + 4); ctx.lineTo(a.x + f * 25, a.y - 3); ctx.lineTo(a.x + f * 22, a.y + 6); ctx.fill();
+  ctx.fillStyle = a.angry > 0 ? '#ff2020' : '#111'; ctx.beginPath(); ctx.arc(a.x + f * 18, a.y - 5, 2, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#4a3020'; ctx.beginPath(); ctx.moveTo(a.x + f * 12, a.y - 10); ctx.lineTo(a.x + f * 14, a.y - 16); ctx.lineTo(a.x + f * 17, a.y - 10); ctx.fill();
+  if (a.hp < a.maxHp) hpBar(a.x - 15, a.y - 26, 30, a.hp / a.maxHp, a.angry > 0 ? '#ff6040' : '#60d060');
 }
 
 const lightCanvas = document.createElement('canvas');
@@ -484,8 +899,7 @@ function drawDarkness() {
   };
   light(player.x - cam.x, player.y - cam.y, 150);
   for (const s of structures) if (s.type === 'fire') light(s.x + 20 - cam.x, s.y + 20 - cam.y, 230 + Math.sin(s.flicker) * 8);
-  ctx.drawImage(lightCanvas, 0, 0);
-  // ateşlerin turuncu parıltısı
+  ctx.drawImage(lightCanvas, 0, 0, VW, VH);
   ctx.globalCompositeOperation = 'lighter';
   for (const s of structures) if (s.type === 'fire') {
     const x = s.x + 20 - cam.x, y = s.y + 20 - cam.y;
@@ -502,26 +916,26 @@ function drawWorld() {
   ctx.fillStyle = '#4a9a40'; ctx.fillRect(0, 0, WORLD, WORLD);
   for (const g of grass) if (onScreen(g.x, g.y, 10)) { ctx.fillStyle = g.c; ctx.fillRect(g.x, g.y, 2, g.s); ctx.fillRect(g.x + 3, g.y + 1, 2, g.s - 1); }
 
-  // Yerdeki şeyler
   for (const o of resources) if (o.hp <= 0 && onScreen(o.x, o.y)) drawStump(o);
-  for (const s of structures) if (s.type === 'fire' && onScreen(s.x, s.y)) drawStructure(s);
+  for (const s of structures) if ((s.type === 'fire' || s.type === 'door') && onScreen(s.x, s.y)) drawStructure(s);
 
   // Y sırasına göre çiz (derinlik hissi)
   const list = [];
   for (const o of resources) if (o.hp > 0 && onScreen(o.x, o.y)) list.push({ y: o.y + (o.type === 'tree' ? 18 : 10), f: () => o.type === 'tree' ? drawTree(o) : o.type === 'rock' ? drawRock(o) : drawBush(o) });
-  for (const s of structures) if (s.type === 'wall' && onScreen(s.x, s.y)) list.push({ y: s.y + TILE, f: () => drawStructure(s) });
+  for (const s of structures) if ((s.type === 'wall' || s.type === 'chest') && onScreen(s.x, s.y)) list.push({ y: s.y + TILE, f: () => drawStructure(s) });
+  for (const a of animals) if (onScreen(a.x, a.y)) list.push({ y: a.y + 12, f: () => a.kind === 'rabbit' ? drawRabbit(a) : drawBoar(a) });
   for (const m of monsters) if (onScreen(m.x, m.y)) list.push({ y: m.y + 15, f: () => drawMonster(m) });
   list.push({ y: player.y + 16, f: drawPlayer });
   list.sort((a, b) => a.y - b.y);
   for (const it of list) it.f();
 
-  // İnşa önizlemesi
   if (buildMode) {
     const g = ghostTile();
     ctx.globalAlpha = 0.5;
     ctx.fillStyle = g.ok && canAfford(RECIPES[buildMode]) ? '#60ff60' : '#ff4040';
     ctx.fillRect(g.gx, g.gy, TILE, TILE);
     ctx.globalAlpha = 1;
+    ctx.font = '22px system-ui'; ctx.textAlign = 'center'; ctx.fillText(RECIPES[buildMode].icon, g.gx + TILE / 2, g.gy + 28);
     ctx.strokeStyle = 'rgba(255,255,255,0.25)'; ctx.setLineDash([6, 6]);
     ctx.beginPath(); ctx.arc(player.x, player.y, 160, 0, Math.PI * 2); ctx.stroke(); ctx.setLineDash([]);
   }
@@ -532,7 +946,18 @@ function drawWorld() {
 
   drawDarkness();
 
-  // Uçan yazılar (karanlığın üstünde)
+  // Etkileşim ipucu
+  const near = !chestOpen && !buildMode && nearInteract();
+  if (near) {
+    const c = center(near);
+    const key = touchMode ? '✋' : '[E]';
+    const txt = near.type === 'chest' ? `${key} Sandığı aç` : inv.meat > 0 ? `${key} Eti pişir` : '🔥 Çiğ eti burada pişir';
+    ctx.font = 'bold 13px system-ui'; ctx.textAlign = 'center';
+    const w = ctx.measureText(txt).width + 16;
+    panel(c.x - cam.x - w / 2, c.y - cam.y - 52, w, 24, 8);
+    ctx.fillStyle = '#ffd040'; ctx.fillText(txt, c.x - cam.x, c.y - cam.y - 35);
+  }
+
   ctx.font = 'bold 15px system-ui'; ctx.textAlign = 'center';
   for (const f of floats) {
     ctx.globalAlpha = Math.min(1, f.life * 2);
@@ -542,91 +967,153 @@ function drawWorld() {
   ctx.globalAlpha = 1;
 }
 
-function panel(x, y, w, h) {
+// =====================================================
+//  ÇİZİM - ARAYÜZ
+// =====================================================
+function panel(x, y, w, h, r = 10) {
   ctx.fillStyle = 'rgba(0,0,0,0.55)';
-  ctx.beginPath(); ctx.roundRect(x, y, w, h, 10); ctx.fill();
+  ctx.beginPath(); ctx.roundRect(x, y, w, h, r); ctx.fill();
 }
 function bar(x, y, w, label, val, color) {
   ctx.fillStyle = '#222'; ctx.fillRect(x, y, w, 14);
   ctx.fillStyle = color; ctx.fillRect(x, y, w * clamp(val, 0, 100) / 100, 14);
-  ctx.strokeStyle = '#000'; ctx.strokeRect(x, y, w, 14);
+  ctx.strokeStyle = '#000'; ctx.lineWidth = 1; ctx.strokeRect(x, y, w, 14);
   ctx.fillStyle = '#fff'; ctx.font = 'bold 11px system-ui'; ctx.textAlign = 'left';
-  ctx.fillText(`${label} ${Math.ceil(val)}`, x + 5, y + 11);
+  ctx.fillText(`${label} ${Math.max(0, Math.ceil(val))}`, x + 5, y + 11);
+}
+function button(x, y, w, h, label, action, opt = {}) {
+  const enabled = opt.enabled !== false;
+  ctx.fillStyle = opt.bg || (enabled ? 'rgba(40,40,40,0.85)' : 'rgba(30,30,30,0.6)');
+  ctx.beginPath(); ctx.roundRect(x, y, w, h, opt.r ?? 8); ctx.fill();
+  ctx.strokeStyle = enabled ? (opt.border || '#ffd040') : '#555'; ctx.lineWidth = 2; ctx.stroke();
+  ctx.fillStyle = enabled ? '#fff' : '#888'; ctx.font = opt.font || 'bold 14px system-ui'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillText(label, x + w / 2, y + h / 2 + 1);
+  ctx.textBaseline = 'alphabetic';
+  addUI(x, y, w, h, enabled ? action : () => SFX.deny());
+  if (opt.pauseOk) ui[ui.length - 1].pauseOk = true;
+}
+function circleButton(cx, cy, r, label, action, hold, active) {
+  ctx.fillStyle = active ? 'rgba(255,208,64,0.45)' : 'rgba(0,0,0,0.45)';
+  ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = 'rgba(255,255,255,0.6)'; ctx.lineWidth = 3; ctx.stroke();
+  ctx.font = `${Math.round(r * 0.8)}px system-ui`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillStyle = '#fff'; ctx.fillText(label, cx, cy + 2); ctx.textBaseline = 'alphabetic';
+  addUI(cx - r, cy - r, r * 2, r * 2, action, hold);
 }
 
 function drawHUD() {
+  const small = VW < 600;
   // Sol üst: can, açlık
   panel(12, 12, 210, 62);
   bar(22, 22, 190, '❤️ Can', player.hp, player.hp < 30 ? '#ff3030' : '#e04848');
   bar(22, 46, 190, '🍗 Tokluk', player.hunger, player.hunger < 25 ? '#ff8800' : '#d8a040');
+  button(12, 80, 38, 34, '⏸️', () => { state = 'pause'; saveGame(); }, { font: '16px system-ui', border: '#888' });
+  button(56, 80, 38, 34, muted ? '🔇' : '🔊', toggleMute, { font: '16px system-ui', border: '#888' });
+  button(100, 80, 38, 34, '💾', () => saveGame(true), { font: '16px system-ui', border: '#888' });
+  if (savedIcon > 0) {
+    ctx.globalAlpha = Math.min(1, savedIcon); ctx.fillStyle = '#9f9'; ctx.font = 'bold 12px system-ui'; ctx.textAlign = 'left';
+    ctx.fillText('Kaydedildi ✓', 146, 102); ctx.globalAlpha = 1;
+  }
 
   // Sağ üst: gün ve saat
-  panel(VW - 172, 12, 160, 62);
-  ctx.textAlign = 'left'; ctx.fillStyle = '#fff'; ctx.font = 'bold 18px system-ui';
-  ctx.fillText(`${isNight() ? '🌙' : '☀️'} ${day}. Gün`, VW - 160, 38);
+  const dw = small ? 130 : 160;
+  panel(VW - dw - 12, 12, dw, 62);
+  ctx.textAlign = 'left'; ctx.fillStyle = '#fff'; ctx.font = `bold ${small ? 15 : 18}px system-ui`;
+  ctx.fillText(`${isNight() ? '🌙' : '☀️'} ${day}. Gün`, VW - dw, 38);
   const progress = isNight() ? (clock - DAY_LEN) / NIGHT_LEN : clock / DAY_LEN;
-  ctx.fillStyle = '#333'; ctx.fillRect(VW - 160, 50, 136, 8);
-  ctx.fillStyle = isNight() ? '#6a70ff' : '#ffd040'; ctx.fillRect(VW - 160, 50, 136 * progress, 8);
+  ctx.fillStyle = '#333'; ctx.fillRect(VW - dw, 50, dw - 24, 8);
+  ctx.fillStyle = isNight() ? '#6a70ff' : '#ffd040'; ctx.fillRect(VW - dw, 50, (dw - 24) * progress, 8);
   ctx.font = '11px system-ui'; ctx.fillStyle = '#ccc';
   const left = Math.ceil(isNight() ? CYCLE - clock : DAY_LEN - clock);
-  ctx.fillText(isNight() ? `Sabaha ${left} sn` : `Geceye ${left} sn`, VW - 160, 70);
+  ctx.fillText(isNight() ? `Sabaha ${left} sn` : `Geceye ${left} sn`, VW - dw, 70);
 
   // Mini harita
-  const ms = 130, mx = VW - ms - 12, my = 84;
+  const ms = small ? 90 : 130, mx = VW - ms - 12, my = 84;
   panel(mx - 4, my - 4, ms + 8, ms + 8);
   const sc = ms / WORLD;
   ctx.fillStyle = '#2f6a2a'; ctx.fillRect(mx, my, ms, ms);
-  for (const s of structures) { ctx.fillStyle = s.type === 'fire' ? '#ff9020' : '#a07040'; ctx.fillRect(mx + s.x * sc, my + s.y * sc, 2, 2); }
-  ctx.fillStyle = '#c040ff';
-  for (const m of monsters) ctx.fillRect(mx + m.x * sc - 1, my + m.y * sc - 1, 3, 3);
+  for (const s of structures) { ctx.fillStyle = s.type === 'fire' ? '#ff9020' : s.type === 'chest' ? '#ffd040' : '#a07040'; ctx.fillRect(mx + s.x * sc, my + s.y * sc, 2, 2); }
+  ctx.fillStyle = '#e0c8a0'; for (const a of animals) ctx.fillRect(mx + a.x * sc, my + a.y * sc, 1.5, 1.5);
+  ctx.fillStyle = '#c040ff'; for (const m of monsters) ctx.fillRect(mx + m.x * sc - 1, my + m.y * sc - 1, 3, 3);
   ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(mx + player.x * sc, my + player.y * sc, 3, 0, Math.PI * 2); ctx.fill();
-  ctx.strokeStyle = 'rgba(255,255,255,0.4)'; ctx.strokeRect(mx + cam.x * sc, my + cam.y * sc, VW * sc, VH * sc);
+  ctx.strokeStyle = 'rgba(255,255,255,0.4)'; ctx.lineWidth = 1; ctx.strokeRect(mx + cam.x * sc, my + cam.y * sc, VW * sc, VH * sc);
 
-  // Alt: envanter + yapım çubuğu
-  const items = [
-    { k: '1', icon: '🧱', name: 'Duvar', cost: '5🪵', r: RECIPES.wall, active: buildMode === 'wall' },
-    { k: '2', icon: '🔥', name: 'Ateş', cost: '3🪵 2🪨', r: RECIPES.fire, active: buildMode === 'fire' },
-    { k: '3', icon: '🗡️', name: 'Kılıç', cost: '5🪵 5🪨', r: RECIPES.sword, done: player.sword },
-    { k: '4', icon: '🪓', name: 'Balta', cost: '3🪵 3🪨', r: RECIPES.axe, done: player.axe },
-    { k: 'F', icon: '🫐', name: 'Ye', cost: `${inv.berry} adet`, r: null, usable: inv.berry > 0 },
-  ];
-  const bw = 78, gap = 8, total = items.length * bw + (items.length - 1) * gap;
-  let bx = VW / 2 - total / 2; const by = VH - 86;
-
-  // envanter sayaçları
-  const invW = 250;
-  panel(VW / 2 - invW / 2, by - 44, invW, 36);
-  ctx.font = 'bold 17px system-ui'; ctx.textAlign = 'center'; ctx.fillStyle = '#fff';
-  ctx.fillText(`🪵 ${inv.wood}     🪨 ${inv.stone}     🫐 ${inv.berry}`, VW / 2, by - 20);
-
-  for (const it of items) {
-    const ok = it.done ? true : it.r ? canAfford(it.r) : it.usable;
-    ctx.fillStyle = it.active ? 'rgba(80,200,80,0.75)' : it.done ? 'rgba(60,90,160,0.7)' : 'rgba(0,0,0,0.6)';
-    ctx.beginPath(); ctx.roundRect(bx, by, bw, 74, 10); ctx.fill();
-    ctx.strokeStyle = ok ? '#ffd040' : '#555'; ctx.lineWidth = 2; ctx.stroke();
-    ctx.globalAlpha = ok ? 1 : 0.45;
-    ctx.font = '24px system-ui'; ctx.fillStyle = '#fff'; ctx.fillText(it.icon, bx + bw / 2, by + 32);
-    ctx.font = 'bold 12px system-ui'; ctx.fillText(it.name, bx + bw / 2, by + 50);
-    ctx.font = '11px system-ui'; ctx.fillStyle = '#ddd'; ctx.fillText(it.done ? 'Var ✓' : it.cost, bx + bw / 2, by + 65);
+  // Alt: yapım çubuğu
+  const slots = HOTBAR.map((k, i) => {
+    const r = RECIPES[k], done = !r.build && player[k];
+    return { key: String(i + 1), icon: r.icon, name: r.name, cost: done ? 'Var ✓' : costText(r), ok: done || canAfford(r), active: buildMode === k, done, action: () => selectSlot(i) };
+  });
+  const bf = bestFood();
+  slots.push({ key: 'F', icon: bf ? ITEMS[bf].icon : '🍽️', name: 'Ye', cost: bf ? `${inv[bf]} adet` : 'yok', ok: !!bf, action: () => { SFX.click(); eat(); } });
+  const n = slots.length, gap = 6;
+  const bw = Math.min(74, Math.floor((VW - 16 - gap * (n - 1)) / n));
+  const compact = bw < 60;
+  const bh = compact ? bw + 10 : 72;
+  const totalW = n * bw + (n - 1) * gap;
+  const raise = touchMode && (VW - 460) < totalW;
+  const by = raise ? VH - bh - 175 : VH - bh - 12;
+  let bx = VW / 2 - totalW / 2;
+  for (const s of slots) {
+    ctx.fillStyle = s.active ? 'rgba(80,200,80,0.75)' : s.done ? 'rgba(60,90,160,0.7)' : 'rgba(0,0,0,0.6)';
+    ctx.beginPath(); ctx.roundRect(bx, by, bw, bh, 10); ctx.fill();
+    ctx.strokeStyle = s.ok ? '#ffd040' : '#555'; ctx.lineWidth = 2; ctx.stroke();
+    ctx.globalAlpha = s.ok ? 1 : 0.45;
+    ctx.textAlign = 'center'; ctx.fillStyle = '#fff';
+    if (compact) {
+      ctx.font = `${Math.round(bw * 0.42)}px system-ui`; ctx.fillText(s.icon, bx + bw / 2, by + bh * 0.55);
+      ctx.font = 'bold 9px system-ui'; ctx.fillStyle = '#ddd'; ctx.fillText(s.done ? '✓' : s.cost, bx + bw / 2, by + bh - 5);
+    } else {
+      ctx.font = '24px system-ui'; ctx.fillText(s.icon, bx + bw / 2, by + 31);
+      ctx.font = 'bold 12px system-ui'; ctx.fillText(s.name, bx + bw / 2, by + 49);
+      ctx.font = '11px system-ui'; ctx.fillStyle = '#ddd'; ctx.fillText(s.cost, bx + bw / 2, by + 64);
+    }
     ctx.globalAlpha = 1;
-    ctx.fillStyle = '#ffd040'; ctx.font = 'bold 12px system-ui'; ctx.textAlign = 'left';
-    ctx.fillText(it.k, bx + 7, by + 15); ctx.textAlign = 'center';
+    if (!touchMode) { ctx.fillStyle = '#ffd040'; ctx.font = 'bold 11px system-ui'; ctx.textAlign = 'left'; ctx.fillText(s.key, bx + 6, by + 13); }
+    addUI(bx, by, bw, bh, s.action);
     bx += bw + gap;
+  }
+
+  // Envanter sayaçları
+  const invTxt = Object.keys(ITEMS).map(k => `${ITEMS[k].icon} ${inv[k]}`).join('   ');
+  ctx.font = `bold ${small ? 13 : 16}px system-ui`;
+  const iw = ctx.measureText(invTxt).width + 30;
+  panel(VW / 2 - iw / 2, by - 42, iw, 34);
+  ctx.textAlign = 'center'; ctx.fillStyle = '#fff'; ctx.fillText(invTxt, VW / 2, by - 19);
+  const nc = nearChests();
+  if (nc.length && !chestOpen) {
+    ctx.font = '11px system-ui'; ctx.fillStyle = '#ffd040';
+    ctx.fillText(`📦 Yakındaki sandık: ${nc.reduce((a, c) => a + c.store.wood, 0)}🪵 ${nc.reduce((a, c) => a + c.store.stone, 0)}🪨 (inşada kullanılır)`, VW / 2, by - 50);
+  }
+  if (buildMode) {
+    ctx.font = '13px system-ui'; ctx.fillStyle = '#fff'; ctx.textAlign = 'center';
+    ctx.fillText(touchMode ? 'Yerleştirmek için yere dokun • iptal için tekrar seç' : 'Sol tık: yerleştir   •   Sağ tık / Esc: iptal', VW / 2, by - (nc.length ? 66 : 52));
+  }
+
+  // Dokunmatik kontroller
+  if (touchMode) {
+    const jx = joy.id !== null ? joy.bx : 100, jy = joy.id !== null ? joy.by : VH - 100;
+    ctx.fillStyle = 'rgba(0,0,0,0.3)'; ctx.beginPath(); ctx.arc(jx, jy, 60, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = 'rgba(255,255,255,0.4)'; ctx.lineWidth = 3; ctx.stroke();
+    ctx.fillStyle = 'rgba(255,255,255,0.55)'; ctx.beginPath();
+    ctx.arc(joy.id !== null ? joy.x : jx, joy.id !== null ? joy.y : jy, 26, 0, Math.PI * 2); ctx.fill();
+    circleButton(VW - 80, VH - 90, 48, player.sword ? '🗡️' : '⚔️', id => { if (!buildMode && !chestOpen) { attackTouchId = id ?? null; attack(); } }, true, attackTouchId !== null);
+    circleButton(VW - 175, VH - 58, 34, '✋', () => interact(), false, !!nearInteract());
   }
 
   // Mesaj
   if (messageTime > 0) {
     ctx.globalAlpha = Math.min(1, messageTime);
-    ctx.font = 'bold 20px system-ui'; ctx.textAlign = 'center';
-    const w = ctx.measureText(message).width + 40;
-    panel(VW / 2 - w / 2, 90, w, 40);
-    ctx.fillStyle = '#fff'; ctx.fillText(message, VW / 2, 117);
+    let fs = 20; ctx.font = `bold ${fs}px system-ui`;
+    while (ctx.measureText(message).width > VW - 60 && fs > 11) { fs--; ctx.font = `bold ${fs}px system-ui`; }
+    ctx.textAlign = 'center';
+    const w = ctx.measureText(message).width + 40, my2 = small ? 128 : 90;
+    panel(VW / 2 - w / 2, my2, w, fs + 20);
+    ctx.fillStyle = '#fff'; ctx.fillText(message, VW / 2, my2 + fs + 5);
     ctx.globalAlpha = 1;
   }
-  if (buildMode) {
-    ctx.font = '13px system-ui'; ctx.fillStyle = '#fff'; ctx.textAlign = 'center';
-    ctx.fillText('Sol tık: yerleştir   •   Sağ tık / Esc: iptal', VW / 2, by - 56);
-  }
+
+  if (chestOpen) drawChestUI();
+
   // Can düşükse kırmızı kenar
   if (player.hp < 30 || player.hurt > 0) {
     const g = ctx.createRadialGradient(VW / 2, VH / 2, Math.min(VW, VH) * 0.35, VW / 2, VH / 2, Math.max(VW, VH) * 0.7);
@@ -635,45 +1122,106 @@ function drawHUD() {
   }
 }
 
-function centerScreen(title, lines, color) {
-  ctx.fillStyle = 'rgba(0,0,0,0.7)'; ctx.fillRect(0, 0, VW, VH);
+function drawChestUI() {
+  const c = chestOpen;
+  const w = Math.min(380, VW - 20), rowH = 40, types = Object.keys(ITEMS);
+  const h = 70 + types.length * rowH + 56;
+  const x = (VW - w) / 2, y = Math.max(10, (VH - h) / 2 - 40);
+  ctx.fillStyle = 'rgba(30,20,10,0.92)'; ctx.beginPath(); ctx.roundRect(x, y, w, h, 14); ctx.fill();
+  ctx.strokeStyle = '#c9a040'; ctx.lineWidth = 3; ctx.stroke();
+  addUI(x, y, w, h, () => {}); // panelin boş yerine tıklayınca kapanmasın
+  ctx.fillStyle = '#ffd040'; ctx.font = 'bold 20px system-ui'; ctx.textAlign = 'center';
+  ctx.fillText('📦 Sandık', VW / 2, y + 30);
+  ctx.font = 'bold 12px system-ui'; ctx.fillStyle = '#bbb';
+  const c1 = x + w * 0.42, c2 = x + w * 0.56;
+  ctx.fillText('Sen', c1, y + 56); ctx.fillText('Sandık', c2, y + 56);
+  types.forEach((t, i) => {
+    const ry = y + 66 + i * rowH;
+    ctx.textAlign = 'left'; ctx.font = '15px system-ui'; ctx.fillStyle = '#fff';
+    ctx.fillText(`${ITEMS[t].icon} ${w > 340 ? ITEMS[t].name : ''}`, x + 14, ry + 24);
+    ctx.textAlign = 'center'; ctx.font = 'bold 15px system-ui';
+    ctx.fillText(inv[t], c1, ry + 24); ctx.fillStyle = '#ffd040'; ctx.fillText(c.store[t], c2, ry + 24);
+    const bw = Math.min(64, w * 0.17);
+    button(x + w - bw * 2 - 18, ry + 5, bw, 28, 'Koy ➜', () => chestMove(t, true), { enabled: inv[t] > 0, font: 'bold 12px system-ui' });
+    button(x + w - bw - 10, ry + 5, bw, 28, '⬅ Al', () => chestMove(t, false), { enabled: c.store[t] > 0 && inv[t] < CAP, font: 'bold 12px system-ui' });
+  });
+  const fy = y + h - 46;
+  button(x + 14, fy, w / 2 - 20, 34, 'Hepsini Koy', () => { types.forEach(t => { c.store[t] += inv[t]; inv[t] = 0; }); SFX.click(); }, { font: 'bold 13px system-ui' });
+  button(x + w / 2 + 6, fy, w / 2 - 20, 34, 'Kapat ✕', () => { chestOpen = null; SFX.click(); }, { font: 'bold 13px system-ui', border: '#aaa' });
+}
+
+function centerText(title, lines, color, top) {
   ctx.textAlign = 'center';
-  ctx.fillStyle = color; ctx.font = 'bold 56px system-ui'; ctx.fillText(title, VW / 2, VH / 2 - 120);
-  ctx.fillStyle = '#fff'; ctx.font = '18px system-ui';
-  lines.forEach((l, i) => ctx.fillText(l, VW / 2, VH / 2 - 60 + i * 30));
+  const ts = Math.min(56, VW / 10);
+  ctx.fillStyle = color; ctx.font = `bold ${ts}px system-ui`; ctx.fillText(title, VW / 2, top);
+  const fs = VW < 600 ? 13 : 17;
+  ctx.fillStyle = '#fff'; ctx.font = `${fs}px system-ui`;
+  lines.forEach((l, i) => ctx.fillText(l, VW / 2, top + ts * 0.9 + i * (fs + 10)));
+  return top + ts * 0.9 + lines.length * (fs + 10);
 }
 
 function drawMenu() {
   ctx.fillStyle = '#2d5a28'; ctx.fillRect(0, 0, VW, VH);
-  centerScreen('🌲 HAYATTA KAL! 🌙', [
-    'Gündüz odun, taş ve meyve topla. Gece canavarlar gelir!',
+  const touch = isTouchDevice;
+  const lines = touch ? [
+    'Gündüz topla, avlan, inşa et. Gece canavarlar gelir!',
     '',
-    '🎮 Hareket: WASD veya Yön Tuşları',
-    '🖱️ Vur / Topla: Sol Tık veya Boşluk (fareye doğru vurursun)',
-    '🧱 1: Duvar    🔥 2: Kamp Ateşi (canavarları uzak tutar)',
-    '🗡️ 3: Kılıç    🪓 4: Balta    🫐 F: Meyve ye    ⏸️ P: Duraklat',
-    '',
+    '🕹️ Sol alttaki joystick ile yürü',
+    '⚔️ Vur / topla   ✋ Sandık aç, et pişir',
+    'Alttaki çubuktan inşa et, alet yap ve ye',
+    '🔥 Kamp ateşi canavarları uzak tutar',
     best ? `🏆 Rekor: ${best} gün` : '',
+  ] : [
+    'Gündüz topla, avlan, inşa et. Gece canavarlar gelir!',
     '',
-    '▶ Başlamak için tıkla veya ENTER\'a bas',
-  ], '#ffd040');
+    '🎮 WASD / Yön tuşları: yürü     🖱️ Sol tık / Boşluk: vur, topla, avlan',
+    '🧱 1 Duvar   🚪 2 Kapı   🔥 3 Kamp Ateşi   📦 4 Sandık',
+    '🗡️ 5 Kılıç   🪓 6 Balta   🍖 F Ye   ✋ E Sandık aç / Et pişir',
+    '⏸️ P Duraklat   🔊 M Ses   💾 K Kaydet (otomatik de kaydeder)',
+    best ? `🏆 Rekor: ${best} gün` : '',
+  ];
+  const yEnd = centerText('🌲 HAYATTA KAL! 🌙', lines, '#ffd040', Math.max(60, VH / 2 - 210));
+  const bw = Math.min(300, VW - 40);
+  let by = yEnd + 10;
+  const save = saveInfo();
+  if (save) {
+    button(VW / 2 - bw / 2, by, bw, 50, `▶ Devam Et (${save.day}. gün)`, continueGame, { font: 'bold 18px system-ui', bg: 'rgba(40,120,40,0.9)' });
+    by += 60;
+    button(VW / 2 - bw / 2, by, bw, 42, '✨ Yeni Oyun' + (touch ? '' : ' (N)'), () => newGame(), { font: 'bold 15px system-ui' });
+  } else {
+    button(VW / 2 - bw / 2, by, bw, 50, '▶ Başla', () => newGame(), { font: 'bold 18px system-ui', bg: 'rgba(40,120,40,0.9)' });
+  }
+  button(VW - 56, 12, 44, 40, muted ? '🔇' : '🔊', toggleMute, { font: '18px system-ui', border: '#888' });
+}
+
+function drawOverlay(title, lines, color, btnLabel, btnAction) {
+  ctx.fillStyle = 'rgba(0,0,0,0.7)'; ctx.fillRect(0, 0, VW, VH);
+  ui = [];
+  const yEnd = centerText(title, lines, color, VH / 2 - 100);
+  if (btnLabel) {
+    const bw = Math.min(280, VW - 40);
+    button(VW / 2 - bw / 2, yEnd + 10, bw, 48, btnLabel, btnAction, { font: 'bold 17px system-ui', bg: 'rgba(40,120,40,0.9)' });
+  }
 }
 
 // ---------- Ana döngü ----------
 let last = performance.now();
 function loop(now) {
   const dt = Math.min(0.05, (now - last) / 1000); last = now;
+  ui = [];
   if (state === 'menu') drawMenu();
   else {
     if (state === 'play') update(dt);
     drawWorld(); drawHUD();
-    if (state === 'pause') centerScreen('⏸️ DURAKLATILDI', ['Devam etmek için P\'ye bas'], '#fff');
-    if (state === 'over') centerScreen('💀 ÖLDÜN', [`${day} gün hayatta kaldın!`, `🏆 Rekor: ${best} gün`, '', 'Tekrar oynamak için tıkla veya ENTER\'a bas'], '#ff5050');
+    if (state === 'pause') {
+      drawOverlay('⏸️ DURAKLATILDI', [touchMode ? 'Devam etmek için dokun' : 'Devam etmek için P\'ye bas veya tıkla'], '#fff', '▶ Devam Et', () => { state = 'play'; });
+      button(VW / 2 - 70, VH / 2 + 60, 140, 40, '🏠 Ana Menü', () => { saveGame(); state = 'menu'; }, { font: 'bold 14px system-ui', border: '#aaa', pauseOk: true });
+      ui[0].pauseOk = true;
+    }
+    if (state === 'over') drawOverlay('💀 ÖLDÜN', [`${day} gün hayatta kaldın!`, `🏆 Rekor: ${best} gün`], '#ff5050', '🔄 Tekrar Oyna', () => newGame());
   }
   requestAnimationFrame(loop);
 }
-canvas.addEventListener('mousedown', e => { if (e.button === 0) mouse.down = true; });
-addEventListener('mouseup', () => { mouse.down = false; });
 requestAnimationFrame(loop);
 </script>
 </body>
