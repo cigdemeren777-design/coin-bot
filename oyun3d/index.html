@@ -51,6 +51,8 @@
 
   .screen { position: fixed; inset: 0; background: rgba(0,0,0,.72); display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 20px; box-sizing: border-box; }
   #menu { background: linear-gradient(rgba(0,0,0,.15), rgba(0,0,0,.6)); }
+  .screen { overflow-y: auto; justify-content: safe center; }
+  @media (max-height: 640px) { #pause { flex-flow: row wrap; align-content: safe center; justify-content: center; } #pause h1 { width: 100%; } #pause .btn { width: min(260px, 44vw); margin: 4px; } }
   .screen h1 { font-size: min(54px, 10vw); margin: 0 0 10px; color: #ffd040; text-shadow: 0 4px 0 #6b4a10, 0 6px 12px rgba(0,0,0,.5); }
   .screen p { margin: 4px 0; font-size: min(16px, 3.6vw); text-shadow: 0 1px 2px #000; }
   .box { background: rgba(0,0,0,.5); border-radius: 14px; padding: 14px 20px; margin: 10px 0; }
@@ -121,6 +123,26 @@
   @media (max-width: 760px) and (min-height: 501px) { #avWrap { position: static; transform: none; margin-bottom: 4px; } #avWrap canvas { width: 104px; height: 146px; } #avName { font-size: 15px; } }
   #avHint { max-width: 180px; margin-left: auto; margin-right: auto; }
   @media (max-height: 500px) { #menu { padding-left: 160px; overflow-y: auto; justify-content: safe center; } #menu h1 { font-size: min(34px, 6vw); } #howto { padding: 6px 12px; margin: 4px 0; } #howto p { font-size: 12px; margin: 2px 0; } #avWrap { left: max(8px, env(safe-area-inset-left)); } #avWrap canvas { width: 110px; height: 156px; } #avName { font-size: 14px; max-width: 140px; } #avHint { max-width: 140px; font-size: 11px; } #pfPrev canvas { width: 120px; height: 170px; } }
+  #chatlog { position: absolute; left: 12px; bottom: calc(var(--s) + 64px); max-width: min(440px, 62vw); font: 13px system-ui; }
+  .cl { background: rgba(0,0,0,.5); padding: 3px 9px; border-radius: 7px; margin-top: 3px; transition: opacity .6s; text-shadow: 0 1px 1px #000; word-break: break-word; }
+  .cl b { color: #ffd040; } .cl.me b { color: #8fe08f; } .cl.sys { color: #bde; font-style: italic; }
+  #chatbar { position: absolute; left: 50%; bottom: calc(var(--s) + 26px); transform: translateX(-50%); width: min(560px, 94vw); display: flex; gap: 5px; pointer-events: auto; }
+  #chatbar input { flex: 1; min-width: 0; padding: 10px; font: 15px system-ui; border-radius: 9px; border: 2px solid #ffd040; background: rgba(0,0,0,.7); color: #fff; -webkit-user-select: text; user-select: text; touch-action: manipulation; }
+  #chatbar button { font: 18px system-ui; padding: 0 9px; border-radius: 9px; border: 2px solid #888; background: rgba(0,0,0,.6); color: #fff; cursor: pointer; }
+  #chatbar button#chatSend { background: #2e7d32; border-color: #ffd040; }
+  #mmap { position: absolute; left: 12px; top: 104px; width: 132px; height: 132px; border-radius: 50%; border: 3px solid rgba(255,255,255,.7); box-shadow: 0 2px 8px rgba(0,0,0,.5); pointer-events: auto; cursor: pointer; background: #234; }
+  #mmapN { position: absolute; left: 72px; top: 98px; font: bold 12px system-ui; color: #fff; text-shadow: 0 0 3px #000; }
+  #bigmap { padding: 0; } #bigCv { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; }
+  #bigbar { position: absolute; top: 10px; left: 50%; transform: translateX(-50%); display: flex; gap: 6px; z-index: 2; }
+  #bigbar button, #photobar button { font: bold 16px system-ui; padding: 8px 14px; border-radius: 10px; border: 2px solid #ffd040; background: rgba(0,0,0,.65); color: #fff; cursor: pointer; }
+  #photobar { position: fixed; left: 50%; bottom: 16px; transform: translateX(-50%); display: flex; gap: 8px; z-index: 5; }
+  #phTip { align-self: center; font: 12px system-ui; text-shadow: 0 1px 2px #000; }
+  #flash { position: fixed; inset: 0; background: #fff; opacity: 0; pointer-events: none; transition: opacity .35s; z-index: 6; }
+  #settings .box { text-align: left; width: min(440px, 92vw); } #settings label { display: block; margin: 9px 0; font-size: 15px; }
+  #settings input[type=range] { width: 100%; } #settings .row2 { justify-content: flex-start; flex-wrap: wrap; }
+  #touch { --b: 1; } #touch .tbtn { transform: scale(var(--b)); } #joy { transform: scale(var(--b)); transform-origin: 30% 70%; }
+  #touch.lefty { transform: scaleX(-1); } #touch.lefty .tbtn { transform: scaleX(-1) scale(var(--b)); }
+  @media (max-height: 500px) { #mmap { top: 82px; left: 8px; width: 96px; height: 96px; } #mmapN { left: 52px; top: 76px; } #chatlog { bottom: calc(var(--s) + 40px); max-width: 46vw; font-size: 12px; } }
   @media (max-width: 500px) {
     #bars { width: 158px; }
     #day { font-size: 12px; max-width: 168px; } #day b { font-size: 15px; }
@@ -171,6 +193,7 @@
     <div class="tb" id="btnInvite" title="Arkadaşını davet et">👥</div>
     <div class="tb vc hidden" id="btnMic" title="Mikrofon aç/kapa (V)">🎤</div>
     <div class="tb vc hidden" id="btnSpk" title="Arkadaşların sesi aç/kapa (B)">🎧</div>
+    <div class="tb hidden" id="btnChat" title="Sohbet (T)">💬</div>
     <div class="tb" id="btnPause" title="Duraklat (P)">⏸️</div>
   </div>
   <div id="vig"></div>
@@ -183,6 +206,9 @@
   <div id="slotname"></div>
   <div id="hotbar"></div>
   <div id="cmdBtn" class="hidden">📜 Emret</div>
+  <canvas id="mmap" width="132" height="132"></canvas><div id="mmapN">K</div>
+  <div id="chatlog"></div>
+  <div id="chatbar" class="hidden"><input id="chatIn" maxlength="100" placeholder="Mesaj yaz… (Enter: gönder)" autocomplete="off"><button data-q="👋">👋</button><button data-q="😂">😂</button><button data-q="👍">👍</button><button data-q="❤️">❤️</button><button id="chatSend">➤</button><button id="chatX">✖</button></div>
   <div id="ubar" class="hidden"><span id="ubarT"></span><div><div id="ubarF"></div></div></div>
 </div>
 
@@ -208,10 +234,20 @@
   <div class="pfbox"><div id="pfPrev"></div><div id="pfOpts"></div></div>
   <button class="btn" id="pfOk">✅ Kaydet</button>
 </div>
+<div id="bigmap" class="screen hidden"><canvas id="bigCv"></canvas><div id="bigbar"><button id="bmIn">➕</button><button id="bmOut">➖</button><button id="bmMe">📍 Ben</button><button id="bmX">✖ Kapat</button></div></div>
+<div id="photobar" class="hidden"><button id="phSnap">📸 Çek</button><button id="phX">✖ Çık</button><span id="phTip">Boşluk: çek · Esc: çık</span></div>
+<div id="flash"></div>
+<div id="settings" class="screen hidden">
+  <h1 style="font-size:min(32px,8vw)">⚙️ Ayarlar</h1>
+  <div class="box" id="setBox"></div>
+  <button class="btn" id="setOk">✅ Tamam</button>
+</div>
 <div id="pause" class="screen hidden">
   <h1>⏸️ Duraklatıldı</h1>
   <button class="btn" id="resume">▶ Devam Et</button>
   <button class="btn" id="pInvite" style="background:#1565c0">👥 Arkadaşını Davet Et</button>
+  <button class="btn alt" id="pPhoto">📷 Fotoğraf Modu</button>
+  <button class="btn alt" id="pSet">⚙️ Ayarlar</button>
   <button class="btn alt" id="pMode">🎨 Yaratıcı Moda Geç</button>
   <button class="btn alt" id="toMenu">🏠 Ana Menü (kaydeder)</button>
 </div>
@@ -478,7 +514,7 @@ function initAudio() {
   if (!actx) {
     try { actx = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { return; }
     muffle = actx.createBiquadFilter(); muffle.type = 'lowpass'; muffle.frequency.value = 20000;
-    master = actx.createGain(); master.gain.value = muted ? 0 : 1;
+    master = actx.createGain(); master.gain.value = muted ? 0 : (window.settings ? settings.sfx : 1);
     master.connect(muffle); muffle.connect(actx.destination);
     noiseBuf = actx.createBuffer(1, actx.sampleRate * 2, actx.sampleRate);
     const d = noiseBuf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
@@ -637,7 +673,7 @@ const SFX = {
 // =====================================================
 const canvas = $('c');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
-const MAX_PR = Math.min(window.devicePixelRatio || 1, 1.5); let pixelRatio = MAX_PR;
+let MAX_PR = Math.min(window.devicePixelRatio || 1, 1.5); let pixelRatio = MAX_PR;
 renderer.setPixelRatio(pixelRatio);
 renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.25;
 const scene = new THREE.Scene();
@@ -909,7 +945,7 @@ function setBlock(x, y, z, id, record = true) {
   if (old === B.WHEAT_YOUNG) crops.delete(pk);
   if (c && id === B.WHEAT_YOUNG) crops.add(pk);
   if (old === B.CHEST && id !== B.CHEST) chests.delete(pk);
-  if (c) markDirty(x, z);
+  if (c) { markDirty(x, z); mapCol(c, x, z); }
 }
 function markDirty(x, z) {
   const cx = x >> 4, cz = z >> 4, lx = x & 15, lz = z & 15;
@@ -1165,7 +1201,7 @@ function genChunk(cx, cz) {
   const dm = diff.get(ck);
   if (dm) for (const [li, id] of dm) d[li] = id;
   const c = { cx, cz, d, o: null, p: null, w: null, built: false };
-  chunkMap.set(ck, c);
+  chunkMap.set(ck, c); mapChunk(c);
   // ışıklar ve filizler
   for (let i = 0; i < d.length; i++) {
     const id = d[i]; if (id !== B.LANTERN && id !== B.CAMPFIRE && id !== B.WHEAT_YOUNG) continue;
@@ -2775,7 +2811,7 @@ function updateSky() {
   // su altında görüş kısalır ve maviye döner
   const under = get(Math.floor(player.x), Math.floor(player.y + 1.55), Math.floor(player.z)) === B.WATER;
   if (under) { scene.fog.color.setRGB(0.08, 0.25 + 0.2 * dl, 0.45 + 0.25 * dl); scene.fog.near = 1; scene.fog.far = 14; }
-  else { scene.fog.near = 42; scene.fog.far = 104; }
+  else { scene.fog.near = GFX[settings.gfx].fog[0]; scene.fog.far = GFX[settings.gfx].fog[1]; }
   cloudMat.color.setRGB(0.35 + 0.65 * dl, 0.35 + 0.65 * dl, 0.4 + 0.6 * dl);
   cloudMat.emissive.setRGB(0.33 * dl + (dusk > 0.3 ? 0.15 * dusk : 0), 0.33 * dl + 0.05 * dusk, 0.33 * dl);
   updateClouds(performance.now() / 1000, camera.position.x, camera.position.z);
@@ -2809,7 +2845,7 @@ function updateCamera() {
   updateListener(camera.position, lookDir());
   // kol sallanması
   const s = swing > 0 ? Math.sin((swing / 0.25) * Math.PI) : 0;
-  held.visible = true;
+  held.visible = !photo;
   const wpn = typeof HOTBAR[selected] === 'string';
   const ranged = HOTBAR[selected] === 'gun' || HOTBAR[selected] === 'bow';
   held.rotation.x = (ranged ? -s * 0.2 : -s * 0.9) + recoil * 0.22; const gunH = HOTBAR[selected] === 'gun', hb = gunH ? [0.16, -0.25, -0.5] : [0.42, -0.42, -0.62];
@@ -2903,11 +2939,11 @@ function updateHUD(force) {
   $('btnSound').textContent = muted ? '🔇' : '🔊';
   $('btnInvite').classList.toggle('on', netOn());
   { const k = net.links.size, t = net.role === 'host' && k ? '👥' + (k + 1) : net.role === 'guest' ? '👥' + (net.mates.size + 1) : '👥'; if ($('btnInvite').textContent !== t) $('btnInvite').textContent = t; }
-  { const on = netOn(); for (const id of ['btnMic', 'btnSpk']) $(id).classList.toggle('hidden', !on);
+  { const on = netOn(); for (const id of ['btnMic', 'btnSpk', 'btnChat']) $(id).classList.toggle('hidden', !on);
     $('btnMic').classList.toggle('on', vc.on); $('btnMic').classList.toggle('off', !vc.on);
     $('btnSpk').classList.toggle('off', !vc.spk); $('btnSpk').classList.toggle('on', vc.spk && vc.audios.size > 0); }
 }
-function toggleMute() { muted = !muted; localStorage.setItem('hayattaKalSes', muted ? '0' : '1'); if (master) master.gain.value = muted ? 0 : 1; if (!muted) { initAudio(); SFX.click(); } showMsg(muted ? '🔇 Ses kapalı' : '🔊 Ses açık'); updateHUD(); }
+function toggleMute() { muted = !muted; localStorage.setItem('hayattaKalSes', muted ? '0' : '1'); applyVolumes(); if (!muted) { initAudio(); SFX.click(); } showMsg(muted ? '🔇 Ses kapalı' : '🔊 Ses açık'); updateHUD(); }
 
 function renderMenu() {
   const touch = ('ontouchstart' in window) || navigator.maxTouchPoints > 0;
@@ -2951,7 +2987,7 @@ const mates = () => { const l = []; for (const m of net.mates.values()) if (m.x 
 function netSend(m, except) { for (const [id, c] of net.links) if (id !== except && c.open) { try { c.send(m); } catch (e) {} } }
 // tek bir oyuncuya gönder (misafirler birbirine dünyanın sahibi üzerinden ulaşır)
 function sendTo(id, m) { if (net.role === 'host') { const c = net.links.get(id); if (c && c.open) { try { c.send(m); } catch (e) {} } } else { m.to = id; netSend(m); } }
-const RELAY = new Set(['me', 'p', 'b', 'bb', 'shot', 'prime', 'boom', 'chest', 'dead', 'umsg']);
+const RELAY = new Set(['chat', 'me', 'p', 'b', 'bb', 'shot', 'prime', 'boom', 'chest', 'dead', 'umsg']);
 const MATE_COLORS = [0x2f6fd0, 0xd0402f, 0x2fa04a, 0xc08a1a, 0x8a3fc0, 0x1aa0a0, 0xd05fa0, 0x606060];
 function inviteLink() { return location.origin + location.pathname + '?katil=' + net.code; }
 function loadPeerLib() {
@@ -3111,6 +3147,7 @@ function onNetData(m, c) {
       }
       break;
     }
+    case 'chat': { const nm = cleanName(m.name) || net.mates.get(from)?.name || 'Oyuncu'; const tx = cleanChat(m.text); if (!tx) break; addChat(nm, tx); mateBubble(from, tx); SFX.click(); break; }
     case 'left': { const lm = net.mates.get(m.id); if (lm && lm.name) { removeMate(m.id); updateHUD(true); showMsg(`👋 ${lm.name} ayrıldı. (${net.mates.size + 1} kişi)`); break; } }
       removeMate(m.id); updateHUD(true); showMsg(`👥 Bir oyuncu ayrıldı. (${net.mates.size + 1} kişi)`); break;
     case 'p': {
@@ -3445,7 +3482,7 @@ document.addEventListener('visibilitychange', () => {
 // =====================================================
 function lockPointer() { if (!touchMode && state === 'play' && !craftOpen && canvas.requestPointerLock) { try { const r = canvas.requestPointerLock(); if (r && r.catch) r.catch(() => {}); } catch (e) {} } }
 document.addEventListener('pointerlockchange', () => {
-  if (!document.pointerLockElement && state === 'play' && !craftOpen && !touchMode) pauseGame();
+  if (!document.pointerLockElement && state === 'play' && !craftOpen && !touchMode && !chatOpen && !photo && $('bigmap').classList.contains('hidden')) pauseGame();
 });
 function pauseGame() { if (state !== 'play') return; state = 'pause'; saveGame(); show('pause'); input.left = input.right = false; $('pMode').textContent = creative() ? '🌲 Hayatta Kalma Moduna Geç' : '🎨 Yaratıcı Moda Geç'; }
 $('pMode').onclick = () => {
@@ -3485,7 +3522,9 @@ $('invShare').onclick = () => {
 tapBtn('btnPause', () => { if (document.pointerLockElement) document.exitPointerLock(); pauseGame(); });
 
 addEventListener('keydown', e => {
-  if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT' || e.target.tagName === 'TEXTAREA')) { if (e.key === 'Escape') toggleCraft(false); return; }
+  if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT' || e.target.tagName === 'TEXTAREA')) { if (e.key === 'Escape') { if (chatOpen) closeChat(); else toggleCraft(false); } return; }
+  if (photo) { if (e.key === 'Escape') exitPhoto(); else if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); snapNow = true; } else keys[e.key.toLowerCase()] = true; return; }
+  if (!$('bigmap').classList.contains('hidden')) { if (e.key === 'Escape' || e.key.toLowerCase() === 'n') closeBigMap(); return; }
   const k = e.key.toLowerCase();
   keys[k] = true;
   if (k === ' ' || k.startsWith('arrow')) e.preventDefault();
@@ -3496,6 +3535,8 @@ addEventListener('keydown', e => {
   if (state === 'over' && k === 'enter') { newGame(); lockPointer(); return; }
   if (state === 'pause' && (k === 'p' || k === 'enter')) { resumeGame(); return; }
   if (state !== 'play') return;
+  if ((k === 't' || k === 'enter') && !craftOpen) { e.preventDefault(); openChat(); return; }
+  if (k === 'n' && !craftOpen) { openBigMap(); return; }
   if (k === 'e' || k === 'c') toggleCraft();
   if (k === 'escape' && craftOpen) toggleCraft(false);
   if (k === 'f') eat();
@@ -3511,7 +3552,7 @@ addEventListener('keyup', e => { keys[e.key.toLowerCase()] = false; });
 addEventListener('blur', () => { for (const k in keys) keys[k] = false; input.left = false; });
 canvas.addEventListener('mousedown', e => {
   touchMode = false; initAudio();
-  if (state !== 'play' || craftOpen) return;
+  if (state !== 'play' || craftOpen || photo || chatOpen) return;
   if (!document.pointerLockElement) { lockPointer(); return; }
   if (e.button === 0) input.left = true;
   if (e.button === 2) placeBlock();
@@ -3520,8 +3561,8 @@ addEventListener('mouseup', e => { if (e.button === 0) input.left = false; });
 canvas.addEventListener('contextmenu', e => e.preventDefault());
 addEventListener('mousemove', e => {
   if (!document.pointerLockElement || state !== 'play' || craftOpen) return;
-  player.yaw -= e.movementX * 0.0025;
-  player.pitch = clamp(player.pitch - e.movementY * 0.0025, -1.55, 1.55);
+  const sn = 0.0025 * settings.sens; player.yaw -= e.movementX * sn;
+  player.pitch = clamp(player.pitch - e.movementY * sn, -1.55, 1.55);
 });
 addEventListener('wheel', e => { if (state !== 'play' || craftOpen) return; selected = (selected + (e.deltaY > 0 ? 1 : 9)) % 10; updateHUD(true); }, { passive: true });
 
@@ -3541,8 +3582,8 @@ addEventListener('touchmove', e => {
   for (const t of e.changedTouches) {
     const L = looks.get(t.identifier); if (!L) continue; used = true;
     if (state === 'play' && !craftOpen) {
-      player.yaw -= (t.clientX - L.x) * 0.006;
-      player.pitch = clamp(player.pitch - (t.clientY - L.y) * 0.006, -1.55, 1.55);
+      const sn = 0.006 * settings.sens; player.yaw -= (t.clientX - L.x) * sn;
+      player.pitch = clamp(player.pitch - (t.clientY - L.y) * sn, -1.55, 1.55);
     }
     L.x = t.clientX; L.y = t.clientY;
   }
@@ -3561,7 +3602,7 @@ function moveJoy(t) {
   let dx = t.clientX - joyCx, dy = t.clientY - joyCy; const d = Math.hypot(dx, dy), max = joy.offsetWidth * 0.38;
   if (d > max) { dx = dx / d * max; dy = dy / d * max; }
   input.jx = dx / max; input.jy = dy / max;
-  knob.style.transform = `translate(${dx}px, ${dy}px)`;
+  knob.style.transform = `translate(${settings.left ? -dx : dx}px, ${dy}px)`;
 }
 addEventListener('touchmove', e => { for (const t of e.changedTouches) if (t.identifier === joyId) moveJoy(t); }, { passive: false });
 const endJoy = e => { for (const t of e.changedTouches) if (t.identifier === joyId) { joyId = null; input.jx = input.jy = 0; knob.style.transform = ''; } };
@@ -3580,6 +3621,213 @@ $('bPlace').addEventListener('touchstart', e => { e.preventDefault(); e.stopProp
 document.addEventListener('visibilitychange', () => { if (document.hidden && state === 'play') { if (touchMode) pauseGame(); else saveGame(); } });
 addEventListener('beforeunload', () => saveGame());
 
+
+// =====================================================
+//  AYARLAR, YAZILI SOHBET, HARİTA, FOTOĞRAF MODU, MÜZİK
+// =====================================================
+var GFX = { dusuk: { pr: 0.75, view: 72, fog: [26, 70] }, orta: { pr: 1.5, view: 120, fog: [42, 104] }, yuksek: { pr: 2, view: 128, fog: [56, 122] } };
+var settings = Object.assign({ sens: 1, btn: 1, left: false, gfx: 'orta', music: 0.5, sfx: 1, map: true },
+  (() => { try { return JSON.parse(localStorage.getItem('ayarlar')) || {}; } catch (e) { return {}; } })());
+window.settings = settings;
+function applySettings() {
+  const t = $('touch'); t.style.setProperty('--b', settings.btn); t.classList.toggle('lefty', !!settings.left);
+  MAX_PR = Math.min(window.devicePixelRatio || 1, GFX[settings.gfx].pr); if (pixelRatio > MAX_PR) { pixelRatio = MAX_PR; renderer.setPixelRatio(pixelRatio); resize(); }
+  $('mmap').classList.toggle('hidden', !settings.map); $('mmapN').classList.toggle('hidden', !settings.map);
+  applyVolumes();
+  try { localStorage.setItem('ayarlar', JSON.stringify(settings)); } catch (e) {}
+}
+function applyVolumes() { if (master) master.gain.value = muted ? 0 : settings.sfx; if (mus.gain) mus.gain.gain.value = muted ? 0 : settings.music * 0.22; }
+function openSettings() {
+  hide('pause'); show('settings');
+  const opt = (k, list) => `<div class="row2">${list.map(([v, n]) => `<button data-k="${k}" data-v="${v}" class="${String(settings[k]) === String(v) ? 'on' : ''}">${n}</button>`).join('')}</div>`;
+  $('setBox').innerHTML = `<label>👀 Bakış hassasiyeti: <b id="svSens">${settings.sens.toFixed(1)}</b><input type="range" min="0.3" max="2.5" step="0.1" value="${settings.sens}" data-r="sens"></label>
+    <label>🎵 Müzik sesi<input type="range" min="0" max="1" step="0.05" value="${settings.music}" data-r="music"></label>
+    <label>🔊 Efekt sesi<input type="range" min="0" max="1" step="0.05" value="${settings.sfx}" data-r="sfx"></label>
+    <label>🖼️ Grafik kalitesi</label>${opt('gfx', [['dusuk', '🐢 Düşük (hızlı)'], ['orta', '⚖️ Orta'], ['yuksek', '✨ Yüksek']])}
+    <label>📱 Dokunmatik tuş boyutu</label>${opt('btn', [[0.8, 'Küçük'], [1, 'Orta'], [1.25, 'Büyük']])}
+    <label>✋ Tuş yerleşimi</label>${opt('left', [[false, '🕹️ Joystick solda'], [true, '🕹️ Joystick sağda (solak)']])}
+    <label>🗺️ Mini harita</label>${opt('map', [[true, 'Göster'], [false, 'Gizle']])}`;
+  $('setBox').querySelectorAll('input[type=range]').forEach(r => r.oninput = () => { settings[r.dataset.r] = +r.value; if (r.dataset.r === 'sens') $('svSens').textContent = (+r.value).toFixed(1); applySettings(); });
+  $('setBox').querySelectorAll('button[data-k]').forEach(b => b.onclick = () => { const k = b.dataset.k, v = b.dataset.v; settings[k] = v === 'true' ? true : v === 'false' ? false : isNaN(v) ? v : +v; SFX.click(); applySettings(); openSettings(); });
+}
+$('pSet').onclick = openSettings;
+$('setOk').onclick = () => { hide('settings'); show('pause'); SFX.click(); };
+
+// ---------- Yazılı sohbet + konuşma balonu ----------
+let chatOpen = false;
+const cleanChat = t => String(t || '').replace(/[<>]/g, '').replace(/\s+/g, ' ').trim().slice(0, 100);
+const escH = t => t.replace(/&/g, '&amp;').replace(/</g, '&lt;');
+function addChat(name, text, me, sys) {
+  const el = document.createElement('div'); el.className = 'cl' + (me ? ' me' : '') + (sys ? ' sys' : '');
+  el.innerHTML = sys ? escH(text) : `<b>${escH(name)}:</b> ${escH(text)}`; el._t = performance.now();
+  const log = $('chatlog'); log.appendChild(el); while (log.children.length > 8) log.firstChild.remove();
+}
+function chatFade() { const now = performance.now(); for (const el of $('chatlog').children) el.style.opacity = chatOpen || now - el._t < 12000 ? 1 : 0; }
+function openChat() {
+  if (!netOn()) { showMsg('💬 Sohbet için önce arkadaşını davet et (👥)'); return; }
+  chatOpen = true; show('chatbar'); input.left = false; for (const k in keys) keys[k] = false;
+  if (document.pointerLockElement) document.exitPointerLock();
+  setTimeout(() => $('chatIn').focus(), 30); chatFade();
+}
+function closeChat() { chatOpen = false; $('chatIn').blur(); hide('chatbar'); chatFade(); if (state === 'play') lockPointer(); }
+function sendChat(t) {
+  const tx = cleanChat(t); if (!tx) return;
+  netSend({ t: 'chat', name: profile.name, text: tx }); addChat(profile.name, tx, true); SFX.click();
+}
+function mateBubble(id, text) {
+  const mt = net.mates.get(id); if (!mt || !mt.avatar) return;
+  if (mt.bubble) mt.avatar.remove(mt.bubble);
+  const cv = document.createElement('canvas'); cv.width = 512; cv.height = 96; const c = cv.getContext('2d');
+  c.font = 'bold 34px system-ui'; const tt = text.length > 30 ? text.slice(0, 29) + '…' : text, w = Math.min(496, c.measureText(tt).width + 40);
+  c.fillStyle = '#fff'; c.strokeStyle = '#333'; c.lineWidth = 4; c.beginPath(); if (c.roundRect) c.roundRect(256 - w / 2, 6, w, 64, 18); else c.rect(256 - w / 2, 6, w, 64); c.fill(); c.stroke();
+  c.beginPath(); c.moveTo(240, 68); c.lineTo(256, 90); c.lineTo(272, 68); c.fill();
+  c.fillStyle = '#222'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(tt, 256, 39, 470);
+  const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(cv), depthTest: false, transparent: true }));
+  sp.scale.set(2.4, 0.45, 1); sp.position.y = 2.75; sp.renderOrder = 999; mt.avatar.add(sp); mt.bubble = sp;
+  clearTimeout(mt.bubbleT); mt.bubbleT = setTimeout(() => { if (mt.avatar && mt.bubble === sp) { mt.avatar.remove(sp); mt.bubble = null; } }, 6000);
+}
+tapBtn('btnChat', () => openChat());
+$('chatSend').onclick = () => { sendChat($('chatIn').value); $('chatIn').value = ''; closeChat(); };
+$('chatX').onclick = () => closeChat();
+$('chatbar').querySelectorAll('button[data-q]').forEach(b => b.onclick = () => { sendChat(b.dataset.q); closeChat(); });
+$('chatIn').addEventListener('keydown', e => { if (e.key === 'Enter') { sendChat($('chatIn').value); $('chatIn').value = ''; closeChat(); } });
+
+// ---------- Harita: gezdiğin yerler kaydedilir ----------
+var mapTiles = new Map();   // parça -> { img: ImageData 16x16, cv, dirty }
+function colColor(c, lx, lz, out, o) {
+  let y = WY - 1, id = 0;
+  for (; y > 0; y--) { id = c.d[(y * CS + lz) * CS + lx]; if (id && !CROSS[id]) break; }
+  let col = BL[id]?.color ?? 0x5ca840;
+  if (id === B.WATER) { let dpt = 0; for (let yy = y - 1; yy > 0 && c.d[(yy * CS + lz) * CS + lx] === B.WATER; yy--) dpt++; const k = Math.max(0.45, 1 - dpt * 0.06); out[o] = 45 * k; out[o + 1] = 95 * k; out[o + 2] = 200 * k + 30; out[o + 3] = 255; return; }
+  const k = 0.62 + y / WY * 0.75;
+  out[o] = Math.min(255, (col >> 16 & 255) * k); out[o + 1] = Math.min(255, (col >> 8 & 255) * k); out[o + 2] = Math.min(255, (col & 255) * k); out[o + 3] = 255;
+}
+function mapChunk(c) {
+  const ck = chunkKey(c.cx, c.cz); let t = mapTiles.get(ck);
+  if (!t) { t = { img: new ImageData(16, 16), cv: null, dirty: true }; mapTiles.set(ck, t); }
+  for (let lz = 0; lz < 16; lz++) for (let lx = 0; lx < 16; lx++) colColor(c, lx, lz, t.img.data, (lz * 16 + lx) * 4);
+  t.dirty = true;
+}
+function mapCol(c, x, z) { const t = mapTiles.get(chunkKey(c.cx, c.cz)); if (!t) return; colColor(c, x & 15, z & 15, t.img.data, ((z & 15) * 16 + (x & 15)) * 4); t.dirty = true; }
+function tileCanvas(t) { if (!t.cv) { t.cv = document.createElement('canvas'); t.cv.width = t.cv.height = 16; } if (t.dirty) { t.cv.getContext('2d').putImageData(t.img, 0, 0); t.dirty = false; } return t.cv; }
+function drawMap(ctx, W, H, cx, cz, sc) {
+  ctx.fillStyle = '#1a2430'; ctx.fillRect(0, 0, W, H); ctx.imageSmoothingEnabled = false;
+  const hw = W / 2 / sc, hh = H / 2 / sc;
+  for (let gz = Math.floor((cz - hh) / 16); gz <= Math.floor((cz + hh) / 16); gz++) for (let gx = Math.floor((cx - hw) / 16); gx <= Math.floor((cx + hw) / 16); gx++) {
+    const t = mapTiles.get(chunkKey(gx, gz)); if (!t) continue;
+    ctx.drawImage(tileCanvas(t), Math.floor(W / 2 + (gx * 16 - cx) * sc), Math.floor(H / 2 + (gz * 16 - cz) * sc), Math.ceil(16 * sc) + 0.5, Math.ceil(16 * sc) + 0.5);
+  }
+  const P = (x, z) => [W / 2 + (x - cx) * sc, H / 2 + (z - cz) * sc];
+  const icon = (ic, x, z, sz) => { const [px, py] = P(x, z); if (px < -20 || py < -20 || px > W + 20 || py > H + 20) return; ctx.font = `${sz}px system-ui`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(ic, px, py); };
+  for (const v of villages) icon('🏠', v.x, v.z, Math.max(12, sc * 7));
+  for (const e of ents) {
+    const [px, py] = P(e.x, e.z); if (px < 0 || py < 0 || px > W || py > H) continue;
+    const col = MONSTER[e.kind] ? '#ff3030' : e.kind === 'builder' ? '#ffb020' : e.kind === 'villager' ? '#c8a0ff' : null;
+    if (col) { ctx.fillStyle = col; ctx.beginPath(); ctx.arc(px, py, Math.max(2.2, sc * 0.9), 0, 7); ctx.fill(); }
+  }
+  for (const m of mates()) {
+    const [px, py] = P(m.x, m.z); ctx.fillStyle = '#fff'; ctx.strokeStyle = '#000'; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.arc(px, py, 4.5, 0, 7); ctx.fillStyle = '#' + ((m.look && m.look.shirt) || 0x3080ff).toString(16).padStart(6, '0'); ctx.fill(); ctx.stroke();
+    ctx.font = 'bold 11px system-ui'; ctx.fillStyle = '#fff'; ctx.textAlign = 'center'; ctx.strokeText(m.name || 'Oyuncu', px, py - 9); ctx.fillText(m.name || 'Oyuncu', px, py - 9);
+  }
+  // ben: yön oku
+  const [qx, qy] = P(player.x, player.z), fx = -Math.sin(player.yaw), fz = -Math.cos(player.yaw);
+  ctx.save(); ctx.translate(qx, qy); ctx.rotate(Math.atan2(fz, fx) + Math.PI / 2);
+  ctx.fillStyle = '#ffd040'; ctx.strokeStyle = '#000'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(0, -8); ctx.lineTo(6, 6); ctx.lineTo(0, 3); ctx.lineTo(-6, 6); ctx.closePath(); ctx.fill(); ctx.stroke(); ctx.restore();
+}
+let mapT = 0;
+function mapTick(dt) {
+  chatFade();
+  if (!settings.map || state !== 'play' || photo) return;
+  mapT -= dt; if (mapT > 0) return; mapT = 0.2;
+  drawMap($('mmap').getContext('2d'), 132, 132, player.x, player.z, 1.6);
+}
+const bm = { sc: 2, cx: 0, cz: 0, drag: null };
+function openBigMap() {
+  if (!player) return; bm.cx = player.x; bm.cz = player.z;
+  if (document.pointerLockElement) document.exitPointerLock();
+  show('bigmap'); input.left = false; drawBig(); SFX.click();
+}
+function closeBigMap() { hide('bigmap'); if (state === 'play') lockPointer(); }
+function drawBig() {
+  const cv = $('bigCv'), W = cv.clientWidth, H = cv.clientHeight; if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; }
+  drawMap(cv.getContext('2d'), W, H, bm.cx, bm.cz, bm.sc);
+  const c = cv.getContext('2d'); c.font = 'bold 14px system-ui'; c.fillStyle = '#fff'; c.textAlign = 'left'; c.fillText('⬆️ Kuzey · Sürükle: kaydır · 🏠 köy · 🔴 canavar · 🟡 usta', 12, H - 14);
+}
+$('mmap').addEventListener('click', e => { e.stopPropagation(); openBigMap(); });
+$('mmap').addEventListener('touchstart', e => { e.preventDefault(); e.stopPropagation(); openBigMap(); }, { passive: false });
+$('bmIn').onclick = () => { bm.sc = Math.min(8, bm.sc * 1.5); drawBig(); };
+$('bmOut').onclick = () => { bm.sc = Math.max(0.35, bm.sc / 1.5); drawBig(); };
+$('bmMe').onclick = () => { bm.cx = player.x; bm.cz = player.z; drawBig(); };
+$('bmX').onclick = closeBigMap;
+{ const cv = $('bigCv');
+  cv.addEventListener('pointerdown', e => { bm.drag = { x: e.clientX, y: e.clientY }; cv.setPointerCapture(e.pointerId); });
+  cv.addEventListener('pointermove', e => { if (!bm.drag) return; bm.cx -= (e.clientX - bm.drag.x) / bm.sc; bm.cz -= (e.clientY - bm.drag.y) / bm.sc; bm.drag = { x: e.clientX, y: e.clientY }; drawBig(); });
+  cv.addEventListener('pointerup', () => bm.drag = null);
+  cv.addEventListener('wheel', e => { bm.sc = clamp(bm.sc * (e.deltaY < 0 ? 1.2 : 1 / 1.2), 0.35, 8); drawBig(); }, { passive: true }); }
+
+// ---------- Fotoğraf modu ----------
+let photo = false, snapNow = false;
+function enterPhoto() {
+  photo = true; state = 'play'; hide('pause'); hide('hud'); hide('touch'); show('photobar'); highlight.visible = false;
+  showMsg(''); lockPointer();
+}
+function exitPhoto() { photo = false; hide('photobar'); show('hud'); if (touchMode) show('touch'); pauseGame(); }
+function takePhoto() {
+  const f = $('flash'); f.style.transition = 'none'; f.style.opacity = 0.9; requestAnimationFrame(() => { f.style.transition = 'opacity .45s'; f.style.opacity = 0; });
+  try { SFX.click(); noise(0.08, 0.3, 3000, 0, 'highpass'); } catch (e) {}
+  canvas.toBlob(b => {
+    if (!b) return; const a = document.createElement('a'), d = new Date();
+    a.href = URL.createObjectURL(b); a.download = `hayattakal-${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}-${String(d.getHours()).padStart(2, '0')}${String(d.getMinutes()).padStart(2, '0')}${String(d.getSeconds()).padStart(2, '0')}.png`;
+    document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 2000);
+    window._lastPhoto = b.size;
+  }, 'image/png');
+}
+$('pPhoto').onclick = enterPhoto;
+$('phSnap').onclick = e => { e.stopPropagation(); snapNow = true; };
+$('phX').onclick = e => { e.stopPropagation(); exitPhoto(); };
+canvas.addEventListener('click', () => { if (photo && !document.pointerLockElement && !touchMode) lockPointer(); });
+
+// ---------- Müzik: gündüz sakin, gece gerilimli, savaşta hızlı ----------
+const mus = { gain: null, next: 0, step: 0, mode: '', rest: 0, bar: 0 };
+const MUS = {
+  day:    { bpm: 84,  root: 60, scale: [0, 2, 4, 7, 9], chords: [[0, 4, 7], [-3, 0, 4], [-7, -3, 0], [-5, -1, 2]], wave: 'triangle', dens: 0.55, oct: [0, 12], phrase: 16, gap: 8 },
+  night:  { bpm: 64,  root: 57, scale: [0, 3, 5, 7, 10], chords: [[0, 3, 7], [-4, 0, 3], [-7, -4, 0], [-2, 2, 5]], wave: 'sine', dens: 0.4, oct: [0, 12], phrase: 16, gap: 10 },
+  battle: { bpm: 136, root: 50, scale: [0, 3, 5, 7, 8, 10], chords: [[0, 3, 7], [-2, 1, 5], [-4, 0, 3], [-5, -2, 2]], wave: 'square', dens: 0.85, oct: [12, 24], phrase: 64, gap: 0 },
+};
+function musNote(t, midi, dur, vol, wave, out) {
+  const o = actx.createOscillator(), g = actx.createGain(); o.type = wave; o.frequency.value = 440 * Math.pow(2, (midi - 69) / 12);
+  g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol, t + Math.min(0.04, dur * 0.2)); g.gain.exponentialRampToValueAtTime(0.0008, t + dur);
+  o.connect(g); g.connect(out); o.start(t); o.stop(t + dur + 0.05);
+}
+function musicTick() {
+  if (!actx || state === 'menu') return;
+  if (!mus.gain) {
+    mus.gain = actx.createGain(); mus.lp = actx.createBiquadFilter(); mus.lp.type = 'lowpass'; mus.lp.frequency.value = 2600;
+    mus.gain.connect(mus.lp); mus.lp.connect(muffle || actx.destination); applyVolumes();
+  }
+  if (muted || settings.music <= 0 || state !== 'play') { mus.next = 0; return; }
+  const fight = player && ents.some(e => MONSTER[e.kind] && e.hp > 0 && Math.hypot(e.x - player.x, e.z - player.z) < (e.angry ? 18 : 11));
+  const mode = fight ? 'battle' : isNight() ? 'night' : 'day';
+  if (mode !== mus.mode) { mus.mode = mode; mus.step = 0; mus.rest = 0; mus.bar = 0; }
+  const M = MUS[mode], sp = 60 / M.bpm / 2, now = actx.currentTime;
+  if (mus.next < now) mus.next = now + 0.1;
+  while (mus.next < now + 0.3) {
+    const t = mus.next, st = mus.step++;
+    if (st % 8 === 0) mus.bar++;
+    const inRest = M.gap && (mus.bar % (M.phrase / 2 + M.gap / 2)) >= M.phrase / 2;
+    if (!inRest) {
+      const ch = M.chords[Math.floor(st / 16) % M.chords.length];
+      if (st % 16 === 0) for (const n of ch) musNote(t, M.root - 12 + n, sp * 15, 0.07, 'sine', mus.gain);           // akor
+      if (mode === 'battle') { if (st % 2 === 0) musNote(t, M.root - 24 + ch[0], sp * 0.9, 0.16, 'sawtooth', mus.gain); if (st % 4 === 2) { const s = actx.createBufferSource(), g = actx.createGain(), f = actx.createBiquadFilter(); f.type = 'highpass'; f.frequency.value = 6000; s.buffer = noiseBuf; g.gain.setValueAtTime(0.08, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.05); s.connect(f); f.connect(g); g.connect(mus.gain); s.start(t, Math.random()); s.stop(t + 0.06); } }
+      else if (st % 4 === 0) musNote(t, M.root - 24 + ch[0], sp * 3.5, 0.09, 'sine', mus.gain);                       // bas
+      if (Math.random() < M.dens) { const d = M.scale[Math.floor(Math.random() * M.scale.length)] + M.oct[Math.random() < 0.7 ? 0 : 1]; musNote(t, M.root + d, sp * (mode === 'battle' ? 0.8 : 1.8), mode === 'battle' ? 0.045 : 0.08, M.wave, mus.gain); }
+    }
+    mus.next += sp;
+  }
+}
+applySettings();
+
 // =====================================================
 //  ANA DÖNGÜ
 // =====================================================
@@ -3589,8 +3837,8 @@ function cullChunks() {
   for (const ch of chunkMap.values()) {
     if (!ch.built) continue;
     const d = Math.hypot(ch.cx * CS + 8 - px, ch.cz * CS + 8 - pz);
-    if (ch.o) ch.o.visible = d < 120;
-    if (ch.w) ch.w.visible = d < 120;
+    const vd = GFX[settings.gfx].view; if (ch.o) ch.o.visible = d < vd;
+    if (ch.w) ch.w.visible = d < vd;
     if (ch.p) ch.p.visible = d < 80;
   }
   for (const e of ents) e.group.visible = Math.abs(e.x - px) < 90 && Math.abs(e.z - pz) < 90;
@@ -3620,9 +3868,10 @@ function loop(now) {
     camera.lookAt(0, 18, 0);
     updateClouds(now / 1000, 0, 0);
   }
-  avRender(dt);
+  avRender(dt); if (player && state !== 'menu') { mapTick(dt); musicTick(dt); }
   renderer.clear(); renderer.render(scene, camera);
   if (player && state !== 'menu' && held.visible) { fpCamera.aspect = camera.aspect; fpCamera.updateProjectionMatrix(); renderer.clearDepth(); renderer.render(fpScene, fpCamera); }
+  if (snapNow) { snapNow = false; takePhoto(); }
   requestAnimationFrame(loop);
 }
 
@@ -4632,7 +4881,7 @@ function ustaLoad(list) {
   }
 }
 
-window.G = { vc, toggleMic, toggleSpk, get profile() { return profile; }, openProfile, closeProfile, get state() { return state; }, get player() { return player; }, get inv() { return inv; }, get ents() { return ents; },
+window.G = { get settings() { return settings; }, applySettings, openChat, sendChat, openBigMap, closeBigMap, enterPhoto, exitPhoto, get mapTiles() { return mapTiles; }, get mus() { return mus; }, get photo() { return photo; }, vc, toggleMic, toggleSpk, get profile() { return profile; }, openProfile, closeProfile, get state() { return state; }, get player() { return player; }, get inv() { return inv; }, get ents() { return ents; },
   get clock() { return clock; }, set clock(v) { clock = v; }, get day() { return day; }, set selected(v) { selected = v; },
   renderer, scene, camera, update,
   net, netOn, mates, openInvite, joinGame, usta: { parseOrder, buildJob, ustaCommand, placeEgg, openUsta, renderUsta, UBUILD, GEN, nearBuilder, get fast() { return ustaSpeed === 'hizli'; }, set fast(v) { ustaSpeed = v ? 'hizli' : 'normal'; }, get speed() { return ustaSpeed; }, set speed(v) { ustaSpeed = v; } },
