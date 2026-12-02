@@ -115,6 +115,10 @@
   .armap small { opacity: .8; font-size: 11px; }
   .arbtn.on, .armap.on { border-color: #ffd040; background: #7a2a1a; }
   #arena { overflow-y: auto; }
+  .srvlist { display: grid; grid-template-columns: repeat(2, minmax(150px, 260px)); gap: 8px; margin: 8px 0; }
+  .srv { display: flex; flex-direction: column; gap: 3px; padding: 10px 12px; border-radius: 12px; border: 2px solid #5a6a5a; background: #22302a; color: #fff; cursor: pointer; font: 15px system-ui; text-align: left; }
+  .srv span { font-size: 12px; opacity: .9; } .srv .on { color: #6f6; } .srv.act { border-color: #4c4; background: #1e4a2a; } .srv:disabled { opacity: .5; }
+  #servers { background: linear-gradient(rgba(0,0,0,.25), rgba(0,0,0,.7)); }
   #mgbar { position: absolute; left: 50%; top: 96px; transform: translateX(-50%); max-width: 80vw; background: rgba(20,20,40,.75); border: 2px solid #ffd040; border-radius: 12px; padding: 6px 14px; font: bold 14px system-ui; text-align: center; }
   #mgblind { position: absolute; inset: 0; background: #000; display: flex; flex-direction: column; align-items: center; justify-content: center; font: bold 26px system-ui; color: #fff; z-index: 5; }
   #mgblind div { font-size: 80px; }
@@ -247,6 +251,7 @@
 <div id="sleepfade"></div>
 
 <div id="arena" class="screen hidden"></div>
+<div id="servers" class="screen hidden"></div>
 <div id="menu" class="screen">
   <div id="avWrap" title="Karakterini düzenle"><div id="avName"></div><canvas id="avCv" width="340" height="480"></canvas><div id="avHint">✏️ Dokun: adını ve kıyafetini değiştir</div></div>
   <h1>⛏️ HAYATTA KAL 3D 🌙</h1>
@@ -1928,6 +1933,7 @@ function findSpawn(minD, maxD, onlyGrass, cx, cz) {
 // =====================================================
 //  OYUN DURUMU
 // =====================================================
+let forceSeed = null;
 let state = 'menu', player, inv, selected = 0, clock = 0, day = 1, gameMode = 'survival';
 let villageTimer = 1, cropTimer = 2, ambientTimer = 1, mining = null, spawnTimer = 0, animalTimer = 0, bushTimer = 0, saveTimer = 20, lightTimer = 0, hudTimer = 0;
 let craftOpen = false, touchMode = false, msgTime = 0, hurtTime = 0, swing = 0, stepTimer = 0;
@@ -1964,7 +1970,7 @@ function newGame(data, mode) {
   primed.forEach(q => scene.remove(q.m)); primed.length = 0; shakeT = 0;
   drops.forEach(d => scene.remove(d.m)); drops.length = 0;
   clearWorld(); pendingClose.length = 0;
-  seed = data ? data.seed : Math.floor(Math.random() * 1e9);
+  seed = data ? data.seed : forceSeed ?? Math.floor(Math.random() * 1e9); forceSeed = null;
   gameMode = data ? (data.mode || 'survival') : (mode || 'survival');
   if (data) {
     if (data.v >= 3) for (const [k, id] of data.diff) { const [x, y, z] = keyPos(k); diffSet(x, y, z, id); }
@@ -2054,7 +2060,7 @@ function saveGame(manual) {
                  p: { x: r2(p.x), y: r2(p.y), z: r2(p.z), yaw: r2(p.yaw), pitch: r2(p.pitch), hp: p.hp, hunger: p.hunger, tools: p.tools, mag: p.mag }, usta: ustaSave(), wx: wx.type, pets: petSave(), mount: mount ? { type: mount.type, v: mount.v } : null, bossDay };
   if (guest) { data.usta = []; data.pets = []; data.mount = null; data.friend = cleanName(net.mates.get('host')?.name || friendName) || 'Arkadaşın'; }
   else if (saveSlot === FRIEND_KEY) data.friend = curFriend;
-  try { localStorage.setItem(guest ? FRIEND_KEY : saveSlot, JSON.stringify(data)); } catch (e) { if (manual) showMsg('Kaydedilemedi (depolama dolu)'); return; }
+  try { localStorage.setItem(guest && !net.server ? FRIEND_KEY : saveSlot, JSON.stringify(data)); } catch (e) { if (manual) showMsg('Kaydedilemedi (depolama dolu)'); return; }
   if (manual) { SFX.save(); showMsg(guest ? '💾 Arkadaşının dünyasının kopyası cihazına kaydedildi' : '💾 Oyun kaydedildi'); }
 }
 function continueGame() { const d = saveInfo(); try { d ? newGame(d) : newGame(); } catch (e) { console.error(e); localStorage.removeItem(SAVE_KEY); newGame(); } }
@@ -3244,7 +3250,7 @@ function updateHUD(force) {
   if (compass.m) parts.push(`⛏️ ${Math.round(Math.hypot(compass.m.s.x - p.x, compass.m.s.z - p.z))} m ${arrow(compass.m.s)}`);
   const vtxt = parts.length ? '<br>' + parts.join(' · ') : '';
   const bioNow = biomeAt(Math.floor(p.x), Math.floor(p.z)), wIc = wx.k > 0.3 ? (wxSnow() ? '❄️' : wx.type === 'storm' ? '⛈️' : '🌧️') : '';
-  $('day').innerHTML = `<b>${isNight() ? '🌙' : '☀️'}${wIc} ${day}. Gün${creative() ? (p.flying ? ' 🎨🕊️' : ' 🎨') : ''}</b><br>${isNight() ? 'Sabaha' : 'Geceye'} ${left} sn · ${BIOME_NAME[bioNow]}${vtxt}`;
+  $('day').innerHTML = `<b>${isNight() ? '🌙' : '☀️'}${wIc} ${day}. Gün${creative() ? (p.flying ? ' 🎨🕊️' : ' 🎨') : ''}${net.server ? ' · 🌍 S' + net.server : ''}</b><br>${isNight() ? 'Sabaha' : 'Geceye'} ${left} sn · ${BIOME_NAME[bioNow]}${vtxt}`;
   const slots = $('hotbar').children;
   const cr = creative();
   HOTBAR.forEach((id, i) => {
@@ -3291,7 +3297,7 @@ function renderMenu() {
   const s = saveInfo();
   const best3 = best ? `<p>🏆 Rekor: ${best} gün</p>` : '';
   const join = JOIN_CODE ? `<button class="btn" id="mJoin" style="background:#1565c0">🤝 Arkadaşının Dünyasına Katıl</button><p id="joinSt"></p>` : '';
-  $('menubtns').innerHTML = join + (s ? `<button class="btn" id="mCont">▶ Devam Et (${s.day}. gün${s.mode === 'creative' ? ' · 🎨' : ''})</button><button class="btn alt" id="mNew">🌲 Yeni Dünya: Hayatta Kalma</button>`
+  $('menubtns').innerHTML = '<button class="btn" id="mSrv" style="background:#1a7a3a">🌍 Sunucular</button>' + join + (s ? `<button class="btn" id="mCont">▶ Devam Et (${s.day}. gün${s.mode === 'creative' ? ' · 🎨' : ''})</button><button class="btn alt" id="mNew">🌲 Yeni Dünya: Hayatta Kalma</button>`
                                : `<button class="btn" id="mNew">🌲 Hayatta Kalma Modu</button>`)
                          + (friendInfo() ? `<button class="btn alt" id="mFriend" style="background:#2a7a5a">🤝 ${cleanName(friendInfo().friend) || 'Arkadaşının'} dünyası (${friendInfo().day | 0}. gün)</button>` : '')
                          + `<button class="btn" id="mArena" style="background:#b02828">⚔️ Savaş Arenası (1-6 kişi)</button>` + `<button class="btn alt" id="mCre" style="background:#6a3fa0">🎨 ${s ? 'Yeni Dünya: ' : ''}Yaratıcı Mod</button>` + best3;
@@ -3299,6 +3305,7 @@ function renderMenu() {
   $('mNew').onclick = () => { initAudio(); saveSlot = SAVE_KEY; newGame(null, 'survival'); lockPointer(); };
   $('mCre').onclick = () => { initAudio(); saveSlot = SAVE_KEY; newGame(null, 'creative'); lockPointer(); };
   $('mArena').onclick = openArenaSel;
+  $('mSrv').onclick = () => { SFX.click(); openServers(); };
   if ($('mFriend')) $('mFriend').onclick = () => { initAudio(); continueFriend(); lockPointer(); };
   if (JOIN_CODE) $('mJoin').onclick = () => { initAudio(); joinGame(JOIN_CODE); };
 }
@@ -3375,17 +3382,119 @@ async function openInvite() {
     net.status = 'Bu bağlantıyı arkadaşına gönder. Açınca seninle aynı dünyada oynar.<br><small>Oyunun açık kalmalı. Bağlantı sadece bu oturumda geçerli.</small>';
     renderInvite();
   });
-  peer.on('connection', c => {
-    c.on('open', () => { net.links.set(c.peer, c); c._rx = performance.now(); hostWelcome(c); });
-    wireConn(c);
-  });
-  peer.on('disconnected', () => { if (!peer.destroyed) setTimeout(() => { try { if (peer.disconnected && !peer.destroyed) peer.reconnect(); } catch (e) {} }, 1500); });
+  hostPeerWire(peer);
   peer.on('error', err => {
     if (err.type === 'unavailable-id') { peer.destroy(); net.peer = null; openInvite(); return; }
     if (err.type === 'peer-unavailable') return;
     if (!net.code) { net.status = '⚠️ ' + netErr(err); renderInvite(); }
   });
 }
+// =====================================================
+//  SUNUCULAR: 10 sabit sunucu. İlk giren kurucu olur,
+//  sonra gelenler onun dünyasına katılır. Kurucu çıkarsa
+//  içerideki biri sunucuyu devralır, dünya devam eder.
+// =====================================================
+const SRV_N = 10, SRV_MAX = 10;
+const srvId = n => NET_PREFIX + 'srv' + n, srvKey = n => SAVE_KEY + '_sunucu' + n, srvSeed = n => 7770000 + n * 1013;
+const srvInfo = {}; let srvProbe = null, srvTimer = 0, srvBusy = false;
+function srvSt(t) { const e = $('srvSt'); if (e) e.innerHTML = t; }
+function renderServers() {
+  let h = '<h1 style="font-size:min(34px,8vw)">🌍 Sunucular</h1><p>Bir sunucuya tıkla! Orada kim varsa onunla aynı dünyada oynarsın.</p><div class="srvlist">';
+  for (let n = 1; n <= SRV_N; n++) {
+    const i = srvInfo[n], full = i && i.n >= SRV_MAX;
+    const cnt = !i ? '⏳ bakılıyor…' : i.n ? `<b class="on">🟢 ${i.n} kişi aktif</b>${full ? ' · DOLU' : ''}` : '⚪ 0 kişi · boş';
+    const ex = i && i.n ? ` · ${i.day}. gün${i.ar ? ' · ⚔️ arena' : ''}` : '';
+    h += `<button class="srv${i && i.n ? ' act' : ''}" data-s="${n}"${full ? ' disabled' : ''}><b>🌍 Sunucu ${n}</b><span>${cnt}${ex}</span></button>`;
+  }
+  h += '</div><p id="srvSt"></p><button class="btn alt" id="srvSolo">🏠 Tek Başına Oyna</button>';
+  const el = $('servers'), keep = $('srvSt') ? $('srvSt').innerHTML : '';
+  el.innerHTML = h; srvSt(keep);
+  el.querySelectorAll('[data-s]').forEach(b => b.onclick = () => { SFX.click(); joinServer(+b.dataset.s); });
+  $('srvSolo').onclick = () => { SFX.click(); srvStopProbe(); clearInterval(srvTimer); hide('servers'); renderMenu(); show('menu'); };
+}
+function openServers() {
+  hide('menu'); show('servers'); srvBusy = false; renderServers(); probeServers();
+  clearInterval(srvTimer);
+  srvTimer = setInterval(() => { if ($('servers').classList.contains('hidden')) { clearInterval(srvTimer); srvStopProbe(); return; } probeServers(); }, 10000);
+}
+function srvStopProbe() { try { if (srvProbe) srvProbe.destroy(); } catch (e) {} srvProbe = null; }
+async function probeServers() {
+  try { await loadPeerLib(); } catch (e) { srvSt('⚠️ Sunuculara ulaşılamadı. İnternetini kontrol et.'); for (let n = 1; n <= SRV_N; n++) srvInfo[n] = srvInfo[n] || { n: 0 }; renderServers(); return; }
+  if (!srvProbe || srvProbe.destroyed) {
+    const p = srvProbe = new Peer(PEER_OPTS);
+    p.on('error', err => { const mm = String(err && err.message || '').match(/srv(\d+)/); if (mm && srvInfo[+mm[1]] === undefined) { srvInfo[+mm[1]] = { n: 0 }; renderServers(); } });
+    await new Promise(ok => { p.on('open', ok); setTimeout(ok, 6000); });
+  }
+  const pr = srvProbe; if (!pr || pr.destroyed || srvBusy) return;
+  for (let n = 1; n <= SRV_N; n++) {
+    let c; try { c = pr.connect(srvId(n), { reliable: true }); } catch (e) { continue; }
+    let done = false;
+    const fin = v => { if (done) return; done = true; srvInfo[n] = v; if (!srvBusy) renderServers(); try { c.close(); } catch (e) {} };
+    c.on('open', () => { try { c.send({ t: 'probe' }); } catch (e) {} });
+    c.on('data', m => { if (m && m.t === 'pinfo') fin({ n: m.n | 0, day: m.day | 0, ar: !!m.ar }); });
+    setTimeout(() => fin({ n: 0 }), 6000);
+  }
+}
+// kurucu tarafı: gelen bağlantı ya sayı soran bir "bakış" ya da oyuna katılan biridir
+function hostConn(c) {
+  let ready = false;
+  c.on('data', m => {
+    if (ready) return onNetData(m, c);
+    if (!m) return;
+    if (m.t === 'probe') { try { c.send({ t: 'pinfo', n: net.links.size + 1, day, ar: !!arena }); } catch (e) {} setTimeout(() => { try { c.close(); } catch (e) {} }, 400); return; }
+    if (m.t === 'join') {
+      if (net.server && net.links.size >= SRV_MAX - 1) { try { c.send({ t: 'full' }); } catch (e) {} setTimeout(() => { try { c.close(); } catch (e) {} }, 400); return; }
+      ready = true; net.links.set(c.peer, c); c._rx = performance.now(); hostWelcome(c);
+    }
+  });
+  c.on('close', () => { if (ready) onNetClose(c); });
+  c.on('error', () => { if (ready) onNetClose(c); });
+}
+function hostPeerWire(peer) {
+  peer.on('connection', hostConn);
+  peer.on('disconnected', () => { if (!peer.destroyed) setTimeout(() => { try { if (peer.disconnected && !peer.destroyed) peer.reconnect(); } catch (e) {} }, 1500); });
+}
+async function joinServer(n, keep) {
+  if (srvBusy && !keep) return;
+  srvBusy = true; srvStopProbe(); clearInterval(srvTimer);
+  srvSt(`⏳ Sunucu ${n}'e bağlanılıyor…`);
+  try { await loadPeerLib(); } catch (e) { srvBusy = false; srvSt('⚠️ Çok oyunculu modül yüklenemedi. İnternetini kontrol et.'); return; }
+  if (!keep) netLeave();
+  initAudio();
+  const peer = new Peer(srvId(n), PEER_OPTS);
+  let settled = false;
+  const to = setTimeout(() => { if (settled) return; settled = true; try { peer.destroy(); } catch (e) {} srvBusy = false; srvSt('⚠️ Sunucuya bağlanılamadı, tekrar dene.'); if (keep) showMsg('⚠️ Sunucuya yeniden bağlanılamadı, tek başına devam ediyorsun.'); }, 20000);
+  peer.on('open', () => { if (settled) return; settled = true; clearTimeout(to); srvHost(peer, n, keep); });
+  peer.on('error', err => {
+    if (settled) return;
+    if (err.type === 'unavailable-id') { settled = true; clearTimeout(to); try { peer.destroy(); } catch (e) {} net.server = n; saveSlot = srvKey(n); net.role = null; net.peer = null; joinGame('srv' + n); return; }
+    settled = true; clearTimeout(to); try { peer.destroy(); } catch (e) {} srvBusy = false; srvSt('⚠️ ' + netErr(err));
+  });
+}
+function srvHost(peer, n, keep) {
+  net.peer = peer; net.role = 'host'; net.code = 'srv' + n; net.server = n; net.noSave = false; voiceWire(peer); hostPeerWire(peer);
+  peer.on('error', err => { if (err.type === 'peer-unavailable') return; });
+  net.status = `🌍 Sunucu ${n}'desin. Arkadaşların açılış ekranında <b>Sunucu ${n}</b>'e tıklayınca yanına gelir. Bu bağlantıyı da gönderebilirsin.`;
+  saveSlot = srvKey(n);
+  if (!keep) {
+    let d = null; try { d = JSON.parse(localStorage.getItem(saveSlot)); } catch (e) {}
+    hide('servers'); hide('menu');
+    try { if (d) newGame(d); else { forceSeed = srvSeed(n); newGame(null, 'survival'); } } catch (e) { console.error(e); forceSeed = srvSeed(n); newGame(null, 'survival'); }
+    net.peer = peer; net.role = 'host'; net.code = 'srv' + n; net.server = n;
+    lockPointer();
+  }
+  srvBusy = false;
+  showMsg(keep ? `👑 Sunucu ${n}'in yeni kurucusu sensin, dünya devam ediyor!` : `🌍 Sunucu ${n}'e girdin! Buradaki ilk oyuncu sensin, gelenler senin dünyana katılacak.`);
+  updateHUD(true);
+}
+function srvRestoreInv() { // sunucuya misafir olarak girince eşyaların geri gelir
+  let d = null; try { d = JSON.parse(localStorage.getItem(srvKey(net.server))); } catch (e) {}
+  if (!d || !d.inv) return;
+  Object.assign(inv, d.inv); if (d.p && d.p.tools) Object.assign(player.tools, d.p.tools);
+  if (Array.isArray(d.hotbar) && d.hotbar.length === 10) HOTBAR.splice(0, 10, ...d.hotbar.map(h => typeof h === 'number' || WEAPONS[h] ? h : 0));
+  heldId = -1; buildHotbar(); updateHUD(true);
+}
+
 function hostWelcome(c) {
   const init = { t: 'init', v: 3, seed, mode: gameMode, clock, day, diff: diffList(), chests: [...chests], x: player.x, y: player.y, z: player.z };
   if (arena) { if (c) arenaAssign(c.peer); init.ar = { n: arena.n, map: arena.map, R: arena.R, x: arena.x, y: arena.y, z: arena.z, kills: arena.kills, nm: arena.nm, team: arena.team, tm: arena.tm, ts: arena.ts }; if (arena.team) setTimeout(() => netSend({ t: 'ascore', k: arena.kills, nm: arena.nm, tm: arena.tm, ts: arena.ts }), 300); }
@@ -3403,27 +3512,30 @@ function sendEnts() {
 }
 
 // ---------- Misafir ----------
-function joinStatus(t) { const el = $('joinSt'); if (el) el.innerHTML = t; }
+function joinStatus(t) { const el = $('joinSt'); if (el) el.innerHTML = t; srvSt(t); if (/⚠️/.test(t)) srvBusy = false; }
 async function joinGame(code) {
   if (net.peer && !net.peer.destroyed) return;
   joinStatus('⏳ Arkadaşına bağlanılıyor…');
   try { await loadPeerLib(); } catch (e) { joinStatus('⚠️ Çok oyunculu modül yüklenemedi.'); return; }
   const peer = new Peer(PEER_OPTS);
   net.peer = peer; net.role = 'guest'; voiceWire(peer);
-  const fail = msg => { if (state !== 'menu') return; joinStatus('⚠️ ' + msg); clearTimeout(net.joinTimer); try { peer.destroy(); } catch (e) {} net.peer = null; net.links.clear(); net.role = null; };
+  const fail = msg => { if (state !== 'menu') { if (net.server) showMsg('⚠️ Sunucuya yeniden bağlanılamadı, tek başına devam ediyorsun.'); return; } joinStatus('⚠️ ' + msg); clearTimeout(net.joinTimer); try { peer.destroy(); } catch (e) {} net.peer = null; net.links.clear(); net.role = null; };
   net.joinTimer = setTimeout(() => fail('Bağlanamadı. Arkadaşının oyunu açık mı? Aynı Wi-Fi\'da ya da başka bir ağda tekrar dene.'), 25000);
   peer.on('open', () => {
     const c = peer.connect(NET_PREFIX + code, { reliable: true });
     net.links.set('host', c); c._rx = performance.now(); wireConn(c);
+    c.on('open', () => { try { c.send({ t: 'join' }); } catch (e) {} });
   });
   peer.on('error', err => fail(netErr(err)));
 }
 function startGuest(m) {
   clearTimeout(net.joinTimer);
   net.noSave = true; net.entMap.clear();
+  const srv = net.server;
   newGame({ v: 3, seed: m.seed, mode: m.mode, diff: m.diff || [], chests: m.chests, clock: m.clock, day: m.day, inv: {}, p: { x: m.x, y: m.y + 0.1, z: m.z } });
+  if (srv) { net.server = srv; saveSlot = srvKey(srv); hide('servers'); hide('menu'); srvBusy = false; }
   if (m.ar && ARENA_MAPS[m.ar.map]) { const a = m.ar; arena = { n: a.n | 0, map: a.map, R: a.R | 0, x: a.x | 0, y: a.y | 0, z: a.z | 0, kills: a.kills || {}, nm: a.nm || {}, team: !!a.team, tm: a.tm || {}, ts: a.ts || { r: 0, b: 0 } }; loadAround(arena.x, arena.z, Math.ceil(arena.R / 16) + 2); arenaTp(); arenaKit(); arenaHud(); showMsg(`⚔️ ${ARENA_MAPS[a.map].name} arenasına katıldın! ${arena.team ? `Takımın: ${TEAM_NM[myTeam()] || '?'} · ${ARENA_TEAM_WIN} puan alan takım kazanır!` : `${ARENA_WIN} öldüren kazanır!`}`); SFX.morning(); lockPointer(); return; }
-  showMsg('🤝 Arkadaşının dünyasına katıldın!'); SFX.morning();
+  if (net.server) { srvRestoreInv(); showMsg(`🌍 Sunucu ${net.server}'e katıldın! (${net.mates.size + 1} kişi)`); } else showMsg('🤝 Arkadaşının dünyasına katıldın!'); SFX.morning();
   lockPointer();
 }
 function applyEnts(l) {
@@ -3473,6 +3585,7 @@ function onNetData(m, c) {
   const from = m.from || 'host';
   switch (m.t) {
     case 'init': if (net.role === 'guest') startGuest(m); break;
+    case 'full': if (net.role === 'guest') { joinStatus('⚠️ Bu sunucu dolu, başka bir sunucu seç.'); netLeave(); } break;
     case 'me': {
       if (from === net.peer?.id) break;
       let mt = net.mates.get(from);
@@ -3561,7 +3674,8 @@ function onNetClose(c) {
     net.role = 'lost';
     try { net.peer.destroy(); } catch (e) {}
     net.peer = null;
-    if (state === 'menu') joinStatus('⚠️ Bağlantı kapandı.');
+    if (net.server && state !== 'menu' && state !== 'over') { const n = net.server; saveGame(); showMsg('⚠️ Kurucu ayrıldı, sunucu devam ettiriliyor…'); setTimeout(() => { if (net.role === 'lost') joinServer(n, true); }, 300 + Math.random() * 2500); }
+    else if (state === 'menu') joinStatus('⚠️ Bağlantı kapandı.');
     else { saveGame(); showMsg('⚠️ Bağlantı koptu. Dünyanın kopyası kaydedildi: ana menüden 🤝 ile devam edebilirsin.'); }
   } else if (net.role === 'host') {
     const nm = net.mates.get(id)?.name; removeMate(id); netSend({ t: 'left', id });
@@ -3681,7 +3795,7 @@ function netLeave() {
   try { if (net.peer) net.peer.destroy(); } catch (e) {}
   clearTimeout(net.joinTimer);
   net.links.clear(); clearMates(); voiceStop();
-  Object.assign(net, { role: null, peer: null, code: null, status: '', noSave: false });
+  Object.assign(net, { role: null, peer: null, code: null, status: '', noSave: false, server: null });
   net.entMap.clear();
 }
 function netTick(dt) {
@@ -5078,6 +5192,7 @@ function loop(now) {
 seed = 12345; loadAround(0, 0, 4);
 skyCol.copy(skyDay); scene.fog.color.copy(skyCol);
 renderMenu();
+if (!JOIN_CODE) openServers();
 requestAnimationFrame(loop);
 
 // test / hata ayıklama için
