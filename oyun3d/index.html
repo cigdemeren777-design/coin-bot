@@ -4876,10 +4876,14 @@ const ARENA_MAPS = {
   buz: { name: '❄️ Buz Sarayı', desc: 'Kaygan buz zemin, kar duvarlar, buz sütunlar', floor: B.ICE, edge: B.SNOW, wall: B.SNOW, cover: B.ICE, top: B.LANTERN },
   col: { name: '🏜️ Çöl Tapınağı', desc: 'Kumtaşı duvarlar, altın süslemeler, kaktüs engeller', floor: B.SAND, edge: B.SANDSTONE, wall: B.SANDSTONE, cover: B.SANDSTONE, top: B.GOLD },
   gece: { name: '🌑 Gölge Kalesi', desc: 'Obsidyen zemin, mor yün, karanlık ve fenerler', floor: B.OBSIDIAN, edge: B.W_PURPLE, wall: B.OBSIDIAN, cover: B.W_PURPLE, top: B.LANTERN },
+  sehir: { name: '🏙️ Şehir Savaşı', desc: 'BÜYÜK · binalar, sokaklar, çatılara çık', floor: B.STONE, edge: B.W_YELLOW, wall: B.BRICK, cover: 'build', top: B.LANTERN, sc: 1.8 },
+  volkan: { name: '🌋 Volkan Krateri', desc: 'BÜYÜK · kızgın kaya, tepeler ve yarıklar', floor: B.ROCK, edge: B.W_ORANGE, wall: B.OBSIDIAN, cover: 'hill', top: B.W_RED, sc: 1.8 },
+  kanyon: { name: '🏜️ Büyük Kanyon', desc: 'DEV · kumtaşı kayalıklar ve uzun koridorlar', floor: B.SAND, edge: B.SANDSTONE, wall: B.SANDSTONE, cover: 'hill', top: B.GOLD, sc: 2.2 },
+  koloseum: { name: '🏛️ Dev Kolezyum', desc: 'DEV · mermer sütunlar, basamaklı tribünler', floor: B.SAND, edge: B.MARBLE, wall: B.MARBLE, cover: B.MARBLE, top: B.GOLD, sc: 2.2, tall: 1 },
 };
 let arena = null, arPick = { n: 2, map: 'kale' };
 const ARENA_WIN = 10;
-function arenaSize(n) { return 10 + Math.max(1, Math.min(6, n)) * 4; }
+function arenaSize(n, map) { return Math.round((10 + Math.max(1, Math.min(6, n)) * 4) * (ARENA_MAPS[map]?.sc || 1)); }
 function arenaSpawns(a) { const l = []; for (let i = 0; i < 6; i++) { const t = i / 6 * Math.PI * 2; l.push([a.x + Math.cos(t) * (a.R - 3) + 0.5, a.y + 1, a.z + Math.sin(t) * (a.R - 3) + 0.5]); } return l; }
 function buildArena(a) {
   const M = ARENA_MAPS[a.map], R = a.R, y = a.y, rng = mulberry32(a.seed || 7);
@@ -4897,15 +4901,22 @@ function buildArena(a) {
   }
   for (let i = -R + 4; i <= R - 4; i += 6) for (const [px, pz] of [[i, -R], [i, R], [-R, i], [R, i]]) setBlock(a.x + px, y + 5, a.z + pz, B.LANTERN);
   // siperler: kişi sayısı arttıkça daha çok
-  const n = 4 + a.n * 3;
+  const n = Math.round((4 + a.n * 3) * (M.sc || 1) * (M.sc || 1));
   for (let k = 0; k < n; k++) {
     const dx = Math.round((rng() * 2 - 1) * (R - 5)), dz = Math.round((rng() * 2 - 1) * (R - 5)); if (Math.hypot(dx, dz) < 3) continue;
     const x = a.x + dx, z = a.z + dz;
+    if (M.cover === 'build') { const w = 2 + (rng() * 2 | 0), d = 2 + (rng() * 2 | 0), h = 4 + (rng() * 5 | 0), col = [B.BRICK, B.STONEBRICK, B.W_WHITE, B.W_BLUE, B.MARBLE][rng() * 5 | 0];
+      for (let ox = -w; ox <= w; ox++) for (let oz = -d; oz <= d; oz++) for (let t = 1; t <= h; t++) { const sh = Math.abs(ox) === w || Math.abs(oz) === d; if (sh || t === h) setBlock(x + ox, y + t, z + oz, (sh && t % 3 === 2 && (ox + oz) % 2) ? B.GLASS : col); }
+      setBlock(x, y + 1, z - d, B.AIR); setBlock(x, y + 2, z - d, B.AIR); setBlock(x + w, y + 1, z, B.AIR); setBlock(x + w, y + 2, z, B.AIR);
+      for (let t = 1; t <= h; t++) setBlock(x - w - 1, y + t - 1, z - d + t - 1 - Math.max(0, t - 2 * d - 1) * 0, B.PLANKS); continue; }
+    if (M.cover === 'hill') { const rr = 2 + rng() * 3, hh = 2 + rng() * 5; for (let ox = -5; ox <= 5; ox++) for (let oz = -5; oz <= 5; oz++) { const hgt = Math.round(hh * (1 - Math.hypot(ox, oz) / rr)); for (let t = 1; t <= hgt; t++) setBlock(x + ox, y + t, z + oz, t === hgt ? M.edge : M.wall === B.OBSIDIAN ? B.ROCK : M.wall); } continue; }
+    if (M.tall && rng() < 0.6) { for (let t = 1; t <= 7; t++) setBlock(x, y + t, z, M.cover); setBlock(x, y + 8, z, M.top); continue; }
     if (M.cover === 'tree') { const h = 4 + (rng() * 2 | 0); for (let t = 1; t <= h; t++) setBlock(x, y + t, z, B.LOG); for (let ox = -2; ox <= 2; ox++) for (let oz = -2; oz <= 2; oz++) for (let oy = 0; oy <= 2; oy++) if (Math.abs(ox) + Math.abs(oz) + oy < 4 && !get(x + ox, y + h + oy, z + oz)) setBlock(x + ox, y + h + oy, z + oz, B.LEAVES); }
     else if (rng() < 0.5) { const h = 2 + (rng() * 3 | 0); for (let t = 1; t <= h; t++) setBlock(x, y + t, z, M.cover); setBlock(x, y + h + 1, z, M.top === B.GOLD ? B.GOLD : M.cover); }
     else { const along = rng() < 0.5; for (let i = -2; i <= 2; i++) for (let t = 1; t <= 2; t++) setBlock(x + (along ? i : 0), y + t, z + (along ? 0 : i), M.cover); }
   }
   if (a.map === 'col') for (let k = 0; k < a.n + 2; k++) { const x = a.x + Math.round((rng() * 2 - 1) * (R - 4)), z = a.z + Math.round((rng() * 2 - 1) * (R - 4)); if (!get(x, y + 1, z)) { setBlock(x, y + 1, z, B.CACTUS); setBlock(x, y + 2, z, B.CACTUS); } }
+  if (M.tall) for (let dx = -R + 1; dx < R; dx++) for (let dz = -R + 1; dz < R; dz++) { const e = Math.max(Math.abs(dx), Math.abs(dz)); if (e >= R - 4) for (let t = 1; t <= R - e; t++) setBlock(a.x + dx, y + t, a.z + dz, M.wall); }
   // ortada yükselti
   for (let ox = -1; ox <= 1; ox++) for (let oz = -1; oz <= 1; oz++) setBlock(a.x + ox, y + 1, a.z + oz, M.edge);
 }
@@ -4927,7 +4938,7 @@ function startArena(n, map) {
   saveSlot = SAVE_KEY; initAudio(); hide('arena');
   newGame(null, 'survival');
   // dağların değmediği bir yer bul, arenayı gökyüzüne kur
-  const R = arenaSize(n); let best = null;
+  const R = arenaSize(n, map); let best = null;
   for (let t = 0; t < 30 && !best; t++) { const x = Math.round(player.x + (t ? rand(-200, 200) : 0)), z = Math.round(player.z + (t ? rand(-200, 200) : 0)); let mx = 0; for (let dx = -R; dx <= R; dx += 4) for (let dz = -R; dz <= R; dz += 4) mx = Math.max(mx, heightAt(x + dx, z + dz)); if (mx < 40) best = { x, z }; }
   best = best || { x: Math.round(player.x), z: Math.round(player.z) };
   arena = { n, map, R, x: best.x, z: best.z, y: 48, seed: Math.random() * 1e9 | 0, kills: {}, nm: {} };
@@ -4935,7 +4946,7 @@ function startArena(n, map) {
   buildArena(arena);
   ents.forEach(removeEnt); ents = [];
   clock = 60; arenaTp(0); arenaKit();
-  showMsg(`⚔️ ${ARENA_MAPS[map].name} hazır! ${n > 1 ? `👥 ile ${n - 1} arkadaşını davet et. ${ARENA_WIN} öldürme alan kazanır!` : 'Gölgelerle antrenman yap!'}`);
+  showMsg(`⚔️ ${ARENA_MAPS[map].name} hazır! 👥 ile ${Math.max(1, n - 1)} arkadaşını davet et. Sadece oyuncular kapışır, ${ARENA_WIN} öldüren kazanır!`);
   arenaHud(); lockPointer();
 }
 const arenaName = id => id === myNetId() ? (profile.name || 'Sen') : arena.nm[id] || net.mates.get(id)?.name || 'Oyuncu';
@@ -4975,15 +4986,16 @@ function arenaTick(dt) {
   clock = 60;
   // tek başınayken (ya da az kişiyken) antrenman gölgeleri
   arBotT -= dt; if (arBotT > 0) return; arBotT = 3;
-  const want = mates().length ? 0 : 2 + Math.min(3, arena.n);
+  for (const e of ents) if (MONSTER[e.kind] && e.hp > 0) { e.hp = 0; e.arena = false; }
+  const want = 0;
   const bots = ents.filter(e => e.arena && e.hp > 0);
   for (let i = bots.length; i < want; i++) { const s = arenaSpawns(arena)[Math.random() * 6 | 0]; const e = spawnEnt(Math.random() < 0.3 ? 'spider' : 'shadow', s[0], s[1], s[2]); e.arena = true; e.maxHp = e.hp = 18; e.speed = 2.6; }
   if (!want) for (const e of bots) e.hp = 0;
 }
 function renderArenaSel() {
   let h = '<h1 style="font-size:min(34px,8vw)">⚔️ Savaş Arenası</h1><p>Kaç kişilik savaş?</p><div class="arrow">';
-  for (let i = 1; i <= 6; i++) h += `<button class="arbtn${arPick.n === i ? ' on' : ''}" data-n="${i}">${i === 1 ? '🧍 1<br><small>antrenman</small>' : `👥 ${i}<br><small>kişi</small>`}</button>`;
-  h += `</div><p>Arena boyutu: <b>${arenaSize(arPick.n) * 2 + 1} × ${arenaSize(arPick.n) * 2 + 1}</b> blok</p><p>Harita seç:</p><div class="armaps">`;
+  for (let i = 1; i <= 6; i++) h += `<button class="arbtn${arPick.n === i ? ' on' : ''}" data-n="${i}">${i === 1 ? '🧍 1<br><small>keşif</small>' : `👥 ${i}<br><small>kişi</small>`}</button>`;
+  h += `</div><p>Arena boyutu: <b>${arenaSize(arPick.n, arPick.map) * 2 + 1} × ${arenaSize(arPick.n, arPick.map) * 2 + 1}</b> blok</p><p>Harita seç:</p><div class="armaps">`;
   for (const [k, m] of Object.entries(ARENA_MAPS)) h += `<button class="armap${arPick.map === k ? ' on' : ''}" data-m="${k}"><b>${m.name}</b><small>${m.desc}</small></button>`;
   h += `</div><button class="btn" id="arGo" style="background:#b02828">⚔️ Arenayı Kur ve Başla</button><button class="btn alt" id="arBack">⬅️ Geri</button>
         <p style="font-size:13px;opacity:.85">Arena kurulunca ⏸️ → 👥 Arkadaşını Davet Et. Herkes demir kılıç, yay, ok ve zırhla başlar. Ölen arenada yeniden doğar.</p>`;
