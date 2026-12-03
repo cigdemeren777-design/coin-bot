@@ -46,6 +46,8 @@ KODLAR = "UuDd"   # yönlü görüşler; "!" = yönsüz dikkat uyarısı (ör. "
 # öğrenme döneminde en iyisi seçilir, sınama döneminde doğrulanır.
 CIKISLAR = [(1.0, 0.5), (1.0, 1.0), (1.5, 1.0), (0.5, 0.5)]
 TEST_EDILEMEZ = set(range(51, 61)) | {9, 63, 64, 70}
+# Yön söylemeyen dikkat botlarının iddiası: +1 = "sonrasında fiyat daha çok oynar", -1 = "sakin kalır", 0 = iddia yok
+YONSUZ_IDDIA = {33: -1, 34: 1, 40: 1, 47: 1, 48: -1}
 
 
 # ------------------------------------------------------------------ geçmiş veri
@@ -448,7 +450,7 @@ def _daha_iyi_kesin(a, e):
     return e["adet"] < 10 or e["ort_getiri"] is None or a["ort_getiri"] > e["ort_getiri"]
 
 
-def bot_karari(ist_bot):
+def bot_karari(ist_bot, no=None):
     """Botun geçmiş performansına göre kısa hüküm."""
     uyan = ters = 0
     toplam = sum(s.get("n", 0) for k, s in ist_bot.items() if k != "!")
@@ -458,7 +460,10 @@ def bot_karari(ist_bot):
             return "az_veri"
         if abs(y["z"]) <= Z_ESIK:
             return "etkisiz"
-        return "ise_yariyor" if y["z"] > 0 else "ters"
+        iddia = YONSUZ_IDDIA.get(no, 0)
+        if iddia == 0:
+            return "ise_yariyor"  # bir iddiası yok ama uyarısı sonrası hareketi gerçekten değiştiriyor: bilgi taşıyor
+        return "ise_yariyor" if (y["z"] > 0) == (iddia > 0) else "ters"
     for k, s in ist_bot.items():
         if s.get("agirlik"):
             if (s["agirlik"] > 0) == (k in "Uu"):
@@ -533,7 +538,7 @@ def rapor(sonuc, noktalar, nolar, adlar, sure, coin_sayisi):
         botlar[str(no)] = {"test": True, "olcum": len(gecerli),
                            "uyari_orani": round(uyari / len(gecerli) * 100, 1) if gecerli else None,
                            "gorus_orani": round(gorus / len(gecerli) * 100, 1) if gecerli else None,
-                           "kodlar": kodlar, "hukum": bot_karari(sonuc["ist"][no])}
+                           "kodlar": kodlar, "hukum": bot_karari(sonuc["ist"][no], no)}
     return {
         "guncelleme": datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds"),
         "sure_sn": round(sure),

@@ -36,7 +36,7 @@ const sk=x=>x==null?"–":(x>0?"+":"")+Number(x).toFixed(1);
 const HUKUM={ise_yariyor:["✓ geçmişte işe yaradı","g"],ters:["↺ geçmişte ters çalıştı","r"],karisik:["± karışık","muted"],etkisiz:["≈ geçmişte etkisiz","muted"],az_veri:["? az veri","muted"]};
 const KODAD={U:"▲ yükseliş uyarısı",u:"▲ yükseliş görüşü",D:"▼ düşüş uyarısı",d:"▼ düşüş görüşü"};
 function gtRozet(no){const b=GT&&GT.botlar[no];if(!b)return "";if(!b.test)return '<span class="rozet muted">geri test yok</span>';const h=HUKUM[b.hukum]||["?","muted"];return `<span class="rozet ${h[1]}">${h[0]}</span>`}
-function gtOlcu(kod,s){if(kod==="!"){const f=Math.round((s.oran-1)*100);return `⚠ dikkat uyarısı sonrası 24 saatte fiyat normalden <b class="${Math.abs(s.z)>2?(f>0?"g":"r"):""}">%${Math.abs(f)} daha ${f>=0?"fazla":"az"}</b> oynadı (${s.n} uyarı) · yön söylemez, karara katılmaz`}
+function gtOlcu(kod,s){if(kod==="!"){const f=Math.round((s.oran-1)*100);return `⚠ dikkat uyarısı sonrası 24 saatte fiyat normalden <b>%${Math.abs(f)} daha ${f>=0?"fazla":"az"}</b> oynadı (${s.n} uyarı) · yön söylemez, karara katılmaz`}
   const yuk="Uu".includes(kod),oran=yuk?s.isabet:+(100-s.isabet).toFixed(1),taban=(yuk?GT.taban:100-GT.taban).toFixed(1);
   return `${KODAD[kod]} sonrası 24 saatte fiyat %${oran} ${yuk?"yükseldi":"düştü"} (genel %${taban}, ${s.n} örnek)${s.agirlik?` · karara etkisi <b class="${s.agirlik>0?"g":"r"}">${sk(s.agirlik)}</b>`:" · karara etkisi yok"}`}
 function kodOf(x){if(!x.gorus)return x.durum==="UYARI"?"!":null;const k=x.gorus==="yukari"?"U":"D";return x.durum==="UYARI"?k:k.toLowerCase()}
