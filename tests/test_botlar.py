@@ -231,6 +231,12 @@ class BotTestleri(unittest.TestCase):
         ist = karne.istatistik(k)
         self.assertEqual(ist["toplam"], {"adet": 2, "dogru": 1, "isabet": 50.0})
         self.assertEqual(ist["kararlar"]["AL"]["ort_getiri"], 10.0)
+        # Kural değişince yeni kural ayrı ölçülür; eski kararlar karışmaz
+        karne.kaydet(k, "BTCUSDT", "AL", 110.0, 26 * 3600, "t2", "agirlikli")
+        self.assertEqual(len(k), 3)  # aynı karar ama farklı kural: yeni kayıt
+        karne.degerlendir(k, {"BTCUSDT": 99.0}, 51 * 3600)
+        self.assertEqual(karne.istatistik(k, "agirlikli")["toplam"], {"adet": 1, "dogru": 0, "isabet": 0.0})
+        self.assertEqual(karne.istatistik(k, "esit")["toplam"]["adet"], 2)
 
     def test_karne_calistirmada_birikir(self):
         calistir.calistir(["BTCUSDT", "ETHUSDT"], SahteGenel(4, .06), simdi="2026-01-01T00:00:00+00:00")
@@ -320,6 +326,10 @@ class BotTestleri(unittest.TestCase):
         self.assertAlmostEqual(sinyal["hedef_yuzde"], -2 * sinyal["stop_yuzde"], delta=0.02)  # kazanç/risk = 2
         self.assertEqual(len(sinyal["destekleyen"]), 8)
         self.assertEqual([x["no"] for x in sinyal["karsi"]], [30])
+        # Geri testin seçtiği hedef/stop mesafesi kullanılır (1 ATR / 1 ATR → simetrik)
+        kural = {"kesin": {"secilen": "esit", "hedef_atr": 1.0, "stop_atr": 1.0}}
+        s2, _ = kesin.degerlendir(v, g, karne.karar(g), adlar, kural)
+        self.assertAlmostEqual(s2["hedef_yuzde"], -s2["stop_yuzde"], delta=0.02)
         # Hacim teyidi yoksa kesin değil
         g2 = {n: s for n, s in g.items() if n not in (41,)}
         self.assertIsNone(kesin.degerlendir(v, g2, karne.karar(g2), adlar)[0])

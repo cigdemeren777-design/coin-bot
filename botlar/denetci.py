@@ -250,13 +250,14 @@ CELISKILER = [(3, 4), (5, 6), (21, 22), (31, 32), (55, 56)]
 GEREKTIRIR = [(5, 3), (6, 4)]
 
 
-def isabet_olcumleri(karne_ist, kesin_ist):
+def isabet_olcumleri(karne_ist, kesin_ist, hedef_atr=1.0, stop_atr=0.5):
     """(ad, adet, doğru, başabaş oranı) listesi."""
     t = karne_ist["toplam"]
-    out = [("AL/SAT kararlarının", t["adet"], t["dogru"], 0.5)]
+    out = [("AL kararlarının", t["adet"], t["dogru"], 0.5)]
     if kesin_ist:
         n = kesin_ist["hedef"] + kesin_ist["stop"]
-        out.append(("Kesin AL sinyallerinin", n, kesin_ist["hedef"], 1 / 3))  # kazanç/risk 2 -> başabaş 1/3
+        # başabaş isabeti = stop / (hedef + stop), ör. 1 ATR hedef / ½ ATR stop -> 1/3
+        out.append(("Kesin AL sinyallerinin", n, kesin_ist["hedef"], stop_atr / (hedef_atr + stop_atr)))
     return out
 
 
@@ -270,13 +271,24 @@ def geritest_notu(no, b, taban):
     kodlar = b.get("kodlar", {})
     if not kodlar:
         return None, "Geri test: geçmişte hiç sinyal üretmedi."
+    h = b.get("hukum")
+    y = kodlar.get("!")
+    if y and y["n"] >= sum(s["n"] for kd, s in kodlar.items() if kd != "!"):
+        fark = round((y["oran"] - 1) * 100)
+        olcu = (f"dikkat uyarısından sonra 24 saatte fiyat normalden %{abs(fark)} daha "
+                f"{'fazla' if fark >= 0 else 'az'} oynadı ({y['n']} uyarı; yön söylemez, karara katılmaz)")
+        if h == "ise_yariyor":
+            return None, f"✓ Geri test: işe yarıyor — {olcu}."
+        if h == "ters":
+            return SUPHELI, f"Geri test: uyarısı yanıltıcı — {olcu}."
+        return None, f"Geri test: {'etkisiz' if h == 'etkisiz' else 'yeterli uyarı yok'} — {olcu}."
+    kodlar = {kd: s for kd, s in kodlar.items() if kd != "!"}
     # En anlamlı sinyal türü
     k, s = max(kodlar.items(), key=lambda x: (abs(x[1].get("agirlik", 0)) > 0, abs(x[1]["z"])))
     yon = "yükseldi" if k in "Uu" else "düştü"
     oran = s["isabet"] if k in "Uu" else round(100 - s["isabet"], 1)
     beklenen = taban if k in "Uu" else round(100 - taban, 1)
     olcu = (f"{KOD_AD[k]} sonrası 24 saatte fiyat %{oran} {yon} (genel %{beklenen}, {s['n']} sinyal)")
-    h = b.get("hukum")
     if h == "ise_yariyor":
         return None, f"✓ Geri test: işe yarıyor — {olcu}."
     if h == "ters":
@@ -371,7 +383,9 @@ def denetle(botlar, durumlar, nesneler, genel, sinav_sonuc, hafiza, karne_ist=No
     isabet_notu = None
     if karne_ist and 70 in seviye:
         from .karne import DENETIM_EN_AZ
-        for ad, adet, dogru, esik in isabet_olcumleri(karne_ist, kesin_ist):
+        kk = ((geritest or {}).get("kural") or {}).get("kesin") or {}
+        for ad, adet, dogru, esik in isabet_olcumleri(karne_ist, kesin_ist, kk.get("hedef_atr", 1.0),
+                                                      kk.get("stop_atr", 0.5)):
             if adet < DENETIM_EN_AZ:
                 notlar[70].append(f"{ad} isabeti için veri birikiyor ({adet}/{DENETIM_EN_AZ} sinyal)")
                 continue

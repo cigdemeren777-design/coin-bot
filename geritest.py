@@ -41,7 +41,10 @@ KUME = 2 * GUN        # anlamlılık testinde aynı kümeye giren süre (aynı g
 EN_AZ_N = 50          # bir sinyal türünün değerlendirilmesi için en az gözlem
 EN_AZ_KUME = 10
 Z_ESIK = 2.0          # ağırlık için en az anlamlılık; ağırlık = fark × (1 - (2/z)²) ile küçültülür
-KODLAR = "UuDd"
+KODLAR = "UuDd"   # yönlü görüşler; "!" = yönsüz dikkat uyarısı (ör. "sert hareket gelebilir")
+# Kesin AL çıkış seçenekleri (hedef, zarar-durdur) × günlük ATR. İlki varsayılan; ağırlıklı Kesin AL için
+# öğrenme döneminde en iyisi seçilir, sınama döneminde doğrulanır.
+CIKISLAR = [(1.0, 0.5), (1.0, 1.0), (1.5, 1.0), (0.5, 0.5)]
 TEST_EDILEMEZ = set(range(51, 61)) | {9, 63, 64, 70}
 
 
@@ -177,9 +180,9 @@ class GeriVeri(Veri):
 _G = {}  # iş parçacıklarına (fork) aktarılan veri
 
 
-def _kesin_sonuc(m, j, fiyat, atr):
+def _kesin_sonuc(m, j, fiyat, atr, hedef_atr=kesin.HEDEF_ATR, stop_atr=kesin.STOP_ATR):
     """j. mumun kapanışında girilen Kesin AL'ın 72 saatlik sonucu: (sonuç, getiri %) ya da (None, None)."""
-    hedef, stop = fiyat + kesin.HEDEF_ATR * atr, fiyat - kesin.STOP_ATR * atr
+    hedef, stop = fiyat + hedef_atr * atr, fiyat - stop_atr * atr
     for x in m[j + 1:j + 1 + KESIN_VADE]:
         if x.l <= stop:  # aynı mumda ikisi de olduysa temkinli: stop
             return "STOP", (stop / fiyat - 1) * 100
@@ -208,7 +211,8 @@ def coin_noktalari(sembol):
                 kodlar.append("x")
                 continue
             try:
-                kodlar.append(karne.kod(f(v, {})) or ".")
+                sn = f(v, {})
+                kodlar.append(karne.kod(sn) or ("!" if sn.uyari else "."))
             except VeriYok:
                 kodlar.append("x")
             except Exception:  # bot hatası testi bozmasın; denetçi canlıda zaten yakalar
@@ -218,10 +222,10 @@ def coin_noktalari(sembol):
             atr = atr_seri(v.mumlar("1d"))[-1] or 0.0
         except VeriYok:
             atr = 0.0
-        ks, kg = _kesin_sonuc(m, j, fiyat, atr) if atr else (None, None)
+        kc = [_kesin_sonuc(m, j, fiyat, atr, h, s) if atr else (None, None) for h, s in CIKISLAR]
         out.append({"s": sembol, "T": T, "k": "".join(kodlar),
                     "r": (m[j + VADE].c / fiyat - 1) * 100,
-                    "ks": ks, "kg": kg,
+                    "ks": kc[0][0], "kg": kc[0][1], "kc": kc,
                     "h": sum(x.qv for x in m[j - 23:j + 1]), "atr": atr / fiyat if fiyat else 0.0})
     return out
 
@@ -269,15 +273,38 @@ def _istatistik(secilen, taban):
     return {"n": n, "kume": len(kumeler), "isabet": oran, "fark": fark, "z": z, "getiri": getiri}
 
 
+def _hareket(x):
+    """24 saatlik mutlak hareket, coinin kendi günlük oynaklığına (ATR) göre."""
+    return min(abs(x["r"]) / max(x["atr"] * 100, 0.1), 10.0)
+
+
+def _hareket_istatistigi(secilen, taban_hareket):
+    """Yönsüz uyarıdan sonra fiyat normalden daha fazla mı oynadı? (oran > 1: evet)"""
+    secilen = [x for x in secilen if x["atr"]]
+    n = len(secilen)
+    if not n:
+        return {"n": 0, "kume": 0, "agirlik": 0.0}
+    ort = sum(map(_hareket, secilen)) / n
+    kumeler = {}
+    for x in secilen:
+        kumeler.setdefault(x["T"] // KUME, []).append(_hareket(x) - ort)
+    var = sum(sum(e) ** 2 for e in kumeler.values()) / n ** 2
+    z = (ort - taban_hareket) / math.sqrt(var) if var > 0 else 0.0
+    return {"n": n, "kume": len(kumeler), "oran": ort / taban_hareket if taban_hareket else 1.0, "z": z,
+            "agirlik": 0.0}
+
+
 def agirlik_hesapla(noktalar, nolar):
     """Her bot ve görüş türü için istatistik ve ağırlık (yükseliş olasılığına katkı, yüzde puan).
     Ağırlık yalnızca fark tesadüften anlamlı şekilde ayrışıyorsa verilir ve anlamlılığa göre küçültülür."""
     taban = sum(map(_yukseldi, noktalar)) / len(noktalar)
+    hareketli = [x for x in noktalar if x["atr"]]
+    taban_hareket = sum(map(_hareket, hareketli)) / max(1, len(hareketli))
     ist, agirlik = {}, {}
     for i, no in enumerate(nolar):
         if no in TEST_EDILEMEZ:
             continue
-        gruplar = {k: [] for k in KODLAR}
+        gruplar = {k: [] for k in KODLAR + "!"}
         for x in noktalar:
             c = x["k"][i]
             if c in gruplar:
@@ -292,6 +319,8 @@ def agirlik_hesapla(noktalar, nolar):
             ist[no][k] = s
             if w:
                 agirlik.setdefault(str(no), {})[k] = round(w, 3)
+        if gruplar["!"]:
+            ist[no]["!"] = _hareket_istatistigi(gruplar["!"], taban_hareket)
     return taban, ist, agirlik
 
 
@@ -360,17 +389,36 @@ def kurallari_ogren(noktalar, nolar, agirlik, al_secilen="agirlikli", kesin_seci
     uygun = [x["sk"] for x in noktalar if _al_karari(x, kural) and x["kd"].get(23) != "D"
              and x["h"] >= kesin.EN_AZ_HACIM_USD and x["atr"] >= kesin.EN_AZ_ATR_ORANI]
     kesin_esik = max(al_esik, _yuzdelik(uygun, max(kesin_sikligi, 0.005) * len(noktalar) / max(1, len(uygun))))
-    kural["kesin"] = {"secilen": kesin_secilen, "esik": round(kesin_esik, 3)}
+    kural["kesin"] = {"secilen": kesin_secilen, "esik": round(kesin_esik, 3),
+                      "hedef_atr": kesin.HEDEF_ATR, "stop_atr": kesin.STOP_ATR}
     return kural
+
+
+def _cikis(kural):
+    kk = kural["kesin"]
+    c = (kk.get("hedef_atr", kesin.HEDEF_ATR), kk.get("stop_atr", kesin.STOP_ATR))
+    return CIKISLAR.index(c) if c in CIKISLAR else 0
+
+
+def _cikis_sec(noktalar, kural):
+    """Ağırlıklı Kesin AL sinyalleri için ortalama getirisi en yüksek çıkış (hedef/stop) seçeneği."""
+    ks = [x for x in noktalar if _kesin_mi(x, kural)]
+    en_iyi, en_iyi_ort = 0, -math.inf
+    for i in range(len(CIKISLAR)):
+        g = [x["kc"][i][1] for x in ks if x["kc"][i][0]]
+        if len(g) >= 20 and sum(g) / len(g) > en_iyi_ort:
+            en_iyi, en_iyi_ort = i, sum(g) / len(g)
+    return en_iyi
 
 
 def basarim(noktalar, kural):
     """Bir kuralın AL ve Kesin AL sinyallerinin sonuçları."""
     al = [x for x in noktalar if _al_karari(x, kural)]
-    ks = [x for x in noktalar if x["ks"] and _kesin_mi(x, kural)]
+    c = _cikis(kural)
+    ks = [x for x in noktalar if x["kc"][c][0] and _kesin_mi(x, kural)]
     taban = sum(map(_yukseldi, noktalar)) / len(noktalar) if noktalar else 0
-    h = sum(1 for x in ks if x["ks"] == "HEDEF")
-    s = sum(1 for x in ks if x["ks"] == "STOP")
+    h = sum(1 for x in ks if x["kc"][c][0] == "HEDEF")
+    s = sum(1 for x in ks if x["kc"][c][0] == "STOP")
 
     def ort(liste, f):
         return round(sum(f(x) for x in liste) / len(liste), 3) if liste else None
@@ -380,7 +428,8 @@ def basarim(noktalar, kural):
                "ort_getiri": ort(al, lambda x: max(-30.0, min(30.0, x["r"])))},
         "kesin": {"adet": len(ks), "hedef": h, "stop": s, "sure": len(ks) - h - s,
                   "isabet": round(h / (h + s) * 100, 1) if h + s else None,
-                  "ort_getiri": ort(ks, lambda x: x["kg"])},
+                  "ort_getiri": ort(ks, lambda x: x["kc"][c][1]),
+                  "hedef_atr": CIKISLAR[c][0], "stop_atr": CIKISLAR[c][1]},
     }
 
 
@@ -402,7 +451,14 @@ def _daha_iyi_kesin(a, e):
 def bot_karari(ist_bot):
     """Botun geçmiş performansına göre kısa hüküm."""
     uyan = ters = 0
-    toplam = sum(s.get("n", 0) for s in ist_bot.values())
+    toplam = sum(s.get("n", 0) for k, s in ist_bot.items() if k != "!")
+    y = ist_bot.get("!")
+    if y and y["n"] > toplam:  # yönsüz dikkat botu: uyarıdan sonra fiyat gerçekten daha çok oynuyor mu?
+        if y["n"] < EN_AZ_N or y["kume"] < EN_AZ_KUME:
+            return "az_veri"
+        if abs(y["z"]) <= Z_ESIK:
+            return "etkisiz"
+        return "ise_yariyor" if y["z"] > 0 else "ters"
     for k, s in ist_bot.items():
         if s.get("agirlik"):
             if (s["agirlik"] > 0) == (k in "Uu"):
@@ -434,7 +490,9 @@ def analiz(noktalar, nolar):
     al_secilen = "agirlikli" if _daha_iyi_al(b_agirlikli["al"], b_esit["al"]) else "esit"
     # Kesin AL karşılaştırması seçilen AL kuralı üzerinde yapılır (Kesin AL için önce karar AL olmalı)
     k_agir = kurallari_ogren(egitim, nolar, agirlik_e, al_secilen, "agirlikli")
-    k_esit = {**k_agir, "kesin": {"secilen": "esit"}}
+    k_esit = {**k_agir, "kesin": {**k_agir["kesin"], "secilen": "esit"}}
+    cikis = CIKISLAR[_cikis_sec(egitim, k_agir)]  # çıkış öğrenme döneminde seçilir
+    k_agir["kesin"].update(hedef_atr=cikis[0], stop_atr=cikis[1])
     _hazirla(sinama, nolar, agirlik_e)
     bk_esit, bk_agir = basarim(sinama, k_esit)["kesin"], basarim(sinama, k_agir)["kesin"]
     kesin_secilen = "agirlikli" if _daha_iyi_kesin(bk_agir, bk_esit) else "esit"
@@ -442,6 +500,8 @@ def analiz(noktalar, nolar):
     # Canlı kullanım için tüm veriyle yeniden öğren
     taban, ist, agirlik = agirlik_hesapla(noktalar, nolar)
     kural = kurallari_ogren(noktalar, nolar, agirlik, al_secilen, kesin_secilen)
+    if kesin_secilen == "agirlikli":  # sınamada doğrulanan çıkış kullanılır
+        kural["kesin"].update(hedef_atr=cikis[0], stop_atr=cikis[1])
     return {
         "taban": taban, "ist": ist, "kural": kural,
         "egitim": {"adet": len(egitim), "bitis": sinir},
@@ -461,11 +521,13 @@ def rapor(sonuc, noktalar, nolar, adlar, sure, coin_sayisi):
             botlar[str(no)] = {"test": False}
             continue
         gecerli = [x for x in noktalar if x["k"][i] != "x"]
-        uyari = sum(1 for x in gecerli if x["k"][i] in "UD")
+        uyari = sum(1 for x in gecerli if x["k"][i] in "UD!")
         gorus = sum(1 for x in gecerli if x["k"][i] in KODLAR)
         kodlar = {}
         for k, s in sonuc["ist"][no].items():
-            if s.get("n"):
+            if k == "!" and s.get("n"):
+                kodlar[k] = {"n": s["n"], "oran": round(s["oran"], 2), "z": round(s["z"], 2), "agirlik": 0.0}
+            elif s.get("n"):
                 kodlar[k] = {"n": s["n"], "isabet": round(s["isabet"] * 100, 1), "fark": round(s["fark"] * 100, 1),
                              "z": round(s["z"], 2), "getiri": round(s["getiri"], 2), "agirlik": s["agirlik"]}
         botlar[str(no)] = {"test": True, "olcum": len(gecerli),
@@ -499,7 +561,8 @@ def ozet_yaz(r, adlar):
     for no, b in sorted(r["botlar"].items(), key=lambda x: int(x[0])):
         if not b["test"]:
             continue
-        parca = "  ".join(f"{kd}:{s['n']},{s['isabet']}%,{s['fark']:+},{s['z']:+},{s['agirlik']:+}"
+        parca = "  ".join(f"{kd}:{s['n']},x{s['oran']},{s['z']:+}" if kd == "!" else
+                          f"{kd}:{s['n']},{s['isabet']}%,{s['fark']:+},{s['z']:+},{s['agirlik']:+}"
                           for kd, s in b["kodlar"].items())
         print(f"#{no:<3} {b['hukum']:<12} {b['uyari_orani']!s:>6} {b['gorus_orani']!s:>7}  {adlar[int(no)][:24]:<24} {parca}")
 
