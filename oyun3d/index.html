@@ -93,6 +93,8 @@
   #bPlace { right: 104px; bottom: 66px; width: 54px; height: 54px; font-size: 23px; }
   #bJump { right: 28px; bottom: 164px; width: 54px; height: 54px; font-size: 23px; }
   #bDown { right: 96px; bottom: 150px; width: 46px; height: 46px; font-size: 20px; }
+  #bReload { right: 30px; bottom: 236px; width: 50px; height: 50px; font-size: 21px; flex-direction: column; line-height: 1; }
+  #bReload small { font: bold 9px system-ui; color: #fff; margin-top: 1px; }
   #vig { position: absolute; inset: 0; background: radial-gradient(ellipse at center, rgba(0,0,0,0) 58%, rgba(0,0,0,.32) 100%); }
   .slot .tag, .cell .tag { position: absolute; left: 3px; bottom: 1px; font: bold 9px system-ui; font-style: normal; color: #dde3ea; background: rgba(0,0,0,.55); padding: 0 2px; border-radius: 3px; }
   .slot.emo { display: flex; align-items: center; justify-content: center; font-size: calc(var(--s) * .5); }
@@ -207,6 +209,7 @@
     #bPlace { right: 150px; bottom: 54px; width: 48px; height: 48px; font-size: 20px; }
     #bJump { right: 12px; bottom: 100px; width: 48px; height: 48px; font-size: 20px; }
     #bDown { right: 76px; bottom: 122px; width: 40px; height: 40px; font-size: 17px; }
+    #bReload { right: 12px; bottom: 160px; width: 44px; height: 44px; font-size: 18px; }
     .screen .btn { padding: 9px; margin: 5px auto; font-size: 15px; }
     .screen h1 { margin-bottom: 4px; }
     #invLink { margin: 4px auto; padding: 7px; }
@@ -265,6 +268,7 @@
   <div class="tbtn" id="bPlace">🧱</div>
   <div class="tbtn" id="bJump">⬆️</div>
   <div class="tbtn hidden" id="bDown">⬇️</div>
+  <div class="tbtn hidden" id="bReload">🔄<small>Şarjör</small></div>
 </div>
 
 <div id="craft" class="hidden"></div>
@@ -3199,7 +3203,7 @@ function giveWeapon(w, silent) {
   for (let i = 9; i >= 0; i--) if (typeof HOTBAR[i] === 'number' && !inv[HOTBAR[i]]) { j = i; break; }
   if (j < 0) j = 9;
   HOTBAR[j] = w; if (!silent) selected = j; heldId = -1; buildHotbar();
-  if (!silent) setTimeout(() => showMsg(`${WEAPONS[w].icon} ${WEAPONS[w].name} elinde (${(j + 1) % 10}. kutu)! ${isGun(w) ? `${gunMag(w)} mermi · R: şarjör değiştir${GUNS[w] && GUNS[w].zoom ? ' · 🧱 / sağ tık: dürbün' : ''}` : w === 'bow' ? 'Ok ile atış yapar' : '🎒 ile yerini değiştirebilirsin'}`), 900);
+  if (!silent) setTimeout(() => showMsg(`${WEAPONS[w].icon} ${WEAPONS[w].name} elinde (${(j + 1) % 10}. kutu)! ${isGun(w) ? `${gunMag(w)} mermi · ${touchMode ? '🔄 düğmesi' : 'R'}: şarjör değiştir${GUNS[w] && GUNS[w].zoom ? ' · 🧱 / sağ tık: dürbün' : ''}` : w === 'bow' ? 'Ok ile atış yapar' : '🎒 ile yerini değiştirebilirsin'}`), 900);
 }
 function applyHit(e, dir, dmg, byMate) {
   if (e.hp <= 0) return;
@@ -3732,6 +3736,7 @@ function update(dt) {
   }
   if (p.reload > 0) { p.reload -= dt; if (p.reload <= 0) { p.reload = 0; const w = p.reloadW || 'gun'; setGunAmmo(w, gunMag(w)); p.reloadW = null; SFX.click(); updateHUD(true); } }
   if (scoped && HOTBAR[selected] !== scopedW) setScope(false);
+  { const rb = $('bReload'), hw = HOTBAR[selected], sh = isGun(hw) && !!p.tools[hw]; if (rb.classList.contains('hidden') === sh) rb.classList.toggle('hidden', !sh); rb.classList.toggle('on', p.reload > 0); }
   if (recoil > 0) recoil = Math.max(0, recoil - dt * 8);
   if (flashT > 0) flashT -= dt;
   updateProjectiles(dt); updateDrops(dt); updatePrimed(dt);
@@ -5192,7 +5197,7 @@ const LAY = [
   ['msg', '💬 Mesajlar'], ['chatlog', '📝 Sohbet yazıları'], ['btnCraft', '🛠️ Üretim'], ['btnBag', '🎒 Çanta'], ['btnEat', '🍖 Ye'], ['btnSound', '🔊 Ses'],
   ['btnInvite', '👥 Davet'], ['btnMic', '🎤 Mikrofon'], ['btnSpk', '🎧 Hoparlör'], ['btnChat', '💬 Sohbet'], ['btnGames', '🎮 Oyunlar'], ['btnPause', '⏸️ Duraklat'],
   ['cmdBtn', '📜 Emret'], ['mountBtn', '⬇️ İn'], ['arbar', '⚔️ Arena skoru'], ['mgbar', '🏁 Oyun çubuğu'], ['bossbar', '👑 Boss canı'], ['ubar', '👷 İnşaat çubuğu'],
-  ['joy', '🕹️ Joystick', 1], ['bBreak', '⛏️ Kır / Vur', 1], ['bPlace', '🧱 Koy', 1], ['bJump', '⬆️ Zıpla', 1], ['bDown', '⬇️ Alçal', 1],
+  ['joy', '🕹️ Joystick', 1], ['bBreak', '⛏️ Kır / Vur', 1], ['bPlace', '🧱 Koy', 1], ['bJump', '⬆️ Zıpla', 1], ['bDown', '⬇️ Alçal', 1], ['bReload', '🔄 Şarjör değiştir', 1],
 ];
 const LAY_NAME = Object.fromEntries(LAY.map(([id, n]) => [id, n]));
 const LAY_PH = { msg: '💬 Mesajlar burada çıkar', slotname: '🏷️ Seçili eşya', chatlog: '📝 Sohbet yazıları', arbar: '⚔️ Arena skoru', mgbar: '🏁 Oyun çubuğu', ubar: '👷 İnşaat çubuğu' };
@@ -5830,6 +5835,7 @@ function p3Load(d) {
   bossDay = d.bossDay | 0;
 }
 tapBtn('mountBtn', () => dismount());
+tapBtn('bReload', () => reloadGun());
 
 // =====================================================
 //  PAKET 4: TAKIM OYUNLARI, HEDİYE, ARKADAŞIN DÜNYASINI KAYDETME
