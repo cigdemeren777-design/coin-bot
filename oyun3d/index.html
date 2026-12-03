@@ -452,7 +452,7 @@ paint(T.CACTUS_TOP, (x, y, r) => Math.hypot(x - 7.5, y - 7.5) < 5 ? vary([110, 1
 paint(T.DEADBUSH, (x, y, r) => { const b = Math.abs(x - 8 + (y - 15) * ((x * 7 + y * 3) % 3 - 1) * 0.35) < 0.9 || (y < 9 && Math.abs(x - 8 - (8 - y) * (x < 8 ? -1 : 1)) < 0.7); return b && y > 2 ? vary([130, 92, 50], r, 18) : [0, 0, 0, 0]; });
 paint(T.MUSH_CAP, (x, y, r) => { const sp = [[3, 3], [11, 4], [6, 10], [12, 12], [2, 13], [9, 7]].some(([a, b]) => Math.hypot(x - a, y - b) < 1.6); return sp ? vary([240, 236, 226], r, 8) : vary([196, 38, 34], r, 20); });
 paint(T.MUSH_STEM, (x, y, r) => vary([222, 214, 192], r, 16));
-paint(T.SPRUCE, (x, y, r) => r() < 0.18 ? [0, 0, 0, 0] : r() < 0.1 ? vary([220, 230, 235], r, 10) : vary([38, 82, 52], r, 20));
+paint(T.SPRUCE, (x, y, r) => r() < 0.18 ? [0, 0, 0, 0] : r() < 0.06 ? vary([200, 214, 218], r, 10) : vary([38, 82, 52], r, 20));
 paint(T.MUD, (x, y, r) => r() < 0.1 ? vary([58, 42, 32], r, 8) : vary([86, 66, 50], r, 18));
 paint(T.MOSSY, (x, y, r) => { const off = (y >> 3) % 2 ? 8 : 0; if (y % 8 === 7 || (x + off) % 16 === 0) return vary([70, 80, 64], r, 8); return hash2(x >> 1, y >> 1, 77) < 0.42 ? vary([76, 128, 58], r, 22) : vary([128, 130, 126], r, 16); });
 { const rr = mulberry32(9), dp = Array.from({ length: 16 }, () => 2 + Math.floor(rr() * 3)); paint(T.SNOW_SIDE, (x, y, r) => y < dp[x] ? vary([240, 246, 252], r, 8) : dirtC(r)); }
@@ -782,8 +782,35 @@ scene.add(camera);
 function resize() { renderer.setSize(innerWidth, innerHeight, false); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); }
 addEventListener('resize', resize); resize(); renderer.autoClear = false;
 
+// uzaktaki dokular titremesin: her karo kendi içinde küçültülür (komşu karoya taşmaz), yaprak/çimen doluluğu korunur
+function atlasMips(src, levels) {
+  const W = src.width, H = src.height, d0 = src.getContext('2d').getImageData(0, 0, W, H).data, out = [src];
+  const lin = new Float32Array(256); for (let i = 0; i < 256; i++) lin[i] = Math.pow(i / 255, 2.2);
+  const enc = v => Math.round(Math.pow(v, 1 / 2.2) * 255);
+  for (let L = 1; L < levels; L++) {
+    const f = 1 << L, w = W >> L, h = H >> L, ts = 16 >> L, cv = document.createElement('canvas'); cv.width = w; cv.height = h;
+    const cx = cv.getContext('2d'), img = cx.createImageData(w, h), D = img.data;
+    for (let ty = 0; ty < H / 16; ty++) for (let tx = 0; tx < W / 16; tx++) {
+      let op0 = 0; for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) if (d0[((ty * 16 + y) * W + tx * 16 + x) * 4 + 3] > 127) op0++;
+      const cov = [];
+      for (let y = 0; y < ts; y++) for (let x = 0; x < ts; x++) {
+        let r = 0, g = 0, b = 0, n = 0;
+        for (let sy = 0; sy < f; sy++) for (let sx = 0; sx < f; sx++) { const i = ((ty * 16 + y * f + sy) * W + tx * 16 + x * f + sx) * 4; if (d0[i + 3] > 127) { r += lin[d0[i]]; g += lin[d0[i + 1]]; b += lin[d0[i + 2]]; n++; } }
+        const o = ((ty * ts + y) * w + tx * ts + x) * 4;
+        if (n) { D[o] = enc(r / n); D[o + 1] = enc(g / n); D[o + 2] = enc(b / n); }
+        cov.push([n / (f * f), o]);
+      }
+      const K = Math.round(op0 / 256 * ts * ts); cov.sort((a, b) => b[0] - a[0]);
+      cov.forEach(([c, o], k) => { D[o + 3] = k < K && c > 0 ? 255 : 0; });
+    }
+    cx.putImageData(img, 0, 0); out.push(cv);
+  }
+  return out;
+}
 const atlasTex = new THREE.CanvasTexture(atlas);
-atlasTex.magFilter = THREE.NearestFilter; atlasTex.minFilter = THREE.NearestFilter; atlasTex.generateMipmaps = false;
+atlasTex.mipmaps = atlasMips(atlas, 5); atlasTex.generateMipmaps = false;
+atlasTex.magFilter = THREE.NearestFilter; atlasTex.minFilter = THREE.NearestMipmapLinearFilter;
+atlasTex.anisotropy = Math.min(4, renderer.capabilities.getMaxAnisotropy());
 atlasTex.colorSpace = THREE.SRGBColorSpace;
 const matOpaque = new THREE.MeshLambertMaterial({ map: atlasTex, alphaTest: 0.5, vertexColors: true });
 const matPlant = new THREE.MeshLambertMaterial({ map: atlasTex, alphaTest: 0.5, side: THREE.DoubleSide });
@@ -4337,9 +4364,16 @@ var GFX = { dusuk: { pr: 0.75, view: 72, fog: [26, 70] }, orta: { pr: 1.5, view:
 var settings = Object.assign({ sens: 1, btn: 1, left: false, gfx: 'orta', music: 0.5, sfx: 1, map: true },
   (() => { try { return JSON.parse(localStorage.getItem('ayarlar')) || {}; } catch (e) { return {}; } })());
 window.settings = settings;
+let PR_MIN = 0.6;
+function prLimits() { // [en yüksek, en düşük] piksel oranı
+  const d = window.devicePixelRatio || 1, r = (settings.fx && settings.fx.res) || 'net', g = GFX[settings.gfx].pr;
+  if (r === 'ultra') return [Math.min(d, 3), Math.min(d, 1.5)];
+  if (r === 'net' && settings.gfx !== 'dusuk') return [Math.min(d, Math.max(2, g)), Math.min(d, 1)];
+  return [Math.min(d, g), 0.6];
+}
 function applySettings() {
   const t = $('touch'); t.style.setProperty('--b', settings.btn); t.classList.toggle('lefty', !!settings.left);
-  MAX_PR = Math.min(window.devicePixelRatio || 1, GFX[settings.gfx].pr); if (pixelRatio > MAX_PR) { pixelRatio = MAX_PR; renderer.setPixelRatio(pixelRatio); resize(); }
+  { const lm = prLimits(); MAX_PR = lm[0]; PR_MIN = lm[1]; if (pixelRatio < PR_MIN) { pixelRatio = PR_MIN; renderer.setPixelRatio(pixelRatio); resize(); } } if (pixelRatio > MAX_PR) { pixelRatio = MAX_PR; renderer.setPixelRatio(pixelRatio); resize(); }
   $('mmap').classList.toggle('hidden', !settings.map); $('mmapN').classList.toggle('hidden', !settings.map);
   applyVolumes(); applyShadows(); applyLayout();
   try { localStorage.setItem('ayarlar', JSON.stringify(settings)); } catch (e) {}
@@ -5418,7 +5452,7 @@ const FX_OPTS = [['bloom', '✨ Parlama', 'Güneş, fener, ateş ve parlak yerle
   ['dof', '🌫️ Uzak bulanıklığı', 'Uzaktaki dağlar film gibi hafif bulanık'], ['grain', '🎥 Film greni', 'Sinema filmi gibi ince doku'],
   ['ca', '🌈 Lens renk kayması', 'Ekran kenarlarında kamera merceği etkisi'], ['bars', '🎬 Sinema şeritleri', 'Üstte ve altta siyah film şeritleri']];
 if (!settings.fx) settings.fx = Object.assign({}, FX_PRESETS[settings.gfx === 'dusuk' ? 'dusuk' : settings.gfx === 'yuksek' ? 'yuksek' : 'orta'], { preset: settings.gfx === 'dusuk' ? 'dusuk' : settings.gfx === 'yuksek' ? 'yuksek' : 'orta' });
-settings.fx = Object.assign({ expo: 1.25, sat: 1.1, con: 1.05, bloomK: 1 }, settings.fx);
+settings.fx = Object.assign({ expo: 1.25, sat: 1.1, con: 1.05, bloomK: 1, sharpK: 0.7, res: 'net' }, settings.fx);
 const FX = (() => {
   const fsCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1), fsScene = new THREE.Scene();
   const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2)); quad.frustumCulled = false; fsScene.add(quad);
@@ -5446,7 +5480,7 @@ const FX = (() => {
       float fall = 1.0 - smoothstep(0.0, 0.85, length(d * vec2(asp, 1.0)));
       gl_FragColor = vec4(vec3(acc / 40.0 * fall), 1.0); }`, { tDepth: { value: null }, sun: { value: new THREE.Vector2() }, asp: { value: 1 } });
   const fin = mk(`uniform sampler2D tScene, tDepth, tB1, tB2, tRay, tHeld; uniform vec2 tx; uniform vec3 rayCol, tint;
-    uniform float expo, bloomK, rayK, sat, con, vig, grain, ca, bars, time, dof, focus, cn, cf, hurt, low, water, speed;
+    uniform float expo, bloomK, rayK, sat, con, vig, grain, ca, bars, time, dof, focus, cn, cf, hurt, low, water, speed, sharp;
     varying vec2 vUv;
     const vec2 PO[12] = vec2[](vec2(-0.326,-0.406), vec2(-0.840,-0.074), vec2(-0.696,0.457), vec2(-0.203,0.621), vec2(0.962,-0.195), vec2(0.473,-0.480),
       vec2(0.519,0.767), vec2(0.185,-0.893), vec2(0.507,0.064), vec2(0.896,0.412), vec2(-0.322,-0.933), vec2(-0.792,-0.598));
@@ -5463,6 +5497,10 @@ const FX = (() => {
       vec3 c;
       if (ca > 0.0) { vec2 o = dc * dot(dc, dc) * ca * 0.012; c = vec3(texture2D(tScene, uv + o).r, texture2D(tScene, uv).g, texture2D(tScene, uv - o).b); }
       else c = texture2D(tScene, uv).rgb;
+      if (sharp > 0.0) { // keskinlik: kenarları belirginleştir, hale bırakmadan
+        vec3 sn = texture2D(tScene, uv + vec2(0.0, tx.y)).rgb, ss = texture2D(tScene, uv - vec2(0.0, tx.y)).rgb, se = texture2D(tScene, uv + vec2(tx.x, 0.0)).rgb, sw = texture2D(tScene, uv - vec2(tx.x, 0.0)).rgb;
+        vec3 mn = min(min(min(sn, ss), min(se, sw)), c), mx = max(max(max(sn, ss), max(se, sw)), c);
+        c = clamp(c + (c * 4.0 - sn - ss - se - sw) * sharp * 0.3, mn, mx); }
       if (dof > 0.0) { float zr = texture2D(tDepth, uv).x; float z = lin(zr); float coc = clamp((z - focus - 18.0) / 70.0, 0.0, 1.0) * dof * (zr > 0.99999 ? 0.35 : 1.0);
         if (coc > 0.02) { vec3 acc = c; for (int i = 0; i < 12; i++) acc += texture2D(tScene, uv + PO[i] * tx * coc * 5.0).rgb; c = acc / 13.0; } }
       if (speed > 0.01) { vec3 acc = c; for (int i = 1; i < 6; i++) acc += texture2D(tScene, uv - dc * float(i) * 0.006 * speed).rgb; c = mix(c, acc / 6.0, smoothstep(0.15, 0.5, length(dc))); }
@@ -5483,11 +5521,12 @@ const FX = (() => {
       gl_FragColor = vec4(c, 1.0); }`,
     { tScene: { value: null }, tHeld: { value: null }, tDepth: { value: null }, tB1: { value: null }, tB2: { value: null }, tRay: { value: null }, tx: { value: new THREE.Vector2() }, rayCol: { value: new THREE.Color() }, tint: { value: new THREE.Color(1, 1, 1) },
       expo: { value: 1.25 }, bloomK: { value: 0 }, rayK: { value: 0 }, sat: { value: 1 }, con: { value: 1 }, vig: { value: 0 }, grain: { value: 0 }, ca: { value: 0 }, bars: { value: 0 }, time: { value: 0 }, dof: { value: 0 },
-      focus: { value: 20 }, cn: { value: 0.05 }, cf: { value: 170 }, hurt: { value: 0 }, low: { value: 0 }, water: { value: 0 }, speed: { value: 0 } });
+      focus: { value: 20 }, cn: { value: 0.05 }, cf: { value: 170 }, hurt: { value: 0 }, low: { value: 0 }, water: { value: 0 }, speed: { value: 0 }, sharp: { value: 0 } });
   const aa = mk(`uniform sampler2D tSrc; uniform vec2 px; varying vec2 vUv;
     void main(){ vec3 nw = texture2D(tSrc, vUv + vec2(-1.0,-1.0) * px).rgb, ne = texture2D(tSrc, vUv + vec2(1.0,-1.0) * px).rgb, sw = texture2D(tSrc, vUv + vec2(-1.0,1.0) * px).rgb, se = texture2D(tSrc, vUv + px).rgb, m = texture2D(tSrc, vUv).rgb;
       vec3 lw = vec3(0.299, 0.587, 0.114); float a = dot(nw, lw), b = dot(ne, lw), c = dot(sw, lw), d = dot(se, lw), e = dot(m, lw);
       float mn = min(e, min(min(a, b), min(c, d))), mx = max(e, max(max(a, b), max(c, d)));
+      if (mx - mn < max(0.06, mx * 0.16)) { gl_FragColor = vec4(m, 1.0); return; }
       vec2 dir = vec2(-((a + b) - (c + d)), ((a + c) - (b + d)));
       float red = max((a + b + c + d) * 0.03125, 0.0078125), rcp = 1.0 / (min(abs(dir.x), abs(dir.y)) + red);
       dir = clamp(dir * rcp, -8.0, 8.0) * px;
@@ -5576,7 +5615,7 @@ const FX = (() => {
     if (f.dof && player) { const hit = raycast(eyePos(), lookDir(), 60); const z = hit ? Math.hypot(hit.x + 0.5 - camera.position.x, hit.y + 0.5 - camera.position.y, hit.z + 0.5 - camera.position.z) : 60; focusZ += (z - focusZ) * Math.min(1, dt * 4); }
     U.tScene.value = T.s.texture; U.tDepth.value = T.s.depthTexture; U.tx.value.set(1 / W, 1 / H); U.cn.value = camera.near; U.cf.value = camera.far;
     U.expo.value = f.expo * (f.grade ? 1 + 0.45 * (1 - dl) : 1); U.sat.value = f.grade ? f.sat : 1; U.con.value = f.grade ? f.con : 1; U.vig.value = f.vig ? 0.55 : 0; U.grain.value = f.grain ? 1 : 0; U.ca.value = f.ca ? 1 : 0;
-    U.bars.value = f.bars && state !== 'menu' ? 0.06 : 0; U.time.value = t; U.dof.value = f.dof ? 1 : 0; U.focus.value = focusZ;
+    U.bars.value = f.bars && state !== 'menu' ? 0.06 : 0; U.sharp.value = f.sharpK ?? 0.7; U.time.value = t; U.dof.value = f.dof ? 1 : 0; U.focus.value = focusZ;
     const under = player && get(Math.floor(camera.position.x), Math.floor(camera.position.y), Math.floor(camera.position.z)) === B.WATER;
     if (f.grade) { const dusk = player ? 1 - Math.abs(dl - 0.5) * 2 : 0; U.tint.value.setRGB(0.93 + 0.07 * dl, 0.96 + 0.03 * dl, 1.12 - 0.15 * dl); if (dl > 0 && dl < 1) U.tint.value.lerp(duskTint, dusk * 0.55);
       if (under) U.tint.value.setRGB(0.7, 0.95, 1.2); } else U.tint.value.setRGB(1, 1, 1);
@@ -5599,13 +5638,15 @@ function openGfx() {
   $('setBox').innerHTML = `<h3 style="margin:2px 0 6px">🎬 Görüntü Ayarları</h3>
     <label>Hazır kalite</label><div class="gfxp">${P.map(([k, n, d]) => `<button data-p="${k}" class="${f.preset === k ? 'on' : ''}"><b>${n}</b><small>${d}</small></button>`).join('')}</div>
     <label>Efektler (tek tek aç / kapat)</label><div class="gfxo">${FX_OPTS.map(([k, n, d]) => `<button data-o="${k}" class="${f[k] ? 'on' : ''}" title="${d}"><b>${n}</b><small>${d}</small></button>`).join('')}</div>
-    ${sl('expo', '💡 Parlaklık', 0.7, 2, 0.05)}${sl('sat', '🎨 Renk canlılığı', 0.5, 1.7, 0.05)}${sl('con', '🌗 Kontrast', 0.8, 1.5, 0.05)}${sl('bloomK', '✨ Parlama gücü', 0, 2.5, 0.05)}
+    ${sl('expo', '💡 Parlaklık', 0.7, 2, 0.05)}${sl('sat', '🎨 Renk canlılığı', 0.5, 1.7, 0.05)}${sl('con', '🌗 Kontrast', 0.8, 1.5, 0.05)}${sl('bloomK', '✨ Parlama gücü', 0, 2.5, 0.05)}${sl('sharpK', '🔍 Keskinlik', 0, 1.5, 0.05)}
+    <label>📐 Çözünürlük</label><div class="gfxp">${[['oto', '🔋 Otomatik', 'Yavaşlarsa düşer, pil dostu'], ['net', '🔍 Net', 'Her zaman keskin (önerilen)'], ['ultra', '💎 Ultra', 'Ekranın tam çözünürlüğü']].map(([k, n, d]) => `<button data-res="${k}" class="${(f.res || 'net') === k ? 'on' : ''}"><b>${n}</b><small>${d}</small></button>`).join('')}</div>
     <label>🖼️ Çözünürlük</label><div class="row2">${[['dusuk', 'Düşük'], ['orta', 'Orta'], ['yuksek', 'Yüksek']].map(([v, n]) => `<button data-r="${v}" class="${settings.gfx === v ? 'on' : ''}">${n}</button>`).join('')}</div>
     <button class="btn alt" id="gfxBack" style="margin-top:8px">⬅️ Ayarlara dön</button>`;
   const B2 = $('setBox');
   B2.querySelectorAll('[data-p]').forEach(b => b.onclick = () => { applyFxPreset(b.dataset.p); SFX.click(); applySettings(); openGfx(); });
   B2.querySelectorAll('[data-o]').forEach(b => b.onclick = () => { f[b.dataset.o] = f[b.dataset.o] ? 0 : 1; f.preset = 'ozel'; SFX.click(); applySettings(); openGfx(); });
   B2.querySelectorAll('[data-r]').forEach(b => b.onclick = () => { settings.gfx = b.dataset.r; SFX.click(); applySettings(); openGfx(); });
+  B2.querySelectorAll('[data-res]').forEach(b => b.onclick = () => { f.res = b.dataset.res; SFX.click(); applySettings(); if (f.res !== 'oto') { pixelRatio = MAX_PR; renderer.setPixelRatio(pixelRatio); resize(); } openGfx(); showMsg('📐 Çözünürlük: ' + b.querySelector('b').textContent); });
   B2.querySelectorAll('input[data-g]').forEach(r => r.oninput = () => { f[r.dataset.g] = +r.value; $('gv_' + r.dataset.g).textContent = (+r.value).toFixed(2); applySettings(); });
   $('gfxBack').onclick = () => { SFX.click(); openSettings(); };
 }
@@ -5619,7 +5660,8 @@ function loop(now) {
   perfT += raw; perfN++;
   if (perfT > 2.5) {
     const avg = perfT / perfN; perfT = 0; perfN = 0;
-    const np = avg > 0.03 ? Math.max(0.6, pixelRatio - 0.15) : avg < 0.017 ? Math.min(MAX_PR, pixelRatio + 0.1) : pixelRatio;
+    const ivS = 1 / (FPS_OPTS.includes(settings.fps) ? settings.fps : 120); // FPS sınırı yavaşlık sanılmasın
+    const np = avg > Math.max(0.03, ivS * 1.6) ? Math.max(PR_MIN, pixelRatio - 0.15) : avg < Math.max(0.0175, ivS * 1.15) ? Math.min(MAX_PR, pixelRatio + 0.1) : pixelRatio;
     if (Math.abs(np - pixelRatio) > 0.01 && !document.hidden) { pixelRatio = np; renderer.setPixelRatio(np); resize(); }
   }
   // iki kişi oynarken duraklatma menüsü açıkken de dünya akmaya devam eder
