@@ -34,8 +34,8 @@ const botAd=n=>n==="D"?"🛡️ Denetçi":`#${n} ${(O.botlar.find(b=>b.no==n)||{
 
 function kesinKart(x,detayda){
   const bot=b=>`<div class="bot"><div class="no">#${b.no}</div><div><div class="ad2">${esc(b.ad)}</div><div class="msg">${esc(b.mesaj)}</div></div><span class="tag ${b.uyari?"UYARI":"NORMAL"}">${b.uyari?"uyarı":"görüş"}</span></div>`;
-  return `<div class="kesin"><div class="bas"><div><div class="ad">${esc(kisa(x.sembol))}</div><div class="muted">yükseliş payı %${x.oran} · ${x.yukari} / ${x.asagi} puan · ${x.kategoriler} kategori · hacim ${(x.hacim/1e6).toFixed(0)}M $</div></div><span class="tag AL" style="font-size:14px;padding:7px 12px">KESİN AL</span></div>
-  <div class="fiyatlar"><div><div class="e">AL (GİRİŞ)</div><div class="v">${fy(x.giris)}</div><div class="y muted">şu anki fiyat</div></div>
+  return `<div class="kesin"><div class="bas"><div><div class="ad">${esc(kisa(x.sembol))}</div><div class="muted"><b class="g">${x.destekleyen.length} bot yükseliş</b> · <b class="r">${x.karsi.length} bot karşı</b> · ${x.kategoriler} kategori · hacim ${(x.hacim/1e6).toFixed(0)}M $<br>yükseliş payı %${x.oran} (puanla: uyarı veren bot 2, görüş bildiren 1 puan → ${x.yukari} / ${x.asagi})</div></div><span class="tag AL" style="font-size:14px;padding:7px 12px">KESİN AL</span></div>
+  <div class="fiyatlar"><div><div class="e">AL (GİRİŞ)</div><div class="v">${fy(x.giris)}</div><div class="y muted">Binance fiyatı</div></div>
   <div><div class="e">SAT (HEDEF)</div><div class="v g">${fy(x.hedef)}</div><div class="y g">${yz(x.hedef_yuzde)}</div></div>
   <div><div class="e">ZARAR-DURDUR</div><div class="v r">${fy(x.stop)}</div><div class="y r">${yz(x.stop_yuzde)}</div></div></div>
   <details ${detayda?"open":""}><summary>🟢 Yükseliş diyen ${x.destekleyen.length} bot</summary>${x.destekleyen.map(bot).join("")}</details>
