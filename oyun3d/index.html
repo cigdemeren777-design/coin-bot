@@ -808,9 +808,9 @@ function atlasMips(src, levels) {
   return out;
 }
 const atlasTex = new THREE.CanvasTexture(atlas);
-atlasTex.mipmaps = atlasMips(atlas, 5); atlasTex.generateMipmaps = false;
+atlasTex.mipmaps = atlasMips(atlas, 4); atlasTex.generateMipmaps = false;
 atlasTex.magFilter = THREE.NearestFilter; atlasTex.minFilter = THREE.NearestMipmapLinearFilter;
-atlasTex.anisotropy = Math.min(4, renderer.capabilities.getMaxAnisotropy());
+atlasTex.anisotropy = renderer.capabilities.getMaxAnisotropy(); // uzaktaki zemin de yakındaki kadar net
 atlasTex.colorSpace = THREE.SRGBColorSpace;
 const matOpaque = new THREE.MeshLambertMaterial({ map: atlasTex, alphaTest: 0.5, vertexColors: true });
 const matPlant = new THREE.MeshLambertMaterial({ map: atlasTex, alphaTest: 0.5, side: THREE.DoubleSide });
@@ -824,7 +824,7 @@ const sunLight = new THREE.DirectionalLight(0xfff2dd, 0.9); scene.add(sunLight);
 const playerLight = new THREE.PointLight(0xffd7a0, 0, 11, 1); camera.add(playerLight);
 const lightPool = [];
 for (let i = 0; i < 4; i++) { const l = new THREE.PointLight(0xff9a40, 0, 15, 1); scene.add(l); lightPool.push(l); }
-scene.fog = new THREE.Fog(0x87c5f0, 42, 104);
+scene.fog = new THREE.Fog(0x87c5f0, 84, 112);
 const skyDay = new THREE.Color(0x87c5f0), skyDusk = new THREE.Color(0xf09a5a), skyNight = new THREE.Color(0x070b1e), skyCol = new THREE.Color();
 scene.background = skyCol;
 // gökyüzü kubbesi: tepede koyu mavi, ufukta sisle aynı renk
@@ -4360,7 +4360,7 @@ function applyShadows() {
 // =====================================================
 //  AYARLAR, YAZILI SOHBET, HARİTA, FOTOĞRAF MODU, MÜZİK
 // =====================================================
-var GFX = { dusuk: { pr: 0.75, view: 72, fog: [26, 70] }, orta: { pr: 1.5, view: 120, fog: [42, 104] }, yuksek: { pr: 2, view: 128, fog: [56, 122] } };
+var GFX = { dusuk: { pr: 0.75, view: 72, fog: [40, 70] }, orta: { pr: 1.5, view: 120, fog: [84, 112] }, yuksek: { pr: 2, view: 128, fog: [94, 116] } }; // sis sadece dünyanın en ucunda
 var settings = Object.assign({ sens: 1, btn: 1, left: false, gfx: 'orta', music: 0.5, sfx: 1, map: true },
   (() => { try { return JSON.parse(localStorage.getItem('ayarlar')) || {}; } catch (e) { return {}; } })());
 window.settings = settings;
@@ -5442,7 +5442,7 @@ const FX_PRESETS = {
   dusuk: { gfx: 'dusuk', bloom: 0, rays: 0, grade: 0, vig: 0, aa: 0, dof: 0, grain: 0, ca: 0, bars: 0, shadow: 0, parts: 0, glow: 0, live: 0 },
   orta: { gfx: 'orta', bloom: 1, rays: 0, grade: 1, vig: 1, aa: 1, dof: 0, grain: 0, ca: 0, bars: 0, shadow: 0, parts: 1, glow: 1, live: 1 },
   yuksek: { gfx: 'yuksek', bloom: 1, rays: 1, grade: 1, vig: 1, aa: 1, dof: 0, grain: 0, ca: 0, bars: 0, shadow: 1, parts: 1, glow: 1, live: 1 },
-  sinema: { gfx: 'yuksek', bloom: 1, rays: 1, grade: 1, vig: 1, aa: 1, dof: 1, grain: 1, ca: 1, bars: 1, shadow: 1, parts: 1, glow: 1, live: 1 },
+  sinema: { gfx: 'yuksek', bloom: 1, rays: 1, grade: 1, vig: 1, aa: 1, dof: 0, grain: 1, ca: 1, bars: 1, shadow: 1, parts: 1, glow: 1, live: 1 },
 };
 const FX_OPTS = [['bloom', '✨ Parlama', 'Güneş, fener, ateş ve parlak yerler ışıl ışıl parlar'], ['rays', '☀️ Işık huzmeleri', 'Güneş ağaçların, bulutların arasından ışın saçar'],
   ['grade', '🎞️ Sinematik renkler', 'Gün batımında altın, gece mavi tonlar'], ['shadow', '🌑 Gölgeler', 'Ağaçlar, evler, canlılar gölge düşürür'],
@@ -5453,6 +5453,7 @@ const FX_OPTS = [['bloom', '✨ Parlama', 'Güneş, fener, ateş ve parlak yerle
   ['ca', '🌈 Lens renk kayması', 'Ekran kenarlarında kamera merceği etkisi'], ['bars', '🎬 Sinema şeritleri', 'Üstte ve altta siyah film şeritleri']];
 if (!settings.fx) settings.fx = Object.assign({}, FX_PRESETS[settings.gfx === 'dusuk' ? 'dusuk' : settings.gfx === 'yuksek' ? 'yuksek' : 'orta'], { preset: settings.gfx === 'dusuk' ? 'dusuk' : settings.gfx === 'yuksek' ? 'yuksek' : 'orta' });
 settings.fx = Object.assign({ expo: 1.25, sat: 1.1, con: 1.05, bloomK: 1, sharpK: 0.7, res: 'net' }, settings.fx);
+if (!settings.fx.noDof) { settings.fx.dof = 0; settings.fx.noDof = 1; } // uzak bulanıklığı varsayılan kapalı
 const FX = (() => {
   const fsCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1), fsScene = new THREE.Scene();
   const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2)); quad.frustumCulled = false; fsScene.add(quad);
@@ -6749,7 +6750,6 @@ function eggTick(e, dt) {
   if (e.hatchT <= 0) {
     e.hp = 0; e.silent = true;
     for (const col of [0xf3ead2, 0xffffff, 0x9a7a50]) burstBlock(e.x - 0.5, e.y, e.z - 0.5, col, 6);
-    if (ents.filter(o => o.kind === 'builder').length >= MAX_BUILDERS) { showMsg('🥚 Çok fazla usta var, yumurta boş çıktı.'); return; }
     const b = spawnEnt('builder', e.x, e.y + 0.05, e.z, Math.floor(Math.random() * 1000)); b.yaw = e.yaw; b.mode = 'follow'; b.queue = [];
     tone(523, 0.12, 'triangle', 0.15, 0, 0); tone(659, 0.12, 'triangle', 0.15, 0, 0.12); tone(784, 0.25, 'triangle', 0.15, 0, 0.24);
     const msg = `🐣 Yumurtadan ${ustaName(b)} çıktı! Yanına git, 📜 Emret'e bas.`; showMsg(msg); netSend({ t: 'umsg', text: msg });
