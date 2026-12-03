@@ -1,4 +1,4 @@
-from . import b_fiyat, b_trend, b_momentum, b_volatilite, b_hacim, b_defter, b_piyasa  # noqa: F401  (botları kaydeder)
+from . import b_fiyat, b_trend, b_momentum, b_volatilite, b_hacim, b_defter, b_piyasa, b_goreli  # noqa: F401  (botları kaydeder)
 from .ortak import KAYIT
 
 # Sembolden bağımsız botlar: her çalıştırmada yalnızca bir kez çalışır

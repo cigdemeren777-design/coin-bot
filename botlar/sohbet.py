@@ -3,7 +3,7 @@
 Yapay zekâ kullanılmaz; her bot kendi ölçümüne dayanarak konuşur, bu yüzden ücretsizdir.
 """
 
-KATEGORI = ["Fiyat", "Trend", "Momentum", "Volatilite", "Hacim", "Emir defteri", "Piyasa"]
+KATEGORI = ["Fiyat", "Trend", "Momentum", "Volatilite", "Hacim", "Emir defteri", "Piyasa", "Göreli güç"]
 YON_SOZ = {"yukari": "yükseliş", "asagi": "düşüş"}
 ZIT = {"yukari": "asagi", "asagi": "yukari"}
 EN_FAZLA_CEVAP = 3  # bir bot bir sohbette en fazla kaç kez başkasına cevap verir
@@ -55,10 +55,10 @@ SORULAR = [
 ]
 
 
-def sohbet(sonuclar, piyasa, adlar, susturulan, denetci_notlari=(), sembol=""):
+def sohbet(sonuclar, piyasa, adlar, susturulan, denetci_notlari=(), sembol="", kural=None):
     """
     sonuclar: {no: Sonuc} bu sembol için; piyasa: {no: Sonuc} genel botlar
-    susturulan: denetçinin güvenilmez bulduğu bot numaraları
+    susturulan: denetçinin güvenilmez bulduğu bot numaraları; kural: geri testin seçtiği karar kuralı
     Dönüş: mesaj listesi.
     """
     mesajlar = []
@@ -109,14 +109,16 @@ def sohbet(sonuclar, piyasa, adlar, susturulan, denetci_notlari=(), sembol=""):
             mesajlar.append(_msg(n, "soru", soru, cevaplayan))
             mesajlar.append(_msg(cevaplayan, "cevap", f"{c.mesaj}. {yorum(c)}", n))
 
-    mesajlar.append(_msg(70, "ozet", ozet(gecerli, piyasa, susturulan, mesajlar)))
+    mesajlar.append(_msg(70, "ozet", ozet(gecerli, piyasa, susturulan, mesajlar, kural)))
     return mesajlar
 
 
-def ozet(gecerli, piyasa, susturulan, mesajlar):
+def ozet(gecerli, piyasa, susturulan, mesajlar, kural=None):
     """Konsensüs botunun tartışma özeti. Uyarılar 2, sadece görüşler 1 puan sayılır."""
     from .karne import karar
-    k, y, a = karar(gecerli)
+    piyasa_gecerli = {n: s for n, s in piyasa.items() if n not in susturulan}
+    k, y, a, sk = karar(gecerli, kural, piyasa_gecerli)
+    agirlikli = sk is not None and ((kural or {}).get("al") or {}).get("secilen") == "agirlikli"
     puan = {"yukari": y, "asagi": a}
     itiraz = sum(1 for m in mesajlar if m["tur"] == "itiraz")
     hacim = next((m for m in mesajlar if m["tur"] == "cevap" and m["no"] == 41), None)
@@ -127,12 +129,17 @@ def ozet(gecerli, piyasa, susturulan, mesajlar):
     if susturulan:
         parcalar.append(f"Denetçinin güvenilmez bulduğu {len(susturulan)} bot hesaba katılmadı.")
     oran_d = puan["asagi"] / toplam if toplam else 0
-    if k == "BEKLE" and oran_d >= 0.7:
+    if agirlikli:
+        esik = kural["al"]["esik"]
+        parcalar.append(f"Geçmişte işe yarayan botların ağırlıklı skoru {sk:+.1f} (AL eşiği {esik:+.1f}).")
+        if k == "AL":
+            parcalar.append("Sonuç: geçmişte isabetli çıkan botlar yükseliş tarafında → KARAR: AL.")
+        else:
+            parcalar.append("Sonuç: geçmişte isabetli çıkan botlar yeterince yükseliş demiyor → KARAR: BEKLE.")
+    elif k == "BEKLE" and oran_d >= 0.7:
         parcalar.append("Sonuç: botların çoğunluğu DÜŞÜŞ görüşünde → KARAR: BEKLE (alım için uygun değil).")
     elif k == "AL":
         parcalar.append("Sonuç: botların çoğunluğu YÜKSELİŞ görüşünde → KARAR: AL.")
-    elif k == "SAT":
-        parcalar.append("Sonuç: botların çoğunluğu DÜŞÜŞ görüşünde → KARAR: BEKLE.")
     elif toplam < 6:
         parcalar.append("Sonuç: botlar belirgin bir yön görmüyor → KARAR: BEKLE.")
     else:

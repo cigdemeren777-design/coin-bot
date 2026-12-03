@@ -109,6 +109,10 @@ class Veri:
             raise deger
         return deger
 
+    def zaman(self):
+        """Şimdiki zaman (sn). Geri testte geçmişteki an döner."""
+        return time.time()
+
     def mumlar(self, aralik):
         """Yalnızca kapanmış mumlar (eskiden yeniye)."""
         def uret():
@@ -151,6 +155,7 @@ class Genel:
     def __init__(self):
         self._veriler = {}
         self._onbellek = {}
+        self.semboller = []  # analiz edilen coin evreni (göreli güç botları kıyas için kullanır)
 
     def veri(self, sembol):
         if sembol not in self._veriler:
@@ -181,6 +186,20 @@ class Genel:
 
     def kuresel(self):
         return self._al("kuresel", lambda: json_getir("https://api.coingecko.com/api/v3/global")["data"])
+
+    def goreli(self):
+        """{sembol: (7 günlük getiri %, 24 saatlik getiri %)} — evrendeki tüm coinler için (saatlik mumlardan)."""
+        def uret():
+            out = {}
+            for s in self.semboller:
+                try:
+                    c = self.veri(s).mumlar("1h")
+                except VeriYok:
+                    continue
+                if len(c) >= 169:
+                    out[s] = (yuzde(c[-1].c, c[-169].c), yuzde(c[-1].c, c[-25].c))
+            return out
+        return self._al("goreli", uret)
 
 
 # ---------------------------------------------------------------- göstergeler

@@ -27,7 +27,7 @@ def korku_degisim(v, h):
 @bot(63, "BTC Dominans Değişimi", "Bitcoin'in piyasa payı 24 saatte 1 puandan fazla değişirse uyarır.")
 def dominans(v, h):
     dom = v.genel.kuresel()["market_cap_percentage"]["btc"]
-    simdi = datetime.datetime.now(datetime.timezone.utc).timestamp()
+    simdi = v.zaman()
     gecmis = [x for x in h.get("dom", []) if simdi - x[1] <= 26 * 3600]
     h["dom"] = gecmis + [(dom, simdi)]
     eski = [x for x in gecmis if simdi - x[1] >= 20 * 3600]
@@ -89,6 +89,10 @@ def yutan(v, h):
     return normal("Yutan formasyon yok")
 
 
+def _simdi(v):
+    return datetime.datetime.fromtimestamp(v.zaman(), datetime.timezone.utc)
+
+
 def _acilis_gecisi(v, baslangic):
     g = v.mumlar("1d")
     acilis = next((x.o for x in g if x.t >= baslangic), None)
@@ -104,7 +108,7 @@ def _acilis_gecisi(v, baslangic):
 
 @bot(68, "Haftalık Açılış Geçişi", "Fiyat bu haftanın açılış fiyatını keserse uyarır.")
 def haftalik_acilis(v, h):
-    bugun = datetime.datetime.now(datetime.timezone.utc).replace(hour=0, minute=0, second=0, microsecond=0)
+    bugun = _simdi(v).replace(hour=0, minute=0, second=0, microsecond=0)
     pazartesi = bugun - datetime.timedelta(days=bugun.weekday())
     yon, acilis = _acilis_gecisi(v, int(pazartesi.timestamp() * 1000))
     if yon:
@@ -114,14 +118,14 @@ def haftalik_acilis(v, h):
 
 @bot(69, "Aylık Açılış Geçişi", "Fiyat bu ayın açılış fiyatını keserse uyarır.")
 def aylik_acilis(v, h):
-    ay = datetime.datetime.now(datetime.timezone.utc).replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+    ay = _simdi(v).replace(day=1, hour=0, minute=0, second=0, microsecond=0)
     yon, acilis = _acilis_gecisi(v, int(ay.timestamp() * 1000))
     if yon:
         return uyari(f"Aylık açılış ({para(acilis)}) {'yukarı' if yon == 'yukari' else 'aşağı'} geçildi", yon)
     return normal(f"Aylık açılış {para(acilis)}")
 
 
-@bot(70, "Uyarı Konsensüsü", "Diğer 69 bottan en az 6'sı aynı yönde uyarı verirse güçlü sinyal olarak bildirir.")
+@bot(70, "Uyarı Konsensüsü", "Diğer botlardan en az 6'sı aynı yönde uyarı verirse güçlü sinyal olarak bildirir.")
 def konsensus(v, h):
     sonuclar = getattr(v, "sonuclar", {})
     yukari = [n for n, s in sonuclar.items() if s.uyari and s.yon == "yukari"]

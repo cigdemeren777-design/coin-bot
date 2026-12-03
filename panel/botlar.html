@@ -6,15 +6,17 @@
 .ara{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px}.ara input,.ara select{background:#0b1220;border:1px solid #2a3951;color:#e7eefb;border-radius:10px;padding:9px 11px;font-size:14px}.ara input{flex:1;min-width:140px}.tbl{width:100%;border-collapse:collapse;font-size:14px}.tbl td,.tbl th{padding:9px 6px;border-top:1px solid #22304a;text-align:left}.tbl th{color:#95a4ba;font-weight:600;font-size:12px}.tbl tr.tik{cursor:pointer}.tbl tr.tik:hover{background:#1b2940}.r1{text-align:right!important;font-variant-numeric:tabular-nums}
 .chat{display:flex;flex-direction:column;gap:8px}.m{max-width:90%;padding:9px 12px;border-radius:14px;background:#1b2940;font-size:14px;line-height:1.45}.m .who{font-size:11px;font-weight:700;color:#95a4ba;margin-bottom:2px}.m.katiliyorum{background:#123829;margin-left:22px}.m.itiraz{background:#3d1d24;margin-left:22px}.m.soru{background:#1e2c52;margin-left:22px}.m.cevap{background:#24304a;margin-left:44px}.m.denetim{background:#3a2a44;max-width:100%}.m.ozet{background:#3865e9;max-width:100%;font-weight:600}
 .kay{overflow-x:auto;margin:0 -6px}@media(max-width:480px){.tbl{font-size:12.5px}.tbl td,.tbl th{padding:8px 4px}}
+.serit{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px}.chip{font-size:12px;background:#141f31;border:1px solid #2a3951;border-radius:20px;padding:5px 10px;color:#c3cfe0}.chip.UYARI{border-color:#e3b04c}.chip.yukari{border-color:#1f7a57;color:#7ff0bf}.chip.asagi{border-color:#7a2a33;color:#ffa3ab}
+.rozet{font-size:11px;font-weight:700;margin-left:6px;white-space:nowrap}.NORMAL.yukarig{color:#7ff0bf}.NORMAL.asagig{color:#ffa3ab}.kural{display:inline-block;background:#1b2940;border-radius:10px;padding:2px 8px;font-size:12px;margin-left:4px}
 button.geri{background:none;border:0;color:#a5c6ff;font-size:15px;cursor:pointer;padding:0}a{color:#a5c6ff}footer{margin-top:24px;color:#95a4ba;font-size:12px;line-height:1.6}</style></head>
 <body><main>
 <div class="muted">YALNIZCA İZLEME • GERÇEK EMİR YOK</div>
 <h1>Coin Botları</h1>
-<div id="zaman" class="muted">Yükleniyor…</div><div id="kur" class="muted"></div>
+<div id="zaman" class="muted">Yükleniyor…</div><div id="kur" class="muted"></div><div id="piyasa" class="serit"></div>
 <div class="card"><div class="sum" id="ozet"></div></div>
 <div class="tabs" id="sekmeler"></div>
 <div id="icerik"></div>
-<footer>70 bot her saat tüm coinleri analiz eder, kurallara göre sohbet eder; denetçi botları sınava sokar. Veriler: Binance herkese açık piyasa verisi, alternative.me, CoinGecko. <b>Finansal tavsiye değildir.</b> <a href="./">Ana panel</a></footer>
+<footer><span id="botsay">Botlar</span> her saat tüm coinleri analiz eder, kurallara göre sohbet eder; denetçi botları sınava sokar, geri test geçmişte hangilerinin işe yaradığını ölçer. Veriler: Binance herkese açık piyasa verisi, alternative.me, CoinGecko. <b>Finansal tavsiye değildir.</b> <a href="./">Ana panel</a></footer>
 </main>
 <script>
 const $=id=>document.getElementById(id);
@@ -26,34 +28,44 @@ const iki=x=>x==null?"–":KUR()?`${fy(x)}<div class="muted" style="font-size:11
 const yz=x=>x==null?"–":`${x>0?"+":""}${Number(x).toFixed(2)}%`;
 const kisa=s=>String(s).replace(/USDT$/,"");
 const zamanYaz=t=>t?new Date(typeof t==="number"?t*1000:t).toLocaleString("tr-TR",{dateStyle:"short",timeStyle:"short"}):"-";
-const KAT=["Fiyat","Trend","Momentum","Volatilite","Hacim","Emir defteri","Piyasa"];
+const KAT=["Fiyat","Trend","Momentum","Volatilite","Hacim","Emir defteri","Piyasa","Göreli güç"];
+const N=()=>O.botlar.length;
+const AG=()=>O.kural&&O.kural.al==="agirlikli", AGK=()=>O.kural&&O.kural.kesin==="agirlikli";
+const sk=x=>x==null?"–":(x>0?"+":"")+Number(x).toFixed(1);
+// Geri test: botun geçmiş isabeti
+const HUKUM={ise_yariyor:["✓ geçmişte işe yaradı","g"],ters:["↺ geçmişte ters çalıştı","r"],karisik:["± karışık","muted"],etkisiz:["≈ geçmişte etkisiz","muted"],az_veri:["? az veri","muted"]};
+const KODAD={U:"▲ yükseliş uyarısı",u:"▲ yükseliş görüşü",D:"▼ düşüş uyarısı",d:"▼ düşüş görüşü"};
+function gtRozet(no){const b=GT&&GT.botlar[no];if(!b)return "";if(!b.test)return '<span class="rozet muted">geri test yok</span>';const h=HUKUM[b.hukum]||["?","muted"];return `<span class="rozet ${h[1]}">${h[0]}</span>`}
+function gtOlcu(kod,s){const yuk="Uu".includes(kod),oran=yuk?s.isabet:+(100-s.isabet).toFixed(1),taban=(yuk?GT.taban:100-GT.taban).toFixed(1);
+  return `${KODAD[kod]} sonrası 24 saatte fiyat %${oran} ${yuk?"yükseldi":"düştü"} (genel %${taban}, ${s.n} örnek)${s.agirlik?` · karara etkisi <b class="${s.agirlik>0?"g":"r"}">${sk(s.agirlik)}</b>`:" · karara etkisi yok"}`}
+function kodOf(x){if(!x.gorus)return null;const k=x.gorus==="yukari"?"U":"D";return x.durum==="UYARI"?k:k.toLowerCase()}
 // Veri 'veri' dalında; GitHub Pages'te raw.githubusercontent.com üzerinden okunur
 const VERI=(()=>{const q=new URLSearchParams(location.search).get("veri");if(q)return q;
   const h=location.hostname;if(h.endsWith(".github.io")){const sahip=h.split(".")[0],repo=location.pathname.split("/")[1];return `https://raw.githubusercontent.com/${sahip}/${repo}/veri/`}
   return "../veri/"})();
-let O=null,sekme="KESIN",filtre="HEPSI",arama="",sira="h",coinDetay=null,detaySekme="BOTLAR";
+let O=null,GT=null,sekme="KESIN",filtre="HEPSI",arama="",sira="h",coinDetay=null,detaySekme="BOTLAR";
 const al=yol=>fetch(VERI+yol+"?t="+Math.floor(Date.now()/60000)).then(r=>{if(!r.ok)throw Error(r.status);return r.json()});
 const botAd=n=>n==="D"?"🛡️ Denetçi":`#${n} ${(O.botlar.find(b=>b.no==n)||{}).ad||""}`;
 
 function kesinKart(x,detayda){
-  const bot=b=>`<div class="bot"><div class="no">#${b.no}</div><div><div class="ad2">${esc(b.ad)}</div><div class="msg">${esc(b.mesaj)}</div></div><span class="tag ${b.uyari?"UYARI":"NORMAL"}">${b.uyari?"uyarı":"görüş"}</span></div>`;
-  return `<div class="kesin"><div class="bas"><div><div class="ad">${esc(kisa(x.sembol))}</div><div class="muted"><b class="g">${x.destekleyen.length} bot yükseliş</b> · <b class="r">${x.karsi.length} bot karşı</b> · ${x.kategoriler} kategori · hacim ${(x.hacim/1e6).toFixed(0)}M $<br>yükseliş payı %${x.oran} (puanla: uyarı veren bot 2, görüş bildiren 1 puan → ${x.yukari} / ${x.asagi})</div></div><span class="tag AL" style="font-size:14px;padding:7px 12px">KESİN AL</span></div>
+  const bot=b=>`<div class="bot"><div class="no">#${b.no}</div><div><div class="ad2">${esc(b.ad)}${gtRozet(b.no)}</div><div class="msg">${esc(b.mesaj)}</div></div><span class="tag ${b.uyari?"UYARI":"NORMAL"}">${b.uyari?"uyarı":"görüş"}</span></div>`;
+  return `<div class="kesin"><div class="bas"><div><div class="ad">${esc(kisa(x.sembol))}</div><div class="muted"><b class="g">${x.destekleyen.length} bot yükseliş</b> · <b class="r">${x.karsi.length} bot karşı</b> · ${x.kategoriler} kategori · hacim ${(x.hacim/1e6).toFixed(0)}M $<br>${AGK()?`ağırlıklı skor <b class="g">${sk(x.skor)}</b> (geçmişte işe yarayan botların toplam etkisi, eşik ${sk(O.kural.kesin_esik)})`:`yükseliş payı %${x.oran} (puanla: uyarı veren bot 2, görüş bildiren 1 puan → ${x.yukari} / ${x.asagi})`}</div></div><span class="tag AL" style="font-size:14px;padding:7px 12px">KESİN AL</span></div>
   <div class="fiyatlar"><div><div class="e">AL (GİRİŞ)</div><div class="v">${iki(x.giris)}</div><div class="y muted">şu anki fiyat</div></div>
   <div><div class="e">SAT (HEDEF)</div><div class="v g">${iki(x.hedef)}</div><div class="y g">${yz(x.hedef_yuzde)}</div></div>
   <div><div class="e">ZARAR-DURDUR</div><div class="v r">${iki(x.stop)}</div><div class="y r">${yz(x.stop_yuzde)}</div></div></div>
   <details ${detayda?"open":""}><summary>🟢 Yükseliş diyen ${x.destekleyen.length} bot</summary>${x.destekleyen.map(bot).join("")}</details>
   ${x.karsi.length?`<details><summary>🔴 Karşı görüşte ${x.karsi.length} bot</summary>${x.karsi.map(bot).join("")}</details>`:'<div class="msg">Karşı görüşte bot yok.</div>'}
-  ${detayda?"":`<div style="margin-top:10px"><a href="#" data-coin="${esc(x.sembol)}">💬 Botların sohbetini ve tüm 70 botu gör →</a></div>`}</div>`;
+  ${detayda?"":`<div style="margin-top:10px"><a href="#" data-coin="${esc(x.sembol)}">💬 Botların sohbetini ve tüm ${N()} botu gör →</a></div>`}</div>`;
 }
 
 function kesinSekme(){
   const k=O.kesin_al||[];
-  let h=`<div class="uyari-kutu">⚠️ <b>"Kesin" bir garanti değildir.</b> Bu listede yalnızca 70 botun en güçlü uzlaştığı coinler görünür. Her sinyal için <b>hedef (sat)</b> ve <b>zarar-durdur</b> fiyatı verilir: fiyat önce zarar-durdura inerse çıkılması önerilir. Bu sinyallerin gerçekte ne kadar tuttuğunu <b>📊 Karne</b> sekmesinden takip edin.</div>`;
+  let h=`<div class="uyari-kutu">⚠️ <b>"Kesin" bir garanti değildir.</b> Bu listede yalnızca ${N()} botun — ${AGK()?"geçmişte işe yaradığı ölçülenlerin ağırlığıyla —":""} en güçlü uzlaştığı coinler görünür. Her sinyal için <b>hedef (sat)</b> ve <b>zarar-durdur</b> fiyatı verilir: fiyat önce zarar-durdura inerse çıkılması önerilir. Bu sinyallerin gerçekte ne kadar tuttuğunu <b>📊 Karne</b> sekmesinden takip edin.</div>`;
   if(k.length)h+=k.map(x=>kesinKart(x,false)).join("");
   else h+=`<div class="card"><h2>Şu an Kesin AL yok</h2><p class="msg">${O.coinler.length} coin tarandı; hiçbiri tüm kriterleri karşılamıyor. Botlar emin olmadığında sinyal vermez.</p></div>`;
   h+=`<div class="card"><h2>Kesin AL kriterleri</h2>${(O.kesin_kriterler||[]).map((c,i)=>`<div class="msg">${i+1}. ${esc(c)}</div>`).join("")}<p class="msg">Fiyatlar: <b>Giriş</b> = güncel fiyat · <b>Hedef</b> = giriş + 1 günlük ortalama aralık (ATR) · <b>Zarar-durdur</b> = giriş − ½ ATR. Kazanç/risk oranı 2'dir. Sinyal 72 saat içinde önce hedefe değerse ✓, önce zarar-durdura değerse ✗ sayılır.</p></div>`;
   const ad=O.kesin_adaylar||[];
-  if(ad.length)h+=`<div class="card"><h2>Kesin AL'a en yakın adaylar</h2><p class="msg">Karar AL ama kriterlerin hepsini karşılamıyor:</p><table class="tbl"><tr><th>Coin</th><th>Puan</th><th>Eksik</th></tr>${ad.map(a=>`<tr class="tik" data-coin="${esc(a.sembol)}"><td><b>${esc(kisa(a.sembol))}</b></td><td>${a.yukari}/${a.asagi}</td><td class="muted">${esc(a.eksik.join(" · "))}</td></tr>`).join("")}</table></div>`;
+  if(ad.length)h+=`<div class="card"><h2>Kesin AL'a en yakın adaylar</h2><p class="msg">Karar AL ama kriterlerin hepsini karşılamıyor:</p><table class="tbl"><tr><th>Coin</th><th>${AG()?"Skor":"Puan"}</th><th>Eksik</th></tr>${ad.map(a=>`<tr class="tik" data-coin="${esc(a.sembol)}"><td><b>${esc(kisa(a.sembol))}</b></td><td>${AG()?sk(a.skor):a.yukari+"/"+a.asagi}</td><td class="muted">${esc(a.eksik.join(" · "))}</td></tr>`).join("")}</table></div>`;
   return h;
 }
 
@@ -61,13 +73,14 @@ function coinlerSekme(){
   let c=O.coinler.slice();
   if(filtre==="KESIN")c=c.filter(x=>x.ks);else if(filtre!=="HEPSI")c=c.filter(x=>x.k===filtre);
   if(arama)c=c.filter(x=>x.s.includes(arama.toUpperCase()));
-  const oran=x=>x.y+x.a?x.y/(x.y+x.a):.5;
+  const oran=x=>AG()?(x.sk??-99):x.y+x.a?x.y/(x.y+x.a):.5;
   c.sort({h:(a,b)=>b.h-a.h,d:(a,b)=>b.d-a.d,dd:(a,b)=>a.d-b.d,y:(a,b)=>oran(b)-oran(a)||b.y-a.y,a:(a,b)=>oran(a)-oran(b)||b.a-a.a}[sira]);
   const btn=(v,t)=>`<button class="tab ${filtre===v?"on":""}" data-f="${v}">${t}</button>`;
   return `<div class="card"><div class="ara"><input id="ara" placeholder="Coin ara (ör. SOL)" value="${esc(arama)}"><select id="sira">${[["h","Hacme göre"],["d","En çok yükselen"],["dd","En çok düşen"],["y","Yükseliş görüşü"],["a","Düşüş görüşü"]].map(([v,t])=>`<option value="${v}" ${sira===v?"selected":""}>${t}</option>`).join("")}</select></div>
   <div class="ara">${btn("HEPSI","Hepsi")}${btn("KESIN","🟢 Kesin AL")}${btn("AL","AL")}${btn("BEKLE","BEKLE")}</div>
   <div class="muted" style="margin-bottom:6px">${c.length} coin · ayrıntı için coine dokunun</div>
-  <table class="tbl"><tr><th>Coin</th><th class="r1">Fiyat (₺)</th><th class="r1">24s</th><th>Karar</th><th class="r1">Puan</th></tr>${c.map(x=>`<tr class="tik" data-coin="${esc(x.s)}"><td><b>${esc(kisa(x.s))}</b>${x.ks?" 🟢":""}</td><td class="r1">${fy(x.f)}</td><td class="r1 ${x.d>=0?"g":"r"}">${yz(x.d)}</td><td><span class="tag ${x.k}">${x.k}</span></td><td class="r1 muted">${x.y}/${x.a}</td></tr>`).join("")}</table></div>`;
+  <table class="tbl"><tr><th>Coin</th><th class="r1">Fiyat (₺)</th><th class="r1">24s</th><th>Karar</th><th class="r1">${AG()?"Skor":"Puan"}</th></tr>${c.map(x=>`<tr class="tik" data-coin="${esc(x.s)}"><td><b>${esc(kisa(x.s))}</b>${x.ks?" 🟢":""}</td><td class="r1">${fy(x.f)}</td><td class="r1 ${x.d>=0?"g":"r"}">${yz(x.d)}</td><td><span class="tag ${x.k}">${x.k}</span></td><td class="r1 muted">${AG()?sk(x.sk):x.y+"/"+x.a}</td></tr>`).join("")}</table>
+  <p class="muted">${AG()?`Skor: geçmişte işe yaradığı ölçülen botların görüşlerinin toplam etkisi. ${sk(O.kural.al_esik)} ve üstü → AL.`:"Puan: yükseliş / düşüş. Uyarı veren bot 2, yalnızca görüş bildiren bot 1 puan. Yükseliş payı %70 ve en az 6 puan → AL."}</p></div>`;
 }
 
 function karneSekme(){
@@ -90,9 +103,32 @@ function denetimSekme(){
 }
 
 function botSatir(no,x){const b=O.botlar.find(b=>b.no==no)||{};const et={UYARI:"UYARI",NORMAL:"normal",VERI_YOK:"veri yok",HATA:"hata"};
-  return `<div class="bot"><div class="no">#${no}</div><div><div class="ad2">${esc(b.ad)}${x.susturuldu?' <span class="muted">· denetçi susturdu</span>':""}</div><div class="msg">${esc(x.mesaj)}</div><details><summary>Ne yapar?</summary><div class="msg">${esc(b.aciklama)}</div></details></div><span class="tag ${x.durum} ${x.yon||""}">${{yukari:"▲ ",asagi:"▼ "}[x.yon]||""}${et[x.durum]||x.durum}</span></div>`}
+  const ok={yukari:"▲ ",asagi:"▼ "},kod=kodOf(x),gb=GT&&GT.botlar[no],gs=kod&&gb&&gb.kodlar&&gb.kodlar[kod];
+  const etiket=x.durum==="NORMAL"&&x.gorus?`<span class="tag NORMAL ${x.gorus}g">${ok[x.gorus]}görüş</span>`:`<span class="tag ${x.durum} ${x.yon||""}">${ok[x.yon]||""}${et[x.durum]||x.durum}</span>`;
+  return `<div class="bot"><div class="no">#${no}</div><div><div class="ad2">${esc(b.ad)}${gtRozet(no)}${x.susturuldu?' <span class="muted">· denetçi susturdu</span>':""}</div><div class="msg">${esc(x.mesaj)}</div>${gs?`<div class="msg muted">${gtOlcu(kod,gs)}</div>`:""}<details><summary>Ne yapar?</summary><div class="msg">${esc(b.aciklama)}</div></details></div>${etiket}</div>`}
 
-function piyasaSekme(){return `<div class="card"><h2>🌍 Piyasa geneli</h2>${Object.entries(O.piyasa||{}).map(([no,x])=>botSatir(no,x)).join("")}</div>`}
+function piyasaSerit(){const ik={61:"😨",62:"🔀",63:"₿",64:"🌍"};
+  return Object.entries(O.piyasa||{}).filter(([_,x])=>x.durum==="UYARI"||x.durum==="NORMAL").map(([no,x])=>`<span class="chip ${x.durum} ${x.yon||""}" title="${esc(botAd(no))}">${ik[no]||"•"} ${esc(x.mesaj)}</span>`).join("")}
+
+function geritestSekme(){
+  if(!GT)return `<div class="card"><h2>🧪 Geri test</h2><p class="msg">Geri test henüz çalışmadı. Haftada bir otomatik çalışır; botların geçmişte gerçekten işe yarayıp yaramadığını ölçer.</p></div>`;
+  const d=GT.donem,k=GT.karsilastirma,ad={esit:"Eşit oy (her bot aynı)",agirlikli:"Ağırlıklı (geçmiş başarıya göre)"},p=x=>x==null?"–":`%${x}`;
+  let h=`<div class="card"><h2>🧪 Geri test: botlar geçmişte işe yaradı mı?</h2><p class="msg">Botlar <b>${d.coin} coinin</b> ${zamanYaz(d.bas)} – ${zamanYaz(d.bit)} arasındaki gerçek fiyat verisinde, her ${d.adim_saat} saatte bir <b>o an şimdiymiş gibi</b> çalıştırıldı (geleceği görmeden). Toplam <b>${d.nokta.toLocaleString("tr-TR")} ölçüm</b>. Her sinyalden sonra fiyatın ${d.vade_saat} saatte yükselip yükselmediğine bakıldı. Bu dönemde fiyat genel olarak ölçümlerin <b>%${GT.taban.toFixed(1)}</b>'inde yükseldi; bir bot bundan anlamlı şekilde iyiyse "işe yarıyor" sayıldı.</p><p class="muted">Son çalışma: ${zamanYaz(GT.guncelleme)} · ${GT.sure_sn} sn. Emir defteri ve 15 dakikalık mum botlarının geçmiş verisi olmadığı için test edilemedi.</p></div>`;
+  const al=(n,x)=>`<tr><td>${ad[n]}${k.al.secilen===n?' <b class="g">✓ kullanılıyor</b>':""}</td><td class="r1">${x.adet}</td><td class="r1">${p(x.isabet!=null?x.isabet.toFixed(1):null)}</td><td class="r1">${x.ort_getiri!=null?yz(x.ort_getiri):"–"}</td></tr>`;
+  const ks=(n,x)=>`<tr><td>${ad[n]}${k.kesin.secilen===n?' <b class="g">✓ kullanılıyor</b>':""}</td><td class="r1">${x.adet}</td><td class="r1" style="white-space:nowrap">${x.hedef} ✓ · ${x.stop} ✗</td><td class="r1">${p(x.isabet)}</td><td class="r1">${x.ort_getiri!=null?yz(x.ort_getiri):"–"}</td></tr>`;
+  h+=`<div class="card"><h2>Hangi karar kuralı daha iyi?</h2><p class="msg">Ağırlıklar dönemin ilk %70'inde öğrenildi, sonra <b>hiç görmediği son %30'luk dönemde</b> eski kuralla yarıştırıldı (${d.sinama_nokta.toLocaleString("tr-TR")} ölçüm). Canlıda hangisi daha iyi çıktıysa o kullanılır.</p>
+  <h3>AL kararı (24 saat sonra fiyat yükseldi mi?)</h3><div class="kay"><table class="tbl"><tr><th>Kural</th><th class="r1">AL sinyali</th><th class="r1">İsabet</th><th class="r1">Ort. 24s</th></tr>${al("esit",k.al.esit)}${al("agirlikli",k.al.agirlikli)}</table></div><p class="muted">Bu dönemde rastgele alım isabeti: %${k.al.esit.taban}.</p>
+  <h3>Kesin AL (72 saatte önce hedef mi, stop mu?)</h3><div class="kay"><table class="tbl"><tr><th>Kural</th><th class="r1">Sinyal</th><th class="r1">Sonuç</th><th class="r1">İsabet</th><th class="r1">Ort. getiri</th></tr>${ks("esit",k.kesin.esit)}${ks("agirlikli",k.kesin.agirlikli)}</table></div><p class="muted">Kazanç/risk 2 olduğu için Kesin AL isabeti %34'ün üstündeyse komisyon öncesi kârlıdır. Geçmiş başarı geleceği garanti etmez.</p></div>`;
+  const sira={ise_yariyor:0,karisik:1,ters:2,etkisiz:3,az_veri:4},enb=b=>Math.max(0,...Object.values(b.kodlar||{}).map(s=>Math.abs(s.agirlik||0)));
+  const tb=Object.entries(GT.botlar).filter(([_,b])=>b.test).sort((a,b)=>sira[a[1].hukum]-sira[b[1].hukum]||enb(b[1])-enb(a[1])||a[0]-b[0]);
+  const say=h=>tb.filter(([_,b])=>b.hukum===h).length;
+  h+=`<div class="card"><h2>Botların geçmiş karnesi</h2><div class="sum"><div><b class="g">${say("ise_yariyor")}</b><span class="muted">işe yaradı</span></div><div><b class="r">${say("ters")}</b><span class="muted">ters çalıştı</span></div><div><b>${say("etkisiz")+say("karisik")}</b><span class="muted">etkisiz / karışık</span></div><div><b>${say("az_veri")}</b><span class="muted">az veri</span></div></div>
+  <p class="msg">"Ters çalıştı": bot örneğin "düşüş" dediğinde fiyat çoğunlukla yükselmiş. Ağırlıklı kural bu botları ters yönde sayar.</p>
+  ${tb.map(([no,b])=>{const kd=Object.entries(b.kodlar).sort((x,y)=>(!!y[1].agirlik-!!x[1].agirlik)||Math.abs(y[1].z)-Math.abs(x[1].z));
+    return `<div class="bot"><div class="no">#${no}</div><div><div class="ad2">${esc(botAd(no).replace(/^#\d+ /,""))}${gtRozet(no)}</div>${kd.length?`<div class="msg">${gtOlcu(...kd[0])}</div>`:'<div class="msg muted">Geçmişte hiç sinyal üretmedi.</div>'}<details><summary>Ayrıntı</summary><div class="msg muted">Uyarı sıklığı %${b.uyari_orani} · görüş bildirme %${b.gorus_orani} (${b.olcum.toLocaleString("tr-TR")} ölçüm)</div>${kd.slice(1).map(([k,s])=>`<div class="msg">${gtOlcu(k,s)}</div>`).join("")}</details></div><span></span></div>`}).join("")}
+  <h3>Test edilemeyen botlar</h3><div class="msg">${(GT.test_edilemeyen||[]).map(n=>esc(botAd(n))).join(" · ")}</div></div>`;
+  return h;
+}
 
 function olaylarSekme(){const ik={kesin:"🟢",kesin_sonuc:"🏁",karar:"🔄",uyari:"🔔"};
   return `<div class="card"><h2>🕘 Son olaylar</h2>${(O.olaylar||[]).slice(0,120).map(o=>`<div class="bot"><div class="no">${ik[o.tur]||"•"}</div><div><div class="ad2">${esc(kisa(o.sembol))} <span class="muted">· ${zamanYaz(o.zaman)}</span></div><div class="msg">${esc(o.metin)}</div></div><span></span></div>`).join("")||'<div class="muted">Henüz olay yok.</div>'}</div>`}
@@ -100,9 +136,9 @@ function olaylarSekme(){const ik={kesin:"🟢",kesin_sonuc:"🏁",karar:"🔄",u
 function detay(){
   const d=coinDetay,c=O.coinler.find(x=>x.s===d.sembol)||{},ks=(O.kesin_al||[]).find(x=>x.sembol===d.sembol);
   const tab=(v,t)=>`<button class="tab ${detaySekme===v?"on":""}" data-d="${v}">${t}</button>`;
-  let h=`<div class="card"><button class="geri" id="geri">← Geri</button><h2 style="margin-top:10px">${esc(kisa(d.sembol))} <span class="tag ${d.karar.karar}" style="font-size:13px">${d.karar.karar}</span></h2><div class="muted">Fiyat ${fy(c.f)} · 24s ${yz(c.d)} · yükseliş ${d.karar.yukari} / düşüş ${d.karar.asagi} puan · ${c.u||0} aktif uyarı</div></div>`;
+  let h=`<div class="card"><button class="geri" id="geri">← Geri</button><h2 style="margin-top:10px">${esc(kisa(d.sembol))} <span class="tag ${d.karar.karar}" style="font-size:13px">${d.karar.karar}</span></h2><div class="muted">Fiyat ${fy(c.f)} · 24s ${yz(c.d)} · yükseliş ${d.karar.yukari} / düşüş ${d.karar.asagi} puan${d.karar.skor!=null&&AG()?` · ağırlıklı skor <b>${sk(d.karar.skor)}</b> (AL eşiği ${sk(O.kural.al_esik)})`:""} · ${c.u||0} aktif uyarı</div></div>`;
   if(ks)h+=kesinKart(ks,true);
-  h+=`<div class="tabs">${tab("BOTLAR","70 bot")}${tab("SOHBET","💬 Sohbet")}</div><div class="card">`;
+  h+=`<div class="tabs">${tab("BOTLAR",N()+" bot")}${tab("SOHBET","💬 Sohbet")}</div><div class="card">`;
   if(detaySekme==="SOHBET"){const tur={gozlem:"gözlem",katiliyorum:"katılıyor",itiraz:"itiraz ediyor",soru:"soruyor",cevap:"cevaplıyor",denetim:"",ozet:"özet"};
     h+=`<div class="chat">${d.sohbet.map(m=>`<div class="m ${m.tur}"><div class="who">${esc(botAd(m.no))}${m.kime?` → ${esc(botAd(m.kime))}`:""}${tur[m.tur]?` · ${tur[m.tur]}`:""}</div>${esc(m.metin)}</div>`).join("")}</div>`;
   }else{const gr={};for(const [no,x] of Object.entries(d.sonuclar)){(gr[Math.floor((no-1)/10)]??=[]).push([no,x])}
@@ -112,10 +148,10 @@ function detay(){
 
 function ciz(){
   const say={AL:0,BEKLE:0};O.coinler.forEach(c=>say[c.k]=(say[c.k]||0)+1);
-  $("ozet").innerHTML=`<div><b>${(O.kesin_al||[]).length}</b><span class="muted">🟢 kesin AL</span></div><div><b>${O.coinler.length}</b><span class="muted">coin tarandı</span></div><div><b class="g">${say.AL}</b><span class="muted">AL</span></div><div><b>${say.BEKLE}</b><span class="muted">BEKLE</span></div>`;
-  const S=[["KESIN","🟢 Kesin AL"],["COINLER","📋 Tüm coinler"],["KARNE","📊 Karne"],["DENETIM","🛡️ Denetim"],["PIYASA","🌍 Piyasa"],["OLAY","🕘 Olaylar"]];
+  $("ozet").innerHTML=`<div><b>${(O.kesin_al||[]).length}</b><span class="muted">🟢 kesin AL</span></div><div><b>${O.coinler.length}</b><span class="muted">coin tarandı</span></div><div><b class="g">${say.AL}</b><span class="muted">AL</span></div><div><b>${say.BEKLE}</b><span class="muted">BEKLE</span></div><div><b>${AG()?"Ağırlıklı":"Eşit oy"}</b><span class="muted">karar kuralı${O.kural&&O.kural.geritest?" (geri teste göre)":""}</span></div>`;
+  const S=[["KESIN","🟢 Kesin AL"],["COINLER","📋 Tüm coinler"],["KARNE","📊 Karne"],["GERITEST","🧪 Geri test"],["DENETIM","🛡️ Denetim"],["OLAY","🕘 Olaylar"]];
   $("sekmeler").innerHTML=S.map(([v,t])=>`<button class="tab ${!coinDetay&&sekme===v?"on":""}" data-s="${v}">${t}</button>`).join("");
-  $("icerik").innerHTML=coinDetay?detay():{KESIN:kesinSekme,COINLER:coinlerSekme,KARNE:karneSekme,DENETIM:denetimSekme,PIYASA:piyasaSekme,OLAY:olaylarSekme}[sekme]();
+  $("icerik").innerHTML=coinDetay?detay():{KESIN:kesinSekme,COINLER:coinlerSekme,KARNE:karneSekme,DENETIM:denetimSekme,GERITEST:geritestSekme,OLAY:olaylarSekme}[sekme]();
   document.querySelectorAll("[data-s]").forEach(b=>b.onclick=()=>{sekme=b.dataset.s;coinDetay=null;ciz();scrollTo(0,0)});
   document.querySelectorAll("[data-f]").forEach(b=>b.onclick=()=>{filtre=b.dataset.f;ciz()});
   document.querySelectorAll("[data-d]").forEach(b=>b.onclick=()=>{detaySekme=b.dataset.d;ciz()});
@@ -125,7 +161,7 @@ function ciz(){
   const g=$("geri");if(g)g.onclick=()=>{coinDetay=null;ciz()};
 }
 function ac(s){al("coin/"+s+".json").then(d=>{coinDetay=d;detaySekme="BOTLAR";ciz();scrollTo(0,0)}).catch(e=>alert("Coin verisi yüklenemedi: "+e.message))}
-al("ozet.json").then(o=>{O=o;$("kur").innerHTML=o.usdt_try?`Fiyatlar <b>Türk lirası</b> (₺). Kur: 1 USDT = ₺${Number(o.usdt_try).toLocaleString("tr-TR",{maximumFractionDigits:2})} (Binance). Borsanda <b>COIN/TL</b> paritesine bakın; küçük farklar borsalar arası fiyat farkıdır.`:"Fiyatlar dolar (USDT) cinsinden.";$("zaman").textContent=`Son çalışma: ${zamanYaz(o.guncelleme)} · ${o.coinler.length} coin · ${o.sure_sn??"?"} sn`;ciz()})
+Promise.all([al("ozet.json"),al("geritest.json").catch(()=>null)]).then(([o,g])=>{O=o;GT=g;$("botsay").textContent=`${o.botlar.length} bot`;$("piyasa").innerHTML=piyasaSerit();$("kur").innerHTML=o.usdt_try?`Fiyatlar <b>Türk lirası</b> (₺). Kur: 1 USDT = ₺${Number(o.usdt_try).toLocaleString("tr-TR",{maximumFractionDigits:2})} (Binance). Borsanda <b>COIN/TL</b> paritesine bakın; küçük farklar borsalar arası fiyat farkıdır.`:"Fiyatlar dolar (USDT) cinsinden.";$("zaman").textContent=`Son çalışma: ${zamanYaz(o.guncelleme)} · ${o.coinler.length} coin · ${o.sure_sn??"?"} sn`;ciz()})
   .catch(e=>{$("zaman").textContent="Bot verisi henüz yok — botlar yeni yapıyla ilk kez çalıştığında burada görünecek. ("+e.message+")"});
 </script>
 </body></html>

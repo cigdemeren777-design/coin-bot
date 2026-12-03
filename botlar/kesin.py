@@ -8,6 +8,8 @@ Kriterler (hepsi sağlanmalı):
   3. Hacim teyidi: hacim / para akışı / agresif alım botlarından en az biri yükseliş diyor
   4. Aşırı ısınma yok: günlük RSI 75'in üstünde değil
   5. Likidite: 24 saatlik hacim en az 5 milyon $
+  6. Fiyat gerçekten oynuyor (günlük ATR fiyatın en az %0,5'i)
+Geri test ağırlıklı kuralı seçtiyse 1-3 yerine: ağırlıklı skor eşiği (geçmişte işe yarayan botların puanı).
 
 Fiyatlar (günlük ATR = ortalama günlük fiyat aralığı):
   Giriş         = güncel fiyat
@@ -25,13 +27,57 @@ EN_AZ_HACIM_USD = 5_000_000
 HACIM_BOTLARI = (41, 43, 46, 50, 56)
 HEDEF_ATR, STOP_ATR = 1.0, 0.5
 VADE_SN = 72 * 3600
-KRITERLER = [
-    f"Karar AL, yükseliş payı en az %{int(EN_AZ_ORAN * 100)} ve yükseliş puanı en az {EN_AZ_PUAN}",
-    f"Yükseliş görüşü en az {EN_AZ_KATEGORI} farklı bot kategorisinden geliyor",
-    "Hacim teyidi: hacim, para akışı veya agresif alım botlarından en az biri yükseliş diyor",
-    "Aşırı ısınma yok: günlük RSI 75'in üstünde değil",
-    f"Likidite: 24 saatlik hacim en az {EN_AZ_HACIM_USD // 1_000_000} milyon $",
-]
+EN_AZ_ATR_ORANI = 0.005
+
+
+def kriterler(kural=None):
+    """Panelde gösterilen kriter listesi (seçili kurala göre)."""
+    kk = (kural or {}).get("kesin") or {}
+    if kk.get("secilen") == "agirlikli":
+        bas = [f"Karar AL ve ağırlıklı skor en az {kk['esik']:+.1f} (geri testte işe yaradığı ölçülen botların "
+               "ağırlıklı puanı; bu eşiği geçmişte sinyallerin en güçlü küçük bir kısmı geçiyordu)"]
+    else:
+        bas = [f"Karar AL, yükseliş payı en az %{int(EN_AZ_ORAN * 100)} ve yükseliş puanı en az {EN_AZ_PUAN}",
+               f"Yükseliş görüşü en az {EN_AZ_KATEGORI} farklı bot kategorisinden geliyor",
+               "Hacim teyidi: hacim, para akışı veya agresif alım botlarından en az biri yükseliş diyor"]
+    return bas + ["Aşırı ısınma yok: günlük RSI 75'in üstünde değil",
+                  f"Likidite: 24 saatlik hacim en az {EN_AZ_HACIM_USD // 1_000_000} milyon $",
+                  "Fiyat gerçekten oynuyor: günlük ortalama aralık fiyatın en az %0,5'i (stabil coin değil)"]
+
+
+KRITERLER = kriterler()
+
+
+def kosullar(kodlar, karar, hacim, atr_oran, kural=None):
+    """
+    Kesin AL kriterleri. kodlar: {no: 'U'/'u'/'D'/'d'} coin botlarının görüşleri; karar: karne.karar() çıktısı.
+    Canlı çalışma ve geri test aynı fonksiyonu kullanır. Dönüş: eksik kriterler (boş liste = Kesin AL).
+    """
+    k, y, a, sk = karar
+    eksik = []
+    kk = (kural or {}).get("kesin") or {}
+    if k != "AL":
+        eksik.append("karar AL değil")
+    if sk is not None and kk.get("secilen") == "agirlikli":
+        if sk < kk["esik"]:
+            eksik.append(f"ağırlıklı skor {sk:+.1f} (gereken {kk['esik']:+.1f})")
+    else:
+        oran = y / (y + a) if y + a else 0
+        if oran < EN_AZ_ORAN or y < EN_AZ_PUAN:
+            eksik.append(f"yükseliş payı %{oran * 100:.0f}, puan {y}")
+        yukari = [n for n, c in kodlar.items() if n != 70 and c in ("U", "u")]
+        kat = len({kategori(n) for n in yukari})
+        if kat < EN_AZ_KATEGORI:
+            eksik.append(f"{kat} kategori")
+        if not any(n in yukari for n in HACIM_BOTLARI):
+            eksik.append("hacim teyidi yok")
+    if kodlar.get(23) == "D":
+        eksik.append("günlük RSI aşırı ısınmış")
+    if atr_oran < EN_AZ_ATR_ORANI:
+        eksik.append("fiyat neredeyse hiç oynamıyor (stabil coin olabilir)")
+    if hacim < EN_AZ_HACIM_USD:
+        eksik.append(f"hacim {hacim / 1e6:.1f}M $")
+    return eksik
 
 
 def yuvarla(x):
@@ -42,35 +88,24 @@ def yuvarla(x):
     return float(f"{x:.6g}")
 
 
-def degerlendir(v, gecerli, karar, adlar):
-    """Coin kriterleri sağlıyorsa Kesin AL kaydı döndürür, yoksa (None, eksik kriter listesi)."""
-    k, y, a = karar
-    eksik = []
-    oran = y / (y + a) if y + a else 0
-    if k != "AL" or oran < EN_AZ_ORAN or y < EN_AZ_PUAN:
-        eksik.append(f"yükseliş payı %{oran * 100:.0f}, puan {y}")
-    yukari = {n: s for n, s in gecerli.items() if n != 70 and s.gorus == "yukari"}
-    asagi = {n: s for n, s in gecerli.items() if n != 70 and s.gorus == "asagi"}
-    kategoriler = sorted({kategori(n) for n in yukari})
-    if len(kategoriler) < EN_AZ_KATEGORI:
-        eksik.append(f"{len(kategoriler)} kategori")
-    if not any(n in yukari for n in HACIM_BOTLARI):
-        eksik.append("hacim teyidi yok")
-    r = gecerli.get(23)
-    if r and r.uyari and r.yon == "asagi":
-        eksik.append("günlük RSI aşırı ısınmış")
+def degerlendir(v, gecerli, karar, adlar, kural=None):
+    """Coin kriterleri sağlıyorsa (Kesin AL kaydı, []) döndürür, yoksa (None, eksik kriter listesi)."""
+    from .karne import kod
+    k, y, a, sk = karar
     try:
         hacim = float(v.ticker().get("quoteVolume", 0))
         fiyat = v.fiyat()
         atr = atr_seri(v.mumlar("1d"))[-1]
     except VeriYok as e:
         return None, [f"veri yok: {e}"]
-    if atr / fiyat < 0.005:
-        eksik.append("fiyat neredeyse hiç oynamıyor (stabil coin olabilir)")
-    if hacim < EN_AZ_HACIM_USD:
-        eksik.append(f"hacim {hacim / 1e6:.1f}M $")
+    if not atr or not fiyat:
+        return None, ["veri yok: ATR hesaplanamadı"]
+    kodlar = {n: kod(s) for n, s in gecerli.items() if kod(s)}
+    eksik = kosullar(kodlar, karar, hacim, atr / fiyat, kural)
     if eksik:
         return None, eksik
+    yukari = {n: s for n, s in gecerli.items() if n != 70 and s.gorus == "yukari"}
+    asagi = {n: s for n, s in gecerli.items() if n != 70 and s.gorus == "asagi"}
 
     def liste(d):
         return [{"no": n, "ad": adlar[n], "mesaj": s.mesaj, "uyari": s.uyari} for n, s in sorted(d.items())]
@@ -82,8 +117,9 @@ def degerlendir(v, gecerli, karar, adlar):
         "stop": yuvarla(stop),
         "hedef_yuzde": round((hedef - fiyat) / fiyat * 100, 2),
         "stop_yuzde": round((stop - fiyat) / fiyat * 100, 2),
-        "yukari": y, "asagi": a, "oran": round(oran * 100),
-        "kategoriler": len(kategoriler),
+        "yukari": y, "asagi": a, "oran": round(y / (y + a) * 100) if y + a else 0,
+        "skor": sk,
+        "kategoriler": len({kategori(n) for n in yukari}),
         "hacim": round(hacim),
         "destekleyen": liste(yukari),
         "karsi": liste(asagi),

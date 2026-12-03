@@ -1,4 +1,4 @@
-"""70 botu internet olmadan, üretilmiş piyasa verisiyle test eder: python -m unittest discover tests"""
+"""Tüm botları internet olmadan, üretilmiş piyasa verisiyle test eder: python -m unittest discover tests"""
 import json
 import pathlib
 import random
@@ -74,6 +74,10 @@ class SahteGenel(Genel):
     def korku(self):
         return [(self.rnd.randint(5, 95), 0), (50, 0)]
 
+    def goreli(self):
+        # Göreli güç botu en az 10 coinle kıyas yapar; test evrenine 20 hayali coin ekle
+        return {**{f"X{i}USDT": (i - 10.0, 0.0) for i in range(20)}, **super().goreli()}
+
     def kuresel(self):
         if self.kuresel_yok:
             raise VeriYok("coingecko erişilemedi")
@@ -86,7 +90,6 @@ class BotTestleri(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory()
         d = pathlib.Path(self.tmp.name)
         calistir.VERI = d / "veri"
-        calistir.ESKI_HAFIZA = d / "yok.json"
 
     def ozet(self):
         return json.loads((calistir.VERI / "ozet.json").read_text(encoding="utf-8"))
@@ -106,10 +109,12 @@ class BotTestleri(unittest.TestCase):
     def tearDown(self):
         self.tmp.cleanup()
 
-    def test_70_benzersiz_bot(self):
+    def test_benzersiz_botlar(self):
         nolar = [b[0] for b in tum_botlar()]
-        self.assertEqual(nolar, list(range(1, 71)))
-        self.assertEqual(len({b[1] for b in tum_botlar()}), 70)
+        self.assertEqual(nolar, list(range(1, 76)))
+        self.assertEqual(len({b[1] for b in tum_botlar()}), 75)
+        from botlar.sohbet import KATEGORI, kategori
+        self.assertEqual({kategori(n) for n in nolar}, set(range(len(KATEGORI))))
 
     def test_hicbir_bot_cokmez(self):
         uyari_goren = set()
@@ -125,7 +130,7 @@ class BotTestleri(unittest.TestCase):
                         if x["durum"] == "UYARI":
                             uyari_goren.add(int(no))
         # Botların çoğu en az bir senaryoda uyarı üretebilmeli
-        self.assertGreater(len(uyari_goren), 50, f"Hiç uyarı vermeyenler: {sorted(set(range(1, 71)) - uyari_goren)}")
+        self.assertGreater(len(uyari_goren), 52, f"Hiç uyarı vermeyenler: {sorted(set(range(1, 76)) - uyari_goren)}")
 
     def test_veri_yoksa_diger_botlar_calisir(self):
         calistir.calistir(["BTCUSDT"], SahteGenel(1, kuresel_yok=True))
@@ -180,7 +185,7 @@ class BotTestleri(unittest.TestCase):
     def test_tum_sinavlar_gecer(self):
         from botlar import denetci
         r = denetci.sinav(tum_botlar())
-        self.assertGreaterEqual(len(r), 30)
+        self.assertGreaterEqual(len(r), 41)
         self.assertEqual([n for n, (g, _) in r.items() if not g], [])
 
     def test_karar_kurali(self):
@@ -194,6 +199,23 @@ class BotTestleri(unittest.TestCase):
                    **{i: Sonuc(True, "x", "asagi") for i in range(4, 7)}}
         self.assertEqual(karar(karisik)[0], "BEKLE")
         self.assertEqual(karar({1: Sonuc(True, "x", "yukari")})[0], "BEKLE")  # çok az görüş
+
+    def test_agirlikli_karar(self):
+        from botlar.karne import karar
+        from botlar.ortak import Sonuc
+        kural = {"agirlik": {"5": {"U": 8.0}, "21": {"D": 3.0}, "61": {"U": 2.0}},
+                 "al": {"secilen": "agirlikli", "esik": 6.0}, "kesin": {"secilen": "esit"}}
+        g = {5: Sonuc(True, "x", "yukari")}
+        self.assertEqual(karar(g, kural)[0], "AL")            # tek ama geçmişte çok isabetli bot
+        self.assertEqual(karar(g)[0], "BEKLE")                # eşit kuralda yetersiz
+        g[21] = Sonuc(True, "aşırı alım", "asagi")            # 'ters' bot: düşüş dediğinde fiyat yükselmiş
+        self.assertEqual(karar(g, kural)[3], 11.0)
+        cok = {i: Sonuc(True, "x", "yukari") for i in range(30, 40)}  # ağırlığı olmayan botlar karar veremez
+        self.assertEqual(karar(cok, kural)[0], "BEKLE")
+        piyasa = {61: Sonuc(True, "aşırı korku", "yukari")}
+        self.assertEqual(karar({}, kural, piyasa)[3], 2.0)     # piyasa botları ağırlıklı skora katılır
+        kural["al"]["secilen"] = "esit"
+        self.assertEqual(karar(cok, kural)[0], "AL")          # eşit kural seçildiyse eski davranış
 
     def test_karne_24_saat_sonra_degerlendirir(self):
         from botlar import karne
@@ -221,6 +243,47 @@ class BotTestleri(unittest.TestCase):
         c = self.ozet()
         biten = [k for k in c["karne"]["son"] if k["sonuc"] is not None]
         self.assertEqual(len(biten), 2)
+
+    def test_tum_coinler_uctan_uca(self):
+        """Gerçek akış: coin evreni seçilir, göreli güç tüm coinler arasında hesaplanır, geri test kuralı uygulanır."""
+        simdi = int(time.time() * 1000)
+
+        class G(SahteGenel):
+            def tum_tickerlar(self):
+                return [{"symbol": f"C{i}USDT", "quoteVolume": str(1e8 - i * 1e6), "lastPrice": "1",
+                         "closeTime": simdi} for i in range(12)] + [
+                    {"symbol": "BTCUSDT", "quoteVolume": "9e9", "lastPrice": "1", "closeTime": simdi}]
+
+            def goreli(self):
+                return Genel.goreli(self)  # hayali coin yok: gerçekten 13 coin arasında kıyas
+        calistir.VERI.mkdir(parents=True)
+        (calistir.VERI / "geritest.json").write_text(json.dumps({
+            "guncelleme": "2026-01-01T00:00:00+00:00", "taban": 50.0,
+            "botlar": {"21": {"test": True, "hukum": "ters", "kodlar": {"D": {"n": 900, "isabet": 58.0, "fark": 8.0,
+                                                                             "z": 4.1, "getiri": 0.5, "agirlik": 6.1}}},
+                       "52": {"test": False}},
+            "kural": {"agirlik": {"3": {"U": 4.0}, "21": {"D": 6.1}, "71": {"U": 3.0, "D": -3.0}},
+                      "al": {"secilen": "agirlikli", "esik": 3.5}, "kesin": {"secilen": "agirlikli", "esik": 6.0}}}))
+        calistir.calistir(None, G(3, .06), izlenen=("BTCUSDT",))
+        o = self.ozet()
+        self.assertEqual(len(o["coinler"]), 13)
+        self.assertEqual(o["kural"]["al"], "agirlikli")
+        self.assertTrue(all(c["sk"] is not None for c in o["coinler"]))
+        self.assertTrue(all((c["k"] == "AL") == (c["sk"] >= 3.5) for c in o["coinler"]))
+        self.assertIn("ağırlıklı skor", o["kesin_kriterler"][0])
+        d = o["denetim"]["botlar"]
+        self.assertEqual(d["21"]["durum"], "ŞÜPHELİ")  # geri testte ters çalıştığı görüldü
+        self.assertTrue(any("TERS" in n for n in d["21"]["notlar"]))
+        self.assertTrue(any("ölçülemedi" in n for n in d["52"]["notlar"]))
+        c = self.coin("C1USDT")
+        self.assertIn(c["sonuclar"]["71"]["durum"], ("UYARI", "NORMAL"))  # 13 coin arasında kıyaslandı
+        self.assertIn("ağırlıklı skoru", c["sohbet"][-1]["metin"])
+        self.assertIn("gorus", c["sonuclar"]["1"])
+
+    def test_telegram_tl(self):
+        self.assertEqual(calistir.tl(2.5, 40.0), "₺100,00 (2.5 $)")
+        self.assertEqual(calistir.tl(95000, 40.0), "₺3.800.000 (95000 $)")
+        self.assertEqual(calistir.tl(1.5, None), "1.5 $")
 
     def test_evren_filtreler(self):
         from botlar.ortak import evren

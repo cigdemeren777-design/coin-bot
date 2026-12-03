@@ -1,6 +1,7 @@
-"""AL / SAT / BEKLE kararı ve sinyal karnesi.
+"""AL / BEKLE kararı ve sinyal karnesi.
 
-Karar: botların görüş puanlarından (uyarı 2 puan, sadece görüş 1 puan) çıkarılır.
+Karar: botların görüşlerinden çıkarılır — eşit kural (uyarı 2, görüş 1 puan) ya da geri testte ölçülen
+ağırlıklar (geritest.py hangisi geçmişte daha iyiyse onu seçer).
 Karne: her yeni karar o anki fiyatla kaydedilir; 24 saat sonra fiyata bakılıp doğru/yanlış not edilir.
   AL    doğru: 24 saatte fiyat yükseldi
   SAT   doğru: 24 saatte fiyat düştü
@@ -14,20 +15,52 @@ KAYIT_SAKLA = 30000
 DENETIM_EN_AZ = 20      # isabet denetimi için gereken en az değerlendirilmiş AL/SAT
 
 
-def karar(gecerli):
-    """gecerli: {no: Sonuc} (denetçinin susturduğu botlar çıkarılmış). Dönüş: (karar, yükseliş puanı, düşüş puanı)."""
+def kod(s):
+    """Botun görüşünü tek harfe çevirir: U/D = yükseliş/düşüş uyarısı, u/d = yalnızca görüş, None = görüş yok."""
+    g = s.gorus
+    if not g:
+        return None
+    k = "U" if g == "yukari" else "D"
+    return k if s.uyari else k.lower()
+
+
+def skor(sonuclar, agirlik):
+    """Geri testte ölçülen ağırlıklarla toplam puan (yükseliş olasılığına katkıların toplamı, yüzde puan)."""
+    t = 0.0
+    for no, s in sonuclar.items():
+        k = kod(s) if no != 70 else None
+        if k:
+            t += agirlik.get(str(no), {}).get(k, 0.0)
+    return t
+
+
+def esit_puan(gecerli):
     puan = {"yukari": 0, "asagi": 0}
     for no, s in gecerli.items():
         if no != 70 and s.gorus:
             puan[s.gorus] += 2 if s.uyari else 1
-    y, a = puan["yukari"], puan["asagi"]
-    if y + a < EN_AZ_PUAN:
-        return "BEKLE", y, a
-    oran = y / (y + a)
-    if oran >= AL_ORANI:
-        return "AL", y, a
-    # SAT kararı kullanılmıyor (yalnızca spot alım): düşüş görüşü BEKLE sayılır
-    return "BEKLE", y, a
+    return puan["yukari"], puan["asagi"]
+
+
+def esit_al(y, a):
+    return y + a >= EN_AZ_PUAN and y / (y + a) >= AL_ORANI
+
+
+def karar(gecerli, kural=None, piyasa=None):
+    """
+    gecerli: {no: Sonuc} coin botları (denetçinin susturduğu botlar çıkarılmış); piyasa: genel botlar.
+    kural: geri testin seçtiği kural (geritest.json). Yoksa ya da 'esit' seçildiyse eski kural: uyarı 2, görüş 1 puan,
+    yükseliş payı %70 ve en az 6 puan → AL. 'agirlikli' seçildiyse geçmişte işe yarayan botların ağırlıklı puanı eşiği
+    geçerse AL. SAT kararı kullanılmıyor (yalnızca spot alım): düşüş görüşü BEKLE sayılır.
+    Dönüş: (karar, yükseliş puanı, düşüş puanı, ağırlıklı skor veya None)
+    """
+    y, a = esit_puan(gecerli)
+    agirlik = (kural or {}).get("agirlik")
+    sk = round(skor({**(piyasa or {}), **gecerli}, agirlik), 2) if agirlik else None
+    al = (kural or {}).get("al") or {}
+    if sk is not None and al.get("secilen") == "agirlikli":
+        return ("AL" if sk >= al["esik"] else "BEKLE"), y, a, sk
+    return ("AL" if esit_al(y, a) else "BEKLE"), y, a, sk
 
 
 def _dogru_mu(k, degisim):
