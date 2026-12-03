@@ -1,0 +1,24 @@
+{
+  "version": 1,
+  "updated_at": "2026-12-03T18:09:13.448795+00:00",
+  "mode": "paper",
+  "cash_usdt": 1000.0,
+  "positions": {},
+  "history": [],
+  "signals": {
+    "BTCUSDT": {
+      "signal": "EXIT",
+      "candle_time": 1796317200000,
+      "price": 52810.87,
+      "ema50": 57364.8282,
+      "ema200": 59085.3638
+    },
+    "ETHUSDT": {
+      "signal": "EXIT",
+      "candle_time": 1796317200000,
+      "price": 1598.21,
+      "ema50": 1627.8861,
+      "ema200": 1655.9155
+    }
+  }
+}
