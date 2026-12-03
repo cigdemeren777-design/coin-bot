@@ -1,5 +1,5 @@
 """Botlar 51-60: Emir defteri ve anlık işlemler."""
-from .ortak import bot, uyari, normal, para
+from .ortak import bot, uyari, normal, yon_of, para
 
 # Tek işlem eşikleri (USD): (balina, büyük). BTC/ETH çok likit olduğu için eşikleri daha yüksek.
 ESIKLER = {"BTCUSDT": (2_000_000, 500_000), "ETHUSDT": (1_000_000, 250_000)}
@@ -57,7 +57,7 @@ def dengesizlik(v, h):
         return uyari(f"Alıcılar {oran:.1f} kat daha güçlü ({_usd(a)} / {_usd(s)})", "yukari")
     if oran <= 0.5:
         return uyari(f"Satıcılar {1 / oran:.1f} kat daha güçlü ({_usd(s)} / {_usd(a)})", "asagi")
-    return normal(f"Alış/satış oranı {oran:.2f}")
+    return normal(f"Alış/satış oranı {oran:.2f}", None if 0.8 < oran < 1.25 else yon_of(oran > 1))
 
 
 @bot(53, "Spread Genişlemesi", "Alış-satış fiyat farkı %0.05'i aşarsa (likidite çekildi) uyarır.")

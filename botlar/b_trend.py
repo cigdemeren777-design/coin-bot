@@ -1,5 +1,5 @@
 """Botlar 11-20: Trend."""
-from .ortak import (bot, uyari, normal, kapanislar, ema_seri, sma_seri, atr_seri,
+from .ortak import (bot, uyari, normal, yon_of, kapanislar, ema_seri, sma_seri, atr_seri,
                     kesisim, para, VeriYok)
 
 YON_YAZI = {"yukari": "yukarı", "asagi": "aşağı"}
@@ -18,7 +18,7 @@ def ema20_50(v, h):
     k, a, b = _ortalama_kesisim(kapanislar(v.mumlar("1h")), 20, 50)
     if k:
         return uyari(f"EMA20 EMA50'yi {YON_YAZI[k]} kesti", k)
-    return normal(f"EMA20 {'üstte' if a > b else 'altta'}")
+    return normal(f"EMA20 {'üstte' if a > b else 'altta'}", yon_of(a > b))
 
 
 @bot(12, "EMA50/200 Kesişimi (1s)", "Saatlik grafikte EMA50, EMA200'ü keserse uyarır.")
@@ -26,7 +26,7 @@ def ema50_200(v, h):
     k, a, b = _ortalama_kesisim(kapanislar(v.mumlar("1h")), 50, 200)
     if k:
         return uyari(f"Saatlik {'altın' if k == 'yukari' else 'ölüm'} kesişimi (EMA50/200)", k)
-    return normal(f"EMA50 {'üstte' if a > b else 'altta'}")
+    return normal(f"EMA50 {'üstte' if a > b else 'altta'}", yon_of(a > b))
 
 
 @bot(13, "Günlük Altın/Ölüm Kesişimi", "Günlük SMA50, SMA200'ü keserse uyarır.")
@@ -34,7 +34,7 @@ def gunluk_kesisim(v, h):
     k, a, b = _ortalama_kesisim(kapanislar(v.mumlar("1d")), 50, 200, "sma")
     if k:
         return uyari(f"Günlük {'ALTIN' if k == 'yukari' else 'ÖLÜM'} kesişimi", k)
-    return normal(f"SMA50 {para(a)} / SMA200 {para(b)}")
+    return normal(f"SMA50 {para(a)} / SMA200 {para(b)}", yon_of(a > b))
 
 
 def _fiyat_ortalama(v, n):
@@ -50,7 +50,7 @@ def ma200(v, h):
     k, f, s = _fiyat_ortalama(v, 200)
     if k:
         return uyari(f"Fiyat MA200'ü ({para(s)}) {YON_YAZI[k]} kesti", k)
-    return normal(f"Fiyat MA200'ün {'üstünde' if f > s else 'altında'} ({para(s)})")
+    return normal(f"Fiyat MA200'ün {'üstünde' if f > s else 'altında'} ({para(s)})", yon_of(f > s))
 
 
 @bot(15, "Günlük MA50 Geçişi", "Günlük kapanış 50 günlük ortalamayı keserse uyarır.")
@@ -58,7 +58,7 @@ def ma50(v, h):
     k, f, s = _fiyat_ortalama(v, 50)
     if k:
         return uyari(f"Fiyat MA50'yi ({para(s)}) {YON_YAZI[k]} kesti", k)
-    return normal(f"Fiyat MA50'nin {'üstünde' if f > s else 'altında'} ({para(s)})")
+    return normal(f"Fiyat MA50'nin {'üstünde' if f > s else 'altında'} ({para(s)})", yon_of(f > s))
 
 
 def adx(m, n=14):
@@ -130,7 +130,7 @@ def supertrend_bot(v, h):
     if y[-2] != y[-1]:
         yon = "yukari" if y[-1] == 1 else "asagi"
         return uyari(f"Supertrend {'AL' if yon == 'yukari' else 'SAT'} yönüne döndü", yon)
-    return normal(f"Supertrend {'yükseliş' if y[-1] == 1 else 'düşüş'} yönünde")
+    return normal(f"Supertrend {'yükseliş' if y[-1] == 1 else 'düşüş'} yönünde", yon_of(y[-1] == 1))
 
 
 @bot(18, "Ichimoku Bulut Kırılımı (1s)", "Saatlik kapanış Ichimoku bulutunun üstüne/altına çıkarsa uyarır.")
@@ -159,7 +159,8 @@ def ichimoku(v, h):
     if simdi != once and simdi != 0:
         yon = "yukari" if simdi == 1 else "asagi"
         return uyari(f"Fiyat bulutun {'üstüne çıktı' if simdi == 1 else 'altına indi'}", yon)
-    return normal({1: "Bulutun üstünde", -1: "Bulutun altında", 0: "Bulutun içinde"}[simdi])
+    return normal({1: "Bulutun üstünde", -1: "Bulutun altında", 0: "Bulutun içinde"}[simdi],
+                  {1: "yukari", -1: "asagi", 0: None}[simdi])
 
 
 def parabolik_sar(m, adim=0.02, azami=0.2):
@@ -191,7 +192,7 @@ def psar(v, h):
     if y[-1] != y[-2]:
         yon = "yukari" if y[-1] else "asagi"
         return uyari(f"Parabolik SAR {'yükselişe' if y[-1] else 'düşüşe'} döndü (SAR {para(sar)})", yon)
-    return normal(f"SAR {'yükseliş' if y[-1] else 'düşüş'} modunda")
+    return normal(f"SAR {'yükseliş' if y[-1] else 'düşüş'} modunda", yon_of(y[-1]))
 
 
 def egim(d):
@@ -210,4 +211,4 @@ def egim_bot(v, h):
     if (once <= 0 < simdi) or (once >= 0 > simdi):
         yon = "yukari" if simdi > 0 else "asagi"
         return uyari(f"24s trend eğimi {'pozitife' if simdi > 0 else 'negatife'} döndü", yon)
-    return normal(f"Eğim saatte %{simdi:+.3f}")
+    return normal(f"Eğim saatte %{simdi:+.3f}", yon_of(simdi > 0))

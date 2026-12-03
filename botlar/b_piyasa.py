@@ -80,6 +80,8 @@ def korelasyon(v, h):
 def yutan(v, h):
     g = v.mumlar("1d")
     a, b = g[-2], g[-1]
+    if abs(b.c - b.o) <= abs(a.c - a.o) * 1.05:  # yutan mumun gövdesi belirgin şekilde büyük olmalı
+        return normal("Yutan formasyon yok")
     if a.c < a.o and b.c > b.o and b.o <= a.c and b.c >= a.o:
         return uyari(f"Boğa yutan mumu (kapanış {para(b.c)})", "yukari")
     if a.c > a.o and b.c < b.o and b.o >= a.c and b.c <= a.o:

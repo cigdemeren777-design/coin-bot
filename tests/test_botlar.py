@@ -125,6 +125,48 @@ class BotTestleri(unittest.TestCase):
         yeni = len(ikinci["gecmis"]) - len(ilk["gecmis"])
         self.assertLess(yeni, len(ilk["gecmis"]))
 
+    def test_sohbet_uretilir(self):
+        calistir.calistir(["BTCUSDT", "ETHUSDT"], SahteGenel(4, .06))
+        c = json.loads(calistir.CIKTI.read_text(encoding="utf-8"))
+        for s in ("BTCUSDT", "ETHUSDT"):
+            sohbet = c["sohbet"][s]
+            turler = {m["tur"] for m in sohbet}
+            self.assertEqual(sohbet[0]["tur"], "denetim")
+            self.assertEqual(sohbet[-1]["tur"], "ozet")
+            self.assertIn("gozlem", turler)
+            # Her cevap bir soruyu izler ve sorulan bottan gelir
+            for i, m in enumerate(sohbet):
+                if m["tur"] == "cevap":
+                    self.assertEqual(sohbet[i - 1]["tur"], "soru")
+                    self.assertEqual(sohbet[i - 1]["kime"], m["no"])
+
+    def test_denetci_bozuk_botu_yakalar_ve_susturur(self):
+        from botlar import ortak
+        kayit = list(ortak.KAYIT)
+        try:
+            # Bot 1'i boz: eşiği %3 yerine %30 yap -> hareketleri kaçırır
+            i = next(i for i, b in enumerate(ortak.KAYIT) if b[0] == 1)
+            no, ad, ac, _ = ortak.KAYIT[i]
+
+            def bozuk(v, h):
+                m = v.mumlar("1h")[-1]
+                d = (m.c - m.o) / m.o * 100
+                return ortak.uyari("x", "yukari") if abs(d) >= 30 else ortak.normal("y")
+            ortak.KAYIT[i] = (no, ad, ac, bozuk)
+            calistir.calistir(["BTCUSDT"], SahteGenel(4, .06))
+            c = json.loads(calistir.CIKTI.read_text(encoding="utf-8"))
+            self.assertEqual(c["denetim"]["botlar"]["1"]["durum"], "ARIZALI")
+            self.assertTrue(c["sonuclar"]["BTCUSDT"]["1"]["susturuldu"])
+            self.assertFalse(any(m["no"] == 1 for m in c["sohbet"]["BTCUSDT"]))
+        finally:
+            ortak.KAYIT[:] = kayit
+
+    def test_tum_sinavlar_gecer(self):
+        from botlar import denetci
+        r = denetci.sinav(tum_botlar())
+        self.assertGreaterEqual(len(r), 30)
+        self.assertEqual([n for n, (g, _) in r.items() if not g], [])
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -1,6 +1,6 @@
 # 70 Coin İzleme Botu
 
-Her bot **tek bir görev** yapar: piyasayı izler, koşulu oluşursa uyarı verir.
+Her bot **tek bir görev** yapar: piyasayı izler, koşulu oluşursa uyarı verir. Botlar aralarında sohbet eder ve bir **denetçi** hepsini kontrol eder.
 **Gerçek alım-satım yok, API anahtarı yok, yapay zekâ kullanılmaz** (çalışırken token harcamaz).
 
 ## Nasıl çalışır
@@ -24,6 +24,35 @@ Her bot **tek bir görev** yapar: piyasayı izler, koşulu oluşursa uyarı veri
 python calistir.py                    # gerçek veriyle çalıştır
 python -m unittest discover tests     # internetsiz test (sahte veri)
 ```
+
+## Botlar arası sohbet
+
+Her çalışmada, her coin için botlar bir sohbet yürütür (`botlar/sohbet.py`). Panelde **💬 Sohbet** sekmesinde görünür.
+
+1. **Gözlem:** Uyarı veren her bot ne gördüğünü ve yön görüşünü söyler.
+2. **Katılma / itiraz:** Farklı kategorideki botlar kendi ölçümlerine dayanarak katılır veya itiraz eder.
+3. **Bilgi alışverişi:** Bot, ilgili uzmana soru sorar ve cevaba göre yorum yapılır. Örnekler:
+   - Kırılım botları → #41 Hacim: "Bu kırılımda hacim var mı?"
+   - Aşırı alım/satım botları → #16 ADX: "Trend ne kadar güçlü?"
+   - Balina/baskı botları → #52 Emir defteri: "Defter bu baskıyı destekliyor mu?"
+   - Ani hareket botları → #61 Korku endeksi, #65 BTC'ye göre güç
+4. **Özet:** #70 Konsensüs botu tartışmayı puanlar ve sonucu söyler.
+
+Sohbet yapay zekâ kullanmaz, kurallara göre üretilir. Bu yüzden ücretsizdir ve token harcamaz.
+
+## 🛡️ Denetçi
+
+`botlar/denetci.py` her çalışmada diğer botları denetler. Panelde **🛡️ Denetim** sekmesinde görünür.
+
+| Kontrol | Ne yapar |
+|---|---|
+| Sınav | 36 bota cevabı bilinen yapay piyasa senaryoları çözdürür. Bot doğru uyarıyı vermeli, sakin piyasada ise boşuna uyarmamalı. |
+| Sağlık | Çöken veya sürekli veri alamayan botları işaretler. |
+| Bağımsız doğrulama | #1, #2, #3, #4, #9, #41'in sonucunu ayrı kodla yeniden hesaplar ve karşılaştırır. |
+| Mantık | Birbirini dışlayan uyarıları yakalar (ör. hem aşırı alım hem aşırı satım) ve "A varsa B de olmalı" kurallarını kontrol eder. |
+| Gürültü | Çalışmaların %70'inden fazlasında uyarı veren botu "çok gürültülü" sayar. |
+
+Sonuç her bot için **SAĞLAM / ŞÜPHELİ / ARIZALI** olarak verilir. **ARIZALI** botlar o çalışmada sohbetten, konsensüsten ve Telegram bildirimlerinden çıkarılır. Bir bot arızalı duruma düştüğünde Telegram'a ayrıca haber gider.
 
 ## Bot listesi
 

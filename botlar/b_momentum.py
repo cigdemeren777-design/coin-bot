@@ -1,5 +1,5 @@
 """Botlar 21-30: Momentum."""
-from .ortak import bot, uyari, normal, kapanislar, rsi_seri, macd, kesisim, sma, yuzde
+from .ortak import bot, uyari, normal, yon_of, kapanislar, rsi_seri, macd, kesisim, sma, yuzde
 
 
 @bot(21, "RSI Aşırı Alım (1s)", "Saatlik RSI 70'in üzerine çıkarsa uyarır.")
@@ -34,7 +34,7 @@ def macd_kesisim(v, h):
     k = kesisim(c[-2], c[-1], s[-2], s[-1])
     if k:
         return uyari(f"MACD {'AL' if k == 'yukari' else 'SAT'} kesişimi", k)
-    return normal(f"MACD {'sinyalin üstünde' if c[-1] > s[-1] else 'sinyalin altında'}")
+    return normal(f"MACD {'sinyalin üstünde' if c[-1] > s[-1] else 'sinyalin altında'}", yon_of(c[-1] > s[-1]))
 
 
 @bot(25, "MACD Sıfır Geçişi (1s)", "Saatlik MACD çizgisi sıfırı geçerse uyarır.")
@@ -43,7 +43,7 @@ def macd_sifir(v, h):
     k = kesisim(c[-2], c[-1], 0, 0)
     if k:
         return uyari(f"MACD sıfırın {'üstüne çıktı' if k == 'yukari' else 'altına indi'}", k)
-    return normal(f"MACD {c[-1]:+.4g}")
+    return normal(f"MACD {c[-1]:+.4g}", yon_of(c[-1] > 0))
 
 
 @bot(26, "Stokastik RSI Dönüşü", "Stokastik RSI aşırı bölgede yön değiştirirse uyarır.")

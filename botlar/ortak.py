@@ -27,18 +27,28 @@ class VeriYok(Exception):
 
 
 class Sonuc:
-    def __init__(self, uyari, mesaj, yon=None):
+    def __init__(self, uyari, mesaj, yon=None, egilim=None):
         self.uyari = bool(uyari)
         self.mesaj = mesaj
-        self.yon = yon  # "yukari" / "asagi" / None
+        self.yon = yon  # uyarının yönü: "yukari" / "asagi" / None
+        self.egilim = egilim  # uyarı olmasa da botun görüşü (sohbette kullanılır)
+
+    @property
+    def gorus(self):
+        return self.yon if self.uyari else self.egilim
 
 
 def uyari(mesaj, yon=None):
     return Sonuc(True, mesaj, yon)
 
 
-def normal(mesaj):
-    return Sonuc(False, mesaj)
+def normal(mesaj, egilim=None):
+    return Sonuc(False, mesaj, egilim=egilim)
+
+
+def yon_of(kosul):
+    """True -> 'yukari', False -> 'asagi'."""
+    return "yukari" if kosul else "asagi"
 
 
 # ---------------------------------------------------------------- veri

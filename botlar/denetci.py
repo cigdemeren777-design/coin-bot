@@ -1,0 +1,321 @@
+"""Denetçi: diğer botların görevlerini doğru yapıp yapmadığını denetler.
+
+1. Sınav      — cevabı bilinen yapay piyasa senaryolarında bot doğru uyarıyı veriyor mu,
+                sakin piyasada boşuna uyarı vermiyor mu?
+2. Sağlık     — bot çöktü mü (HATA), sürekli veri alamıyor mu?
+3. Doğrulama  — bazı botların canlı sonucunu bağımsız olarak yeniden hesaplar.
+4. Mantık     — birbirini dışlayan uyarılar aynı anda verilmiş mi (ör. hem aşırı alım hem aşırı satım)?
+5. Gürültü    — bir bot neredeyse her çalışmada uyarı veriyorsa işe yaramıyordur.
+
+ARIZALI bulunan botlar o çalışmada sohbetten, konsensüsten ve bildirimlerden çıkarılır.
+"""
+import time
+from .ortak import Genel, Veri, Mum, VeriYok, yuzde
+
+SAGLAM, SUPHELI, ARIZALI = "SAĞLAM", "ŞÜPHELİ", "ARIZALI"
+ADIM = {"15m": 900_000, "1h": 3_600_000, "1d": 86_400_000}
+P = 1000.0
+
+
+# ------------------------------------------------------------------ sınav verisi
+
+def _mum(t, o, c, v=100.0, n=1000, tb=None, h=None, lo=None):
+    h = h if h is not None else max(o, c) * 1.0005
+    lo = lo if lo is not None else min(o, c) * 0.9995
+    tb = v * 0.5 if tb is None else tb
+    return Mum([t, o, h, lo, c, v, t + 1, v * c, n, tb])
+
+
+def _taban_mumlar(aralik, adet):
+    """Sakin, testere dişi piyasa: kapanışlar P ve P*1.001 arasında gidip gelir."""
+    simdi = int(time.time() * 1000)
+    adim = ADIM[aralik]
+    t = (simdi // adim) * adim - adet * adim
+    out, f = [], P
+    for i in range(adet):
+        c = P * 1.001 if i % 2 == 0 else P
+        out.append(_mum(t, f, c))
+        f, t = c, t + adim
+    return out
+
+
+class SinavVerisi(Veri):
+    def __init__(self, genel, sembol="SINAVUSDT"):
+        super().__init__(sembol, genel)
+        self.m = {a: _taban_mumlar(a, n) for a, n in self.ARALIK_LIMIT.items()}
+        g = self.m["1d"][-200]
+        g.h = P * 1.5  # geçmişte bir zirve: fiyat yıllık zirvenin yakınında olmasın
+        self.t = {"lastPrice": str(self.m["1h"][-1].c), "priceChangePercent": "0"}
+        self.alis = [(P * (1 - i / 10000), 1.0) for i in range(1, 201)]
+        self.satis = [(P * (1 + i / 10000), 1.0) for i in range(1, 201)]
+        now = int(time.time() * 1000)
+        self.isl = [(P, 1.0, now - (1000 - i) * 300, i % 2 == 0) for i in range(1000)]
+
+    def mumlar(self, aralik):
+        return self.m[aralik]
+
+    def ticker(self):
+        return self.t
+
+    def defter(self):
+        return self.alis, self.satis
+
+    def islemler(self):
+        return self.isl
+
+    # --- senaryo yardımcıları
+    def son_mum(self, aralik, degisim, hacim=1.0, **k):
+        m = self.m[aralik]
+        o = m[-2].c
+        m[-1] = _mum(m[-1].t, o, o * (1 + degisim / 100), v=100 * hacim, **k)
+        if aralik == "1h":
+            self.t["lastPrice"] = str(m[-1].c)
+
+    def trend(self, aralik, adet, adim):
+        m = self.m[aralik]
+        for i in range(len(m) - adet, len(m)):
+            o = m[i - 1].c
+            m[i] = _mum(m[i].t, o, o * (1 + adim / 100))
+        self.t["lastPrice"] = str(self.m["1h"][-1].c)
+
+    def degistir(self, aralik, dilim, **alanlar):
+        for x in self.m[aralik][dilim]:
+            for k, d in alanlar.items():
+                setattr(x, k, d(x))
+
+
+class SinavGenel(Genel):
+    def __init__(self):
+        super().__init__()
+        self.k = [(50, 0), (50, 0)]
+        self.g = {"market_cap_percentage": {"btc": 55.0}, "market_cap_change_percentage_24h_usd": 0.0}
+
+    def veri(self, sembol):
+        if sembol not in self._veriler:
+            self._veriler[sembol] = SinavVerisi(self, sembol)
+        return self._veriler[sembol]
+
+    def korku(self):
+        return self.k
+
+    def kuresel(self):
+        return self.g
+
+
+def _kayan(v, aralik, fark):
+    """Son mumdan önce fiyatı ortalamanın altına çekip son mumda yukarı fırlatır (ortalama geçişi)."""
+    m = v.m[aralik]
+    m[-2] = _mum(m[-2].t, m[-3].c, P * 0.99)
+    v.son_mum(aralik, fark)
+
+
+def _ustte_kal(aralik):
+    """Sakin ama fiyat son 3 mumdur ortalamanın üstünde: ortalama geçişi YOK."""
+    def f(v, g):
+        m = v.m[aralik]
+        for i in (-3, -2, -1):
+            m[i] = _mum(m[i].t, P * 1.02, P * 1.0205 if i % 2 else P * 1.02)
+    return f
+
+
+def _yutan(v):
+    m = v.m["1d"]
+    m[-2] = _mum(m[-2].t, P * 1.01, P)
+    m[-1] = _mum(m[-1].t, P * 0.999, P * 1.012)
+
+
+def _uyari_ver(v):
+    from .ortak import Sonuc
+    v.sonuclar = {i: Sonuc(True, "x", "yukari") for i in range(1, 8)}
+
+
+# (bot no, senaryo, senaryo fonksiyonu, beklenen yön veya None=yön kontrol edilmez[, sakin piyasa hazırlığı])
+SINAVLAR = [
+    (1, "1 saatte +%5", lambda v, g: v.son_mum("1h", 5), "yukari"),
+    (2, "24 saatte +%12", lambda v, g: v.t.update(priceChangePercent="12"), "yukari"),
+    (3, "24s zirvenin üstünde kapanış", lambda v, g: v.son_mum("1h", 2), "yukari"),
+    (4, "24s dibin altında kapanış", lambda v, g: v.son_mum("1h", -2), "asagi"),
+    (5, "7g zirvenin üstünde kapanış", lambda v, g: v.son_mum("1h", 2), "yukari"),
+    (6, "7g dibin altında kapanış", lambda v, g: v.son_mum("1h", -2), "asagi"),
+    (7, "Fiyat yıllık zirvenin %1 altında", lambda v, g: v.t.update(lastPrice=str(P * 1.49)), "yukari"),
+    (9, "15 dakikada +%3", lambda v, g: v.son_mum("15m", 3), "yukari"),
+    (10, "Art arda 7 yeşil mum", lambda v, g: v.trend("1h", 7, 0.1), "yukari"),
+    (14, "Günlük MA200 yukarı geçiş", lambda v, g: _kayan(v, "1d", 3), "yukari", _ustte_kal("1d")),
+    (15, "Günlük MA50 yukarı geçiş", lambda v, g: _kayan(v, "1d", 3), "yukari", _ustte_kal("1d")),
+    (21, "30 saat kesintisiz yükseliş", lambda v, g: v.trend("1h", 30, 0.5), "asagi"),
+    (22, "30 saat kesintisiz düşüş", lambda v, g: v.trend("1h", 30, -0.5), "yukari"),
+    (31, "Üst bandın dışına +%3 fırlama", lambda v, g: v.son_mum("1h", 3), "yukari"),
+    (32, "Alt bandın dışına -%3 düşüş", lambda v, g: v.son_mum("1h", -3), "asagi"),
+    (37, "Uzun alt fitilli mum", lambda v, g: v.son_mum("1h", 0.1, lo=P * 0.98), "yukari"),
+    (38, "Günlük aralık 20 katına çıktı", lambda v, g: v.son_mum("1d", 6), "yukari"),
+    (39, "20 günlük kanalın üstünde kapanış", lambda v, g: v.son_mum("1d", 5), "yukari"),
+    (41, "Saatlik hacim 5 katı", lambda v, g: v.son_mum("1h", 0.1, hacim=5), None),
+    (43, "Günlük hacim 4 katı", lambda v, g: v.son_mum("1d", 0.1, hacim=4), None),
+    (45, "VWAP yukarı geçiş", lambda v, g: _kayan(v, "1h", 3), "yukari", _ustte_kal("1h")),
+    (46, "Son 6 saatte alımların %80'i agresif", lambda v, g: v.degistir("1h", slice(-6, None), tb=lambda x: x.v * 0.8), "yukari"),
+    (47, "İşlem sayısı 5 katı", lambda v, g: v.son_mum("1h", 0.1, n=5000), None),
+    (48, "Son 6 saatte hacim %20'ye düştü", lambda v, g: v.degistir("1h", slice(-6, None), qv=lambda x: x.qv * 0.2), None),
+    (52, "Alış emirleri 3 kat fazla", lambda v, g: setattr(v, "alis", [(p, 3.0) for p, _ in v.alis]), "yukari"),
+    (53, "Spread %0.2", lambda v, g: setattr(v, "satis", [(p * 1.002, q) for p, q in v.satis]), None),
+    (54, "Tek seferde 5M $ işlem", lambda v, g: v.isl.__setitem__(500, (P, 5000.0, v.isl[500][2], True)), "yukari"),
+    (55, "İşlemlerin %80'i agresif satış", lambda v, g: setattr(v, "isl", [(p, q, t, i % 5 == 0) for i, (p, q, t, _) in enumerate(v.isl)]), "asagi"),
+    (56, "İşlemlerin %80'i agresif alım", lambda v, g: setattr(v, "isl", [(p, q, t, i % 5 != 0) for i, (p, q, t, _) in enumerate(v.isl)]), "yukari"),
+    (58, "12 adet 150K $ işlem", lambda v, g: [v.isl.__setitem__(i * 50, (P, 150.0, v.isl[i * 50][2], True)) for i in range(12)], "yukari"),
+    (61, "Korku endeksi 10", lambda v, g: setattr(g, "k", [(10, 0), (12, 0)]), "yukari"),
+    (62, "Korku endeksi 50'den 70'e", lambda v, g: setattr(g, "k", [(70, 0), (50, 0)]), "yukari"),
+    (64, "Toplam piyasa +%7", lambda v, g: g.g.update(market_cap_change_percentage_24h_usd=7.0), "yukari"),
+    (65, "Coin +%10, BTC yatay", lambda v, g: v.t.update(priceChangePercent="10"), "yukari"),
+    (67, "Günlük boğa yutan mumu", lambda v, g: _yutan(v), "yukari"),
+    (70, "7 bot yukarı uyarı veriyor", lambda v, g: _uyari_ver(v), "yukari"),
+]
+
+
+def sinav(botlar):
+    """Dönüş: {no: (gecti_mi, aciklama)} — sınavı olan botlar için."""
+    fonk = {no: f for no, _, _, f in botlar}
+    sonuc = {}
+    for no, senaryo, hazirla, yon, *sakin in SINAVLAR:
+        if no not in fonk:
+            continue
+        try:
+            # Olumsuz durum: sakin piyasada uyarı vermemeli
+            g = SinavGenel()
+            v = g.veri("SINAVUSDT")
+            v.sonuclar = {}
+            if sakin:
+                sakin[0](v, g)
+            s = fonk[no](v, {})
+            if s.uyari:
+                sonuc[no] = (False, f"Sakin piyasada boşuna uyarı verdi: {s.mesaj}")
+                continue
+            # Olumlu durum: senaryoda doğru uyarıyı vermeli
+            g = SinavGenel()
+            v = g.veri("SINAVUSDT")
+            v.sonuclar = {}
+            hazirla(v, g)
+            s = fonk[no](v, {})
+            if not s.uyari:
+                sonuc[no] = (False, f"'{senaryo}' senaryosunu kaçırdı ({s.mesaj})")
+            elif yon and s.yon != yon:
+                sonuc[no] = (False, f"'{senaryo}' senaryosunda yanlış yön: {s.yon}, beklenen {yon}")
+            else:
+                sonuc[no] = (True, f"'{senaryo}' sınavını geçti")
+        except Exception as e:
+            sonuc[no] = (False, f"Sınavda çöktü: {type(e).__name__}: {e}")
+    return sonuc
+
+
+# ------------------------------------------------------------------ canlı denetim
+
+def _bagimsiz(no, v):
+    """Botun vermesi gereken uyarı durumunu bağımsız hesaplar; hesaplanamıyorsa None."""
+    if no == 1:
+        m = v.mumlar("1h")[-1]
+        return abs(m.c - m.o) / m.o >= 0.03
+    if no == 2:
+        return abs(float(v.ticker()["priceChangePercent"])) >= 8
+    if no == 3:
+        m = v.mumlar("1h")
+        return m[-1].c > max(x.h for x in m[-25:-1])
+    if no == 4:
+        m = v.mumlar("1h")
+        return m[-1].c < min(x.l for x in m[-25:-1])
+    if no == 9:
+        m = v.mumlar("15m")[-1]
+        return abs(m.c - m.o) / m.o >= 0.02
+    if no == 41:
+        m = v.mumlar("1h")
+        return m[-1].qv >= 3 * sum(x.qv for x in m[-25:-1]) / 24
+    return None
+
+
+DOGRULANAN = (1, 2, 3, 4, 9, 41)
+
+# Aynı anda uyarı vermemesi gereken çiftler ve "A varsa B de olmalı" kuralları
+CELISKILER = [(3, 4), (5, 6), (21, 22), (31, 32), (55, 56)]
+GEREKTIRIR = [(5, 3), (6, 4)]
+
+
+def denetle(botlar, durumlar, nesneler, genel, sinav_sonuc, hafiza):
+    """
+    durumlar: {etiket: {no: durum_str}}, nesneler: {etiket: {no: Sonuc}}
+    Dönüş: (rapor dict, arizali set, {etiket: [sohbet notu]})
+    """
+    notlar = {no: [] for no, *_ in botlar}
+    seviye = {no: SAGLAM for no, *_ in botlar}
+    sohbet_notu = {e: [] for e in durumlar}
+
+    def isaretle(no, sev, metin):
+        notlar[no].append(metin)
+        if sev == ARIZALI or (sev == SUPHELI and seviye[no] == SAGLAM):
+            seviye[no] = sev
+
+    # 1. Sınav
+    for no, (gecti, aciklama) in sinav_sonuc.items():
+        if gecti:
+            notlar[no].append("✓ " + aciklama)
+        else:
+            isaretle(no, ARIZALI, "✗ " + aciklama)
+
+    # 2. Sağlık ve 5. gürültü istatistiği
+    ist = hafiza.setdefault("DENETCI", {})
+    for etiket, d in durumlar.items():
+        for no, durum in d.items():
+            k = ist.setdefault(f"{etiket}:{no}", {"calisma": 0, "uyari": 0, "veriyok_seri": 0})
+            k["calisma"] += 1
+            k["uyari"] += durum == "UYARI"
+            k["veriyok_seri"] = k["veriyok_seri"] + 1 if durum == "VERI_YOK" else 0
+            if durum == "HATA":
+                isaretle(no, ARIZALI, f"{etiket}: çalışırken çöktü")
+            if k["veriyok_seri"] >= 6:
+                isaretle(no, SUPHELI, f"{etiket}: {k['veriyok_seri']} çalışmadır veri alamıyor")
+            if k["calisma"] >= 24 and k["uyari"] / k["calisma"] > 0.7:
+                isaretle(no, SUPHELI, f"{etiket}: çalışmaların %{k['uyari'] * 100 // k['calisma']}'inde uyarı veriyor — çok gürültülü")
+            if k["calisma"] > 500:  # pencereyi kaydır
+                k["calisma"], k["uyari"] = k["calisma"] // 2, k["uyari"] // 2
+
+    # 3. Bağımsız doğrulama
+    for etiket, sn in nesneler.items():
+        if etiket == "PIYASA":
+            continue
+        v = genel.veri(etiket)
+        for no in DOGRULANAN:
+            if no not in sn:
+                continue
+            try:
+                beklenen = _bagimsiz(no, v)
+            except VeriYok:
+                continue
+            if beklenen is not None and beklenen != sn[no].uyari:
+                isaretle(no, ARIZALI, f"{etiket}: bağımsız hesap {'uyarı' if beklenen else 'normal'} diyor, bot tersini söyledi")
+                sohbet_notu[etiket].append(f"#{no} bağımsız kontrolden geçemedi, bu çalışmada susturuldu.")
+
+    # 4. Mantık çelişkileri
+    for etiket, sn in nesneler.items():
+        u = {no for no, s in sn.items() if s.uyari}
+        for a, b in CELISKILER:
+            if a in u and b in u:
+                for x in (a, b):
+                    isaretle(x, SUPHELI, f"{etiket}: #{a} ve #{b} aynı anda uyarı verdi (birbirini dışlar)")
+                sohbet_notu[etiket].append(f"#{a} ile #{b} çelişiyor — ikisi aynı anda doğru olamaz, inceleniyor.")
+        for a, b in GEREKTIRIR:
+            if a in u and b in sn and b not in u:
+                isaretle(b, SUPHELI, f"{etiket}: #{a} uyardıysa #{b} de uyarmalıydı")
+                sohbet_notu[etiket].append(f"#{a} uyardı ama #{b} sessiz kaldı — mantıksal tutarsızlık.")
+
+    arizali = {no for no, s in seviye.items() if s == ARIZALI}
+    sayim = {s: sum(1 for x in seviye.values() if x == s) for s in (SAGLAM, SUPHELI, ARIZALI)}
+    gecen = sum(1 for g, _ in sinav_sonuc.values() if g)
+    ozet = (f"{len(seviye)} bot denetlendi: {sayim[SAGLAM]} sağlam, {sayim[SUPHELI]} şüpheli, "
+            f"{sayim[ARIZALI]} arızalı. Sınav: {gecen}/{len(sinav_sonuc)} geçti. "
+            f"Bağımsız doğrulanan bot: {len(DOGRULANAN)}, mantık kuralı: {len(CELISKILER) + len(GEREKTIRIR)}.")
+    for e in sohbet_notu:
+        if arizali:
+            sohbet_notu[e].insert(0, f"Arızalı bulunan botlar susturuldu: {', '.join('#' + str(n) for n in sorted(arizali))}.")
+        sohbet_notu[e].insert(0, ozet)
+    rapor = {
+        "ozet": ozet,
+        "sinav": {"toplam": len(sinav_sonuc), "gecen": gecen},
+        "botlar": {str(no): {"durum": seviye[no], "notlar": notlar[no]} for no in seviye},
+    }
+    return rapor, arizali, sohbet_notu

@@ -1,5 +1,5 @@
 """Botlar 41-50: Hacim."""
-from .ortak import bot, uyari, normal, kapanislar, yuzde, para
+from .ortak import bot, uyari, normal, yon_of, kapanislar, yuzde, para
 
 
 def _milyon(x):
@@ -70,7 +70,7 @@ def vwap(v, h):
         return uyari(f"Fiyat VWAP'ın ({para(simdi)}) üstüne çıktı", "yukari")
     if m[-2].c >= once and m[-1].c < simdi:
         return uyari(f"Fiyat VWAP'ın ({para(simdi)}) altına indi", "asagi")
-    return normal(f"VWAP {para(simdi)}, fiyat {'üstünde' if m[-1].c > simdi else 'altında'}")
+    return normal(f"VWAP {para(simdi)}, fiyat {'üstünde' if m[-1].c > simdi else 'altında'}", yon_of(m[-1].c > simdi))
 
 
 @bot(46, "Alıcı/Satıcı Baskın Hacim", "Son 6 saatte piyasa alımlarının oranı %60 üstü veya %40 altıysa uyarır.")
@@ -82,7 +82,8 @@ def taker_oran(v, h):
         return uyari(f"Alıcılar baskın: hacmin %{oran * 100:.0f}'i agresif alım", "yukari")
     if oran <= 0.4:
         return uyari(f"Satıcılar baskın: hacmin %{(1 - oran) * 100:.0f}'i agresif satış", "asagi")
-    return normal(f"Agresif alım oranı %{oran * 100:.0f}")
+    return normal(f"Agresif alım oranı %{oran * 100:.0f}",
+                  None if abs(oran - 0.5) < 0.03 else yon_of(oran > 0.5))
 
 
 @bot(47, "İşlem Sayısı Patlaması", "Saatlik işlem adedi son 24 saatin ortalamasının 3 katına çıkarsa uyarır.")
@@ -135,4 +136,4 @@ def cmf(v, h):
         return uyari(f"CMF {c:+.2f} — güçlü birikim (alım)", "yukari")
     if c <= -0.25:
         return uyari(f"CMF {c:+.2f} — güçlü dağıtım (satış)", "asagi")
-    return normal(f"CMF {c:+.2f}")
+    return normal(f"CMF {c:+.2f}", None if abs(c) < 0.05 else yon_of(c > 0))

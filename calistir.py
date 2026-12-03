@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""70 izleme botunu çalıştırır, sonuçları panele yazar, yeni uyarıları (isteğe bağlı) Telegram'a gönderir.
+"""70 izleme botunu ve denetçiyi çalıştırır, botları sohbet ettirir, sonuçları panele yazar,
+yeni uyarıları (isteğe bağlı) Telegram'a gönderir.
 
 Yalnızca izleme: API anahtarı yok, emir yok, gerçek para yok.
 Ayarlar (ortam değişkenleri):
@@ -16,13 +17,14 @@ import traceback
 import urllib.parse
 import urllib.request
 
-from botlar import tum_botlar, GENEL_BOTLAR
+from botlar import tum_botlar, GENEL_BOTLAR, denetci, sohbet
 from botlar.ortak import Genel, VeriYok
 
 KOK = pathlib.Path(__file__).resolve().parent
 CIKTI = KOK / "panel" / "uyarilar.json"
 HAFIZA = KOK / "panel" / "uyari_hafiza.json"
 GENEL_ETIKET = "PIYASA"
+KONSENSUS = 70
 
 
 def oku(yol, varsayilan):
@@ -45,6 +47,17 @@ def telegram(mesajlar):
             print("Telegram gönderilemedi:", e, file=sys.stderr)
 
 
+def _calistir_bot(fonk, v, h):
+    try:
+        s = fonk(v, h)
+        return s, ("UYARI" if s.uyari else "NORMAL"), s.mesaj, s.yon
+    except VeriYok as e:
+        return None, "VERI_YOK", str(e)[:200], None
+    except Exception as e:
+        traceback.print_exc()
+        return None, "HATA", f"{type(e).__name__}: {e}"[:200], None
+
+
 def calistir(semboller, genel=None, simdi=None):
     genel = genel or Genel()
     simdi = simdi or datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds")
@@ -52,36 +65,70 @@ def calistir(semboller, genel=None, simdi=None):
     eski_sonuc = eski.get("sonuclar", {})
     hafiza = oku(HAFIZA, {})
     botlar = tum_botlar()
+    adlar = {no: ad for no, ad, _, _ in botlar}
 
-    sonuclar, yeni_uyarilar, basarili, toplam = {}, [], 0, 0
+    # 1) Denetçi: sınav (canlı veriden bağımsız)
+    sinav_sonuc = denetci.sinav(botlar)
+
+    # 2) Botlar (konsensüs #70 hariç)
     hedefler = [(GENEL_ETIKET, semboller[0], [b for b in botlar if b[0] in GENEL_BOTLAR])]
     hedefler += [(s, s, [b for b in botlar if b[0] not in GENEL_BOTLAR]) for s in semboller]
-
+    ham, nesneler = {}, {}
     for etiket, sembol, liste in hedefler:
         v = genel.veri(sembol)
-        v.sonuclar = {}
-        sonuclar[etiket] = {}
+        ham[etiket], nesneler[etiket] = {}, {}
         for no, ad, _, fonk in liste:
+            if no == KONSENSUS:
+                continue
+            nesne, durum, mesaj, yon = _calistir_bot(fonk, v, hafiza.setdefault(f"{etiket}:{no}", {}))
+            ham[etiket][no] = (durum, mesaj, yon)
+            if nesne:
+                nesneler[etiket][no] = nesne
+
+    # 3) Denetçi: sağlık, bağımsız doğrulama, mantık, gürültü
+    durumlar = {e: {no: d[0] for no, d in x.items()} for e, x in ham.items()}
+    rapor, arizali, denetci_notu = denetci.denetle(botlar, durumlar, nesneler, genel, sinav_sonuc, hafiza)
+
+    # 4) Konsensüs botu yalnızca güvenilir botları dinler
+    konsensus = next(b for b in botlar if b[0] == KONSENSUS)
+    for etiket, sembol, liste in hedefler:
+        if etiket == GENEL_ETIKET:
+            continue
+        v = genel.veri(sembol)
+        v.sonuclar = {n: s for n, s in nesneler[etiket].items() if n not in arizali}
+        nesne, durum, mesaj, yon = _calistir_bot(konsensus[3], v, hafiza.setdefault(f"{etiket}:{KONSENSUS}", {}))
+        ham[etiket][KONSENSUS] = (durum, mesaj, yon)
+        if nesne:
+            nesneler[etiket][KONSENSUS] = nesne
+
+    # 5) Sohbet
+    sohbetler = {}
+    for etiket in ham:
+        if etiket == GENEL_ETIKET:
+            continue
+        sohbetler[etiket] = sohbet.sohbet(nesneler[etiket], nesneler.get(GENEL_ETIKET, {}), adlar,
+                                          arizali, denetci_notu.get(etiket, ()), etiket)
+
+    # 6) Sonuçları yaz, yeni uyarıları bul
+    sonuclar, yeni_uyarilar, basarili, toplam = {}, [], 0, 0
+    for etiket, d in ham.items():
+        sonuclar[etiket] = {}
+        for no in sorted(d):
+            durum, mesaj, yon = d[no]
             toplam += 1
-            anahtar = f"{etiket}:{no}"
-            h = hafiza.setdefault(anahtar, {})
-            try:
-                s = fonk(v, h)
-                v.sonuclar[no] = s
-                durum, mesaj, yon = ("UYARI" if s.uyari else "NORMAL"), s.mesaj, s.yon
-                basarili += 1
-            except VeriYok as e:
-                durum, mesaj, yon = "VERI_YOK", str(e)[:200], None
-            except Exception as e:
-                traceback.print_exc()
-                durum, mesaj, yon = "HATA", f"{type(e).__name__}: {e}"[:200], None
+            basarili += durum in ("UYARI", "NORMAL")
             onceki = eski_sonuc.get(etiket, {}).get(str(no), {})
             baslangic = onceki.get("baslangic") if onceki.get("durum") == "UYARI" and durum == "UYARI" else None
             if durum == "UYARI" and not baslangic:
                 baslangic = simdi
-                yeni_uyarilar.append({"zaman": simdi, "sembol": etiket, "no": no, "ad": ad,
-                                      "mesaj": mesaj, "yon": yon})
-            sonuclar[etiket][str(no)] = {"durum": durum, "mesaj": mesaj, "yon": yon, "baslangic": baslangic}
+                if no not in arizali:
+                    yeni_uyarilar.append({"zaman": simdi, "sembol": etiket, "no": no, "ad": adlar[no],
+                                          "mesaj": mesaj, "yon": yon})
+            sonuclar[etiket][str(no)] = {"durum": durum, "mesaj": mesaj, "yon": yon, "baslangic": baslangic,
+                                         "susturuldu": no in arizali}
+
+    eski_arizali = {int(n) for n, x in eski.get("denetim", {}).get("botlar", {}).items() if x.get("durum") == denetci.ARIZALI}
+    yeni_arizali = sorted(arizali - eski_arizali)
 
     gecmis = (yeni_uyarilar[::-1] + eski.get("gecmis", []))[:300]
     cikti = {
@@ -89,6 +136,8 @@ def calistir(semboller, genel=None, simdi=None):
         "semboller": [GENEL_ETIKET] + list(semboller),
         "botlar": [{"no": no, "ad": ad, "aciklama": ac, "genel": no in GENEL_BOTLAR} for no, ad, ac, _ in botlar],
         "sonuclar": sonuclar,
+        "sohbet": sohbetler,
+        "denetim": rapor,
         "gecmis": gecmis,
     }
     CIKTI.parent.mkdir(parents=True, exist_ok=True)
@@ -96,10 +145,17 @@ def calistir(semboller, genel=None, simdi=None):
     HAFIZA.write_text(json.dumps(hafiza, ensure_ascii=False) + "\n", encoding="utf-8")
 
     ok = {"yukari": "🟢", "asagi": "🔴"}
-    telegram([f"{ok.get(u['yon'], '🟡')} {u['sembol']} #{u['no']} {u['ad']}: {u['mesaj']}" for u in yeni_uyarilar])
+    bildirim = [f"{ok.get(u['yon'], '🟡')} {u['sembol']} #{u['no']} {u['ad']}: {u['mesaj']}" for u in yeni_uyarilar]
+    for e, msj in sohbetler.items():
+        if any(u["sembol"] == e for u in yeni_uyarilar):
+            bildirim.append(f"💬 {e}: {msj[-1]['metin']}")
+    for no in yeni_arizali:
+        bildirim.append(f"🛑 Denetçi: #{no} {adlar[no]} ARIZALI — {'; '.join(rapor['botlar'][str(no)]['notlar'][-2:])}")
+    telegram(bildirim)
 
     aktif = sum(1 for s in sonuclar.values() for x in s.values() if x["durum"] == "UYARI")
     print(f"{simdi}: {basarili}/{toplam} bot çalıştı, {aktif} aktif uyarı, {len(yeni_uyarilar)} yeni uyarı")
+    print("Denetçi:", rapor["ozet"])
     for u in yeni_uyarilar:
         print(f"  YENİ  {u['sembol']} #{u['no']} {u['ad']}: {u['mesaj']}")
     return basarili, toplam
