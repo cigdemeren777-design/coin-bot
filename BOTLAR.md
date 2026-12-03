@@ -22,7 +22,7 @@ Her bot **tek bir görev** yapar: piyasayı izler, koşulu oluşursa uyarı veri
 
 ```bash
 python calistir.py                    # gerçek veriyle çalıştır
-python -m unittest discover tests     # internetsiz test (sahte veri)
+python -m unittest discover -b -s tests   # internetsiz test (sahte veri)
 ```
 
 ## Botlar arası sohbet
@@ -53,6 +53,25 @@ Sohbet yapay zekâ kullanmaz, kurallara göre üretilir. Bu yüzden ücretsizdir
 | Gürültü | Çalışmaların %70'inden fazlasında uyarı veren botu "çok gürültülü" sayar. |
 
 Sonuç her bot için **SAĞLAM / ŞÜPHELİ / ARIZALI** olarak verilir. **ARIZALI** botlar o çalışmada sohbetten, konsensüsten ve Telegram bildirimlerinden çıkarılır. Bir bot arızalı duruma düştüğünde Telegram'a ayrıca haber gider.
+
+## AL / SAT / BEKLE kararı ve sinyal karnesi
+
+Her saat, her coin için panelin en üstünde bir karar gösterilir (`botlar/karne.py`):
+
+- Her botun görüşü puanlanır: uyarı veren bot 2 puan, sadece görüş bildiren bot 1 puan. Denetçinin susturduğu botlar sayılmaz.
+- Yükseliş puanı toplamın **%70'i veya fazlasıysa → AL**, **%30'u veya azıysa → SAT**, arada kalırsa ya da toplam 6 puandan azsa **→ BEKLE**.
+
+**Karne:** Her yeni karar (karar değiştiğinde ya da 24 saatte bir) o anki fiyatla kaydedilir. 24 saat sonra fiyata bakılır:
+
+| Karar | Doğru sayılır, eğer 24 saat sonra… |
+|---|---|
+| AL | fiyat yükselmişse |
+| SAT | fiyat düşmüşse |
+| BEKLE | fiyat ±%2'den az oynamışsa |
+
+Panelin **📊 Karne** sekmesi isabet oranını, ortalama getiriyi ve son 30 sinyali gösterir. En az 20 AL/SAT sinyali sonuçlandıktan sonra isabet %50'nin (yazı-tura) altındaysa denetçi #70'i **ŞÜPHELİ** işaretler ve sohbette uyarı verir. Karar değiştiğinde Telegram'a bildirim gider.
+
+> Kararlar test aşamasındadır. Gerçek parayla kullanmadan önce karnenin birkaç hafta boyunca yazı-turadan anlamlı şekilde iyi olduğunu görün.
 
 ## Bot listesi
 

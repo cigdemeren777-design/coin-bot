@@ -236,7 +236,7 @@ CELISKILER = [(3, 4), (5, 6), (21, 22), (31, 32), (55, 56)]
 GEREKTIRIR = [(5, 3), (6, 4)]
 
 
-def denetle(botlar, durumlar, nesneler, genel, sinav_sonuc, hafiza):
+def denetle(botlar, durumlar, nesneler, genel, sinav_sonuc, hafiza, karne_ist=None):
     """
     durumlar: {etiket: {no: durum_str}}, nesneler: {etiket: {no: Sonuc}}
     Dönüş: (rapor dict, arizali set, {etiket: [sohbet notu]})
@@ -303,6 +303,20 @@ def denetle(botlar, durumlar, nesneler, genel, sinav_sonuc, hafiza):
                 isaretle(b, SUPHELI, f"{etiket}: #{a} uyardıysa #{b} de uyarmalıydı")
                 sohbet_notu[etiket].append(f"#{a} uyardı ama #{b} sessiz kaldı — mantıksal tutarsızlık.")
 
+    # 6. Sinyal isabeti: AL/SAT kararları yazı-turadan iyi mi?
+    isabet_notu = None
+    if karne_ist and 70 in seviye:
+        from .karne import DENETIM_EN_AZ
+        t = karne_ist["toplam"]
+        if t["adet"] >= DENETIM_EN_AZ and t["isabet"] < 50:
+            isabet_notu = (f"AL/SAT kararlarının isabeti %{t['isabet']} ({t['adet']} sinyal) — "
+                           f"yazı-turadan kötü, kararlara güvenmeyin")
+            isaretle(70, SUPHELI, isabet_notu)
+        elif t["adet"] >= DENETIM_EN_AZ:
+            notlar[70].append(f"✓ AL/SAT isabeti %{t['isabet']} ({t['adet']} sinyal)")
+        else:
+            notlar[70].append(f"AL/SAT isabeti için veri birikiyor ({t['adet']}/{DENETIM_EN_AZ} sinyal)")
+
     arizali = {no for no, s in seviye.items() if s == ARIZALI}
     sayim = {s: sum(1 for x in seviye.values() if x == s) for s in (SAGLAM, SUPHELI, ARIZALI)}
     gecen = sum(1 for g, _ in sinav_sonuc.values() if g)
@@ -312,6 +326,8 @@ def denetle(botlar, durumlar, nesneler, genel, sinav_sonuc, hafiza):
     for e in sohbet_notu:
         if arizali:
             sohbet_notu[e].insert(0, f"Arızalı bulunan botlar susturuldu: {', '.join('#' + str(n) for n in sorted(arizali))}.")
+        if isabet_notu:
+            sohbet_notu[e].insert(0, "⚠️ " + isabet_notu)
         sohbet_notu[e].insert(0, ozet)
     rapor = {
         "ozet": ozet,

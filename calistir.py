@@ -17,7 +17,7 @@ import traceback
 import urllib.parse
 import urllib.request
 
-from botlar import tum_botlar, GENEL_BOTLAR, denetci, sohbet
+from botlar import tum_botlar, GENEL_BOTLAR, denetci, sohbet, karne
 from botlar.ortak import Genel, VeriYok
 
 KOK = pathlib.Path(__file__).resolve().parent
@@ -66,6 +66,8 @@ def calistir(semboller, genel=None, simdi=None):
     hafiza = oku(HAFIZA, {})
     botlar = tum_botlar()
     adlar = {no: ad for no, ad, _, _ in botlar}
+    zaman_sn = datetime.datetime.fromisoformat(simdi).timestamp()
+    kayitlar = hafiza.setdefault("KARNE", [])
 
     # 1) Denetçi: sınav (canlı veriden bağımsız)
     sinav_sonuc = denetci.sinav(botlar)
@@ -85,11 +87,21 @@ def calistir(semboller, genel=None, simdi=None):
             if nesne:
                 nesneler[etiket][no] = nesne
 
-    # 3) Denetçi: sağlık, bağımsız doğrulama, mantık, gürültü
-    durumlar = {e: {no: d[0] for no, d in x.items()} for e, x in ham.items()}
-    rapor, arizali, denetci_notu = denetci.denetle(botlar, durumlar, nesneler, genel, sinav_sonuc, hafiza)
+    # 3) Karne: vadesi dolan eski AL/SAT/BEKLE kararlarını güncel fiyatla değerlendir
+    fiyatlar = {}
+    for s in semboller:
+        try:
+            fiyatlar[s] = genel.veri(s).fiyat()
+        except VeriYok:
+            pass
+    karne.degerlendir(kayitlar, fiyatlar, zaman_sn)
+    karne_ist = karne.istatistik(kayitlar)
 
-    # 4) Konsensüs botu yalnızca güvenilir botları dinler
+    # 4) Denetçi: sağlık, bağımsız doğrulama, mantık, gürültü, sinyal isabeti
+    durumlar = {e: {no: d[0] for no, d in x.items()} for e, x in ham.items()}
+    rapor, arizali, denetci_notu = denetci.denetle(botlar, durumlar, nesneler, genel, sinav_sonuc, hafiza, karne_ist)
+
+    # 5) Konsensüs botu yalnızca güvenilir botları dinler
     konsensus = next(b for b in botlar if b[0] == KONSENSUS)
     for etiket, sembol, liste in hedefler:
         if etiket == GENEL_ETIKET:
@@ -101,15 +113,23 @@ def calistir(semboller, genel=None, simdi=None):
         if nesne:
             nesneler[etiket][KONSENSUS] = nesne
 
-    # 5) Sohbet
-    sohbetler = {}
+    # 6) Sohbet ve AL/SAT/BEKLE kararı
+    sohbetler, kararlar, karar_degisti = {}, {}, []
     for etiket in ham:
         if etiket == GENEL_ETIKET:
             continue
         sohbetler[etiket] = sohbet.sohbet(nesneler[etiket], nesneler.get(GENEL_ETIKET, {}), adlar,
                                           arizali, denetci_notu.get(etiket, ()), etiket)
+        gecerli = {n: s for n, s in nesneler[etiket].items() if n not in arizali}
+        k, py, pa = karne.karar(gecerli)
+        kararlar[etiket] = {"karar": k, "yukari": py, "asagi": pa, "fiyat": fiyatlar.get(etiket)}
+        if etiket in fiyatlar:
+            onceki = karne.kaydet(kayitlar, etiket, k, fiyatlar[etiket], zaman_sn, simdi)
+            if onceki and onceki != k:
+                karar_degisti.append((etiket, onceki, k))
+    karne_ist = karne.istatistik(kayitlar)
 
-    # 6) Sonuçları yaz, yeni uyarıları bul
+    # 7) Sonuçları yaz, yeni uyarıları bul
     sonuclar, yeni_uyarilar, basarili, toplam = {}, [], 0, 0
     for etiket, d in ham.items():
         sonuclar[etiket] = {}
@@ -137,6 +157,8 @@ def calistir(semboller, genel=None, simdi=None):
         "botlar": [{"no": no, "ad": ad, "aciklama": ac, "genel": no in GENEL_BOTLAR} for no, ad, ac, _ in botlar],
         "sonuclar": sonuclar,
         "sohbet": sohbetler,
+        "kararlar": kararlar,
+        "karne": karne_ist,
         "denetim": rapor,
         "gecmis": gecmis,
     }
@@ -149,6 +171,9 @@ def calistir(semboller, genel=None, simdi=None):
     for e, msj in sohbetler.items():
         if any(u["sembol"] == e for u in yeni_uyarilar):
             bildirim.append(f"💬 {e}: {msj[-1]['metin']}")
+    simge = {"AL": "🟢", "SAT": "🔴", "BEKLE": "⏸️"}
+    for e, eski_k, yeni_k in karar_degisti:
+        bildirim.insert(0, f"{simge[yeni_k]} {e} KARAR: {eski_k} → {yeni_k} (fiyat {fiyatlar[e]:g})")
     for no in yeni_arizali:
         bildirim.append(f"🛑 Denetçi: #{no} {adlar[no]} ARIZALI — {'; '.join(rapor['botlar'][str(no)]['notlar'][-2:])}")
     telegram(bildirim)
@@ -156,6 +181,10 @@ def calistir(semboller, genel=None, simdi=None):
     aktif = sum(1 for s in sonuclar.values() for x in s.values() if x["durum"] == "UYARI")
     print(f"{simdi}: {basarili}/{toplam} bot çalıştı, {aktif} aktif uyarı, {len(yeni_uyarilar)} yeni uyarı")
     print("Denetçi:", rapor["ozet"])
+    print("Kararlar:", ", ".join(f"{e} {x['karar']} ({x['yukari']}/{x['asagi']})" for e, x in kararlar.items()))
+    t = karne_ist["toplam"]
+    print(f"Karne: {t['adet']} değerlendirilmiş AL/SAT, isabet {t['isabet'] if t['isabet'] is not None else '-'}%, "
+          f"{karne_ist['bekleyen']} sinyal 24 saati bekliyor")
     for u in yeni_uyarilar:
         print(f"  YENİ  {u['sembol']} #{u['no']} {u['ad']}: {u['mesaj']}")
     return basarili, toplam

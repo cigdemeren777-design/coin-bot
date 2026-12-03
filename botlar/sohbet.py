@@ -115,10 +115,9 @@ def sohbet(sonuclar, piyasa, adlar, susturulan, denetci_notlari=(), sembol=""):
 
 def ozet(gecerli, piyasa, susturulan, mesajlar):
     """Konsensüs botunun tartışma özeti. Uyarılar 2, sadece görüşler 1 puan sayılır."""
-    puan = {"yukari": 0, "asagi": 0}
-    for s in gecerli.values():
-        if s.gorus:
-            puan[s.gorus] += 2 if s.uyari else 1
+    from .karne import karar
+    k, y, a = karar(gecerli)
+    puan = {"yukari": y, "asagi": a}
     itiraz = sum(1 for m in mesajlar if m["tur"] == "itiraz")
     hacim = next((m for m in mesajlar if m["tur"] == "cevap" and m["no"] == 41), None)
     toplam = puan["yukari"] + puan["asagi"]
@@ -127,14 +126,12 @@ def ozet(gecerli, piyasa, susturulan, mesajlar):
         parcalar.append("Hacim teyidi " + ("var." if "Evet" in hacim["metin"] else "yok."))
     if susturulan:
         parcalar.append(f"Denetçinin güvenilmez bulduğu {len(susturulan)} bot hesaba katılmadı.")
-    if toplam == 0:
-        parcalar.append("Sonuç: botlar belirgin bir yön görmüyor.")
+    if k == "AL":
+        parcalar.append("Sonuç: botların çoğunluğu YÜKSELİŞ görüşünde → KARAR: AL.")
+    elif k == "SAT":
+        parcalar.append("Sonuç: botların çoğunluğu DÜŞÜŞ görüşünde → KARAR: SAT.")
+    elif toplam < 6:
+        parcalar.append("Sonuç: botlar belirgin bir yön görmüyor → KARAR: BEKLE.")
     else:
-        oran = puan["yukari"] / toplam
-        if oran >= 0.7:
-            parcalar.append("Sonuç: botların çoğunluğu YÜKSELİŞ görüşünde.")
-        elif oran <= 0.3:
-            parcalar.append("Sonuç: botların çoğunluğu DÜŞÜŞ görüşünde.")
-        else:
-            parcalar.append("Sonuç: görüşler bölünmüş, net bir uzlaşma yok — temkinli olun.")
+        parcalar.append("Sonuç: görüşler bölünmüş, net bir uzlaşma yok → KARAR: BEKLE.")
     return " ".join(parcalar)
