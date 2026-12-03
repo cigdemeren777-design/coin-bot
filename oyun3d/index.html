@@ -52,6 +52,7 @@
   .tb.vc.off::after { content: ''; position: absolute; left: 4px; right: 4px; top: 50%; height: 3px; background: #e33; transform: rotate(-45deg); border-radius: 2px; }
   .tb.vc.on { border-color: #4c4; box-shadow: 0 0 8px #4c4; }
   .tb.vc.talk { box-shadow: 0 0 14px #6f6; }
+  .tb.on { border-color: #ffd34a; }
   .tb { width: 42px; height: 42px; border-radius: 10px; background: rgba(0,0,0,.55); border: 2px solid #888; font-size: 20px; display: flex; align-items: center; justify-content: center; cursor: pointer; }
 
   .screen { position: fixed; inset: 0; background: rgba(0,0,0,.72); display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 20px; box-sizing: border-box; }
@@ -245,6 +246,7 @@
     <div class="tb vc hidden" id="btnSpk" title="Arkadaşların sesi aç/kapa (B)">🎧</div>
     <div class="tb hidden" id="btnChat" title="Sohbet (T)">💬</div>
     <div class="tb hidden" id="btnGames" title="Oyunlar (O)">🎮</div>
+    <div class="tb" id="btnView" title="Bakış açısı: birinci / üçüncü şahıs (H)">🎥</div>
     <div class="tb" id="btnPause" title="Duraklat (P)">⏸️</div>
   </div>
   <div id="vig"></div>
@@ -2770,7 +2772,7 @@ const input = { left: false, right: false, jx: 0, jy: 0, tBreak: false, tJump: f
 const particles = [];
 
 function showMsg(t) { const m = $('msg'); m.textContent = t; m.style.opacity = 1; msgTime = 3.5; }
-function eyePos() { return { x: player.x, y: player.y + 1.55 + mountEye(), z: player.z }; }
+function eyePos() { if (tpPivot) return { x: tpPivot.x, y: tpPivot.y, z: tpPivot.z }; return { x: player.x, y: player.y + 1.55 + mountEye(), z: player.z }; }
 function lookDir() { const cp = Math.cos(player.pitch); return { x: -Math.sin(player.yaw) * cp, y: Math.sin(player.pitch), z: -Math.cos(player.yaw) * cp }; }
 function daylight() {
   const f = 35;
@@ -3354,6 +3356,7 @@ function eat() {
 const hurtPlayer = n => damage(n);
 function damage(n, silent) {
   if (gameMode === 'creative') return; // yaratıcı modda hasar yok
+  if (arena && player.prot > 0) return; // arenada yeni doğan korunur
   n = Math.max(1, Math.round(n * (player.tools.armor2 ? 0.4 : player.tools.armor1 ? 0.6 : 1)));
   player.hp -= n; hurtTime = 0.3;
   if (!silent) SFX.hurt(); else SFX.hurt();
@@ -4216,12 +4219,81 @@ function updateSky() {
   fpHemi.intensity = 0.35 + 0.65 * dl; fpSun.intensity = 0.35 + 1.5 * dl; fpScene.environmentIntensity = 0.6 + 0.7 * dl;
   fpFlash.intensity = flashT > 0 ? 6 : 0;
 }
+// ---------- Üçüncü şahıs bakış: kamera omzun arkasında, karakterin kendisi görünür ----------
+// Kamera, nişan ışınının tam üstünde durur; böylece ortadaki artı her zaman vurulacak yeri gösterir.
+let tpView = false, tpPivot = null, tpD = 3.6, selfAv = null, selfAvKey = '';
+function toggleView(v = !tpView) {
+  tpView = v; if (tpView) setScope(false);
+  const b = $('btnView'); if (b) { b.textContent = tpView ? '👁️' : '🎥'; b.classList.toggle('on', tpView); }
+  settings.tp = tpView; try { localStorage.setItem('ayarlar', JSON.stringify(settings)); } catch (e) {}
+  if (player && state === 'play') showMsg(tpView ? '🎥 Üçüncü şahıs bakış: karakterini arkadan görüyorsun (geri dönmek için 👁️)' : '👁️ Birinci şahıs bakış');
+}
+function tpCamera(p) {
+  if (!tpView || scoped || state === 'menu') { tpPivot = null; tpD = 3.6; return; }
+  const d = lookDir(), rx = Math.cos(p.yaw), rz = -Math.sin(p.yaw), F = Math.floor;
+  const hx = p.x, hy = p.y + 1.55 + mountEye(), hz = p.z;
+  let sh = 0.55, up = 0.3;
+  if (solidAt(F(hx + rx * sh), F(hy + up), F(hz + rz * sh))) { sh = 0; up = 0; }
+  const pv = { x: hx + rx * sh, y: hy + up, z: hz + rz * sh }, MAX = mount ? 5 : 3.6;
+  let D = MAX;
+  for (let t = 0.2; t <= MAX; t += 0.1) if (solidAt(F(pv.x - d.x * t), F(pv.y - d.y * t), F(pv.z - d.z * t))) { D = Math.max(0.25, t - 0.35); break; }
+  tpD = D < tpD ? D : tpD + (D - tpD) * 0.12;
+  camera.position.set(pv.x - d.x * tpD, pv.y - d.y * tpD, pv.z - d.z * tpD);
+  tpPivot = pv;
+}
+function selfAvItem(a, hw) { // eldeki eşya karakterin elinde de görünsün
+  if (a.item) { a.item.parent && a.item.parent.remove(a.item); a.item = null; }
+  a.itemKey = String(hw); a.gunHeld = false;
+  if (GUNS[hw] || hw === 'gun') {
+    const src = gunModels[hw] || gunModel, m = src.clone(true);
+    m.traverse(o => { if (o.userData && o.userData.flash) o.userData.flash.visible = false; if (o.isMesh) { o.castShadow = true; o.frustumCulled = false; } });
+    if (m.userData.flash) m.userData.flash.visible = false;
+    m.rotation.set(0, Math.PI, 0); m.scale.setScalar(hw === 'gun' || hw === 'deagle' ? 1.1 : 1.25); m.position.set(0, 0, 0.35);
+    const aim = new THREE.Group(); aim.position.set(-0.2, 1.3, 0.12); /* modelin -x tarafı oyuncunun sağ eli */ aim.add(m); a.body.add(aim); a.item = aim; a.gunHeld = true; return;
+  }
+  let mesh = null;
+  if (typeof hw === 'number' && hw > 0 && BL[hw]) mesh = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.22, 0.22), new THREE.MeshLambertMaterial({ color: BL[hw].color }));
+  else if (typeof hw === 'string' && /sword|pick|axe|shovel|hoe/.test(hw)) {
+    const c = /diamond/.test(hw) ? 0x6ee8ee : /iron/.test(hw) ? 0xd6d8dc : /stone/.test(hw) ? 0x8a8a8a : 0xa07a48;
+    mesh = new THREE.Group(); const blade = new THREE.Mesh(new THREE.BoxGeometry(0.06, /sword/.test(hw) ? 0.62 : 0.5, 0.06), new THREE.MeshLambertMaterial({ color: 0x6a4a2a }));
+    const head = new THREE.Mesh(new THREE.BoxGeometry(/sword/.test(hw) ? 0.08 : 0.3, /sword/.test(hw) ? 0.5 : 0.1, 0.07), new THREE.MeshLambertMaterial({ color: c }));
+    head.position.y = /sword/.test(hw) ? 0.45 : 0.22; mesh.add(blade, head); mesh.rotation.x = Math.PI / 2;
+  } else if (hw === 'bow') { mesh = new THREE.Mesh(new THREE.TorusGeometry(0.28, 0.025, 4, 10, Math.PI), new THREE.MeshLambertMaterial({ color: 0x8a5a2a })); mesh.rotation.z = Math.PI / 2; }
+  if (!mesh) return;
+  mesh.position.set(0, -0.68, 0.08); a.armL.add(mesh); a.item = mesh;
+}
+function selfAvatarTick(dt) {
+  const show = !!(tpPivot && player && state !== 'menu');
+  if (show) { const key = JSON.stringify(profile.look);
+    if (!selfAv || selfAvKey !== key) {
+      if (selfAv) scene.remove(selfAv);
+      const { body, a } = avatarBody(profile.look); body.rotation.y = Math.PI; a.body = body; a.mirror = true;
+      body.traverse(o => { if (o.isMesh) o.castShadow = true; });
+      selfAv = new THREE.Group(); selfAv.add(body); selfAv.userData = a; scene.add(selfAv); selfAvKey = key;
+    } }
+  if (!selfAv) return; selfAv.visible = show; if (!show) return;
+  const p = player, g = selfAv, a = g.userData, hw = HOTBAR[selected];
+  if (a.itemKey !== String(hw)) selfAvItem(a, hw);
+  g.position.set(p.x, p.y, p.z); g.rotation.y = p.yaw;
+  a.body.position.y = mount ? MOUNTS[mount.type].seat : 0;
+  a.head.rotation.x = -clamp(p.pitch, -0.9, 0.9);
+  const v = Math.hypot(p.mvx || 0, p.mvz || 0);
+  a.walk = (a.walk || 0) + dt * Math.min(v, 7) * 2.2;
+  const sw = p.onGround || p.inWater ? Math.sin(a.walk) * Math.min(1, v / 3) * 0.7 : 0.25;
+  if (mount) { a.legL.rotation.x = a.legR.rotation.x = -1.4; } else { a.legL.rotation.x = sw; a.legR.rotation.x = -sw; }
+  const s = swing > 0 ? Math.sin((swing / 0.25) * Math.PI) : 0;
+  if (a.gunHeld || hw === 'bow') {
+    const k = -Math.PI / 2 - p.pitch; a.armL.rotation.set(k - recoil * 0.15, 0, 0.05); a.armR.rotation.set(k + 0.05, 0, -0.6);
+    if (a.item && a.gunHeld) { a.item.rotation.x = -p.pitch - recoil * 0.12; const u = a.item.children[0].userData; if (u && u.flash) u.flash.visible = flashT > 0; }
+  } else { a.armL.rotation.set(-sw - s * 1.6, 0, 0); a.armR.rotation.set(sw, 0, 0); }
+}
 function updateCamera() {
   const p = player;
   // yürürken hafif kafa sallanması
   const bob = p.bob || 0, bamp = Math.min(1, Math.hypot(p.mvx || 0, p.mvz || 0) / 4) * (p.onGround ? 1 : 0);
   camera.position.set(p.x + Math.cos(p.yaw) * Math.sin(bob) * 0.03 * bamp, p.y + 1.55 + mountEye() + Math.abs(Math.cos(bob)) * 0.06 * bamp - 0.03 * bamp, p.z - Math.sin(p.yaw) * Math.sin(bob) * 0.03 * bamp);
   camera.rotation.y = p.yaw; camera.rotation.x = p.pitch; camera.rotation.z = Math.sin(bob) * 0.006 * bamp;
+  tpCamera(p);
   if (shakeT > 0) { const k = shakeT * 0.12; camera.position.x += rand(-k, k); camera.position.y += rand(-k, k); camera.rotation.z += rand(-k, k) * 0.5; }
   // koşarken görüş açısı genişler
   const fov = scoped ? 75 / curZoom : p.sprinting ? 82 : 75;
@@ -4229,7 +4301,7 @@ function updateCamera() {
   updateListener(camera.position, lookDir());
   // kol sallanması
   const s = swing > 0 ? Math.sin((swing / 0.25) * Math.PI) : 0;
-  held.visible = !photo;
+  held.visible = !photo && !tpPivot;
   const wpn = typeof HOTBAR[selected] === 'string';
   const hw = HOTBAR[selected], ranged = isGun(hw) || hw === 'bow', rifle = GUNS[hw] && hw !== 'deagle';
   if (scoped) held.visible = false;
@@ -4620,7 +4692,7 @@ function srvRestoreInv() { // sunucuya misafir olarak girince eşyaların geri g
 
 function hostWelcome(c, rs) {
   const init = { t: 'init', v: 3, seed, mode: gameMode, clock, day, diff: diffList(), chests: [...chests], x: player.x, y: player.y, z: player.z, rs: rs ? 1 : 0, ep: net.server ? Object.assign(epGet(net.server), { w: worldEp }) : undefined };
-  if (arena) { if (c) arenaAssign(c.peer); init.ar = { n: arena.n, map: arena.map, R: arena.R, x: arena.x, y: arena.y, z: arena.z, kills: arena.kills, nm: arena.nm, team: arena.team, tm: arena.tm, ts: arena.ts }; if (arena.team) setTimeout(() => netSend({ t: 'ascore', k: arena.kills, nm: arena.nm, tm: arena.tm, ts: arena.ts }), 300); }
+  if (arena) { if (c) arenaAssign(c.peer); init.ar = { seed: arena.seed, n: arena.n, map: arena.map, R: arena.R, x: arena.x, y: arena.y, z: arena.z, kills: arena.kills, nm: arena.nm, team: arena.team, tm: arena.tm, ts: arena.ts }; if (arena.team) setTimeout(() => netSend({ t: 'ascore', k: arena.kills, nm: arena.nm, tm: arena.tm, ts: arena.ts }), 300); }
   if (c) { try { c.send(init); } catch (e) {} } else netSend(init);
   sendEnts();
   if (c) showMsg(`👥 Yeni oyuncu katıldı! (${net.links.size + 1} kişi)`);
@@ -4668,7 +4740,7 @@ function startGuest(m) {
   const srv = net.server;
   newGame({ v: 3, seed: m.seed, mode: m.mode, diff: m.diff || [], chests: m.chests, clock: m.clock, day: m.day, inv: {}, p: { x: m.x, y: m.y + 0.1, z: m.z } });
   if (srv) { net.server = srv; saveSlot = srvKey(srv); hide('servers'); hide('menu'); srvBusy = false; }
-  if (m.ar && ARENA_MAPS[m.ar.map]) { const a = m.ar; arena = { n: a.n | 0, map: a.map, R: a.R | 0, x: a.x | 0, y: a.y | 0, z: a.z | 0, kills: a.kills || {}, nm: a.nm || {}, team: !!a.team, tm: a.tm || {}, ts: a.ts || { r: 0, b: 0 } }; loadAround(arena.x, arena.z, Math.ceil(arena.R / 16) + 2); arenaTp(); arenaKit(); arenaHud(); showMsg(`⚔️ ${ARENA_MAPS[a.map].name} arenasına katıldın! ${arena.team ? `Takımın: ${TEAM_NM[myTeam()] || '?'} · ${ARENA_TEAM_WIN} puan alan takım kazanır!` : `${ARENA_WIN} öldüren kazanır!`}`); SFX.morning(); lockPointer(); return; }
+  if (m.ar && ARENA_MAPS[m.ar.map]) { const a = m.ar; arena = { seed: a.seed | 0, n: a.n | 0, map: a.map, R: a.R | 0, x: a.x | 0, y: a.y | 0, z: a.z | 0, kills: a.kills || {}, nm: a.nm || {}, team: !!a.team, tm: a.tm || {}, ts: a.ts || { r: 0, b: 0 } }; loadAround(arena.x, arena.z, Math.ceil(arena.R / 16) + 2); arenaTp(); arenaKit(); arenaHud(); showMsg(`⚔️ ${ARENA_MAPS[a.map].name} arenasına katıldın! ${arena.team ? `Takımın: ${TEAM_NM[myTeam()] || '?'} · ${ARENA_TEAM_WIN} puan alan takım kazanır!` : `${ARENA_WIN} öldüren kazanır!`}`); SFX.morning(); lockPointer(); return; }
   if (net.server) { srvRestoreInv(); showMsg(`🌍 Sunucu ${net.server}'e katıldın! (${net.mates.size + 1} kişi)`); } else showMsg('🤝 Arkadaşının dünyasına katıldın!'); SFX.morning();
   lockPointer();
 }
@@ -5123,6 +5195,7 @@ $('invShare').onclick = () => {
   if (navigator.share) navigator.share({ title: 'Hayatta Kal 3D', text: 'Benimle Hayatta Kal 3D oyna! 🌲⛏️', url }).catch(() => {});
   else copyInvite();
 };
+tapBtn('btnView', () => toggleView());
 tapBtn('btnPause', () => { if (document.pointerLockElement) document.exitPointerLock(); pauseGame(); });
 
 addEventListener('keydown', e => {
@@ -5133,6 +5206,7 @@ addEventListener('keydown', e => {
   keys[k] = true;
   if (k === ' ' || k.startsWith('arrow')) e.preventDefault();
   if (k === 'm') { toggleMute(); return; }
+  if (k === 'h' || k === 'f5') { e.preventDefault(); toggleView(); return; }
   if (k === 'v' && netOn()) { toggleMic(); return; }
   if (k === 'b' && netOn()) { toggleSpk(); return; }
   if (state === 'menu' && k === 'enter') { initAudio(); if (JOIN_CODE) { joinGame(JOIN_CODE); return; } hasSave() ? continueGame() : newGame(); lockPointer(); return; }
@@ -5346,6 +5420,7 @@ var GFX = { dusuk: { pr: 0.75, view: 72, fog: [40, 70] }, orta: { pr: 1.5, view:
 var settings = Object.assign({ sens: 1, btn: 1, left: false, gfx: 'orta', music: 0.5, sfx: 1, map: true },
   (() => { try { return JSON.parse(localStorage.getItem('ayarlar')) || {}; } catch (e) { return {}; } })());
 window.settings = settings;
+if (settings.tp) setTimeout(() => toggleView(true), 0);
 let PR_MIN = 0.6;
 function prLimits() { // [en yüksek, en düşük] piksel oranı
   const d = window.devicePixelRatio || 1, r = (settings.fx && settings.fx.res) || 'net', g = GFX[settings.gfx].pr;
@@ -5364,7 +5439,7 @@ function applySettings() {
 const LAY = [
   ['bars', '❤️ Can / Tokluk'], ['day', '☀️ Gün bilgisi'], ['mmap', '🗺️ Mini harita'], ['hotbar', '🎒 Kutucuklar'], ['slotname', '🏷️ Eşya adı'],
   ['msg', '💬 Mesajlar'], ['chatlog', '📝 Sohbet yazıları'], ['btnCraft', '🛠️ Üretim'], ['btnBag', '🎒 Çanta'], ['btnEat', '🍖 Ye'], ['btnSound', '🔊 Ses'],
-  ['btnInvite', '👥 Davet'], ['btnMic', '🎤 Mikrofon'], ['btnSpk', '🎧 Hoparlör'], ['btnChat', '💬 Sohbet'], ['btnGames', '🎮 Oyunlar'], ['btnPause', '⏸️ Duraklat'],
+  ['btnInvite', '👥 Davet'], ['btnMic', '🎤 Mikrofon'], ['btnSpk', '🎧 Hoparlör'], ['btnChat', '💬 Sohbet'], ['btnGames', '🎮 Oyunlar'], ['btnView', '🎥 Bakış açısı'], ['btnPause', '⏸️ Duraklat'],
   ['cmdBtn', '📜 Emret'], ['mountBtn', '⬇️ İn'], ['arbar', '⚔️ Arena skoru'], ['mgbar', '🏁 Oyun çubuğu'], ['bossbar', '👑 Boss canı'], ['ubar', '👷 İnşaat çubuğu'],
   ['joy', '🕹️ Joystick', 1], ['bBreak', '⛏️ Kır / Vur', 1], ['bPlace', '🧱 Koy', 1], ['bJump', '⬆️ Zıpla', 1], ['bDown', '⬇️ Alçal', 1], ['bReload', '🔄 Şarjör değiştir', 1], ['bAtt', '🔧 Silah eklentisi', 1],
 ];
@@ -6247,70 +6322,205 @@ function renderGames() {
 //  SAVAŞ ARENASI: 1-6 kişilik, harita seçmeli PvP modu
 // =====================================================
 const ARENA_MAPS = {
-  kale: { name: '🏰 Taş Kale', desc: 'Taş tuğla duvarlar, sütunlar, köşe kuleleri', floor: B.STONEBRICK, edge: B.MOSSY, wall: B.STONEBRICK, cover: B.STONE, top: B.LANTERN },
-  orman: { name: '🌳 Orman', desc: 'Çimen zemin, ağaçlar ve kütüklerin arkasına saklan', floor: B.GRASS, edge: B.PATH, wall: B.LOG, cover: 'tree', top: B.LANTERN },
-  buz: { name: '❄️ Buz Sarayı', desc: 'Kaygan buz zemin, kar duvarlar, buz sütunlar', floor: B.ICE, edge: B.SNOW, wall: B.SNOW, cover: B.ICE, top: B.LANTERN },
-  col: { name: '🏜️ Çöl Tapınağı', desc: 'Kumtaşı duvarlar, altın süslemeler, kaktüs engeller', floor: B.SAND, edge: B.SANDSTONE, wall: B.SANDSTONE, cover: B.SANDSTONE, top: B.GOLD },
-  gece: { name: '🌑 Gölge Kalesi', desc: 'Obsidyen zemin, mor yün, karanlık ve fenerler', floor: B.OBSIDIAN, edge: B.W_PURPLE, wall: B.OBSIDIAN, cover: B.W_PURPLE, top: B.LANTERN },
-  sehir: { name: '🏙️ Şehir Savaşı', desc: 'BÜYÜK · binalar, sokaklar, çatılara çık', floor: B.STONE, edge: B.W_YELLOW, wall: B.BRICK, cover: 'build', top: B.LANTERN, sc: 1.8 },
-  volkan: { name: '🌋 Volkan Krateri', desc: 'BÜYÜK · kızgın kaya, tepeler ve yarıklar', floor: B.ROCK, edge: B.W_ORANGE, wall: B.OBSIDIAN, cover: 'hill', top: B.W_RED, sc: 1.8 },
-  kanyon: { name: '🏜️ Büyük Kanyon', desc: 'DEV · kumtaşı kayalıklar ve uzun koridorlar', floor: B.SAND, edge: B.SANDSTONE, wall: B.SANDSTONE, cover: 'hill', top: B.GOLD, sc: 2.2 },
-  koloseum: { name: '🏛️ Dev Kolezyum', desc: 'DEV · mermer sütunlar, basamaklı tribünler', floor: B.SAND, edge: B.MARBLE, wall: B.MARBLE, cover: B.MARBLE, top: B.GOLD, sc: 2.2, tall: 1 },
+  kale: { name: '🏰 Taş Kale', desc: 'Surlar, 4 köşe kulesi, ortada basamaklı burç ve köprüler', floor: B.STONEBRICK, floor2: B.STONE, edge: B.MOSSY, wall: B.STONEBRICK, deck: B.PLANKS, cover: 'ruin', top: B.LANTERN },
+  orman: { name: '🌳 Orman', desc: 'Sık ağaçlar, ağaç evleri, çalılar ve devrik kütükler', floor: B.GRASS, floor2: B.GRASS, edge: B.PATH, wall: B.LOG, deck: B.PLANKS, cover: 'tree', top: B.LANTERN },
+  buz: { name: '❄️ Buz Sarayı', desc: 'Kaygan buz, dev buz sarkıtları, kar tepeleri', floor: B.ICE, floor2: B.SNOW, edge: B.SNOW, wall: B.SNOW, deck: B.ICE, cover: 'ice', top: B.LANTERN },
+  col: { name: '🏜️ Çöl Tapınağı', desc: 'Küçük piramitler, altın uçlu sütunlar, kaktüsler', floor: B.SAND, floor2: B.SANDSTONE, edge: B.SANDSTONE, wall: B.SANDSTONE, deck: B.SANDSTONE, cover: 'pyramid', top: B.GOLD },
+  gece: { name: '🌑 Gölge Kalesi', desc: 'Karanlık labirent, obsidyen kuleler, mor fenerler', floor: B.OBSIDIAN, floor2: B.W_BLACK, edge: B.W_PURPLE, wall: B.OBSIDIAN, deck: B.DARKWOOD, cover: 'maze', top: B.LANTERN },
+  sehir: { name: '🏙️ Şehir Savaşı', desc: 'BÜYÜK · binalar, sokaklar, çatılara çık', floor: B.STONE, floor2: B.STONE, edge: B.W_YELLOW, wall: B.BRICK, deck: B.STONEBRICK, cover: 'build', top: B.LANTERN, sc: 1.4 },
+  volkan: { name: '🌋 Volkan Krateri', desc: 'BÜYÜK · lav gölleri (yakar!), tepeler ve kuleler', floor: B.ROCK, floor2: B.STONE, edge: B.OBSIDIAN, wall: B.OBSIDIAN, deck: B.DARKWOOD, cover: 'hill', top: B.W_RED, haz: B.W_ORANGE, sc: 1.4 },
+  kanyon: { name: '🏜️ Büyük Kanyon', desc: 'DEV · ortadan geçen uçurum, köprüler, kayalıklar', floor: B.SAND, floor2: B.SANDSTONE, edge: B.SANDSTONE, wall: B.SANDSTONE, deck: B.PLANKS, cover: 'hill', top: B.GOLD, chasm: 1, sc: 1.7 },
+  koloseum: { name: '🏛️ Dev Kolezyum', desc: 'DEV · mermer sütunlar, basamaklı tribünler', floor: B.SAND, floor2: B.SANDSTONE, edge: B.MARBLE, wall: B.MARBLE, deck: B.MARBLE, cover: 'ruin', top: B.GOLD, sc: 1.7, tall: 1 },
 };
 let arena = null, arPick = { n: 2, map: 'kale', team: false };
 const ARENA_WIN = 10, ARENA_TEAM_WIN = 15, TEAM_NM = { r: '🔴 Kırmızı', b: '🔵 Mavi' };
+const ARENA_PAD = B.W_GREEN, ARENA_DASH = B.W_CYAN; // arenada: yeşil yün = süper zıplama, turkuaz = ileri fırlatma
 const myTeam = () => arena && arena.team ? arena.tm[myNetId()] : null;
 function arenaAssign(id) { if (!arena.team || arena.tm[id]) return; let r = 0, b = 0; for (const k in arena.tm) arena.tm[k] === 'r' ? r++ : b++; arena.tm[id] = r <= b ? 'r' : 'b'; }
-function arenaSize(n, map) { return Math.round((10 + Math.max(1, Math.min(6, n)) * 4) * (ARENA_MAPS[map]?.sc || 1)); }
-function arenaSpawns(a) { const l = []; for (let i = 0; i < 6; i++) { const t = i / 6 * Math.PI * 2; l.push([a.x + Math.cos(t) * (a.R - 3) + 0.5, a.y + 1, a.z + Math.sin(t) * (a.R - 3) + 0.5]); } return l; }
+function arenaSize(n, map) { return Math.min(80, Math.round((24 + Math.max(1, Math.min(6, n)) * 5) * (ARENA_MAPS[map]?.sc || 1))); }
+function arenaSpawns(a) { const l = [], r = a.R - 9; for (let i = 0; i < 6; i++) { const t = (i / 6 + 1 / 12) * Math.PI * 2; l.push([a.x + Math.round(Math.cos(t) * r) + 0.5, a.y + 1, a.z + Math.round(Math.sin(t) * r) + 0.5]); } return l; }
 function buildArena(a) {
-  const M = ARENA_MAPS[a.map], R = a.R, y = a.y, rng = mulberry32(a.seed || 7);
+  const M = ARENA_MAPS[a.map], R = a.R, rng = mulberry32(a.seed || 7), WH = 7, DK = 5, TH = 12, tall = !!M.tall;
+  const S = (dx, h, dz, id) => setBlock(a.x + dx, a.y + h, a.z + dz, id), Gt = (dx, h, dz) => get(a.x + dx, a.y + h, a.z + dz);
+  const box = (x0, h0, z0, x1, h1, z1, id) => { for (let x = Math.min(x0, x1); x <= Math.max(x0, x1); x++) for (let h = Math.min(h0, h1); h <= Math.max(h0, h1); h++) for (let z = Math.min(z0, z1); z <= Math.max(z0, z1); z++) S(x, h, z, id); };
+  const ri = (lo, hi) => lo + Math.floor(rng() * (hi - lo + 1)), pick = l => l[Math.floor(rng() * l.length)];
+  const spawns = arenaSpawns(a).map(([x, , z]) => [Math.floor(x) - a.x, Math.floor(z) - a.z]);
+  // 1) zemin (dama desenli), eski blokları temizle, dış sur ve mazgallar
   for (let dx = -R; dx <= R; dx++) for (let dz = -R; dz <= R; dz++) {
-    const x = a.x + dx, z = a.z + dz, e = Math.max(Math.abs(dx), Math.abs(dz));
-    setBlock(x, y, z, e >= R - 1 || (dx === 0 || dz === 0) && e % 4 === 0 ? M.edge : M.floor);
-    setBlock(x, y - 1, z, B.STONE);
-    if (e === R) { for (let h = 1; h <= 4; h++) setBlock(x, y + h, z, M.wall); if ((dx + dz) % 4 === 0) setBlock(x, y + 5, z, M.wall); }
-    else for (let h = 1; h <= 6; h++) if (get(x, y + h, z)) setBlock(x, y + h, z, B.AIR);
+    const e = Math.max(Math.abs(dx), Math.abs(dz)), tile = ((dx >> 2) + (dz >> 2)) & 1 ? M.floor2 : M.floor;
+    S(dx, 0, dz, e >= R - 1 || ((dx === 0 || dz === 0) && e % 4 === 0) ? M.edge : tile); S(dx, -1, dz, B.STONE);
+    if (e === R) { for (let h = 1; h <= WH; h++) S(dx, h, dz, M.wall); if ((dx + dz) % 2 === 0) S(dx, WH + 1, dz, (dx + dz) % 8 === 0 ? M.top : M.wall); }
+    else for (let h = 1; h <= 16; h++) if (Gt(dx, h, dz)) S(dx, h, dz, B.AIR);
   }
-  // köşe kuleleri ve fenerler
+  // 2) uçurum (kanyon) ve lav gölleri (volkan)
+  if (M.chasm) for (let dx = -R + 3; dx <= R - 3; dx++) if (Math.abs(dx) > 9 && Math.abs(Math.abs(dx) - Math.round(R / 2)) > 1) for (let dz = -3; dz <= 3; dz++) { S(dx, 0, dz, B.AIR); S(dx, -1, dz, B.AIR); if (Math.abs(dz) === 3) S(dx, 0, dz, B.AIR); }
+  if (M.chasm) for (let dx = -R + 3; dx <= R - 3; dx++) for (const dz of [-4, 4]) if (Math.abs(dx) > 9 && Gt(dx, 0, dz)) S(dx, 0, dz, M.edge);
+  if (M.haz) for (let k = 0, n = 4 + Math.round(R / 7); k < n; k++) {
+    const cx = ri(-R + 10, R - 10), cz = ri(-R + 10, R - 10), r = 2 + rng() * 2.5; if (Math.max(Math.abs(cx), Math.abs(cz)) < 13) continue;
+    for (let ox = -5; ox <= 5; ox++) for (let oz = -5; oz <= 5; oz++) { const d = Math.hypot(ox, oz); if (d < r) S(cx + ox, 0, cz + oz, rng() < 0.15 ? B.W_RED : M.haz); else if (d < r + 1) S(cx + ox, 0, cz + oz, B.OBSIDIAN); }
+  }
+  const free = (dx, dz, rad) => { // siper koymaya uygun yer mi?
+    if (Math.max(Math.abs(dx), Math.abs(dz)) > R - 9 - rad || Math.max(Math.abs(dx), Math.abs(dz)) < 11 + rad) return false;
+    for (const [sx, sz] of spawns) if (Math.hypot(sx - dx, sz - dz) < 4 + rad) return false;
+    for (let ox = -rad; ox <= rad; ox++) for (let oz = -rad; oz <= rad; oz++) { const f = Gt(dx + ox, 0, dz + oz); if (!f || f === M.haz || f === B.W_RED || f === ARENA_PAD || f === ARENA_DASH) return false; }
+    return true;
+  };
+  // 3) siperler: haritaya göre
+  const nCov = Math.round(R * R / (M.cover === 'build' ? 130 : M.cover === 'maze' ? 26 : 34));
+  for (let k = 0; k < nCov; k++) {
+    const dx = ri(-R + 9, R - 9), dz = ri(-R + 9, R - 9), c = M.cover, nearBridge = Math.abs(dx) <= 3 || Math.abs(dz) <= 3;
+    if (c === 'build') { const w = ri(2, 4), d = ri(2, 4), h = nearBridge ? 4 : ri(5, 10); if (!free(dx, dz, Math.max(w, d) + 1)) continue;
+      const col = pick([B.BRICK, B.STONEBRICK, B.W_WHITE, B.W_BLUE, B.MARBLE, B.SANDSTONE]);
+      for (let ox = -w; ox <= w; ox++) for (let oz = -d; oz <= d; oz++) for (let t = 1; t <= h; t++) { const sh = Math.abs(ox) === w || Math.abs(oz) === d; if (sh || t === h || (t % 4 === 0 && t < h)) S(dx + ox, t, dz + oz, sh && t % 4 === 2 && (ox + oz) % 2 ? B.GLASS : (t % 4 === 0 && !sh ? B.PLANKS : col)); }
+      for (const [ox, oz] of [[0, -d], [w, 0], [0, d], [-w, 0]]) { S(dx + ox, 1, dz + oz, B.AIR); S(dx + ox, 2, dz + oz, B.AIR); }
+      for (let t = 1; t <= h; t++) S(dx - w - 1, t, dz - d + t - 1 > dz + d ? dz + d : dz - d + t - 1, B.PLANKS); // dış merdiven: çatıya çık
+      if (h > 5) for (let ox = -w; ox <= w; ox += 2) S(dx + ox, h + 1, dz - d, col); // çatı korkuluğu
+      S(dx + w + 1, 1, dz + d + 1, B.STONE); S(dx + w + 1, 2, dz + d + 1, B.STONE); S(dx + w + 1, 3, dz + d + 1, B.LANTERN); // sokak lambası
+      continue; }
+    if (c === 'hill') { const rr = 2 + rng() * 3.5, hh = nearBridge ? 3 : 2 + rng() * 5; if (!free(dx, dz, Math.ceil(rr))) continue;
+      for (let ox = -6; ox <= 6; ox++) for (let oz = -6; oz <= 6; oz++) { const hgt = Math.round(hh * (1 - Math.hypot(ox, oz) / rr)); for (let t = 1; t <= hgt; t++) S(dx + ox, t, dz + oz, t === hgt ? M.edge : M.wall === B.OBSIDIAN ? B.ROCK : M.wall); }
+      if (M.haz && rng() < 0.3) { const h = ri(6, 9); for (let t = 1; t <= h; t++) S(dx, t, dz, B.OBSIDIAN); S(dx, h + 1, dz, M.top); }
+      continue; }
+    if (!free(dx, dz, 2)) continue;
+    if (c === 'tree') {
+      const r = rng();
+      if (r < 0.15) { const along = rng() < 0.5; for (let i = -2; i <= 2; i++) S(dx + (along ? i : 0), 1, dz + (along ? 0 : i), B.LOG); continue; } // devrik kütük
+      if (r < 0.3) { for (const [ox, oz] of [[0, 0], [1, 0], [0, 1], [-1, 0]]) S(dx + ox, 1, dz + oz, B.BUSH); continue; }
+      const h = ri(4, 6); for (let t = 1; t <= h; t++) S(dx, t, dz, B.LOG);
+      for (let ox = -2; ox <= 2; ox++) for (let oz = -2; oz <= 2; oz++) for (let oy = 0; oy <= 2; oy++) if (Math.abs(ox) + Math.abs(oz) + oy < 4 && !Gt(dx + ox, h + oy, dz + oz)) S(dx + ox, h + oy, dz + oz, B.LEAVES);
+      if (r > 0.85 && !nearBridge) { box(dx - 2, h - 1, dz - 2, dx + 2, h - 1, dz + 2, B.PLANKS); S(dx, h - 1, dz, B.LOG); for (let t = 1; t <= h - 2; t++) S(dx + 3, t, dz - 3 + t, B.PLANKS); } // ağaç evi ve merdiveni
+      continue; }
+    if (c === 'ice') {
+      if (rng() < 0.5) { const h = nearBridge ? 4 : ri(5, 9); for (let t = 1; t <= h; t++) { const w = t < h * 0.35 ? 1 : 0; for (let ox = -w; ox <= w; ox++) for (let oz = -w; oz <= w; oz++) if (!(w && ox && oz)) S(dx + ox, t, dz + oz, B.ICE); } }
+      else for (let ox = -3; ox <= 3; ox++) for (let oz = -3; oz <= 3; oz++) { const hgt = Math.round(2.4 * (1 - Math.hypot(ox, oz) / 3.2)); for (let t = 1; t <= hgt; t++) S(dx + ox, t, dz + oz, B.SNOW); }
+      continue; }
+    if (c === 'pyramid') {
+      const r = rng();
+      if (r < 0.35) { const s = ri(2, 3); for (let t = 0; t <= s; t++) box(dx - s + t, t + 1, dz - s + t, dx + s - t, t + 1, dz + s - t, B.SANDSTONE); S(dx, s + 2, dz, B.GOLD); }
+      else if (r < 0.65) { const h = nearBridge ? 3 : ri(3, 5); for (let t = 1; t <= h; t++) S(dx, t, dz, B.SANDSTONE); S(dx, h + 1, dz, B.GOLD); }
+      else if (r < 0.85) { S(dx, 1, dz, B.CACTUS); S(dx, 2, dz, B.CACTUS); if (rng() < 0.5) S(dx, 3, dz, B.CACTUS); }
+      else { const along = rng() < 0.5; for (let i = -2; i <= 2; i++) for (let t = 1; t <= 2; t++) S(dx + (along ? i : 0), t, dz + (along ? 0 : i), B.SANDSTONE); }
+      continue; }
+    if (c === 'maze') {
+      const along = rng() < 0.5, L = ri(2, 4); for (let i = -L; i <= L; i++) for (let t = 1; t <= 3; t++) S(dx + (along ? i : 0), t, dz + (along ? 0 : i), (i + t) % 5 === 0 ? B.W_PURPLE : M.wall);
+      if (rng() < 0.4) S(dx, 4, dz, B.LANTERN);
+      continue; }
+    // ruin: harabe duvarı, sütun, sandık yığını, mazgallı küçük siper
+    const r = rng(), cb = tall ? B.MARBLE : B.STONE;
+    if (r < 0.3) { const along = rng() < 0.5; for (let i = -2; i <= 2; i++) for (let t = 1; t <= 3; t++) if (!(t === 2 && i === 0)) S(dx + (along ? i : 0), t, dz + (along ? 0 : i), t === 3 && Math.abs(i) === 2 ? B.AIR : M.wall); } // ortada nişan deliği
+    else if (r < 0.55) { const h = nearBridge ? 4 : ri(4, 7); for (let t = 1; t <= h; t++) S(dx, t, dz, cb); S(dx, h + 1, dz, M.top); }
+    else if (r < 0.8) { box(dx, 1, dz, dx + 1, 1, dz + 1, B.BARREL); S(dx, 2, dz, B.BARREL); if (rng() < 0.5) S(dx + 1, 2, dz + 1, B.PLANKS); }
+    else { for (let ox = -2; ox <= 2; ox++) for (let oz = -2; oz <= 2; oz++) if ((Math.abs(ox) === 2 || Math.abs(oz) === 2) && !(oz === 2 && Math.abs(ox) < 2)) { S(dx + ox, 1, dz + oz, M.wall); if ((ox + oz) % 2) S(dx + ox, 2, dz + oz, M.wall); } }
+  }
+  // 4) iç sur yürüyüş yolu (rampa) veya kolezyum tribünleri
+  for (let dx = -R + 1; dx < R; dx++) for (let dz = -R + 1; dz < R; dz++) {
+    const e = Math.max(Math.abs(dx), Math.abs(dz));
+    if (tall) { if (e >= R - 6) { const h = e - (R - 7); for (let t = 1; t <= h; t++) S(dx, t, dz, t === h ? (e % 2 ? M.wall : M.edge) : M.wall); } continue; }
+    if (e >= R - 2) { S(dx, DK, dz, M.deck); if (e === R - 2 && (dx + dz) % 6 === 0) for (let t = 1; t < DK; t++) S(dx, t, dz, M.wall); }
+  }
+  // 5) köşe kuleleri: içinde zıplatma pedi ile tepeye çıkılır
   for (const [sx, sz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
-    for (let h = 1; h <= 7; h++) for (let i = 0; i < 2; i++) for (let j = 0; j < 2; j++) setBlock(a.x + sx * (R - i), y + h, a.z + sz * (R - j), M.wall);
-    setBlock(a.x + sx * R, y + 8, a.z + sz * R, M.top);
+    const cx = sx * (R - 3), cz = sz * (R - 3);
+    for (let ox = -3; ox <= 3; ox++) for (let oz = -3; oz <= 3; oz++) {
+      const ring = Math.abs(ox) === 3 || Math.abs(oz) === 3;
+      for (let t = 1; t <= TH; t++) S(cx + ox, t, cz + oz, ring ? (t % 4 === 3 && (ox + oz) % 2 ? B.GLASS : M.wall) : B.AIR);
+      S(cx + ox, TH, cz + oz, Math.abs(ox) <= 1 && Math.abs(oz) <= 1 ? B.AIR : M.deck);
+      if (ring && (ox + oz) % 2 === 0) S(cx + ox, TH + 1, cz + oz, M.wall);
+      S(cx + ox, 0, cz + oz, M.edge);
+    }
+    for (let i = -1; i <= 1; i++) for (let t = 1; t <= 3; t++) { S(cx - sx * 3, t, cz + i, B.AIR); S(cx + i, t, cz - sz * 3, B.AIR); } // iki kapı
+    S(cx, 0, cz, ARENA_PAD); S(cx + sx * 3, TH + 2, cz + sz * 3, M.top);
   }
-  for (let i = -R + 4; i <= R - 4; i += 6) for (const [px, pz] of [[i, -R], [i, R], [-R, i], [R, i]]) setBlock(a.x + px, y + 5, a.z + pz, B.LANTERN);
-  // siperler: kişi sayısı arttıkça daha çok
-  const n = Math.round((4 + a.n * 3) * (M.sc || 1) * (M.sc || 1));
-  for (let k = 0; k < n; k++) {
-    const dx = Math.round((rng() * 2 - 1) * (R - 5)), dz = Math.round((rng() * 2 - 1) * (R - 5)); if (Math.hypot(dx, dz) < 3) continue;
-    const x = a.x + dx, z = a.z + dz;
-    if (M.cover === 'build') { const w = 2 + (rng() * 2 | 0), d = 2 + (rng() * 2 | 0), h = 4 + (rng() * 5 | 0), col = [B.BRICK, B.STONEBRICK, B.W_WHITE, B.W_BLUE, B.MARBLE][rng() * 5 | 0];
-      for (let ox = -w; ox <= w; ox++) for (let oz = -d; oz <= d; oz++) for (let t = 1; t <= h; t++) { const sh = Math.abs(ox) === w || Math.abs(oz) === d; if (sh || t === h) setBlock(x + ox, y + t, z + oz, (sh && t % 3 === 2 && (ox + oz) % 2) ? B.GLASS : col); }
-      setBlock(x, y + 1, z - d, B.AIR); setBlock(x, y + 2, z - d, B.AIR); setBlock(x + w, y + 1, z, B.AIR); setBlock(x + w, y + 2, z, B.AIR);
-      for (let t = 1; t <= h; t++) setBlock(x - w - 1, y + t - 1, z - d + t - 1 - Math.max(0, t - 2 * d - 1) * 0, B.PLANKS); continue; }
-    if (M.cover === 'hill') { const rr = 2 + rng() * 3, hh = 2 + rng() * 5; for (let ox = -5; ox <= 5; ox++) for (let oz = -5; oz <= 5; oz++) { const hgt = Math.round(hh * (1 - Math.hypot(ox, oz) / rr)); for (let t = 1; t <= hgt; t++) setBlock(x + ox, y + t, z + oz, t === hgt ? M.edge : M.wall === B.OBSIDIAN ? B.ROCK : M.wall); } continue; }
-    if (M.tall && rng() < 0.6) { for (let t = 1; t <= 7; t++) setBlock(x, y + t, z, M.cover); setBlock(x, y + 8, z, M.top); continue; }
-    if (M.cover === 'tree') { const h = 4 + (rng() * 2 | 0); for (let t = 1; t <= h; t++) setBlock(x, y + t, z, B.LOG); for (let ox = -2; ox <= 2; ox++) for (let oz = -2; oz <= 2; oz++) for (let oy = 0; oy <= 2; oy++) if (Math.abs(ox) + Math.abs(oz) + oy < 4 && !get(x + ox, y + h + oy, z + oz)) setBlock(x + ox, y + h + oy, z + oz, B.LEAVES); }
-    else if (rng() < 0.5) { const h = 2 + (rng() * 3 | 0); for (let t = 1; t <= h; t++) setBlock(x, y + t, z, M.cover); setBlock(x, y + h + 1, z, M.top === B.GOLD ? B.GOLD : M.cover); }
-    else { const along = rng() < 0.5; for (let i = -2; i <= 2; i++) for (let t = 1; t <= 2; t++) setBlock(x + (along ? i : 0), y + t, z + (along ? 0 : i), M.cover); }
+  // 6) ortada basamaklı burç (her yandan çıkılır)
+  for (let h = 1; h <= DK; h++) { const s = 4 + DK - h; for (let ox = -s; ox <= s; ox++) for (let oz = -s; oz <= s; oz++) S(ox, h, oz, Math.max(Math.abs(ox), Math.abs(oz)) === s ? M.edge : M.wall); }
+  for (const [ox, oz] of [[-4, -4], [4, -4], [-4, 4], [4, 4]]) { S(ox, DK + 1, oz, M.wall); S(ox, DK + 2, oz, M.wall); S(ox, DK + 3, oz, M.top); }
+  for (let h = 1; h < DK; h++) { const s = 4 + DK - h; for (const [ox, oz] of [[-s, -s], [s, -s], [-s, s], [s, s]]) S(ox, h + 1, oz, B.AIR); }
+  // 7) burçtan surlara dört köprü
+  if (!tall) for (const [ux, uz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) for (let i = 5; i <= R - 3; i++) for (let w = -1; w <= 1; w++) {
+    const x = ux * i + uz * w, z = uz * i + ux * w;
+    S(x, DK, z, M.deck); for (let t = DK + 1; t <= DK + 3; t++) S(x, t, z, B.AIR);
+    if (Math.abs(w) === 1 && i % 3 === 0) S(x, DK + 1, z, M.wall); // korkuluk direkleri
+    if (w === 0 && i % 8 === 0 && !(M.chasm && uz === 0)) for (let t = 1; t < DK; t++) S(x, t, z, M.wall);
   }
-  if (a.map === 'col') for (let k = 0; k < a.n + 2; k++) { const x = a.x + Math.round((rng() * 2 - 1) * (R - 4)), z = a.z + Math.round((rng() * 2 - 1) * (R - 4)); if (!get(x, y + 1, z)) { setBlock(x, y + 1, z, B.CACTUS); setBlock(x, y + 2, z, B.CACTUS); } }
-  if (M.tall) for (let dx = -R + 1; dx < R; dx++) for (let dz = -R + 1; dz < R; dz++) { const e = Math.max(Math.abs(dx), Math.abs(dz)); if (e >= R - 4) for (let t = 1; t <= R - e; t++) setBlock(a.x + dx, y + t, a.z + dz, M.wall); }
-  // ortada yükselti
-  for (let ox = -1; ox <= 1; ox++) for (let oz = -1; oz <= 1; oz++) setBlock(a.x + ox, y + 1, a.z + oz, M.edge);
+  if (M.chasm) for (const bx of [-Math.round(R / 2), Math.round(R / 2)]) for (let ox = -1; ox <= 1; ox++) for (let dz = -4; dz <= 4; dz++) { S(bx + ox, 0, dz, M.deck); S(bx + ox, -1, dz, B.STONE); }
+  // 8) zıplatma pedleri: surların dibinde (yeşil, yukarı) ve burcun çaprazlarında (turkuaz, ileri)
+  const h2 = Math.round(R / 2);
+  for (const [px, pz] of [[R - 4, h2], [R - 4, -h2], [-R + 4, h2], [-R + 4, -h2], [h2, R - 4], [-h2, R - 4], [h2, -R + 4], [-h2, -R + 4]]) { for (let t = 1; t <= 4; t++) S(px, t, pz, B.AIR); S(px, -1, pz, B.STONE); S(px, 0, pz, ARENA_PAD); }
+  for (const [px, pz] of [[11, 11], [-11, 11], [11, -11], [-11, -11]]) { for (let t = 1; t <= 4; t++) S(px, t, pz, B.AIR); S(px, -1, pz, B.STONE); S(px, 0, pz, ARENA_DASH); }
+  // 9) doğma yerleri açık kalsın
+  for (const [sx, sz] of spawns) for (let ox = -1; ox <= 1; ox++) for (let oz = -1; oz <= 1; oz++) { S(sx + ox, -1, sz + oz, B.STONE); S(sx + ox, 0, sz + oz, M.edge); for (let t = 1; t <= 3; t++) S(sx + ox, t, sz + oz, B.AIR); }
+}
+// ---------- Arena sandıkları (silah / can) ve ped işaretleri: her oyuncuda aynı yerlere kurulur ----------
+const AR_GUNS = ['akm', 'm416', 'scar', 'ump', 'vector', 's686', 'mini14', 'kar98', 'deagle', 'm249'];
+let arVis = null;
+function arenaVisClear() { if (!arVis) return; for (const o of arVis.objs) scene.remove(o); arVis = null; }
+function arenaVisInit(a) {
+  const M = ARENA_MAPS[a.map], R = a.R, rng = mulberry32(((a.seed || 7) ^ 0x9e3779b9) >>> 0), objs = [], picks = [], F = Math.floor;
+  const stand = (dx, dz) => { for (let h = 14; h >= 0; h--) { const id = get(a.x + dx, a.y + h, a.z + dz); if (id && SOLID[id] && id !== B.LEAVES && id !== M.haz && id !== B.W_RED && id !== ARENA_PAD && id !== ARENA_DASH && !get(a.x + dx, a.y + h + 1, a.z + dz) && !get(a.x + dx, a.y + h + 2, a.z + dz)) return h + 1; } return null; };
+  const add = (k, dx, dz, h) => {
+    const g = new THREE.Group(), gun = k !== 'hp';
+    const body = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.42, 0.62), new THREE.MeshLambertMaterial({ color: gun ? 0x4a5a2c : 0xf2f2f2, emissive: gun ? 0x1a2008 : 0x401010 }));
+    g.add(body);
+    for (const s of [-1, 1]) { const band = new THREE.Mesh(new THREE.BoxGeometry(0.64, 0.08, 0.64), new THREE.MeshLambertMaterial({ color: gun ? 0xf0c020 : 0xd02020, emissive: gun ? 0x604000 : 0x500000 })); band.position.y = s * 0.12; g.add(band); }
+    if (!gun) for (const [w, d] of [[0.5, 0.14], [0.14, 0.5]]) { const cr = new THREE.Mesh(new THREE.BoxGeometry(w, 0.44, d), new THREE.MeshLambertMaterial({ color: 0xd02020, emissive: 0x600000 })); g.add(cr); }
+    const tag = makeTag(k === 'hp' ? '❤️ Can' : k === 'big' ? '💥 Süper Silah' : '🔫 Silah'); tag.material.depthTest = true; tag.scale.set(1.3, 0.26, 1); tag.position.y = 0.75; g.add(tag);
+    const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.32, 3, 10, 1, true), new THREE.MeshBasicMaterial({ color: gun ? 0xffd040 : 0xff5050, transparent: true, opacity: 0.16, depthWrite: false, side: THREE.DoubleSide })); beam.position.y = 1.2; g.add(beam);
+    g.position.set(a.x + dx + 0.5, a.y + h + 0.45, a.z + dz + 0.5); scene.add(g); objs.push(g);
+    picks.push({ k, g, x: a.x + dx + 0.5, y: a.y + h, z: a.z + dz + 0.5, t: 0, ph: rng() * 6 });
+  };
+  const top = stand(0, 0); if (top !== null) add('big', 0, 0, top);
+  const nG = 4 + Math.round(R / 6), nH = 3 + Math.round(R / 10);
+  for (let k = 0, tries = 0; k < nG + nH && tries < 400; tries++) {
+    const dx = Math.round((rng() * 2 - 1) * (R - 3)), dz = Math.round((rng() * 2 - 1) * (R - 3)); if (Math.max(Math.abs(dx), Math.abs(dz)) < 6) continue;
+    const h = stand(dx, dz); if (h === null || picks.some(p => Math.hypot(p.x - a.x - dx, p.z - a.z - dz) < 7)) continue;
+    add(k < nG ? 'gun' : 'hp', dx, dz, h); k++;
+  }
+  // pedlerin üstünde parlayan halka
+  for (let dx = -R; dx <= R; dx++) for (let dz = -R; dz <= R; dz++) for (const h of [0]) {
+    const id = get(a.x + dx, a.y + h, a.z + dz); if (id !== ARENA_PAD && id !== ARENA_DASH) continue;
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.42, 0.06, 6, 16), new THREE.MeshBasicMaterial({ color: id === ARENA_PAD ? 0x60ff60 : 0x40e0ff }));
+    ring.rotation.x = Math.PI / 2; ring.position.set(a.x + dx + 0.5, a.y + h + 1.08, a.z + dz + 0.5); ring.userData.pad = id; scene.add(ring); objs.push(ring);
+    const arr = makeTag(id === ARENA_PAD ? '⬆️ Zıpla' : '➡️ Fırla'); arr.material.depthTest = true; arr.scale.set(0.9, 0.18, 1); arr.position.set(a.x + dx + 0.5, a.y + h + 1.7, a.z + dz + 0.5); scene.add(arr); objs.push(arr);
+  }
+  arVis = { a, objs, picks, t: 0 };
+}
+function arenaPickup(pk) {
+  const p = player;
+  if (pk.k === 'hp') { p.hp = Math.min(100, p.hp + 50); inv.arrow = (inv.arrow || 0) + 16; showMsg('❤️ Can paketi: +50 can, +16 ok'); SFX.eat(); tone(660, 0.12, 'sine', 0.12); tone(990, 0.15, 'sine', 0.1, 0, 0.1); pk.t = 15; }
+  else {
+    const w = pk.k === 'big' ? (Math.random() < 0.5 ? 'awm' : 'm249') : AR_GUNS[Math.random() * AR_GUNS.length | 0];
+    p.tools[w] = true; giveWeapon(w); setGunAmmo(w, gunMag(w));
+    showMsg(`🎁 ${GUNS[w].name} aldın! (${GUNS[w].cls}) · ${GUNS[w].hint}`); SFX.reload(); tone(520, 0.1, 'triangle', 0.12); tone(780, 0.14, 'triangle', 0.12, 0, 0.09);
+    pk.t = pk.k === 'big' ? 40 : 20;
+  }
+  burstBlock(pk.x - 0.5, pk.y + 0.2, pk.z - 0.5, pk.k === 'hp' ? 0xff4040 : 0xffd040, 14); updateHUD(true);
+}
+function arenaVisTick(dt) {
+  if (!arena) { arenaVisClear(); return; }
+  if (!arVis || arVis.a !== arena) { arenaVisClear(); if (!chunkMap.get(chunkKey(arena.x >> 4, arena.z >> 4))) return; arenaVisInit(arena); }
+  const p = player, now = performance.now() / 1000;
+  for (const pk of arVis.picks) {
+    if (pk.t > 0) { pk.t -= dt; pk.g.visible = false; continue; }
+    pk.g.visible = true; pk.g.children[0].rotation.y = pk.g.children[1].rotation.y = pk.g.children[2].rotation.y = now * 1.6 + pk.ph;
+    pk.g.position.y = pk.y + 0.45 + Math.sin(now * 2.5 + pk.ph) * 0.1;
+    if (p.hp > 0 && Math.abs(p.x - pk.x) < 1 && Math.abs(p.z - pk.z) < 1 && p.y > pk.y - 0.8 && p.y < pk.y + 1.4) arenaPickup(pk);
+  }
+  for (const o of arVis.objs) if (o.userData.pad) o.scale.setScalar(1 + Math.sin(now * 5) * 0.12);
 }
 function arenaKit() {
   const p = player;
-  for (const w of ['ironsword', 'bow', 'armor1']) p.tools[w] = true;
+  for (const w of ['ironsword', 'bow', 'armor1', 'deagle']) p.tools[w] = true;
+  setGunAmmo('deagle', gunMag('deagle'));
   inv.arrow = Math.max(inv.arrow || 0, 48); inv.cooked = Math.max(inv.cooked || 0, 8);
   inv[B.PLANKS] = Math.max(inv[B.PLANKS] || 0, 32);
-  giveWeapon('ironsword', true); giveWeapon('bow', true); selected = HOTBAR.indexOf('ironsword');
+  giveWeapon('ironsword', true); giveWeapon('bow', true); giveWeapon('deagle', true); selected = HOTBAR.indexOf('ironsword');
   if (!HOTBAR.includes(B.PLANKS)) { const j = HOTBAR.indexOf(0); if (j >= 0) HOTBAR[j] = B.PLANKS; }
   heldId = -1; buildHotbar(); updateHUD(true);
 }
 function arenaTp(i) {
   const sp = arenaSpawns(arena), tm = myTeam(), s = tm ? sp[[[0, 1, 5], [2, 3, 4]][tm === 'r' ? 0 : 1][Math.random() * 3 | 0]] : sp[(i ?? Math.random() * 6 | 0) % 6], p = player;
   p.x = s[0]; p.y = s[1]; p.z = s[2]; p.vx = p.vy = p.vz = p.kx = p.kz = p.mvx = p.mvz = 0; p.flying = false;
-  p.yaw = Math.atan2(s[0] - arena.x, s[2] - arena.z); p.pitch = 0;
+  p.yaw = Math.atan2(s[0] - arena.x, s[2] - arena.z); p.pitch = 0; p.prot = 2.5; // doğunca 2,5 sn koruma
 }
 function startArena(n, map, team) {
   saveSlot = SAVE_KEY; initAudio(); hide('arena');
@@ -6327,6 +6537,17 @@ function startArena(n, map, team) {
   showMsg(`⚔️ ${ARENA_MAPS[map].name} hazır! 👥 ile ${Math.max(1, n - 1)} arkadaşını davet et. ${arena.team ? `Takım savaşı: 🔴 Kırmızı vs 🔵 Mavi, ${ARENA_TEAM_WIN} puan alan takım kazanır!` : `Sadece oyuncular kapışır, ${ARENA_WIN} öldüren kazanır!`}`);
   arenaHud(); lockPointer();
 }
+function arenaStreak(killer, victim) { // seri öldürme duyuruları
+  const st = arena.st || (arena.st = {}), nm = id => arena.nm[id] || 'Biri', out = [];
+  const total = Object.values(arena.kills).reduce((x, y) => x + y, 0);
+  if (total === 1) out.push(`🩸 İLK KAN! ${nm(killer)} ilk vuruşu yaptı!`);
+  if ((st[victim] || 0) >= 3) out.push(`🛑 ${nm(killer)}, ${nm(victim)}'in ${st[victim]}'li serisini bitirdi!`);
+  st[victim] = 0; st[killer] = (st[killer] || 0) + 1;
+  const M = { 2: '⚡ ÇİFTE öldürme!', 3: '🔥 SERİ KATİL! (3 üst üste)', 5: '💥 DURDURULAMAZ! (5 üst üste)', 7: '👑 EFSANE! (7 üst üste)', 10: '🌟 TANRISAL! (10 üst üste)' }[st[killer]];
+  if (M) out.push(`${nm(killer)}: ${M}`);
+  for (const t of out) { setTimeout(() => { showMsg(t); netSend({ t: 'umsg', text: t }); }, 900); }
+  if (out.length) { tone(440, 0.12, 'square', 0.1); tone(660, 0.12, 'square', 0.1, 0, 0.12); tone(880, 0.2, 'square', 0.1, 0, 0.24); }
+}
 const arenaName = id => id === myNetId() ? (profile.name || 'Sen') : arena.nm[id] || net.mates.get(id)?.name || 'Oyuncu';
 function arenaKill(killer, victim) { // sadece kurucu
   if (!arena) return;
@@ -6335,7 +6556,7 @@ function arenaKill(killer, victim) { // sadece kurucu
     if (tk && tv && tk !== tv) {
       arena.kills[killer] = (arena.kills[killer] || 0) + 1; arena.ts[tk]++;
       for (const id of [killer, victim]) arena.nm[id] = id === 'host' ? (profile.name || 'Kurucu') : (net.mates.get(id)?.name || arena.nm[id] || 'Oyuncu');
-      const t = `${tk === 'r' ? '🔴' : '🔵'} ${arena.nm[killer]} ➜ 💀 ${tv === 'r' ? '🔴' : '🔵'} ${arena.nm[victim]} · 🔴 ${arena.ts.r} - ${arena.ts.b} 🔵`; showMsg(t); netSend({ t: 'umsg', text: t });
+      const t = `${tk === 'r' ? '🔴' : '🔵'} ${arena.nm[killer]} ➜ 💀 ${tv === 'r' ? '🔴' : '🔵'} ${arena.nm[victim]} · 🔴 ${arena.ts.r} - ${arena.ts.b} 🔵`; showMsg(t); netSend({ t: 'umsg', text: t }); arenaStreak(killer, victim);
       if (arena.ts[tk] >= ARENA_TEAM_WIN) { const w = `🏆 ${TEAM_NM[tk]} takım ${ARENA_TEAM_WIN} puanla kazandı! Yeni raunt başlıyor…`; showMsg(w); netSend({ t: 'umsg', text: w }); SFX.morning(); arena.kills = {}; arena.ts = { r: 0, b: 0 }; netSend({ t: 'around' }); arenaTp(); player.hp = 100; }
     }
     netSend({ t: 'ascore', k: arena.kills, nm: arena.nm, tm: arena.tm, ts: arena.ts }); arenaHud(); return;
@@ -6343,7 +6564,7 @@ function arenaKill(killer, victim) { // sadece kurucu
   arena.kills[killer] = (arena.kills[killer] || 0) + 1;
   for (const id of [killer, victim]) if (id && id !== 'mob') arena.nm[id] = id === 'host' ? (profile.name || 'Kurucu') : (net.mates.get(id)?.name || arena.nm[id] || 'Oyuncu');
   const t = victim === 'mob' ? null : `⚔️ ${arena.nm[killer] || 'Biri'} ➜ 💀 ${arena.nm[victim] || 'Biri'}`;
-  if (t) { showMsg(t); netSend({ t: 'umsg', text: t }); }
+  if (t) { showMsg(t); netSend({ t: 'umsg', text: t }); arenaStreak(killer, victim); }
   if (arena.kills[killer] >= ARENA_WIN) {
     const w = `🏆 ${arena.nm[killer] || 'Biri'} ${ARENA_WIN} öldürmeyle arenayı kazandı! Yeni raunt başlıyor…`;
     showMsg(w); netSend({ t: 'umsg', text: w }); SFX.morning(); arena.kills = {};
@@ -6354,7 +6575,7 @@ function arenaKill(killer, victim) { // sadece kurucu
 function arenaDeath() {
   const p = player, by = p.lastHitBy && performance.now() - (p.lastHitT || 0) < 8000 ? p.lastHitBy : null;
   SFX.death(); p.hp = 100; p.hunger = 100; p.air = 15; p.lastHitBy = null; arenaTp();
-  showMsg('💀 Öldün! Arenada yeniden doğdun.');
+  showMsg('💀 Öldün! Arenada yeniden doğdun · 🛡️ 2 sn korumalısın');
   if (by) { if (net.role === 'guest') netSend({ t: 'akill', by }); else arenaKill(by, myNetId()); }
   updateHUD(true);
 }
@@ -6369,9 +6590,20 @@ function arenaHud() {
 }
 let arBotT = 0;
 function arenaTick(dt) {
+  arenaVisTick(dt);
   if (!arena) return;
   const p = player;
   if (p.y < arena.y - 12 && p.hp > 0) arenaDeath();
+  if (p.prot > 0) p.prot -= dt;
+  p.padCd = Math.max(0, (p.padCd || 0) - dt);
+  const under = get(Math.floor(p.x), Math.floor(p.y - 0.08), Math.floor(p.z)), M = ARENA_MAPS[arena.map];
+  if (p.onGround && p.padCd <= 0 && (under === ARENA_PAD || under === ARENA_DASH)) { // zıplatma pedleri
+    p.padCd = 0.5; p.onGround = false;
+    if (under === ARENA_PAD) { p.vy = 26; tone(220, 0.35, 'sine', 0.16, 660); }
+    else { const d = lookDir(), l = Math.hypot(d.x, d.z) || 1; p.vy = 12; p.kx = d.x / l * 45; p.kz = d.z / l * 45; tone(330, 0.3, 'sawtooth', 0.1, 500); }
+    burstBlock(Math.floor(p.x), Math.floor(p.y - 1), Math.floor(p.z), under === ARENA_PAD ? 0x60ff60 : 0x40e0ff, 12);
+  }
+  if (M.haz && p.onGround && (under === M.haz || under === B.W_RED) && p.hp > 0) { p.lavaT = (p.lavaT || 0) - dt; if (p.lavaT <= 0) { p.lavaT = 0.5; damage(6); p.vy = 5; burstBlock(Math.floor(p.x), Math.floor(p.y - 1), Math.floor(p.z), 0xff6020, 10); showMsg('🔥 Lav yakıyor! Hemen çık!'); } }
   if (net.role === 'guest') return;
   clock = 60;
   // tek başınayken (ya da az kişiyken) antrenman gölgeleri
@@ -6388,7 +6620,7 @@ function renderArenaSel() {
   h += `</div><p>Oyun türü:</p><div class="arrow"><button class="armap${!arPick.team ? ' on' : ''}" data-t="0" style="width:180px"><b>🗡️ Herkes Tek</b><small>Herkes herkese karşı, ${ARENA_WIN} öldüren kazanır</small></button><button class="armap${arPick.team ? ' on' : ''}" data-t="1" style="width:180px"><b>🔴 Takım Savaşı 🔵</b><small>Kırmızı vs Mavi, takım arkadaşına vuramazsın, ${ARENA_TEAM_WIN} puan alan kazanır</small></button></div><p>Arena boyutu: <b>${arenaSize(arPick.n, arPick.map) * 2 + 1} × ${arenaSize(arPick.n, arPick.map) * 2 + 1}</b> blok</p><p>Harita seç:</p><div class="armaps">`;
   for (const [k, m] of Object.entries(ARENA_MAPS)) h += `<button class="armap${arPick.map === k ? ' on' : ''}" data-m="${k}"><b>${m.name}</b><small>${m.desc}</small></button>`;
   h += `</div><button class="btn" id="arGo" style="background:#b02828">⚔️ Arenayı Kur ve Başla</button><button class="btn alt" id="arBack">⬅️ Geri</button>
-        <p style="font-size:13px;opacity:.85">Arena kurulunca ⏸️ → 👥 Arkadaşını Davet Et. Herkes demir kılıç, yay, ok ve zırhla başlar. Ölen arenada yeniden doğar.</p>`;
+        <p style="font-size:13px;opacity:.85">Arena kurulunca ⏸️ → 👥 Arkadaşını Davet Et. Herkes demir kılıç, yay, Deagle tabanca ve zırhla başlar. 🔫 sarı sandıklardan rastgele silah, ❤️ beyaz sandıklardan can çıkar. Yeşil ped ⬆️ kulelere fırlatır, turkuaz ped ➡️ ileri atar. Ortadaki burcun tepesinde 💥 süper silah var!</p>`;
   const el = $('arena'); el.innerHTML = h;
   el.querySelectorAll('[data-n]').forEach(b => b.onclick = () => { arPick.n = +b.dataset.n; SFX.click(); renderArenaSel(); });
   el.querySelectorAll('[data-t]').forEach(b => b.onclick = () => { arPick.team = b.dataset.t === '1'; SFX.click(); renderArenaSel(); });
@@ -6657,7 +6889,7 @@ function loop(now) {
     for (const k of dirty) { const [cx, cz] = k.split(',').map(Number); buildChunk(cx, cz); }
     dirty.clear();
     if (state === 'play' || state === 'pause') streamChunks(player.x, player.z, 2, 2, mates());
-    updateCamera(); updateSky(); cullChunks();
+    updateCamera(); selfAvatarTick(dt); updateSky(); cullChunks();
   } else {
     // menü arkasında dönen manzara
     const a = now / 9000;
@@ -7832,7 +8064,7 @@ function ustaLoad(list) {
   }
 }
 
-window.G = { waterStep: () => { waterT = 0; waterTick(0.01); }, get waterLvl() { return waterLvl; }, chestAnimStart, get chestAnim() { return chestAnim; }, get doorAnims() { return doorAnims; }, sunPos: () => sunMesh.position.clone(), fx: { FX, applyFxPreset, openGfx, FX_PRESETS }, lay: { openLayout, closeLayout, applyLayout, LAY, get ed() { return layEd; } }, ar: { get arena() { return arena; }, startArena, openArenaSel, arenaKill, arenaDeath, arenaTp, HOTBAR, ARENA_MAPS }, p4: { mgStart, mgEnd, get mg() { return mg; }, giveGift, openGames, friendInfo, continueFriend, get saveSlot() { return saveSlot; }, get giftOn() { return giftOn; }, set giftOn(v) { giftOn = v; } }, p3: { spawnBoss, rideHorse, mountUp, dismount, useRod, reelIn, get fish() { return fish; }, get mount() { return mount; }, petInteract, tameTry, useHoe, openTrade, merchantSpawn: () => { merchantT = 0; }, eat, placeBlock, bossReward, MERCHANT }, biomeAt, get wx() { return wx; }, blueprint, get settings() { return settings; }, applySettings, openChat, sendChat, openBigMap, closeBigMap, enterPhoto, exitPhoto, get mapTiles() { return mapTiles; }, get mus() { return mus; }, get photo() { return photo; }, vc, toggleMic, toggleSpk, get profile() { return profile; }, openProfile, closeProfile, get state() { return state; }, get player() { return player; }, get inv() { return inv; }, get ents() { return ents; },
+window.G = { get arVis() { return arVis; }, get selfAv() { return selfAv; }, toggleView, selfAvatarTick, selfAvItem, get tpPivot() { return tpPivot; }, waterStep: () => { waterT = 0; waterTick(0.01); }, get waterLvl() { return waterLvl; }, chestAnimStart, get chestAnim() { return chestAnim; }, get doorAnims() { return doorAnims; }, sunPos: () => sunMesh.position.clone(), fx: { FX, applyFxPreset, openGfx, FX_PRESETS }, lay: { openLayout, closeLayout, applyLayout, LAY, get ed() { return layEd; } }, ar: { get arena() { return arena; }, startArena, openArenaSel, arenaKill, arenaDeath, arenaTp, HOTBAR, ARENA_MAPS }, p4: { mgStart, mgEnd, get mg() { return mg; }, giveGift, openGames, friendInfo, continueFriend, get saveSlot() { return saveSlot; }, get giftOn() { return giftOn; }, set giftOn(v) { giftOn = v; } }, p3: { spawnBoss, rideHorse, mountUp, dismount, useRod, reelIn, get fish() { return fish; }, get mount() { return mount; }, petInteract, tameTry, useHoe, openTrade, merchantSpawn: () => { merchantT = 0; }, eat, placeBlock, bossReward, MERCHANT }, biomeAt, get wx() { return wx; }, blueprint, get settings() { return settings; }, applySettings, openChat, sendChat, openBigMap, closeBigMap, enterPhoto, exitPhoto, get mapTiles() { return mapTiles; }, get mus() { return mus; }, get photo() { return photo; }, vc, toggleMic, toggleSpk, get profile() { return profile; }, openProfile, closeProfile, get state() { return state; }, get player() { return player; }, get inv() { return inv; }, get ents() { return ents; },
   get clock() { return clock; }, set clock(v) { clock = v; }, get day() { return day; }, set day(v) { day = v; }, set selected(v) { selected = v; },
   renderer, scene, camera, update,
   net, netOn, mates, openInvite, joinGame, usta: { get lastTown() { return townLast; }, parseOrder, buildJob, townPlan, Plan, makeCtx, quickTap, toggleDoor: (...a) => toggleDoor(...a), ustaCommand, placeEgg, openUsta, renderUsta, UBUILD, GEN, nearBuilder, get fast() { return ustaSpeed === 'hizli'; }, set fast(v) { ustaSpeed = v ? 'hizli' : 'normal'; }, get speed() { return ustaSpeed; }, set speed(v) { ustaSpeed = v; } },
