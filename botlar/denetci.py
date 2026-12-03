@@ -6,6 +6,8 @@
 3. Doğrulama  — bazı botların canlı sonucunu bağımsız olarak yeniden hesaplar.
 4. Mantık     — birbirini dışlayan uyarılar aynı anda verilmiş mi (ör. hem aşırı alım hem aşırı satım)?
 5. Gürültü    — bir bot neredeyse her çalışmada uyarı veriyorsa işe yaramıyordur.
+6. İsabet     — kararların ve Kesin AL sinyallerinin gerçek sonuçları tesadüften anlamlı şekilde kötü mü?
+7. Geri test  — botun sinyalleri geçmişte gerçekten işe yaramış mı, yoksa söylediğinin tersi mi olmuş?
 
 ARIZALI bulunan botlar o çalışmada sohbetten, konsensüsten ve bildirimlerden çıkarılır.
 """
@@ -91,6 +93,8 @@ class SinavGenel(Genel):
         super().__init__()
         self.k = [(50, 0), (50, 0)]
         self.g = {"market_cap_percentage": {"btc": 55.0}, "market_cap_change_percentage_24h_usd": 0.0}
+        self.gr = {f"C{i}USDT": (i - 10.0, 0.0) for i in range(20)}  # 20 coinlik kıyas evreni
+        self.gr["SINAVUSDT"] = (0.5, 0.0)  # ortalarda
 
     def veri(self, sembol):
         if sembol not in self._veriler:
@@ -102,6 +106,9 @@ class SinavGenel(Genel):
 
     def kuresel(self):
         return self.g
+
+    def goreli(self):
+        return self.gr
 
 
 def _kayan(v, aralik, fark):
@@ -169,6 +176,11 @@ SINAVLAR = [
     (65, "Coin +%10, BTC yatay", lambda v, g: v.t.update(priceChangePercent="10"), "yukari"),
     (67, "Günlük boğa yutan mumu", lambda v, g: _yutan(v), "yukari"),
     (70, "7 bot yukarı uyarı veriyor", lambda v, g: _uyari_ver(v), "yukari"),
+    (71, "7 günde tüm coinlerin en iyisi", lambda v, g: g.gr.update(SINAVUSDT=(50.0, 0.0)), "yukari"),
+    (72, "30 gün boyunca her gün +%1", lambda v, g: v.trend("1d", 30, 1.0), "yukari"),
+    (73, "BTC bir günde +%5 ile ortalamaların üstüne çıktı", lambda v, g: g.veri("BTCUSDT").son_mum("1d", 5), "yukari"),
+    (74, "48 saat kesintisiz +%0.2", lambda v, g: v.trend("1h", 48, 0.2), "yukari"),
+    (75, "Bir günde +%30", lambda v, g: v.son_mum("1d", 30), "asagi"),
 ]
 
 
@@ -248,7 +260,35 @@ def isabet_olcumleri(karne_ist, kesin_ist):
     return out
 
 
-def denetle(botlar, durumlar, nesneler, genel, sinav_sonuc, hafiza, karne_ist=None, kesin_ist=None):
+KOD_AD = {"U": "yükseliş uyarısı", "u": "yükseliş görüşü", "D": "düşüş uyarısı", "d": "düşüş görüşü"}
+
+
+def geritest_notu(no, b, taban):
+    """(seviye, not) — geri test sonucundan bot için denetçi notu."""
+    if not b.get("test"):
+        return None, "Geri test: geçmiş verisi olmadığından ölçülemedi; ağırlıklı kararda etkisi yok."
+    kodlar = b.get("kodlar", {})
+    if not kodlar:
+        return None, "Geri test: geçmişte hiç sinyal üretmedi."
+    # En anlamlı sinyal türü
+    k, s = max(kodlar.items(), key=lambda x: (abs(x[1].get("agirlik", 0)) > 0, abs(x[1]["z"])))
+    yon = "yükseldi" if k in "Uu" else "düştü"
+    oran = s["isabet"] if k in "Uu" else round(100 - s["isabet"], 1)
+    beklenen = taban if k in "Uu" else round(100 - taban, 1)
+    olcu = (f"{KOD_AD[k]} sonrası 24 saatte fiyat %{oran} {yon} (genel %{beklenen}, {s['n']} sinyal)")
+    h = b.get("hukum")
+    if h == "ise_yariyor":
+        return None, f"✓ Geri test: işe yarıyor — {olcu}."
+    if h == "ters":
+        return SUPHELI, f"Geri test: sinyali TERS çalışıyor — {olcu}. Ağırlıklı kararda ters yönde sayılır."
+    if h == "karisik":
+        return None, f"Geri test: bazı sinyalleri işe yarıyor, bazıları ters — {olcu}."
+    if h == "etkisiz":
+        return None, f"Geri test: sinyallerinden sonra fiyat tesadüften farklı davranmadı (etkisiz) — {olcu}."
+    return None, f"Geri test: anlamlı sonuç için yeterli sinyal yok — {olcu}."
+
+
+def denetle(botlar, durumlar, nesneler, genel, sinav_sonuc, hafiza, karne_ist=None, kesin_ist=None, geritest=None):
     """
     durumlar: {etiket: {no: durum_str}}, nesneler: {etiket: {no: Sonuc}}
     Dönüş: (rapor dict, arizali set, {etiket: [sohbet notu]})
@@ -346,12 +386,29 @@ def denetle(botlar, durumlar, nesneler, genel, sinav_sonuc, hafiza, karne_ist=No
             else:
                 notlar[70].append(metin + " — henüz tesadüften ayırt edilemiyor")
 
+    # 7. Geri test: bot geçmişte gerçekten işe yaramış mı?
+    gt_botlar = (geritest or {}).get("botlar", {})
+    for no in seviye:
+        if no == 70 or str(no) not in gt_botlar:
+            continue
+        sev, metin = geritest_notu(no, gt_botlar[str(no)], geritest.get("taban", 50))
+        if sev:
+            isaretle(no, sev, metin)
+        else:
+            notlar[no].append(metin)
+
     arizali = {no for no, s in seviye.items() if s == ARIZALI}
     sayim = {s: sum(1 for x in seviye.values() if x == s) for s in (SAGLAM, SUPHELI, ARIZALI)}
     gecen = sum(1 for g, _ in sinav_sonuc.values() if g)
     ozet = (f"{len(seviye)} bot denetlendi: {sayim[SAGLAM]} sağlam, {sayim[SUPHELI]} şüpheli, "
             f"{sayim[ARIZALI]} arızalı. Sınav: {gecen}/{len(sinav_sonuc)} geçti. "
             f"Bağımsız doğrulanan bot: {len(DOGRULANAN)}, mantık kuralı: {len(CELISKILER) + len(GEREKTIRIR)}.")
+    if gt_botlar:
+        say = {}
+        for b in gt_botlar.values():
+            say[b.get("hukum")] = say.get(b.get("hukum"), 0) + 1
+        ozet += (f" Geri test: {say.get('ise_yariyor', 0)} bot işe yarıyor, {say.get('ters', 0)} ters, "
+                 f"{say.get('etkisiz', 0)} etkisiz.")
     for e in sohbet_notu:
         if arizali:
             sohbet_notu[e].insert(0, f"Arızalı bulunan botlar susturuldu: {', '.join('#' + str(n) for n in sorted(arizali))}.")

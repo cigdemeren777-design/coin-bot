@@ -1,0 +1,43 @@
+name: Geri Test (botları geçmiş veriyle sına)
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "23 3 * * 0"   # her pazar 03:23 UTC
+permissions:
+  contents: write
+concurrency:
+  group: coin-izleme-botlari   # saatlik çalışmayla aynı anda veri dalına yazmasın
+  cancel-in-progress: false
+jobs:
+  geritest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Testler (internetsiz, sahte veriyle)
+        run: python -m unittest discover -b -s tests
+      - name: Önceki veriyi al (veri dalı)
+        run: |
+          mkdir -p veri
+          if git fetch --depth=1 origin veri; then
+            git archive FETCH_HEAD | tar -x -C veri
+          fi
+      - name: Botları geçmiş veriyle sına (yalnızca okuma, anahtar/emir yok)
+        env:
+          GERITEST_COIN: ${{ vars.GERITEST_COIN || '60' }}
+          GERITEST_SAAT: ${{ vars.GERITEST_SAAT || '5000' }}
+        run: python geritest.py
+      - name: Veriyi yayınla (veri dalı, geçmiş tutulmaz)
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          cd veri
+          git init -q -b veri
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -q -m "Geri test $(date -u +%Y-%m-%dT%H:%MZ)"
+          git push -q -f "https://x-access-token:${TOKEN}@github.com/${GITHUB_REPOSITORY}.git" veri
