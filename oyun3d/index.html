@@ -430,7 +430,7 @@ paint(T.CHEST_SIDE, (x, y, r) => (x === 0 || x === 15 || y === 0 || y === 15 || 
   paint(T.TNT_SIDE, (x, y, r) => y >= 5 && y <= 10 ? (y >= 6 && y <= 9 && TL[y - 6][x] === '#' ? [25, 25, 25] : vary([232, 228, 220], r, 12)) : x % 4 === 3 ? vary([140, 26, 20], r, 14) : vary([206, 44, 34], r, 22));
   paint(T.TNT_TOP, (x, y, r) => { const d = Math.hypot(x - 7.5, y - 7.5); return d < 1.6 ? [30, 26, 22] : d < 3 ? vary([120, 100, 70], r, 10) : (x % 4 === 3 || y % 4 === 3) ? vary([150, 40, 30], r, 10) : vary([206, 186, 140], r, 14); }); }
 paint(T.CHEST_TOP, (x, y, r) => (x === 0 || x === 15 || y === 0 || y === 15) ? vary([80, 54, 30], r, 10) : vary([150, 104, 56], r, 14));
-paint(T.BED_SIDE, (x, y, r) => y < 6 ? vary([180, 42, 48], r, 18) : y < 8 ? vary([236, 234, 226], r, 8) : (x < 2 || x > 13) ? vary([96, 66, 40], r, 10) : vary([168, 126, 76], r, 16));
+paint(T.BED_SIDE, (x, y, r) => y < 8 ? (y === 7 ? vary([150, 32, 38], r, 8) : vary([184, 44, 50], r, 14)) : (x < 2 || x > 13) ? vary([96, 66, 40], r, 10) : vary([168, 126, 76], r, 16));
 // mimari bloklar
 paint(T.MARBLE, (x, y, r) => Math.abs(Math.sin(x * 0.9 + y * 0.5 + Math.sin(y * 0.7) * 2.2)) < 0.12 ? vary([186, 186, 192], r, 10) : vary([236, 234, 230], r, 10));
 paint(T.ROOF, (x, y, r) => { const off = (y >> 2) % 2 ? 4 : 0, lx = (x + off) % 8; if (y % 4 === 3) return vary([120, 48, 30], r, 10); const k = lx < 1 || lx > 6 ? 0.8 : 1; return vary([196 * k, 86 * k, 52 * k], r, 18); });
@@ -462,8 +462,13 @@ Object.assign(T, { CARROT_YOUNG: 73, CARROT: 74, OVEN: 75, OVEN_TOP: 76, BED_FOO
 paint(T.CARROT_YOUNG, (x, y, r) => { const c = x % 4; return (c === 1 || c === 2) && y >= 10 + ((x * 5) % 3) ? vary([70, 150, 50], r, 22) : [0, 0, 0, 0]; });
 paint(T.CARROT, (x, y, r) => { const c = x % 5; if (y >= 13 && c >= 1 && c <= 3) return vary([232, 122, 30], r, 18); if (y >= 3 + (x * 7) % 5 && y < 13 && (c === 2 || (c === 1 && y % 3) || (c === 3 && y % 2))) return vary([70, 160, 50], r, 24); return [0, 0, 0, 0]; });
 paint(T.OVEN, (x, y, r) => { if (x >= 4 && x <= 11 && y >= 7 && y <= 12) return y >= 10 ? vary([255, 140, 30], r, 40) : vary([40, 30, 28], r, 8); if (y % 5 === 4 || (x + (Math.floor(y / 5) % 2) * 4) % 8 === 0) return vary([70, 70, 74], r, 8); return vary([128, 128, 132], r, 16); });
-paint(T.BED_FOOT, (x, y, r) => (x === 0 || x === 15) ? vary([150, 30, 36], r, 10) : y >= 13 ? vary([236, 234, 226], r, 8) : (y % 4 === 0 ? vary([166, 36, 42], r, 12) : vary([190, 46, 52], r, 18)));
-paint(T.BED_HEAD, (x, y, r) => (x >= 2 && x <= 13 && y >= 2 && y <= 10) ? ((x === 2 || x === 13 || y === 2 || y === 10) ? vary([212, 210, 204], r, 6) : vary([244, 242, 236], r, 8)) : y >= 12 ? vary([190, 46, 52], r, 18) : vary([236, 234, 226], r, 10));
+paint(T.BED_FOOT, (x, y, r) => (x === 0 || x === 15 || y === 15) ? vary([148, 30, 36], r, 8) : ((x + y) % 6 === 0 || (x - y + 18) % 6 === 0) ? vary([166, 36, 42], r, 8) : vary([192, 48, 54], r, 12));
+paint(T.BED_HEAD, (x, y, r) => { // baş ucu: yastık (y küçük = baş tarafı), geri kalanı kırmızı yorgan
+  const px = x >= 1 && x <= 14 && y >= 1 && y <= 8, corner = (x === 1 || x === 14) && (y === 1 || y === 8);
+  if (px && !corner) { const edge = x === 1 || x === 14 || y === 1 || y === 8; const sh = (y - 4.5) * 2.2 + Math.abs(x - 7.5) * 0.8; return vary(edge ? [214, 212, 206] : [248 - sh, 246 - sh, 240 - sh], r, 5); }
+  if (y <= 9) return (x === 0 || x === 15) ? vary([148, 30, 36], r, 8) : vary([176, 40, 46], r, 10);
+  if (y === 10) return vary([210, 64, 70], r, 8); // yorganın kıvrımı
+  return (x === 0 || x === 15) ? vary([148, 30, 36], r, 8) : ((x + y) % 6 === 0 || (x - y + 18) % 6 === 0) ? vary([166, 36, 42], r, 8) : vary([192, 48, 54], r, 12); });
 paint(T.OVEN_TOP, (x, y, r) => x === 0 || y === 0 || x === 15 || y === 15 ? vary([80, 80, 84], r, 8) : vary([110, 110, 114], r, 14));
 paint(T.ICE, (x, y, r) => (x - y + 16) % 7 === 0 ? [235, 245, 255] : vary([150, 196, 238], r, 14));
 // Hareketli su dokusu (ayrı, tekrar eden doku)
@@ -1067,6 +1072,57 @@ function diffList() {
     for (const [li, id] of m) out.push([posKey(cx * 16 + (li & 15), li >> 8, cz * 16 + ((li >> 4) & 15)), id]); }
   return out;
 }
+// ---------- Akan su (hücresel otomat): önce aşağı düşer, düşemezse yanlara her blokta biraz azalarak yayılır ----------
+// seviye: yok/0 = kaynak, 1..7 = akan (7 en ince), 8 = yukarıdan düşen su
+const waterLvl = new Map(); let waterQ = new Set(), waterT = 0; const wSendBuf = [];
+const W4 = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+const wLv = k => waterLvl.get(k) ?? 0;
+const wFlowInto = id => id === 0 || id === B.TALLGRASS || id === B.FLOWER_R || id === B.FLOWER_Y;
+function wEnq(x, y, z) { if (y >= 0 && y < WY && net.role !== 'guest') waterQ.add(posKey(x, y, z)); }
+function wEnqN(x, y, z) { wEnq(x, y, z); wEnq(x, y + 1, z); wEnq(x, y - 1, z); for (const [a, b] of W4) wEnq(x + a, y, z + b); }
+function waterNotify(x, y, z, old, id) { // bir blok değişince yakındaki su yeniden hesaplanır
+  if (old === B.WATER && id !== B.WATER) waterLvl.delete(posKey(x, y, z));
+  if (net.role === 'guest') return;
+  if (id === B.WATER || old === B.WATER) { wEnqN(x, y, z); return; }
+  if (get(x, y + 1, z) === B.WATER) wEnq(x, y + 1, z);
+  for (const [a, b] of W4) if (get(x + a, y, z + b) === B.WATER) wEnq(x + a, y, z + b);
+}
+function wSetLvl(x, y, z, lv) { const k = posKey(x, y, z); if (lv) waterLvl.set(k, lv); else waterLvl.delete(k); wSendBuf.push(k, lv); markDirty(x, z); }
+function wPlace(x, y, z, lv) { if (!chunkMap.get(chunkKey(x >> 4, z >> 4))) return; setBlock(x, y, z, B.WATER); wSetLvl(x, y, z, lv); }
+function wUpdate(k) {
+  const [x, y, z] = keyPos(k); if (get(x, y, z) !== B.WATER) return;
+  let lv = wLv(k);
+  if (lv > 0) { // akan su hâlâ besleniyor mu?
+    let nl = 99;
+    if (get(x, y + 1, z) === B.WATER) nl = 8;
+    else for (const [a, b] of W4) {
+      if (get(x + a, y, z + b) !== B.WATER || wFlowInto(get(x + a, y - 1, z + b))) continue; // düşebilen su yana beslemez
+      const m = wLv(posKey(x + a, y, z + b)); nl = Math.min(nl, (m === 8 ? 0 : m) + 1);
+    }
+    if (nl > 8 || nl === 8 && get(x, y + 1, z) !== B.WATER) { setBlock(x, y, z, 0); waterLvl.delete(k); wSendBuf.push(k, 0); wEnqN(x, y, z); return; } // kurudu
+    if (nl !== lv) { lv = nl; wSetLvl(x, y, z, lv); wEnqN(x, y, z); }
+  }
+  const below = y > 0 ? get(x, y - 1, z) : B.BEDROCK;
+  if (wFlowInto(below)) { wPlace(x, y - 1, z, 8); return; } // şelale: aşağı düşer
+  if (below === B.WATER && lv !== 0) return; // suyun üstüne düşen su birleşir
+  const s = lv === 8 ? 0 : lv; if (s >= 7) return;
+  for (const [a, b] of W4) {
+    const nx = x + a, nz = z + b, n = get(nx, y, nz);
+    if (wFlowInto(n)) wPlace(nx, y, nz, s + 1);
+    else if (n === B.WATER) { const m = wLv(posKey(nx, y, nz)); if (m !== 0 && m !== 8 && m > s + 1) { wSetLvl(nx, y, nz, s + 1); wEnq(nx, y, nz); } }
+  }
+}
+function waterTick(dt) {
+  if (net.role === 'guest' || !waterQ.size) return;
+  waterT -= dt; if (waterT > 0) return; waterT = 0.25; // su her çeyrek saniyede bir blok ilerler
+  const batch = []; for (const k of waterQ) { batch.push(k); if (batch.length >= 500) break; }
+  for (const k of batch) waterQ.delete(k);
+  net.applying = true; // tek tek değil, toplu gönderilir
+  for (const k of batch) wUpdate(k);
+  net.applying = false;
+  if (wSendBuf.length && netOn()) { const blocks = []; for (let i = 0; i < wSendBuf.length; i += 2) { const [x, y, z] = keyPos(wSendBuf[i]); blocks.push(x, y, z, get(x, y, z)); } netSend({ t: 'wl', a: wSendBuf.slice(), b: blocks }); }
+  wSendBuf.length = 0;
+}
 function setBlock(x, y, z, id, record = true) {
   if (y < 0 || y >= WY) return;
   const c = chunkMap.get(chunkKey(x >> 4, z >> 4)), li = lidx(x, y, z), pk = posKey(x, y, z);
@@ -1078,7 +1134,7 @@ function setBlock(x, y, z, id, record = true) {
   if (CROP_NEXT[old]) crops.delete(pk);
   if (c && CROP_NEXT[id]) crops.add(pk);
   if (old === B.CHEST && id !== B.CHEST) chests.delete(pk);
-  if (c) { markDirty(x, z); mapCol(c, x, z); }
+  if (c) { markDirty(x, z); mapCol(c, x, z); if (old !== id) waterNotify(x, y, z, old, id); }
 }
 function markDirty(x, z) {
   const cx = x >> 4, cz = z >> 4, lx = x & 15, lz = z & 15;
@@ -1542,13 +1598,19 @@ const AO_LIGHT = [0.5, 0.68, 0.84, 1];
 function buildChunk(cx, cz) {
   const ch = chunkMap.get(chunkKey(cx, cz)); if (!ch) return;
   const nb = []; for (let i = 0; i < 9; i++) nb.push(chunkMap.get(chunkKey(cx - 1 + Math.floor(i / 3), cz - 1 + i % 3)));
-  const gl = (x, y, z) => { if (y < 0 || y >= WY) return 0; const c = nb[((x >> 4) - cx + 1) * 3 + ((z >> 4) - cz + 1)]; return c ? c.d[lidx(x, y, z)] : 0; };
+  const hidN = hiddenBlocks.size;
+  const gl = (x, y, z) => { if (y < 0 || y >= WY) return 0; const c = nb[((x >> 4) - cx + 1) * 3 + ((z >> 4) - cz + 1)]; const v = c ? c.d[lidx(x, y, z)] : 0; return v && hidN && hiddenBlocks.has(posKey(x, y, z)) ? 0 : v; };
   const occAt = (x, y, z) => (y < 0 ? 1 : OCC[gl(x, y, z)]);
+  const wH = (x, y, z) => { const l = waterLvl.get(posKey(x, y, z)) ?? 0; return l === 0 || l === 8 ? 0.88 : 0.88 * (8 - l) / 8; };
+  const wCornerH = (cx, y, cz) => { let s = 0, n = 0; // köşeyi paylaşan 4 su bloğunun ortalaması
+    for (const [bx, bz] of [[cx - 1, cz - 1], [cx, cz - 1], [cx - 1, cz], [cx, cz]]) { if (gl(bx, y, bz) !== B.WATER) continue; if (gl(bx, y + 1, bz) === B.WATER) return 1; s += wH(bx, y, bz); n++; }
+    return n ? s / n : 0.88; };
   const O = { p: [], n: [], u: [], c: [], i: [] }, W = { p: [], n: [], u: [], i: [] }, P = { p: [], n: [], u: [], i: [] };
   const e = 0.0005, q = [0, 0, 0];
   for (let y = 0; y < WY; y++) for (let z = cz * CS; z < cz * CS + CS; z++) for (let x = cx * CS; x < cx * CS + CS; x++) {
     const id = ch.d[lidx(x, y, z)];
     if (!id) continue;
+    if (hidN && hiddenBlocks.has(posKey(x, y, z))) continue;
     if (CROSS[id]) { // çimen / çiçek: çapraz iki şerit
       const t = tileOf(id, 0), u0 = (t % 8) / 8, v0 = 1 - (Math.floor(t / 8) + 1) / 16;
       const jx = (hash2(x, z, 7) - 0.5) * 0.3, jz = (hash2(z, x, 9) - 0.5) * 0.3;
@@ -1563,7 +1625,9 @@ function buildChunk(cx, cz) {
       continue;
     }
     if (id === B.BED || id === B.BED_HEAD) { // yatak: yarım blok yüksekliğinde, iki blok boyunda
-      const isBed = v => v === B.BED || v === B.BED_HEAD, hasHead = id === B.BED && [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([a, b]) => gl(x + a, y, z + b) === B.BED_HEAD);
+      const isBed = v => v === B.BED || v === B.BED_HEAD, N4 = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+      let hd = null; for (const [a, b] of N4) { const v = gl(x + a, y, z + b); if (id === B.BED && v === B.BED_HEAD) { hd = [a, b]; break; } if (id === B.BED_HEAD && v === B.BED) { hd = [-a, -b]; break; } }
+      const hasHead = id === B.BED && !!hd;
       const H = 0.5625;
       for (let fi = 0; fi < 6; fi++) {
         const F = FACES[fi], d = F.dir;
@@ -1573,7 +1637,11 @@ function buildChunk(cx, cz) {
         const u0 = (t % 8) / 8, v0 = 1 - (Math.floor(t / 8) + 1) / 16, base = P.p.length / 3;
         for (const c of F.c) {
           P.p.push(x + c[0], y + c[1] * H, z + c[2]); P.n.push(d[0], d[1], d[2]);
-          P.u.push(u0 + (c[3] ? 1 / 8 - e : e), v0 + (c[4] ? 1 / 16 - e : e));
+          if (fi === 3 && hd) { // s: genişlik, t: 0 = baş ucu
+            const [hx, hz] = hd, cx = c[0], cz = c[2];
+            const st = hz === -1 ? [cx, cz] : hz === 1 ? [1 - cx, 1 - cz] : hx === 1 ? [cz, 1 - cx] : [1 - cz, cx];
+            P.u.push(u0 + (st[0] ? 1 / 8 - e : e), v0 + (st[1] ? e : 1 / 16 - e));
+          } else P.u.push(u0 + (c[3] ? 1 / 8 - e : e), v0 + (c[4] ? 1 / 16 - e : e));
         }
         P.i.push(base, base + 1, base + 2, base + 2, base + 1, base + 3);
       }
@@ -1610,7 +1678,7 @@ function buildChunk(cx, cz) {
       if (isW) {
         const topW = gl(x, y + 1, z) !== B.WATER;
         for (const c of F.c) {
-          A.p.push(x + c[0], y + c[1] - (topW && c[1] === 1 ? 0.12 : 0), z + c[2]);
+          A.p.push(x + c[0], y + (c[1] === 1 ? (topW ? (waterLvl.size ? wCornerH(x + c[0], y, z + c[2]) : 0.88) : 1) : 0), z + c[2]);
           A.n.push(d[0], d[1], d[2]);
           A.u.push(f >= 2 && f <= 3 ? (x + c[0]) / 2 : c[3] / 2, f >= 2 && f <= 3 ? (z + c[2]) / 2 : c[4] / 2);
         }
@@ -1972,7 +2040,7 @@ KINDS.frog = { hw: 0.2, h: 0.35, hp: 3, build(g, m) {
   part(g, m, 0.36, 0.2, 0.42, 0x4a9a3a, 0, 0.14, 0); part(g, m, 0.32, 0.14, 0.2, 0x5aaa44, 0, 0.26, 0.14);
   for (const sx of [-1, 1]) { part(g, m, 0.1, 0.1, 0.1, 0xe8e8a0, sx * 0.1, 0.34, 0.18); part(g, m, 0.05, 0.05, 0.02, 0x111111, sx * 0.1, 0.35, 0.235); part(g, m, 0.12, 0.08, 0.22, 0x3a8a2a, sx * 0.2, 0.05, -0.08); }
 } };
-const FLEE = { fox: { r: 7, sp: 4.8 }, owl: { r: 4, sp: 3 }, rabbit: { r: 6, sp: 4.4 }, deer: { r: 10, sp: 5.4 }, chicken: { r: 2.5, sp: 2.6 }, penguin: { r: 3, sp: 2.2 }, frog: { r: 4, sp: 3.4 }, camel: { r: 2, sp: 3 } };
+const FLEE = { fox: { r: 7, sp: 4.8 }, owl: { r: 4, sp: 3 }, rabbit: { r: 6, sp: 4.4 }, deer: { r: 10, sp: 5.4 }, chicken: { r: 0.9, sp: 2.6 }, penguin: { r: 0, sp: 2.2 }, frog: { r: 4, sp: 3.4 }, camel: { r: 0, sp: 3 } };
 const WANDER = { fox: 1.5, bear: 0.8, turtle: 0.35, owl: 0.8, rabbit: 1.6, boar: 1.1, deer: 1.2, chicken: 0.9, penguin: 0.7, camel: 1.0, frog: 1.4 };
 const MEAT = { fox: 1, bear: 5, owl: 1, rabbit: 1, boar: 3, deer: 3, chicken: 1, penguin: 1, camel: 4, frog: 1 };
 // ---------- Paket 3: kurt (evcil), at (binek), gezgin tüccar, gölge kral ----------
@@ -2031,6 +2099,439 @@ Object.assign(ANIMAL_SFX, {
           die(d) { voice({ type: 'sawtooth', f0: 200, f1: 25, dur: 2.2, vol: 0.35, filter: ['lowpass', 900, 2], vib: [6, 30] }, d); noise(1.5, 0.25, 300, 0, 'lowpass', d); },
           attack(d) { voice({ type: 'sawtooth', f0: 70, f1: 150, dur: 0.4, vol: 0.32, filter: ['bandpass', 600, 2] }, d); } },
 });
+// =====================================================
+//  GERÇEKÇİ HAYVANLAR: eklemli iskelet + yürüyüş döngüsü
+//  Dört ayaklı yürüyüşte bacaklar sırayla basar (arka-sol, ön-sol, arka-sağ, ön-sağ),
+//  tırısta çapraz çiftler birlikte, devede aynı taraftakiler birlikte (rahvan).
+//  Ayak yere bastığı sürece gövde hızıyla geriye kayar (kayma yok), havadayken diz bükülür.
+//  Gövde adımla iniş-çıkış yapar, baş biraz geriden sallanır, kuyruk yaylı sallanır.
+// =====================================================
+function grp(parent, x, y, z, rx) { const o = new THREE.Group(); o.position.set(x, y, z); if (rx) o.rotation.x = rx; parent.add(o); return o; }
+// iki parçalı bacak: omuz/kalçadan döner, dizden (arka bacakta topuktan) bükülür
+function qleg(g, m, x, z, len, w, c, o = {}) {
+  const foot = o.hoof || o.paw, hf = foot ? Math.min(0.08, len * 0.15) : 0, up = len * (o.up || 0.5), lo = len - up - hf;
+  const L = grp(g, x, len, z), th = o.thigh || 1.3;
+  part(L, m, w * th, up + 0.05, w * th * 1.05, o.cUp ?? c, 0, -up / 2 + 0.03, 0);
+  const K = grp(L, 0, -up, 0);
+  part(K, m, w, lo + 0.02, w, o.cLow ?? c, 0, -lo / 2, 0);
+  if (foot) part(K, m, w * 1.1, hf, w * (o.paw ? 1.6 : 1.15), foot, 0, -lo - hf / 2, o.paw ? w * 0.25 : 0.004);
+  L.knee = K; L.hind = z < 0; L.len = len;
+  return L;
+}
+function rig(e, o) {
+  return e.rig = Object.assign({ type: 'quad', t: Math.random() * 50, gph: Math.random(), v: 0, yr: 0, mvA: 0, trot: 0, graze: 0, grazing: false, grazeT: rand(2, 8),
+    look: 0, gl: 0, glT: rand(1, 4), tailA: 0, tailV: 0, sw: 0, swT: rand(1, 5), swPh: 0, swDir: 1, blinkT: rand(1, 5), earT: rand(1, 4), earP: 9, earI: 0,
+    pkT: rand(1, 4), pkN: 0, pkP: 9, stride: 0.8, trotAt: 2.2, bob: 0.03, roll: 0.03, nod: 0.06, nRest: 0, hRest: 0, gN: 0, gH: 0, canGraze: false, tAxis: 'z', tRest: 0, swishK: 0.4 }, o);
+}
+// renkli kutuları her eklem grubunda tek çizime birleştir (çok parçalı hayvanlar kasma yapmasın)
+const _mv = new THREE.Vector3(), _mn = new THREE.Matrix3();
+function mergeParts(root, e) {
+  const R = e.rig, keep = new Set();
+  for (const a of [e.eyes, e.wings, R.eyes, R.feet]) if (a) a.forEach(o => keep.add(o));
+  if (R.jaw) keep.add(R.jaw);
+  const nodes = []; root.traverse(o => { if (!o.isMesh) nodes.push(o); });
+  for (const nd of nodes) {
+    const ms = nd.children.filter(c => c.isMesh && !keep.has(c) && c.material && c.material.isMeshLambertMaterial && !c.material.transparent && !c.children.length);
+    if (ms.length < 2) continue;
+    let nv = 0, ni = 0; for (const c of ms) { nv += c.geometry.attributes.position.count; ni += c.geometry.index.count; }
+    const pos = new Float32Array(nv * 3), nor = new Float32Array(nv * 3), col = new Float32Array(nv * 3), idx = new (nv > 65000 ? Uint32Array : Uint16Array)(ni);
+    let vo = 0, io = 0;
+    for (const c of ms) {
+      c.updateMatrix(); _mn.getNormalMatrix(c.matrix);
+      const P = c.geometry.attributes.position, N = c.geometry.attributes.normal, I = c.geometry.index, cl = c.material.color;
+      for (let i = 0; i < P.count; i++) {
+        const k = (vo + i) * 3;
+        _mv.fromBufferAttribute(P, i).applyMatrix4(c.matrix); pos[k] = _mv.x; pos[k + 1] = _mv.y; pos[k + 2] = _mv.z;
+        _mv.fromBufferAttribute(N, i).applyMatrix3(_mn).normalize(); nor[k] = _mv.x; nor[k + 1] = _mv.y; nor[k + 2] = _mv.z;
+        col[k] = cl.r; col[k + 1] = cl.g; col[k + 2] = cl.b;
+      }
+      for (let i = 0; i < I.count; i++) idx[io + i] = I.getX(i) + vo;
+      vo += P.count; io += I.count;
+      nd.remove(c); const mi = e.mats.indexOf(c.material); if (mi >= 0) e.mats.splice(mi, 1); c.material.dispose();
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(pos, 3)); geo.setAttribute('normal', new THREE.BufferAttribute(nor, 3)); geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    geo.setIndex(new THREE.BufferAttribute(idx, 1)); geo.computeBoundingSphere();
+    const mat = new THREE.MeshLambertMaterial({ vertexColors: true }); e.mats.push(mat);
+    const mesh = new THREE.Mesh(geo, mat); nd.add(mesh); (e.geos || (e.geos = [])).push(geo);
+  }
+}
+// gövdenin yüzeyine rastgele leke/benek (inek, benekli domuz)
+function spots(B, m, col, box, n, top) {
+  const [w, h, l, cy, cz] = box;
+  for (const sx of [-1, 1]) for (let i = 0; i < n; i++) {
+    const ph = rand(0.16, 0.36), pl = rand(0.18, 0.42), y = clamp(cy + rand(-h / 2, h / 2), cy - h / 2 + ph / 2, cy + h / 2 - ph / 2), z = clamp(cz + rand(-l / 2, l / 2), cz - l / 2 + pl / 2, cz + l / 2 - pl / 2);
+    part(B, m, 0.012, ph, pl, col, sx * (w / 2 + 0.005), y, z);
+  }
+  for (let i = 0; i < top; i++) { const pw = rand(0.18, w * 0.7), pl = rand(0.2, 0.42); part(B, m, pw, 0.012, pl, col, rand(-(w - pw) / 2, (w - pw) / 2), cy + h / 2 + 0.005, clamp(cz + rand(-l / 2, l / 2), cz - l / 2 + pl / 2, cz + l / 2 - pl / 2)); }
+}
+function earsOn(H, m, list) { return list.map(([x, y, z, rz, build]) => { const E = grp(H, x, y, z); E.rotation.z = rz || 0; build(E); E.userData.rx = E.rotation.x; return E; }); }
+function sideEyes(H, m, x, y, z, s = 0.055, c = 0x140e0c) { return [-1, 1].map(sx => part(H, m, 0.014, s, s * 1.15, c, sx * x, y, z)); }
+
+// ---------- İnek ----------
+KINDS.cow = { hw: 0.42, h: 1.45, hp: 14, build(g, m, e) {
+  if (!e.variant) e.variant = 1 + (Math.random() * 4 | 0);
+  const v = e.variant, PAL = { 1: [0xf0eee8, 0x1d1b1b, 0xf0eee8, 0xf2a8a0], 2: [0xa8703c, 0x8a5a30, 0x6a4424, 0xe0b8a0], 3: [0x232020, 0x232020, 0x232020, 0x4a3a38], 4: [0x8a3c1e, 0xf0ece4, 0x8a3c1e, 0xf2b0a8] };
+  const [c, c2, low, pink] = PAL[v] || PAL[1], hc = v === 1 ? 0x1d1b1b : v === 4 ? 0xf0ece4 : c, mz = v === 2 ? 0xd8c4a8 : v === 3 ? 0x3a3030 : 0xe8b0a8;
+  const R = rig(e, { stride: 1.0, trotAt: 2.2, bob: 0.03, roll: 0.035, nod: 0.07, nRest: -0.35, hRest: 0.95, gN: 1.4, gH: -0.55, canGraze: true, cud: true, swishK: 0.55, tRest: 0.06 });
+  e.legs = [[-0.19, 0.5], [0.19, 0.5], [-0.19, -0.5], [0.19, -0.5]].map(([x, z]) => qleg(g, m, x, z, 0.72, 0.13, c, { hoof: 0x2a2220, cLow: v === 1 ? 0xf0eee8 : low, thigh: 1.45 }));
+  const B = R.body = grp(g, 0, 0, 0);
+  part(B, m, 0.62, 0.6, 1.34, c, 0, 1.02, 0);
+  part(B, m, 0.54, 0.1, 0.96, v === 4 ? 0xf0ece4 : c, 0, 0.7, -0.02); // göbek
+  part(B, m, 0.46, 0.06, 0.34, c, 0, 1.34, 0.42); // omuz tümseği
+  for (const sx of [-1, 1]) part(B, m, 0.1, 0.06, 0.12, c, sx * 0.21, 1.34, -0.52); // kalça kemikleri
+  part(B, m, 0.16, 0.05, 0.16, c, 0, 1.335, -0.6);
+  if (v === 1) spots(B, m, c2, [0.62, 0.6, 1.34, 1.02, 0], 3, 2);
+  if (v === 4) part(B, m, 0.5, 0.36, 0.012, 0xf0ece4, 0, 1.0, 0.676); // beyaz göğüs
+  part(B, m, 0.3, 0.16, 0.3, pink, 0, 0.66, -0.36); // meme
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) part(B, m, 0.045, 0.08, 0.045, 0xd88a84, sx * 0.07, 0.55, -0.36 + sz * 0.07);
+  const N = R.neck = grp(B, 0, 1.04, 0.56, R.nRest);
+  part(N, m, 0.36, 0.38, 0.6, v === 1 ? 0xf0eee8 : c, 0, 0, 0.2);
+  part(N, m, 0.12, 0.14, 0.4, v === 1 ? 0xf0eee8 : c, 0, -0.24, 0.18); // gerdan
+  if (v === 1) part(N, m, 0.372, 0.2, 0.3, c2, 0, 0.06, 0.22);
+  const H = R.head = grp(N, 0, 0, 0.52, R.hRest);
+  part(H, m, 0.34, 0.34, 0.4, hc, 0, 0, 0.16);
+  part(H, m, 0.36, 0.08, 0.14, hc, 0, 0.18, 0.04);
+  part(H, m, 0.3, 0.22, 0.14, mz, 0, -0.08, 0.42); // burun
+  for (const sx of [-1, 1]) part(H, m, 0.05, 0.05, 0.012, 0x2a1a18, sx * 0.07, -0.05, 0.495);
+  if (v === 1) part(H, m, 0.12, 0.26, 0.012, 0xf0eee8, 0, 0.04, 0.362); // alın akı
+  R.jaw = part(H, m, 0.24, 0.08, 0.3, hc, 0, -0.2, 0.26);
+  R.eyes = sideEyes(H, m, 0.176, 0.05, 0.22, 0.06);
+  R.ears = earsOn(H, m, [-1, 1].map(sx => [sx * 0.17, 0.08, 0.08, sx * -0.25, E => { part(E, m, 0.2, 0.06, 0.12, hc, sx * 0.1, 0, 0); part(E, m, 0.14, 0.012, 0.08, 0xd89890, sx * 0.11, -0.032, 0); }]));
+  if (v !== 3) for (const sx of [-1, 1]) { part(H, m, 0.12, 0.06, 0.06, 0xe8dcc0, sx * 0.22, 0.2, 0.04); part(H, m, 0.05, 0.1, 0.05, 0xa89878, sx * 0.28, 0.26, 0.05); }
+  const T = R.tail = grp(B, 0, 1.3, -0.68, R.tRest);
+  part(T, m, 0.06, 0.66, 0.06, c, 0, -0.33, -0.02); part(T, m, 0.1, 0.18, 0.1, v === 1 || v === 4 ? 0xf0eee8 : 0x2a1e18, 0, -0.72, -0.02);
+} };
+// ---------- Koyun ----------
+KINDS.sheep = { hw: 0.36, h: 1.15, hp: 8, build(g, m, e) {
+  if (!e.variant) e.variant = 1 + (Math.random() * 3 | 0);
+  const v = e.variant, W = v === 3 ? 0x8a6a50 : 0xece6da, W2 = v === 3 ? 0x7a5c44 : 0xe0d8ca, W3 = v === 3 ? 0x9a7a5e : 0xf6f2ea, F = v === 1 ? 0x2a2220 : v === 2 ? 0xe2d6c2 : 0x3a2a20;
+  const R = rig(e, { stride: 0.67, trotAt: 1.8, bob: 0.025, roll: 0.04, nod: 0.05, nRest: -0.4, hRest: 1.0, gN: 1.5, gH: -0.65, canGraze: true, cud: true, swishK: 0.5, tRest: 0.3, grazeMore: true });
+  e.legs = [[-0.17, 0.32], [0.17, 0.32], [-0.17, -0.32], [0.17, -0.32]].map(([x, z]) => qleg(g, m, x, z, 0.48, 0.085, F, { hoof: 0x1e1a18, cUp: W, thigh: 2.1 }));
+  const B = R.body = grp(g, 0, 0, 0);
+  part(B, m, 0.62, 0.54, 0.92, W, 0, 0.8, 0);
+  const cols = [W, W2, W3];
+  for (let i = 0; i < 18; i++) { // kabarık yün topakları
+    const s = rand(0.14, 0.22), f = Math.random(); let x, y, z;
+    if (f < 0.35) { x = rand(-0.24, 0.24); y = 1.07 - s * 0.3; z = rand(-0.4, 0.4); } else if (f < 0.85) { x = (Math.random() < 0.5 ? -1 : 1) * (0.31 - s * 0.3); y = rand(0.6, 1.0); z = rand(-0.4, 0.4); } else { x = rand(-0.22, 0.22); y = rand(0.62, 1.0); z = -0.46 + s * 0.3; }
+    part(B, m, s, s, s, cols[i % 3], x, y, z);
+  }
+  const N = R.neck = grp(B, 0, 0.84, 0.38, R.nRest);
+  part(N, m, 0.32, 0.32, 0.5, W, 0, 0, 0.16);
+  const H = R.head = grp(N, 0, 0, 0.42, R.hRest);
+  part(H, m, 0.22, 0.26, 0.34, F, 0, -0.02, 0.14); part(H, m, 0.18, 0.16, 0.1, F, 0, -0.08, 0.32);
+  part(H, m, 0.28, 0.12, 0.22, W, 0, 0.13, 0.04); part(H, m, 0.1, 0.04, 0.012, 0x141010, 0, -0.06, 0.372);
+  R.eyes = [-1, 1].map(sx => { const ey = part(H, m, 0.014, 0.045, 0.06, v === 2 ? 0x8a6a30 : 0xc89a40, sx * 0.116, 0.04, 0.17); part(ey, m, 0.016, 0.016, 0.04, 0x100c0a, 0, 0, 0); return ey; });
+  R.ears = earsOn(H, m, [-1, 1].map(sx => [sx * 0.12, 0.06, 0.06, sx * -0.35, E => part(E, m, 0.16, 0.05, 0.08, F, sx * 0.08, 0, 0)]));
+  const T = R.tail = grp(B, 0, 0.98, -0.46, R.tRest); part(T, m, 0.14, 0.22, 0.1, W, 0, -0.1, -0.03);
+} };
+// ---------- Domuz ----------
+KINDS.pig = { hw: 0.34, h: 0.95, hp: 10, build(g, m, e) {
+  if (!e.variant) e.variant = 1 + (Math.random() * 2 | 0);
+  const P = 0xeba5a0, R = rig(e, { stride: 0.5, trotAt: 1.6, bob: 0.02, roll: 0.045, nod: 0.04, nRest: 0, hRest: 0.15, gN: 0.6, gH: 0.65, canGraze: true, root: true, tAxis: 'y', swishK: 0.7 });
+  e.legs = [[-0.17, 0.32], [0.17, 0.32], [-0.17, -0.32], [0.17, -0.32]].map(([x, z]) => qleg(g, m, x, z, 0.36, 0.11, P, { hoof: 0x7a5048, cLow: 0xdf9590, thigh: 1.5 }));
+  const B = R.body = grp(g, 0, 0, 0);
+  part(B, m, 0.56, 0.5, 0.94, P, 0, 0.6, 0); part(B, m, 0.5, 0.08, 0.7, 0xf2b8b2, 0, 0.33, 0);
+  part(B, m, 0.48, 0.06, 0.4, P, 0, 0.87, 0.18);
+  if (e.variant === 2) spots(B, m, 0x3a2a28, [0.56, 0.5, 0.94, 0.6, 0], 2, 2);
+  const N = R.neck = grp(B, 0, 0.62, 0.44, 0); part(N, m, 0.46, 0.42, 0.14, P, 0, 0, 0.02);
+  const H = R.head = grp(N, 0, 0, 0.08, R.hRest);
+  part(H, m, 0.42, 0.38, 0.34, P, 0, 0, 0.16);
+  part(H, m, 0.22, 0.16, 0.12, 0xe58f8a, 0, -0.07, 0.38); part(H, m, 0.2, 0.14, 0.012, 0xf0a8a4, 0, -0.07, 0.445);
+  for (const sx of [-1, 1]) part(H, m, 0.04, 0.05, 0.012, 0x6a3a38, sx * 0.05, -0.07, 0.452);
+  R.eyes = [-1, 1].map(sx => part(H, m, 0.05, 0.04, 0.012, 0x1a1210, sx * 0.11, 0.06, 0.336));
+  R.ears = earsOn(H, m, [-1, 1].map(sx => [sx * 0.13, 0.18, 0.2, sx * -0.2, E => { E.rotation.x = 0.55; part(E, m, 0.16, 0.03, 0.18, P, sx * 0.04, 0, 0.06); }]));
+  const T = R.tail = grp(B, 0, 0.76, -0.47);
+  part(T, m, 0.04, 0.04, 0.08, P, 0, 0, -0.04); part(T, m, 0.04, 0.08, 0.04, P, 0, 0.04, -0.08); part(T, m, 0.07, 0.04, 0.04, P, 0.02, 0.08, -0.06);
+} };
+
+// ---------- Mevcut hayvanların gerçekçi iskeletle yeniden yapımı ----------
+KINDS.chicken.build = function (g, m, e) {
+  const W = 0xf2f0ea, W2 = 0xe4e0d6, Y = 0xf0b020;
+  const R = rig(e, { type: 'biped', stride: 0.3, trotAt: 1.7, bob: 0.02, roll: 0.06, nod: 0, headStab: 0.06, peck: true, tAxis: 'y', swishK: 0.25 });
+  e.legs = [-1, 1].map(sx => { const L = grp(g, sx * 0.08, 0.23, 0); part(L, m, 0.1, 0.08, 0.11, W, 0, -0.01, 0); const K = grp(L, 0, -0.06, 0);
+    part(K, m, 0.04, 0.15, 0.04, Y, 0, -0.075, 0); part(K, m, 0.11, 0.025, 0.13, 0xe8a818, 0, -0.158, 0.03); L.knee = K; L.len = 0.23; return L; });
+  const B = R.body = grp(g, 0, 0, 0);
+  part(B, m, 0.34, 0.3, 0.44, W, 0, 0.38, 0); part(B, m, 0.3, 0.2, 0.1, W, 0, 0.36, 0.24); part(B, m, 0.26, 0.1, 0.3, W2, 0, 0.23, -0.02);
+  const T = R.tail = grp(B, 0, 0.46, -0.2); part(T, m, 0.2, 0.24, 0.08, W2, 0, 0.08, -0.03); part(T, m, 0.12, 0.16, 0.06, W2, 0, 0.2, -0.06);
+  e.wings = [-1, 1].map(sx => part(B, m, 0.05, 0.2, 0.3, W2, sx * 0.19, 0.4, -0.02));
+  const N = R.neck = grp(B, 0, 0.46, 0.16); part(N, m, 0.16, 0.22, 0.14, W, 0, 0.08, 0.02);
+  const H = R.head = grp(N, 0, 0.18, 0.05);
+  part(H, m, 0.18, 0.18, 0.18, W, 0, 0, 0.02);
+  part(H, m, 0.04, 0.08, 0.15, 0xd42020, 0, 0.13, 0.01); part(H, m, 0.04, 0.06, 0.05, 0xd42020, 0, 0.17, 0.05);
+  part(H, m, 0.07, 0.05, 0.09, Y, 0, -0.02, 0.15); part(H, m, 0.05, 0.08, 0.04, 0xd42020, 0, -0.1, 0.1);
+  R.eyes = sideEyes(H, m, 0.092, 0.03, 0.05, 0.035, 0x111111);
+};
+KINDS.deer.build = function (g, m, e) {
+  const c = 0x9a6a3e, cl = 0xd8c0a0, ant = 0xd8c8a8;
+  const R = rig(e, { stride: 1.06, trotAt: 2.6, bob: 0.03, roll: 0.03, nod: 0.06, nRest: -0.8, hRest: 1.25, gN: 2.05, gH: -0.95, canGraze: true, cud: true, swishK: 0.35, tRest: 0.15, flag: true });
+  e.legs = [[-0.15, 0.4], [0.15, 0.4], [-0.15, -0.4], [0.15, -0.4]].map(([x, z]) => qleg(g, m, x, z, 0.76, 0.08, c, { hoof: 0x2a1d14, cLow: 0x8a5a34, thigh: 1.6, up: 0.46 }));
+  const B = R.body = grp(g, 0, 0, 0);
+  part(B, m, 0.46, 0.46, 1.0, c, 0, 1.0, 0); part(B, m, 0.36, 0.08, 0.8, cl, 0, 0.77, 0); part(B, m, 0.32, 0.3, 0.012, 0xf2ece0, 0, 1.0, -0.506);
+  part(B, m, 0.4, 0.06, 0.3, c, 0, 1.25, 0.32);
+  const N = R.neck = grp(B, 0, 1.08, 0.42, R.nRest); part(N, m, 0.2, 0.22, 0.64, c, 0, 0, 0.24); part(N, m, 0.14, 0.08, 0.5, cl, 0, -0.1, 0.24);
+  const H = R.head = grp(N, 0, 0, 0.56, R.hRest);
+  part(H, m, 0.25, 0.25, 0.28, c, 0, 0, 0.1); part(H, m, 0.17, 0.15, 0.2, 0xa47448, 0, -0.05, 0.31); part(H, m, 0.12, 0.08, 0.04, 0x2a1d14, 0, -0.04, 0.42); part(H, m, 0.15, 0.05, 0.16, cl, 0, -0.12, 0.27);
+  R.eyes = sideEyes(H, m, 0.13, 0.04, 0.14, 0.05);
+  R.ears = earsOn(H, m, [-1, 1].map(sx => [sx * 0.11, 0.1, 0.02, sx * 0.35, E => part(E, m, 0.17, 0.08, 0.04, c, sx * 0.085, 0.02, 0)]));
+  for (const sx of [-1, 1]) { part(H, m, 0.04, 0.3, 0.04, ant, sx * 0.09, 0.27, 0); part(H, m, 0.04, 0.04, 0.18, ant, sx * 0.09, 0.32, 0.08); part(H, m, 0.16, 0.04, 0.04, ant, sx * 0.16, 0.38, -0.02); part(H, m, 0.04, 0.14, 0.04, ant, sx * 0.22, 0.45, -0.02); }
+  const T = R.tail = grp(B, 0, 1.18, -0.5, R.tRest); part(T, m, 0.1, 0.16, 0.05, c, 0, -0.07, -0.03); part(T, m, 0.08, 0.12, 0.012, 0xf2ece0, 0, -0.07, -0.058);
+};
+KINDS.horse.build = function (g, m, e) {
+  const cols = [0x7a4a28, 0x3a2618, 0xd8d0c0, 0x9a6a3a, 0x2a2a2a], vi = (e.variant || 0) % cols.length, c = cols[vi], mane = vi === 2 ? 0x8a8070 : 0x22160c;
+  const R = rig(e, { stride: 1.2, trotAt: 2.4, bob: 0.035, roll: 0.03, nod: 0.09, nRest: -0.95, hRest: 1.55, gN: 1.95, gH: -1.05, canGraze: true, swishK: 0.5, tRest: 0.35 });
+  e.legs = [[-0.18, 0.5], [0.18, 0.5], [-0.18, -0.5], [0.18, -0.5]].map(([x, z]) => qleg(g, m, x, z, 0.85, 0.11, c, { hoof: 0x2a2018, cLow: vi === 2 ? 0xc8c0b0 : vi === 3 ? 0x2a1a10 : c, thigh: 1.7, up: 0.48 }));
+  const B = R.body = grp(g, 0, 0, 0);
+  part(B, m, 0.56, 0.6, 1.3, c, 0, 1.15, 0); part(B, m, 0.5, 0.48, 0.1, c, 0, 1.12, 0.68); part(B, m, 0.5, 0.1, 0.42, c, 0, 1.48, -0.42); part(B, m, 0.3, 0.08, 0.3, c, 0, 1.48, 0.5);
+  part(B, m, 0.6, 0.08, 0.5, 0x6a3a1a, 0, 1.49, 0.05); part(B, m, 0.62, 0.3, 0.04, 0x5a3014, 0, 1.33, 0.05);
+  for (const sx of [-1, 1]) part(B, m, 0.03, 0.2, 0.03, 0x8a8a90, sx * 0.33, 1.16, 0.05);
+  const N = R.neck = grp(B, 0, 1.3, 0.56, R.nRest); part(N, m, 0.26, 0.38, 0.78, c, 0, 0, 0.28); part(N, m, 0.08, 0.14, 0.76, mane, 0, 0.23, 0.26);
+  const H = R.head = grp(N, 0, 0.04, 0.68, R.hRest);
+  part(H, m, 0.27, 0.3, 0.36, c, 0, 0, 0.12); part(H, m, 0.23, 0.24, 0.34, c, 0, -0.03, 0.42);
+  for (const sx of [-1, 1]) part(H, m, 0.04, 0.05, 0.012, 0x1a1210, sx * 0.07, -0.02, 0.595);
+  part(H, m, 0.1, 0.12, 0.06, mane, 0, 0.13, 0.1);
+  if (vi !== 2) { part(H, m, 0.07, 0.012, 0.3, 0xf0ece4, 0, 0.096, 0.42); part(H, m, 0.07, 0.1, 0.012, 0xf0ece4, 0, 0.1, 0.306); }
+  R.eyes = sideEyes(H, m, 0.142, 0.05, 0.12, 0.055);
+  R.ears = earsOn(H, m, [-1, 1].map(sx => [sx * 0.08, 0.15, 0.02, sx * -0.12, E => part(E, m, 0.06, 0.15, 0.06, c, 0, 0.07, 0)]));
+  const T = R.tail = grp(B, 0, 1.4, -0.66, R.tRest); part(T, m, 0.12, 0.25, 0.12, mane, 0, -0.1, -0.02); part(T, m, 0.15, 0.55, 0.12, mane, 0, -0.45, -0.04);
+};
+KINDS.boar.build = function (g, m, e) {
+  const c = 0x6e4a30, d = 0x4a3020;
+  const R = rig(e, { stride: 0.48, trotAt: 1.8, bob: 0.02, roll: 0.04, nod: 0.04, nRest: 0, hRest: 0.2, gN: 0.55, gH: 0.6, canGraze: true, root: true, swishK: 0.5, tRest: 0.25 });
+  e.legs = [[-0.2, 0.3], [0.2, 0.3], [-0.2, -0.32], [0.2, -0.32]].map(([x, z]) => qleg(g, m, x, z, 0.34, 0.12, 0x3a2618, { hoof: 0x1e140c, cUp: c, thigh: 1.5 }));
+  const B = R.body = grp(g, 0, 0, 0);
+  part(B, m, 0.66, 0.55, 0.98, c, 0, 0.6, 0); part(B, m, 0.56, 0.12, 0.4, c, 0, 0.92, 0.22); part(B, m, 0.14, 0.1, 0.86, d, 0, 0.93, -0.04);
+  const N = R.neck = grp(B, 0, 0.66, 0.44, R.nRest); part(N, m, 0.5, 0.5, 0.14, c, 0, 0, 0.02);
+  const H = R.head = grp(N, 0, 0, 0.08, R.hRest);
+  part(H, m, 0.44, 0.42, 0.36, c, 0, 0, 0.16); part(H, m, 0.26, 0.2, 0.12, 0xb07a68, 0, -0.08, 0.39); part(H, m, 0.22, 0.16, 0.012, 0xc08a78, 0, -0.08, 0.452);
+  for (const sx of [-1, 1]) { part(H, m, 0.05, 0.14, 0.05, 0xf4f0e0, sx * 0.15, -0.04, 0.4); part(H, m, 0.04, 0.05, 0.012, 0x3a2018, sx * 0.05, -0.08, 0.459); }
+  e.eyes = [-1, 1].map(sx => part(H, m, 0.06, 0.06, 0.012, 0x111111, sx * 0.12, 0.1, 0.345));
+  R.ears = earsOn(H, m, [-1, 1].map(sx => [sx * 0.15, 0.2, 0.08, sx * -0.3, E => part(E, m, 0.1, 0.13, 0.05, d, 0, 0.05, 0)]));
+  const T = R.tail = grp(B, 0, 0.8, -0.49, R.tRest); part(T, m, 0.05, 0.26, 0.05, d, 0, -0.13, -0.02); part(T, m, 0.08, 0.08, 0.08, 0x2a1a10, 0, -0.28, -0.02);
+};
+KINDS.wolf.build = function (g, m, e) {
+  const c = 0x9a9aa0, d = 0x6a6a72;
+  const R = rig(e, { stride: 0.6, trotAt: 2.0, bob: 0.025, roll: 0.03, nod: 0.05, nRest: -0.2, hRest: 0.2, gN: 0.8, gH: 0.5, canGraze: true, noTail: true, kneeK: 1.2 });
+  e.legs = [[-0.12, 0.28], [0.12, 0.28], [-0.12, -0.28], [0.12, -0.28]].map(([x, z]) => qleg(g, m, x, z, 0.42, 0.085, d, { paw: 0x4a4a52, cUp: c, thigh: 1.4 }));
+  const B = R.body = grp(g, 0, 0, 0);
+  part(B, m, 0.36, 0.34, 0.78, c, 0, 0.6, -0.04); part(B, m, 0.44, 0.42, 0.34, 0xb4b4ba, 0, 0.62, 0.26); part(B, m, 0.28, 0.06, 0.5, 0xc8c8cc, 0, 0.42, -0.04);
+  const N = R.neck = grp(B, 0, 0.72, 0.42, R.nRest); part(N, m, 0.3, 0.3, 0.2, c, 0, 0, 0.04);
+  const H = R.head = grp(N, 0, 0.02, 0.14, R.hRest);
+  part(H, m, 0.32, 0.3, 0.28, c, 0, 0, 0.1); part(H, m, 0.18, 0.14, 0.2, 0xc0c0c6, 0, -0.06, 0.33); part(H, m, 0.07, 0.06, 0.04, 0x111111, 0, -0.01, 0.44);
+  e.eyes = [-1, 1].map(sx => part(H, m, 0.05, 0.05, 0.012, 0x222222, sx * 0.08, 0.05, 0.246));
+  R.ears = earsOn(H, m, [-1, 1].map(sx => [sx * 0.1, 0.15, 0.04, 0, E => part(E, m, 0.08, 0.13, 0.06, d, 0, 0.06, 0)]));
+  e.tail = grp(B, 0, 0.68, -0.42, -0.6); part(e.tail, m, 0.1, 0.1, 0.42, d, 0, 0, -0.2);
+};
+KINDS.fox.build = function (g, m, e) {
+  const o = 0xd8682a, w = 0xf2ece2, k = 0x2a1a12;
+  const R = rig(e, { stride: 0.38, trotAt: 1.6, bob: 0.02, roll: 0.03, nod: 0.04, nRest: -0.2, hRest: 0.2, gN: 0.7, gH: 0.45, canGraze: true, tAxis: 'y', swishK: 0.3, tRest: -0.35 });
+  e.legs = [[-0.09, 0.2], [0.09, 0.2], [-0.09, -0.2], [0.09, -0.2]].map(([x, z]) => qleg(g, m, x, z, 0.27, 0.06, k, { paw: 0x1a1008, cUp: o, thigh: 1.5 }));
+  const B = R.body = grp(g, 0, 0, 0);
+  part(B, m, 0.28, 0.26, 0.6, o, 0, 0.4, 0); part(B, m, 0.22, 0.06, 0.46, w, 0, 0.27, 0.02);
+  const N = R.neck = grp(B, 0, 0.46, 0.28, R.nRest); part(N, m, 0.22, 0.24, 0.16, o, 0, 0, 0.04); part(N, m, 0.16, 0.14, 0.1, w, 0, -0.06, 0.08);
+  const H = R.head = grp(N, 0, 0.02, 0.12, R.hRest);
+  part(H, m, 0.28, 0.24, 0.24, o, 0, 0, 0.1); part(H, m, 0.14, 0.1, 0.16, w, 0, -0.05, 0.28); part(H, m, 0.05, 0.05, 0.03, 0x111111, 0, -0.02, 0.37); part(H, m, 0.3, 0.08, 0.14, w, 0, -0.08, 0.12);
+  R.eyes = [-1, 1].map(sx => part(H, m, 0.04, 0.035, 0.012, 0x111111, sx * 0.08, 0.04, 0.222));
+  R.ears = earsOn(H, m, [-1, 1].map(sx => [sx * 0.08, 0.12, 0.06, 0, E => { part(E, m, 0.09, 0.14, 0.04, o, 0, 0.07, 0); part(E, m, 0.09, 0.05, 0.045, 0x1a1210, 0, 0.13, 0); }]));
+  const T = R.tail = grp(B, 0, 0.45, -0.3, R.tRest); part(T, m, 0.15, 0.15, 0.46, o, 0, 0, -0.22); part(T, m, 0.13, 0.13, 0.1, w, 0, 0, -0.48);
+};
+KINDS.bear.build = function (g, m, e) {
+  const c = 0x5a3a22, d = 0x3e2716;
+  const R = rig(e, { stride: 0.7, trotAt: 2.0, bob: 0.03, roll: 0.07, nod: 0.08, nRest: 0, hRest: 0.15, gN: 0.5, gH: 0.4, canGraze: true, tRest: 0 });
+  e.legs = [[-0.26, 0.42], [0.26, 0.42], [-0.26, -0.42], [0.26, -0.42]].map(([x, z]) => qleg(g, m, x, z, 0.5, 0.2, d, { paw: 0x2a1a0e, cUp: c, thigh: 1.25 }));
+  const B = R.body = grp(g, 0, 0, 0);
+  part(B, m, 0.85, 0.72, 1.25, c, 0, 0.88, 0); part(B, m, 0.66, 0.2, 0.44, d, 0, 1.28, 0.3); part(B, m, 0.72, 0.12, 0.4, c, 0, 1.28, -0.38); part(B, m, 0.12, 0.12, 0.1, c, 0, 1.0, -0.66);
+  const N = R.neck = grp(B, 0, 0.98, 0.58, R.nRest); part(N, m, 0.6, 0.58, 0.26, c, 0, 0, 0.06);
+  const H = R.head = grp(N, 0, 0, 0.18, R.hRest);
+  part(H, m, 0.54, 0.48, 0.42, c, 0, 0, 0.18); part(H, m, 0.28, 0.22, 0.22, 0x8a6a4a, 0, -0.08, 0.48); part(H, m, 0.12, 0.08, 0.04, 0x111111, 0, -0.02, 0.6);
+  R.eyes = [-1, 1].map(sx => part(H, m, 0.06, 0.06, 0.012, 0x111111, sx * 0.13, 0.08, 0.392));
+  R.ears = earsOn(H, m, [-1, 1].map(sx => [sx * 0.2, 0.25, 0.1, 0, E => part(E, m, 0.14, 0.14, 0.08, c, 0, 0.04, 0)]));
+};
+KINDS.camel.build = function (g, m, e) {
+  const c = 0xc89a5a, d = 0xb88a4a;
+  const R = rig(e, { gait: 'pace', stride: 1.3, trotAt: 2.6, bob: 0.03, roll: 0.07, nod: 0.07, nRest: -0.85, hRest: 1.1, gN: 1.9, gH: -0.7, canGraze: true, cud: true, swishK: 0.3, tRest: 0.1 });
+  e.legs = [[-0.2, 0.45], [0.2, 0.45], [-0.2, -0.45], [0.2, -0.45]].map(([x, z]) => qleg(g, m, x, z, 0.92, 0.11, 0xb08048, { hoof: 0x8a6a40, thigh: 1.5 }));
+  const B = R.body = grp(g, 0, 0, 0);
+  part(B, m, 0.6, 0.55, 1.3, c, 0, 1.18, 0); part(B, m, 0.44, 0.34, 0.4, d, 0, 1.58, -0.25); part(B, m, 0.44, 0.3, 0.4, d, 0, 1.55, 0.3);
+  const N = R.neck = grp(B, 0, 1.25, 0.6, R.nRest); part(N, m, 0.22, 0.24, 0.78, c, 0, 0, 0.3);
+  const H = R.head = grp(N, 0, 0, 0.68, R.hRest);
+  part(H, m, 0.26, 0.24, 0.42, c, 0, 0, 0.16); part(H, m, 0.2, 0.12, 0.1, 0x9a7040, 0, -0.07, 0.38);
+  R.eyes = sideEyes(H, m, 0.136, 0.05, 0.14, 0.05);
+  R.ears = earsOn(H, m, [-1, 1].map(sx => [sx * 0.1, 0.12, 0.0, sx * -0.4, E => part(E, m, 0.08, 0.06, 0.04, c, sx * 0.04, 0, 0)]));
+  const T = R.tail = grp(B, 0, 1.35, -0.66, R.tRest); part(T, m, 0.06, 0.4, 0.06, c, 0, -0.2, -0.02); part(T, m, 0.08, 0.1, 0.08, 0x6a4a2a, 0, -0.42, -0.02);
+};
+KINDS.penguin.build = function (g, m, e) {
+  const k = 0x1c1c24, w = 0xf4f4f0, o = 0xf0a020;
+  const R = rig(e, { type: 'waddle', stride: 0.24, trotAt: 1.8, roll: 0.16 });
+  const B = R.body = grp(g, 0, 0, 0);
+  part(B, m, 0.42, 0.55, 0.36, k, 0, 0.36, 0); part(B, m, 0.3, 0.44, 0.04, w, 0, 0.34, 0.18);
+  const H = R.head = grp(B, 0, 0.64, 0.02);
+  part(H, m, 0.32, 0.28, 0.3, k, 0, 0.1, 0); part(H, m, 0.12, 0.06, 0.14, o, 0, 0.08, 0.2); part(H, m, 0.22, 0.1, 0.012, w, 0, 0.0, 0.155);
+  R.eyes = [-1, 1].map(sx => part(H, m, 0.05, 0.05, 0.012, 0xffffff, sx * 0.08, 0.16, 0.152));
+  e.wings = [-1, 1].map(sx => part(B, m, 0.06, 0.34, 0.2, k, sx * 0.24, 0.42, 0));
+  R.feet = [-1, 1].map(sx => part(g, m, 0.12, 0.04, 0.16, o, sx * 0.1, 0.03, 0.06));
+};
+KINDS.rabbit.build = function (g, m, e) {
+  const c = 0xd9cfc2, c2 = 0xe3dbd0;
+  const R = rig(e, { type: 'hop', stride: 0.6, hopH: 0.2, trotAt: 3 });
+  const B = R.body = grp(g, 0, 0, 0);
+  part(B, m, 0.32, 0.28, 0.46, c, 0, 0.22, -0.02);
+  for (const sx of [-1, 1]) { part(B, m, 0.08, 0.18, 0.26, c, sx * 0.16, 0.15, -0.1); part(B, m, 0.07, 0.03, 0.18, c2, sx * 0.12, 0.015, -0.08); part(B, m, 0.06, 0.13, 0.06, c2, sx * 0.07, 0.07, 0.17); }
+  part(B, m, 0.12, 0.12, 0.1, 0xffffff, 0, 0.27, -0.27);
+  const H = R.head = grp(B, 0, 0.38, 0.22);
+  part(H, m, 0.26, 0.24, 0.26, c2, 0, 0, 0.06); part(H, m, 0.05, 0.04, 0.012, 0xe89090, 0, -0.02, 0.196);
+  R.eyes = sideEyes(H, m, 0.131, 0.03, 0.09, 0.045, 0x111111);
+  R.ears = earsOn(H, m, [-1, 1].map(sx => [sx * 0.07, 0.11, 0.0, sx * -0.12, E => { part(E, m, 0.07, 0.26, 0.05, c2, 0, 0.13, 0); part(E, m, 0.045, 0.2, 0.012, 0xe8b0b0, 0, 0.13, 0.026); }]));
+};
+KINDS.frog.build = function (g, m, e) {
+  const R = rig(e, { type: 'hop', stride: 0.8, hopH: 0.3, trotAt: 3 });
+  const B = R.body = grp(g, 0, 0, 0);
+  part(B, m, 0.36, 0.2, 0.42, 0x4a9a3a, 0, 0.14, 0); part(B, m, 0.32, 0.14, 0.2, 0x5aaa44, 0, 0.26, 0.14); part(B, m, 0.3, 0.04, 0.34, 0xc8d890, 0, 0.04, 0.02);
+  for (const sx of [-1, 1]) { part(B, m, 0.1, 0.1, 0.1, 0xe8e8a0, sx * 0.1, 0.34, 0.18); part(B, m, 0.12, 0.08, 0.22, 0x3a8a2a, sx * 0.2, 0.05, -0.08); part(B, m, 0.06, 0.1, 0.06, 0x3a8a2a, sx * 0.14, 0.05, 0.16); }
+  R.eyes = [-1, 1].map(sx => part(B, m, 0.05, 0.05, 0.012, 0x111111, sx * 0.1, 0.35, 0.236));
+};
+KINDS.turtle.build = function (g, m, e) {
+  const R = rig(e, { stride: 0.22, trotAt: 3, bob: 0.01, roll: 0.03, nod: 0.03, kneeK: 0.4 });
+  e.legs = [[-0.24, 0.22], [0.24, 0.22], [-0.24, -0.22], [0.24, -0.22]].map(([x, z]) => qleg(g, m, x, z, 0.14, 0.11, 0x8aa05a, { thigh: 1.1 }));
+  const B = R.body = grp(g, 0, 0, 0);
+  part(B, m, 0.6, 0.22, 0.7, 0x3e6a2a, 0, 0.22, 0); part(B, m, 0.44, 0.1, 0.54, 0x5a8a3a, 0, 0.37, 0); part(B, m, 0.5, 0.04, 0.6, 0xb8a868, 0, 0.11, 0);
+  for (const [x, z] of [[-0.15, -0.15], [0.15, 0.15], [0.15, -0.15], [-0.15, 0.15]]) part(B, m, 0.12, 0.03, 0.12, 0x2e4e1e, x, 0.43, z);
+  const H = R.neck = grp(B, 0, 0.2, 0.32); R.head = H; part(H, m, 0.2, 0.16, 0.22, 0x8aa05a, 0, 0, 0.1);
+  R.eyes = [-1, 1].map(sx => part(H, m, 0.04, 0.04, 0.012, 0x111111, sx * 0.07, 0.04, 0.216));
+};
+KINDS.owl.build = function (g, m, e) {
+  const c = 0x8a6a48;
+  const R = rig(e, { type: 'biped', stride: 0.22, trotAt: 3, roll: 0.05, owl: true });
+  e.legs = [-1, 1].map(sx => { const L = grp(g, sx * 0.07, 0.1, 0.03); part(L, m, 0.05, 0.1, 0.05, 0xd0a020, 0, -0.05, 0); L.len = 0.1; return L; });
+  const B = R.body = grp(g, 0, 0, 0);
+  part(B, m, 0.34, 0.4, 0.3, c, 0, 0.3, 0); part(B, m, 0.26, 0.28, 0.04, 0xd8c8a8, 0, 0.27, 0.15);
+  const H = R.head = grp(B, 0, 0.5, 0.01);
+  part(H, m, 0.34, 0.26, 0.3, c, 0, 0.12, 0);
+  R.eyes = [-1, 1].map(sx => { const ey = part(H, m, 0.12, 0.12, 0.02, 0xf2e8c8, sx * 0.08, 0.14, 0.155); part(ey, m, 0.05, 0.05, 0.02, 0x111111, 0, 0, 0.01); return ey; });
+  for (const sx of [-1, 1]) part(H, m, 0.06, 0.1, 0.04, c, sx * 0.13, 0.28, 0);
+  part(H, m, 0.05, 0.07, 0.05, 0xd0a020, 0, 0.08, 0.17);
+  e.wings = [-1, 1].map(sx => part(B, m, 0.05, 0.32, 0.24, 0x6a4e34, sx * 0.19, 0.34, 0));
+};
+Object.assign(ANIMAL_TARGET, { cow: 4, sheep: 4, pig: 3 });
+Object.assign(WANDER, { cow: 0.7, sheep: 0.8, pig: 0.9 });
+Object.assign(MEAT, { cow: 4, sheep: 2, pig: 3 });
+Object.assign(ANIMAL_SFX, {
+  cow: { idle(d) { voice({ type: 'sawtooth', f0: 118, f1: 128, dur: 0.35, vol: 0.12, filter: ['lowpass', 320, 2], attack: 0.08 }, d); // "mmm" kapalı ağız
+                   voice({ type: 'sawtooth', f0: 148, f1: 112, dur: 1.25, vol: 0.22, filter: ['lowpass', 720, 3], vib: [5, 3], attack: 0.2, delay: 0.25 }, d);
+                   voice({ type: 'sawtooth', f0: 296, f1: 224, dur: 1.1, vol: 0.05, filter: ['bandpass', 950, 4], attack: 0.25, delay: 0.3 }, d); }, // "möööö"
+         hurt(d) { voice({ type: 'sawtooth', f0: 230, f1: 160, dur: 0.45, vol: 0.22, filter: ['lowpass', 900, 2] }, d); } },
+  sheep: { idle(d) { voice({ type: 'sawtooth', f0: 410, f1: 350, dur: 0.75, vol: 0.12, filter: ['bandpass', 1300, 2.5], trem: [9, 0.09], vib: [9, 16], attack: 0.04 }, d); }, // "meeee"
+           hurt(d) { voice({ type: 'sawtooth', f0: 560, f1: 420, dur: 0.35, vol: 0.14, filter: ['bandpass', 1500, 2], trem: [12, 0.1] }, d); } },
+  pig: { idle(d) { const n = 2 + (Math.random() * 2 | 0); for (let i = 0; i < n; i++) { voice({ type: 'sawtooth', f0: 170 + Math.random() * 30, f1: 118, dur: 0.15, vol: 0.22, filter: ['bandpass', 650, 3], delay: i * 0.22, attack: 0.015 }, d); noise(0.1, 0.07, 500, i * 0.22, 'lowpass', d); } }, // "oink"
+         hurt(d) { voice({ type: 'sawtooth', f0: 600, f1: 1100, dur: 0.5, vol: 0.2, filter: ['bandpass', 1500, 3], vib: [20, 80] }, d); } },
+});
+
+// ---------- Hayvan animasyonu ----------
+const GAIT_W = [0.25, 0.75, 0, 0.5], GAIT_T = [0, 0.5, 0.5, 0], GAIT_P = [0, 0.5, 0, 0.5];
+const sstep = s => s * s * (3 - 2 * s), TAU = Math.PI * 2;
+function animalAnim(e, dt) {
+  const R = e.rig; if (!R) return;
+  dt = Math.min(Math.max(dt, 0.001), 0.1); R.t += dt;
+  // gerçek yer hızı konum farkından: ağdan gelen canlılarda ve binekte de doğru çalışır
+  let mv = R.px === undefined ? 0 : Math.hypot(e.x - R.px, e.z - R.pz) / dt;
+  const dyaw = R.pyaw === undefined ? 0 : Math.atan2(Math.sin(e.yaw - R.pyaw), Math.cos(e.yaw - R.pyaw));
+  R.px = e.x; R.pz = e.z; R.pyaw = e.yaw;
+  if (mv > 25) mv = 0;
+  R.v += (Math.min(mv, 10) - R.v) * Math.min(1, dt * 6);
+  R.yr += (dyaw / dt - R.yr) * Math.min(1, dt * 5);
+  const v = e.sit ? 0 : R.v, moving = v > 0.1;
+  R.mvA += ((moving ? 1 : 0) - R.mvA) * Math.min(1, dt * 5);
+  R.trot += ((v > R.trotAt ? 1 : 0) - R.trot) * Math.min(1, dt * 4);
+  const A = R.mvA, tr = R.trot, duty = 0.62 - 0.17 * tr, stride = R.stride * (1 + 0.6 * tr);
+  if (moving) R.gph = (R.gph + v * dt / stride) % 1;
+  const ph = R.gph;
+  // otlama / burnuyla eşelenme / koklama
+  if (R.canGraze && !R.noGraze) {
+    R.grazeT -= dt;
+    if (moving || e.scared > 0 || e.angry > 0 || e.hurt > 0) { R.grazing = false; if (R.grazeT < 1.5) R.grazeT = rand(1.5, 3); }
+    else if (R.grazeT <= 0) { R.grazing = !R.grazing; R.grazeT = R.grazing ? rand(3, R.grazeMore ? 12 : 8) : rand(2, R.grazeMore ? 4 : 7); }
+  } else R.grazing = false;
+  R.graze += ((R.grazing ? 1 : 0) - R.graze) * Math.min(1, dt * 2.2);
+  const gz = R.graze;
+  // bakış: yakındaki oyuncuya döner, yoksa ara sıra etrafa bakınır
+  let lt = 0;
+  R.glT -= dt; if (R.glT <= 0) { R.glT = rand(2, 6); R.gl = Math.random() < 0.55 ? (R.owl ? rand(-2.4, 2.4) : rand(-0.7, 0.7)) : 0; }
+  if (!moving && !R.grazing && !R.noLook && typeof player !== 'undefined' && player) {
+    const dx = player.x - e.x, dz = player.z - e.z, d = Math.hypot(dx, dz);
+    if (d < 7 && d > 0.3) { const r = Math.atan2(Math.sin(Math.atan2(dx, dz) - e.yaw), Math.cos(Math.atan2(dx, dz) - e.yaw)); if (Math.abs(r) < (R.owl ? 3 : 2)) lt = clamp(r, R.owl ? -2.6 : -1, R.owl ? 2.6 : 1); }
+    if (!lt) lt = R.gl;
+  }
+  R.look += (lt - R.look) * Math.min(1, dt * (R.owl ? 6 : 3));
+  // bacaklar
+  if (e.legs && R.type !== 'hop') {
+    const n = e.legs.length, G = R.gait === 'pace' ? GAIT_P : null;
+    e.legs.forEach((L, i) => {
+      const off = n === 4 ? (G ? G[i] : GAIT_W[i] + (GAIT_T[i] - GAIT_W[i]) * tr) : (i % 2) * 0.5;
+      const u = ((ph + off) % 1 + 1) % 1, len = L.len || 0.5, amp = Math.min(0.62, duty * stride / (2 * len)) * A;
+      let hip, kb = 0;
+      if (u < duty) hip = -amp + 2 * amp * (u / duty);
+      else { const s = (u - duty) / (1 - duty); hip = amp - 2 * amp * sstep(s); kb = Math.sin(Math.PI * s) * (0.55 + 0.45 * tr) * A * (R.kneeK || 1); }
+      const hr = L.hind ? 0.1 : 0;
+      L.rotation.x = hr + hip;
+      if (L.knee) L.knee.rotation.x = L.hind ? -hr * 1.6 - kb * 0.9 : kb * 1.1;
+    });
+  }
+  const B = R.body;
+  if (B) {
+    const br = Math.sin(R.t * (moving ? 3.6 : 1.6)) * 0.012; // nefes
+    B.scale.set(1 + br, 1 + br * 0.5, 1);
+    if (R.type === 'hop') {
+      const hp = Math.abs(Math.sin(Math.PI * ph)) * (R.hopH || 0.2) * A * (e.onGround === false ? 0.3 : 1);
+      B.position.y = hp; B.rotation.x = -Math.sin(TAU * ph) * 0.25 * A;
+    } else if (R.type === 'waddle') {
+      B.rotation.z = Math.sin(TAU * ph) * R.roll * A; B.position.y = -Math.abs(Math.cos(TAU * ph)) * 0.02 * A;
+      if (R.feet) R.feet.forEach((f, i) => { f.position.y = 0.03 + Math.max(0, Math.sin(TAU * ph + i * Math.PI)) * 0.05 * A; });
+    } else {
+      const bob = R.bob * (1 + 0.8 * tr) * A;
+      B.position.y = bob * (Math.cos(TAU * 2 * ph) * 0.5 - 0.5);
+      B.rotation.x = Math.sin(TAU * 2 * ph + 0.6) * 0.022 * A + gz * (R.type === 'quad' ? 0.04 : 0);
+      B.rotation.z = Math.sin(TAU * ph) * R.roll * A + clamp(-R.yr * v * 0.02, -0.1, 0.1);
+    }
+  }
+  // tavuk: yerden yem gagalar, yürürken başını sabit tutup ileri fırlatır
+  let peck = 0;
+  if (R.peck) {
+    if (moving || e.scared > 0) { R.pkN = 0; R.pkP = 9; }
+    else { R.pkT -= dt; if (R.pkT <= 0 && R.pkN <= 0) { R.pkN = 1 + (Math.random() * 3 | 0); R.pkP = 0; R.pkT = rand(1.5, 5); } }
+    if (R.pkN > 0) { R.pkP += dt; const s = R.pkP / 0.32; peck = s < 1 ? Math.pow(Math.sin(Math.PI * s), 0.6) : 0; if (s >= 1.25) { R.pkN--; R.pkP = 0; } }
+    if (B) B.rotation.x += peck * 0.3;
+  }
+  if (R.neck) {
+    const nod = Math.sin(TAU * 2 * ph - 0.9) * R.nod * A * (1 - 0.5 * tr);
+    R.neck.rotation.x = R.nRest + gz * R.gN + nod + peck * 1.7 + (R.type === 'quad' ? tr * 0.15 : 0);
+    R.neck.rotation.y = R.look * 0.55;
+    if (R.headStab) { const s = (ph * 2) % 1, k = Math.min(R.headStab, stride * 0.3) * A; R.neck.position.z = 0.16 + k * (s < 0.75 ? 0.5 - s / 0.75 : -0.5 + (s - 0.75) / 0.25); }
+    if (e.kind === 'turtle') R.neck.position.z = 0.32 + Math.sin(TAU * ph) * 0.03 * A;
+  }
+  if (R.head && R.head !== R.neck) {
+    R.head.rotation.x = R.hRest + gz * R.gH - (R.neck ? Math.sin(TAU * 2 * ph - 0.9) * R.nod * A * 0.5 : 0) + (gz > 0.6 ? Math.pow(Math.max(0, Math.sin(R.t * 2.1)), 8) * 0.22 : 0);
+    R.head.rotation.y = R.neck ? R.look * 0.45 + (R.root ? Math.sin(R.t * 7) * 0.12 * gz : 0) : R.look;
+    if (e.kind === 'rabbit') R.head.rotation.x = Math.sin(R.t * 18) * 0.025 * (1 - A); // burun kıpırdatma
+  }
+  if (R.jaw) { const ch = gz > 0.3 || (R.cud && !moving); R.jaw.position.x = ch ? Math.sin(R.t * 7.5) * 0.014 : 0; R.jaw.rotation.x = ch ? (Math.sin(R.t * 15) * 0.5 + 0.5) * 0.1 : 0; }
+  // kuyruk: yaylı ikincil hareket (dönerken savrulur, sinek kovar gibi ara sıra sallanır)
+  if (R.tail && !R.noTail) {
+    R.swT -= dt; if (R.swT <= 0) { R.swT = rand(1.5, 6); R.sw = R.swishK; R.swDir = Math.random() < 0.5 ? -1 : 1; R.swPh = 0; }
+    let tg = clamp(-R.yr * 0.25, -0.5, 0.5) + Math.sin(TAU * ph) * 0.12 * A;
+    if (R.sw > 0) { R.swPh += dt; tg += Math.sin(R.swPh * 7) * R.sw * R.swDir; if (R.swPh > 1.1) R.sw = 0; }
+    R.tailV += ((tg - R.tailA) * 60 - R.tailV * 9) * dt; R.tailA += R.tailV * dt;
+    if (R.tAxis === 'y') R.tail.rotation.y = R.tailA; else R.tail.rotation.z = R.tailA;
+    R.tail.rotation.x = R.tRest + (R.flag && e.scared > 0 ? 1.3 : 0) + tr * 0.25 * (R.tAxis === 'y' ? -1 : 1);
+  }
+  // kulak seğirmesi
+  if (R.ears) {
+    R.earT -= dt; if (R.earT <= 0) { R.earT = rand(1.2, 5); R.earI = Math.random() < 0.5 ? 0 : 1; R.earP = 0; }
+    R.earP += dt;
+    R.ears.forEach((E, i) => { E.rotation.x = E.userData.rx + (i === R.earI && R.earP < 0.3 ? Math.sin(R.earP / 0.3 * Math.PI) * 0.5 : 0) + (e.scared > 0 || e.angry > 0 ? -0.3 : 0); });
+  }
+  // göz kırpma
+  if (R.eyes) { R.blinkT -= dt; if (R.blinkT <= 0) R.blinkT = rand(2, 6); const b = R.blinkT < 0.12 ? 0.12 : 1; R.eyes.forEach(o => o.scale.y = b); }
+}
 let ents = [], entSeq = 0;
 function spawnEnt(kind, x, y, z, variant = 0) {
   const k = KINDS[kind], g = new THREE.Group(), mats = [];
@@ -2039,11 +2540,12 @@ function spawnEnt(kind, x, y, z, variant = 0) {
               voice: rand(2, 12) };
   e.id = ++entSeq; e.variant = variant;
   k.build(g, mats, e);
+  if (e.rig) mergeParts(g, e);
   g.position.set(x, y, z); g.rotation.y = e.yaw;
   scene.add(g); ents.push(e);
   return e;
 }
-function removeEnt(e) { scene.remove(e.group); e.mats.forEach(m => m.dispose()); }
+function removeEnt(e) { scene.remove(e.group); e.mats.forEach(m => m.dispose()); if (e.geos) e.geos.forEach(g => g.dispose()); }
 function findSpawn(minD, maxD, onlyGrass, cx, cz) {
   maxD = maxD || 60; cx = cx ?? player.x; cz = cz ?? player.z;
   for (let t = 0; t < 40; t++) {
@@ -2096,13 +2598,14 @@ function newGame(data, mode) {
   projectiles.forEach(q => scene.remove(q.m)); projectiles.length = 0;
   primed.forEach(q => scene.remove(q.m)); primed.length = 0; shakeT = 0;
   drops.forEach(d => scene.remove(d.m)); drops.length = 0;
-  clearWorld(); pendingClose.length = 0;
+  clearWorld(); pendingClose.length = 0; waterLvl.clear(); waterQ.clear(); chestAnimEnd(); doorAnims.forEach(d => scene.remove(d.g)); doorAnims.length = 0; hiddenBlocks.clear();
   seed = data ? data.seed : forceSeed ?? Math.floor(Math.random() * 1e9); forceSeed = null;
   gameMode = data ? (data.mode || 'survival') : (mode || 'survival');
   if (data) {
     if (data.v >= 3) for (const [k, id] of data.diff) { const [x, y, z] = keyPos(k); diffSet(x, y, z, id); }
     else { const w = data.w || 128; for (const [i, id] of data.diff) diffSet(i % w, Math.floor(i / (w * w)), Math.floor(i / w) % w, id); } // eski kayıt
     if (data.chests) for (const [k, items] of data.chests) chests.set(k, items);
+    if (Array.isArray(data.wl)) for (const [k, l] of data.wl) waterLvl.set(k, l);
   }
   player = { x: 0.5, y: 0, z: 0.5, vx: 0, vy: 0, vz: 0, kx: 0, kz: 0, hw: 0.3, h: 1.75, yaw: 0, pitch: -0.15,
              hp: 100, hunger: 100, tools: NO_TOOLS(), atkCd: 0, onGround: false, inWater: false, mag: MAG, reload: 0, flying: false };
@@ -2184,7 +2687,7 @@ function saveGame(manual) {
   const guest = net.noSave;
   const p = player, r2 = v => Math.round(v * 100) / 100;
   const data = { v: 3, mode: gameMode, seed, clock, day, diff: diffList(), chests: [...chests], inv, hotbar: HOTBAR,
-                 p: { x: r2(p.x), y: r2(p.y), z: r2(p.z), yaw: r2(p.yaw), pitch: r2(p.pitch), hp: p.hp, hunger: p.hunger, tools: p.tools, mag: p.mag }, usta: ustaSave(), wx: wx.type, pets: petSave(), mount: mount ? { type: mount.type, v: mount.v } : null, bossDay };
+                 p: { x: r2(p.x), y: r2(p.y), z: r2(p.z), yaw: r2(p.yaw), pitch: r2(p.pitch), hp: p.hp, hunger: p.hunger, tools: p.tools, mag: p.mag }, usta: ustaSave(), wx: wx.type, wl: [...waterLvl], pets: petSave(), mount: mount ? { type: mount.type, v: mount.v } : null, bossDay };
   if (guest) { data.usta = []; data.pets = []; data.mount = null; data.friend = cleanName(net.mates.get('host')?.name || friendName) || 'Arkadaşın'; }
   else if (saveSlot === FRIEND_KEY) data.friend = curFriend;
   try { localStorage.setItem(guest && !net.server ? FRIEND_KEY : saveSlot, JSON.stringify(data)); } catch (e) { if (manual) showMsg('Kaydedilemedi (depolama dolu)'); return; }
@@ -2721,7 +3224,8 @@ function renderBag() {
 function openChest(pk) {
   if (state !== 'play') return;
   if (!chests.has(pk)) chests.set(pk, {});
-  tradeWith = null; ustaWith = null; bagOpen = false; chestAt = pk; SFX.chest(); renderChest(); openPanel();
+  tradeWith = null; ustaWith = null; bagOpen = false; chestAt = pk; SFX.chest(); chestAnimStart(pk);
+  setTimeout(() => { if (chestAt === pk && state === 'play') { renderChest(); openPanel(); } }, 280); // önce kapağın açıldığını gör
 }
 function chestMove(k, toChest) {
   const it = chests.get(chestAt); if (!it) return;
@@ -2823,10 +3327,88 @@ function toggleDoor(x, y, z, quiet) {
     if (bodies.some(b => overlapsBody(x, y, z, b) || overlapsBody(x, y + 1, z, b))) { if (!quiet) showMsg('Kapının önünden çekil.'); return false; }
     lo = B.DOOR_LO; hi = B.DOOR_HI;
   }
-  setBlock(x, y, z, lo); setBlock(x, y + 1, z, hi);
+  doorAnimStart(x, y, z, id, lo); setBlock(x, y, z, lo); setBlock(x, y + 1, z, hi);
   const opened = lo !== B.DOOR_LO;
   if (!quiet || Math.hypot(x - player.x, z - player.z) < 16) { const d = at(x + 0.5, y + 1, z + 0.5); noise(0.08, 0.2, opened ? 700 : 500, 0, 'lowpass', d); tone(opened ? 160 : 110, 0.1, 'triangle', 0.15, -40, 0.03, d); }
   return opened;
+}
+// ---------- Blok animasyonları: sandık kapağı, kapı menteşesi ----------
+// Gerçek blok animasyon süresince gizlenir, yerine hareketli bir model çizilir (yavaşla-hızlan, kapakta esneme ve "tok" kapanış).
+const hiddenBlocks = new Set();
+function hideBlock(x, y, z, on) { const k = posKey(x, y, z); if (on) hiddenBlocks.add(k); else hiddenBlocks.delete(k); markDirty(x, z); }
+const animMat = new THREE.MeshLambertMaterial({ map: atlasTex, alphaTest: 0.5 });
+const animDark = new THREE.MeshLambertMaterial({ color: 0x24160c });
+const animInner = new THREE.MeshLambertMaterial({ map: atlasTex, color: 0x8a7868, alphaTest: 0.5 }); // sandığın gölgede kalan iç tahtaları
+function atlasBoxGeo(w, h, d, tiles, vr = [0, 1]) {
+  const g = new THREE.BoxGeometry(w, h, d), uv = g.attributes.uv;
+  for (let f = 0; f < 6; f++) { const t = tiles[f], u0 = (t % 8) / 8, v0 = 1 - (Math.floor(t / 8) + 1) / 16, side = f !== 2 && f !== 3, a = side ? vr[0] : 0, b = side ? vr[1] : 1;
+    for (let k = 0; k < 4; k++) { const i = f * 4 + k, u = uv.getX(i), v = uv.getY(i); uv.setXY(i, u0 + (0.003 + u * 0.994) / 8, v0 + (a + v * (b - a)) * 0.998 / 16 + 0.001 / 16); } }
+  return g;
+}
+const easeOutBack = p => { const c = 1.9; return 1 + (c + 1) * Math.pow(p - 1, 3) + c * Math.pow(p - 1, 2); };
+const easeInOut = p => p < 0.5 ? 4 * p * p * p : 1 - Math.pow(-2 * p + 2, 3) / 2;
+let chestAnim = null;
+function chestAnimStart(pk) {
+  if (chestAnim && chestAnim.pk === pk) { chestAnim.closing = false; return; }
+  chestAnimEnd();
+  const [x, y, z] = keyPos(pk), g = new THREE.Group(); g.position.set(x + 0.5, y, z + 0.5);
+  const dx = player.x - (x + 0.5), dz = player.z - (z + 0.5); // kapak menteşesi oyuncunun karşı tarafında
+  g.rotation.y = Math.abs(dx) > Math.abs(dz) ? (dx > 0 ? Math.PI / 2 : -Math.PI / 2) : (dz > 0 ? 0 : Math.PI);
+  const S = T.CHEST_SIDE, TP = T.CHEST_TOP, W = 1.006, BH = 10 / 16, LH = 6 / 16;
+  // içi oyuk kutu: 4 duvar + taban (dışı sandık dokusu, içi koyu tahta)
+  const PL = T.PLANKS, th = 1 / 16, mo = animMat, mi = animInner, vr = [0, 10 / 16];
+  for (const [w, d, x, z, tl, ml] of [
+    [W, th, 0, -W / 2 + th / 2, [S, S, TP, TP, PL, S], [mo, mo, mo, mo, mi, mo]], [W, th, 0, W / 2 - th / 2, [S, S, TP, TP, S, PL], [mo, mo, mo, mo, mo, mi]],
+    [th, W - 2 * th, -W / 2 + th / 2, 0, [PL, S, TP, TP, S, S], [mi, mo, mo, mo, mo, mo]], [th, W - 2 * th, W / 2 - th / 2, 0, [S, PL, TP, TP, S, S], [mo, mi, mo, mo, mo, mo]]]) {
+    const wl = new THREE.Mesh(atlasBoxGeo(w, BH, d, tl, vr), ml); wl.position.set(x, BH / 2 - 0.003, z); g.add(wl);
+  }
+  const fl = new THREE.Mesh(atlasBoxGeo(W - 2 * th, 0.06, W - 2 * th, [PL, PL, PL, PL, PL, PL]), animInner); fl.position.y = 0.09; g.add(fl);
+  const it = chests.get(pk); if (it && Object.keys(it).length) { // içi doluysa altın parıltısı
+    for (const [ax, az, col] of [[-0.18, -0.1, 0xffd040], [0.12, 0.05, 0xf0c030], [0.02, -0.22, 0x60e0ff]]) { const m = new THREE.Mesh(boxGeoCache['0.16,0.08,0.16'] || (boxGeoCache['0.16,0.08,0.16'] = new THREE.BoxGeometry(0.16, 0.08, 0.16)), new THREE.MeshBasicMaterial({ color: col })); m.position.set(ax, 0.16, az); g.add(m); }
+  }
+  const pivot = new THREE.Group(); pivot.position.set(0, BH, -W / 2); g.add(pivot);
+  const lid = new THREE.Mesh(atlasBoxGeo(W, LH, W, [S, S, TP, TP, S, S], [10 / 16, 1]), [animMat, animMat, animMat, animInner, animMat, animMat]);
+  lid.position.set(0, LH / 2, W / 2); pivot.add(lid);
+  scene.add(g); hideBlock(x, y, z, true);
+  chestAnim = { pk, x, y, z, g, pivot, t: 0, a: 0, closing: false, closeT: 0 };
+  const d = at(x + 0.5, y + 0.8, z + 0.5); tone(220, 0.35, 'sawtooth', 0.05, 90, 0.04, d); noise(0.12, 0.08, 1400, 0.05, 'bandpass', d); // gıcırtı
+}
+function chestAnimEnd() { if (!chestAnim) return; const c = chestAnim; scene.remove(c.g); hideBlock(c.x, c.y, c.z, false); chestAnim = null; }
+function chestAnimTick(dt) {
+  const c = chestAnim; if (!c) return;
+  if (get(c.x, c.y, c.z) !== B.CHEST) { chestAnimEnd(); return; }
+  if (!c.closing && chestAt !== c.pk && c.t > 0.3) { c.closing = true; c.closeT = 0; c.a0 = c.a; }
+  const OPEN = -1.9;
+  if (!c.closing) { c.t += dt; const p = Math.min(1, c.t / 0.45);
+    c.a = p < 0.12 ? 0.05 * Math.sin(p / 0.12 * Math.PI) : OPEN * easeOutBack((p - 0.12) / 0.88); } // önce hafif oynar, sonra açılıp yaylanır
+  else { c.closeT += dt; const T1 = 0.28, p = c.closeT / T1;
+    if (p < 1) c.a = c.a0 * (1 - p * p); // yerçekimiyle hızlanarak kapanır
+    else { const q = (c.closeT - T1) / 0.16; if (!c.thud) { c.thud = true; const d = at(c.x + 0.5, c.y + 0.5, c.z + 0.5); noise(0.09, 0.3, 380, 0, 'lowpass', d); tone(95, 0.12, 'triangle', 0.2, -30, 0, d); }
+      c.a = q < 1 ? -0.09 * Math.sin(q * Math.PI) : 0; if (q >= 1) { chestAnimEnd(); return; } } }
+  c.pivot.rotation.x = c.a;
+}
+const doorAnims = [];
+function doorPose(id, x, y, z) { // kapı panelinin merkezi ve yönü (çizimle aynı kural)
+  if (PANEL[id] === 1) return [0.07, 0.5, Math.PI / 2];
+  if (PANEL[id] === 2) return [0.5, 0.07, 0];
+  const wl = (a, b, c) => { const n = get(a, b, c); return n && SOLID[n] && !isDoor(n); };
+  return wl(x - 1, y, z) || wl(x + 1, y, z) || wl(x - 1, y + 1, z) || wl(x + 1, y + 1, z) ? [0.5, 0.5, 0] : [0.5, 0.5, Math.PI / 2];
+}
+function doorAnimStart(x, y, z, fromId, toId) {
+  if (Math.hypot(x - player.x, z - player.z) > 28) return;
+  for (let i = doorAnims.length - 1; i >= 0; i--) if (doorAnims[i].x === x && doorAnims[i].y === y && doorAnims[i].z === z) { scene.remove(doorAnims[i].g); doorAnims.splice(i, 1); }
+  const a = doorPose(fromId, x, y, z), b = doorPose(toId, x, y, z), g = new THREE.Group();
+  let r1 = b[2]; if (Math.abs(r1 - a[2]) < 0.01) r1 += Math.PI; // dönüş yönü
+  for (const [k, id] of [[0, B.DOOR_LO], [1, B.DOOR_HI]]) { const t = tileOf(id, 0), m = new THREE.Mesh(atlasBoxGeo(1, 1, 0.14, [t, t, t, t, t, t]), animMat); m.position.y = k + 0.5; g.add(m); }
+  scene.add(g); hideBlock(x, y, z, true); hideBlock(x, y + 1, z, true);
+  doorAnims.push({ x, y, z, g, a, b, r1, t: 0, opening: toId !== B.DOOR_LO });
+  doorAnimTick(0);
+}
+function doorAnimTick(dt) {
+  for (let i = doorAnims.length - 1; i >= 0; i--) { const d = doorAnims[i]; d.t += dt; const p = Math.min(1, d.t / 0.32);
+    const k = d.opening ? 1 - Math.pow(1 - p, 3) : easeInOut(p);
+    d.g.position.set(d.x + d.a[0] + (d.b[0] - d.a[0]) * k, d.y, d.z + d.a[1] + (d.b[1] - d.a[1]) * k); d.g.rotation.y = d.a[2] + (d.r1 - d.a[2]) * k;
+    if (p >= 1) { scene.remove(d.g); hideBlock(d.x, d.y, d.z, false); hideBlock(d.x, d.y + 1, d.z, false); doorAnims.splice(i, 1); } }
 }
 // ---------- Yatakta uyuma ----------
 let sleeping = false;
@@ -2857,7 +3439,7 @@ function toggleCraft(open = !craftOpen) {
 // =====================================================
 //  GÜNCELLEME
 // =====================================================
-function entVisual(e) {
+function entVisual(e, dt) {
     if (e.wings) { const fl = !e.onGround || e.scared > 0 ? Math.sin(performance.now() / 40) * 0.8 : 0; e.wings[0].rotation.z = fl; e.wings[1].rotation.z = -fl; }
     // görsel
     e.group.position.set(e.x, e.y + (e.kind === 'shadow' ? Math.sin(e.walk * 2) * 0.05 + 0.08 : 0), e.z);
@@ -2866,7 +3448,8 @@ function entVisual(e) {
     if (e.kind === 'golem' && e.atk > 0.9) e.armL.rotation.x = e.armR.rotation.x = -1.6;
     if (e.kind === 'raider' && e.atk > 1.6) e.armR.rotation.x = -1.5;
     if (e.kind === 'spider' && e.legs) e.legs.forEach((lg, i) => { lg.rotation.x = 0; lg.rotation.y = Math.sin(e.walk * 4 + i) * 0.25; });
-    if (e.legs && e.kind !== 'spider') e.legs.forEach((lg, i) => lg.rotation.x = Math.sin(e.walk * 3 + (i % 2 ? Math.PI : 0)) * 0.5);
+    if (e.rig) animalAnim(e, dt || 0.016);
+    else if (e.legs && e.kind !== 'spider') e.legs.forEach((lg, i) => lg.rotation.x = Math.sin(e.walk * 3 + (i % 2 ? Math.PI : 0)) * 0.5);
     if (e.kind === 'egg') { const t = performance.now() / 1000, a = e.hatchT !== undefined ? clamp(1.4 - e.hatchT / 3, 0.2, 1.2) : 0.6; e.group.rotation.z = Math.sin(t * 18) * 0.2 * a; e.group.rotation.x = Math.cos(t * 13) * 0.12 * a; }
     if (e.kind === 'builder' && e.angry > 0) e.armR.rotation.x = -1.3 - Math.sin(performance.now() / 70) * 0.6;
     if (e.eyes) e.eyes.forEach(m => m.material.color.setHex(e.angry > 0 ? 0xff2020 : 0x111111));
@@ -2881,7 +3464,9 @@ function entVoice(e, dt) { // her canlı ara sıra kendi sesini çıkarır
     if (Math.hypot(e.x - player.x, e.z - player.z) < 28) ANIMAL_SFX[e.kind].idle(at(e));
   }
 }
+const tpCr = t => t === player ? creative() : !!(t && t.cr); // yaratıcı moddaki oyuncu
 function hurtTarget(tp, n, kx, kz, vy) {
+  if (tpCr(tp)) return; // yaratıcı modda hiçbir canlı vuramaz, itemez
   if (tp === player) { damage(n); player.kx = kx; player.kz = kz; player.vy = vy; }
   else sendTo(tp.id, { t: 'dmg', n, kx, kz, vy });
 }
@@ -3018,6 +3603,7 @@ function update(dt) {
     }
   }
   if (!arena) merchantTick(dt);
+  waterTick(dt);
   villageTimer -= dt; if (villageTimer <= 0 && !arena) { villageTimer = 1; manageVillages(); }
   // hayvan doğması
   animalTimer -= dt;
@@ -3067,9 +3653,11 @@ function update(dt) {
   // iki kişi oynarken her canlı en yakındaki oyuncuyla ilgilenir
   const ms = net.role === 'host' ? mates() : [];
   for (const e of ents) {
+    if (e.hold) { entVisual(e, dt); continue; } // sergilenen / sabitlenmiş canlı
     let tp = p, bd = Math.hypot(p.x - e.x, p.z - e.z); for (const m of ms) { const d = Math.hypot(m.x - e.x, m.z - e.z); if (d < bd) { bd = d; tp = m; } }
     if (e.tamed) { const o = petPreTarget(e); if (o) tp = o; }
-    if (MONSTER[e.kind] && !e.arena) { // yaratıcı moddaki oyunculara canavarlar saldırmaz, sadece dolaşır
+    if (e.angry > 0 && !e.tamed && tpCr(tp)) e.angry = 0; // kızgın ayı/domuz/kurt/golem yaratıcı moddakine saldırmaz, sakinleşir
+    if ((MONSTER[e.kind] || e.kind === 'boss') && !e.arena) { // yaratıcı moddaki oyunculara canavarlar saldırmaz, sadece dolaşır
       let best = null, bd2 = 1e9; if (!creative()) { best = p; bd2 = Math.hypot(p.x - e.x, p.z - e.z); }
       for (const m of ms) { if (m.cr) continue; const d = Math.hypot(m.x - e.x, m.z - e.z); if (d < bd2) { bd2 = d; best = m; } }
       if (best) tp = best;
@@ -3178,9 +3766,11 @@ function update(dt) {
       }
     } else {
       if (e.timer <= 0) {
-        e.timer = rand(2, 6);
+        e.timer = rand(2, 6); e.toP = false;
         if (Math.random() < 0.45) { e.wx = 0; e.wz = 0; } else { const a = rand(0, 6.28); e.wx = Math.cos(a); e.wz = Math.sin(a); }
+        if (e.kind === 'penguin' && dp > 1.6 && dp < 12 && Math.random() < 0.5) { e.wx = dx / dp; e.wz = dz / dp; e.toP = true; } // meraklı penguen yanına gelir
       }
+      if (e.toP && dp < 1.5) { e.wx = e.wz = 0; e.toP = false; } // yanına geldi, durur
       tx = e.wx; tz = e.wz; sp = WANDER[e.kind];
       // gezinirken suya girmekten kaçın
       if (tx || tz) {
@@ -3196,6 +3786,14 @@ function update(dt) {
       e.yaw += dy * Math.min(1, dt * 7); // yumuşak dönüş
       e.walk += dt * sp * 3;
     }
+    if (e.rig && !e.tamed) { // hayvanlar yavaşça hızlanıp yavaşlar, sakinken baktığı yöne yürür (yan yan kaymaz)
+      const want = l > 0.01 ? sp : 0, cur = e.spS || 0, fast = e.scared > 0 || e.angry > 0;
+      e.spS = cur + (want - cur) * Math.min(1, dt * (want > cur ? (fast ? 6 : 2.5) : 4));
+      if (l > 0.01) { e.ldx = tx; e.ldz = tz; }
+      if (!fast && (e.ldx || e.ldz)) { const r = Math.atan2(e.ldx, e.ldz) - e.yaw, f = Math.max(0.2, Math.cos(Math.atan2(Math.sin(r), Math.cos(r)))); tx = Math.sin(e.yaw) * f; tz = Math.cos(e.yaw) * f; }
+      else { tx = e.ldx || 0; tz = e.ldz || 0; }
+      sp = e.spS;
+    }
     e.vx = tx * sp + e.kx; e.vz = tz * sp + e.kz;
     e.kx *= Math.max(0, 1 - dt * 6); e.kz *= Math.max(0, 1 - dt * 6);
     if (!e.fly) moveBody(e, dt);
@@ -3210,7 +3808,7 @@ function update(dt) {
     }
     if (e.inWater && e.kind !== 'shadow' && e.kind !== 'golem') e.vy = Math.max(e.vy, 1.2);
     if ((e.kind === 'rabbit' || e.kind === 'frog') && l > 0.01 && e.onGround && sp > (e.kind === 'frog' ? 1 : 2)) e.vy = 3.5;
-    entVisual(e);
+    entVisual(e, dt);
   }
   ents = ents.filter(e => {
     if (e.hp <= 0 || e.y < -10) {
@@ -3726,7 +4324,7 @@ function guestEnts(dt) {
     e.onGround = Math.abs(my) < 0.05;
     if (e.hurt > 0) e.hurt -= dt;
     entVoice(e, dt);
-    entVisual(e);
+    entVisual(e, dt);
   }
   ents = ents.filter(e => { if (e.hp <= 0) { removeEnt(e); return false; } return true; });
 }
@@ -3774,6 +4372,11 @@ function onNetData(m, c) {
       }
       break;
     }
+    case 'wl': { // ev sahibinden akan su
+      if (net.role !== 'guest') break; net.applying = true;
+      for (let i = 0; i < (m.b || []).length; i += 4) setBlock(m.b[i], m.b[i + 1], m.b[i + 2], m.b[i + 3]);
+      for (let i = 0; i < (m.a || []).length; i += 2) { const k = m.a[i], l = m.a[i + 1]; if (l) waterLvl.set(k, l); else waterLvl.delete(k); const [x, , z] = keyPos(k); markDirty(x, z); }
+      net.applying = false; break; }
     case 'b': {
       if (!player || !Number.isInteger(m.x) || !Number.isInteger(m.y) || !Number.isInteger(m.z) || (m.id !== 0 && !BL[m.id | 0])) break;
       const x = m.x, y = m.y, z = m.z, old = get(x, y, z);
@@ -4829,8 +5432,9 @@ function mountTick(dt) {
   const y = p.y + (m.type === 'carpet' ? Math.sin(performance.now() / 400) * 0.05 - 0.04 : m.type === 'boat' ? -0.15 : 0);
   m.g.position.set(p.x, y, p.z); m.g.rotation.y = p.yaw + Math.PI;
   if (m.type === 'carpet') m.g.rotation.z = Math.sin(performance.now() / 600) * 0.04;
-  const legs = m.g.userData.legs;
-  if (legs) legs.forEach((lg, i) => lg.rotation.x = Math.sin(m.walk * 3 + (i % 2 ? Math.PI : 0)) * 0.6 * Math.min(1, sp / 3));
+  const fe = m.g.userData;
+  if (fe.rig) { fe.x = p.x; fe.z = p.z; fe.yaw = m.g.rotation.y; fe.rig.noGraze = fe.rig.noLook = true; animalAnim(fe, dt); }
+  else if (fe.legs) fe.legs.forEach((lg, i) => lg.rotation.x = Math.sin(m.walk * 3 + (i % 2 ? Math.PI : 0)) * 0.6 * Math.min(1, sp / 3));
 }
 function mateMount(m, g, a) {
   if ((m.mt || 0) !== (a._mt || 0)) {
@@ -4970,6 +5574,7 @@ function spawnBoss(s) {
   return e;
 }
 function bossAI(e, dt, tp, dx, dz, dp) {
+  if (tp.fake) return [dx, dz, 1.6]; // yaratıcı modda sadece dolaşır
   e.sk1 = (e.sk1 ?? 6) - dt; e.sk2 = (e.sk2 ?? 10) - dt;
   if (e.slam) {
     e.slamT -= dt;
@@ -5679,7 +6284,7 @@ function loop(now) {
     camera.lookAt(0, 18, 0);
     updateClouds(now / 1000, 0, 0);
   }
-  avRender(dt); if (player && state !== 'menu') { mapTick(dt); musicTick(dt); weatherTick(dt); if (state === 'play') dungeonTick(dt); }
+  avRender(dt); if (player && state !== 'menu') { mapTick(dt); musicTick(dt); weatherTick(dt); chestAnimTick(dt); doorAnimTick(dt); if (state === 'play') dungeonTick(dt); }
   if (!FX.render(dt)) {
   renderer.clear(); renderer.render(scene, camera);
   if (player && state !== 'menu' && held.visible) { fpCamera.aspect = camera.aspect; fpCamera.updateProjectionMatrix(); renderer.clearDepth(); renderer.render(fpScene, fpCamera); }
@@ -5794,7 +6399,7 @@ function genText(P, c) {
 
 // ---------- Yapılar ----------
 function furnish(P, x0, z0, x1, z1, y, rng, rich) {
-  P.set(x1 - 1, y, z1 - 1, B.BED); P.set(x0 + 1, y, z1 - 1, B.CHEST);
+  P.set(x1 - 1, y, z1 - 2, B.BED); P.set(x1 - 1, y, z1 - 1, B.BED_HEAD); P.set(x0 + 1, y, z1 - 1, B.CHEST);
   P.set(x1 - 1, y, z0 + 1, B.TABLE); P.set(x1 - 1, y + 1, z0 + 1, B.LANTERN);
   if (rich) { P.set(x0 + 1, y, z0 + 1, B.BARREL); P.box(x0 + 2, y, z1 - 1, x0 + 2, y + 1, z1 - 1, B.SHELF); }
 }
@@ -5858,7 +6463,7 @@ const GEN = {
       P.walls(0, yb, 0, W - 1, yb + 2, D - 1, wall); P.air(1, yb, 1, W - 2, yb + 2, D - 2);
       P.box(0, yb + 3, 0, W - 1, yb + 3, D - 1, fl); P.walls(0, yb + 3, 0, W - 1, yb + 3, D - 1, B.STONEBRICK);
       P.windows(0, 0, W - 1, D - 1, yb + 1, 2, B.GLASS, Math.floor(W / 2)); if (f) P.set(Math.floor(W / 2), yb + 1, 0, B.GLASS);
-      P.set(W - 2, yb, D - 2, B.BED); P.set(W - 2, yb + 2, 1, B.LANTERN); P.set(W - 3, yb, D - 2, B.CHEST);
+      P.set(W - 2, yb, D - 3, B.BED); P.set(W - 2, yb, D - 2, B.BED_HEAD); P.set(W - 2, yb + 2, 1, B.LANTERN); P.set(W - 3, yb, D - 2, B.CHEST);
       if (f < F - 1) { const z = f % 2 ? D - 3 : D - 2; f % 2 ? P.stairs(W - 3, z, -1, 0, yb, 3, fl) : P.stairs(1, z, 1, 0, yb, 3, fl); }
     }
     for (const [x, z] of [[0, 0], [W - 1, 0], [0, D - 1], [W - 1, D - 1]]) P.box(x, -1, z, x, F * 4, z, B.STONEBRICK);
@@ -5892,19 +6497,19 @@ const GEN = {
     P.windows(1, 1, N - 2, N - 2, ph + 2, 2, B.GLASS, cx); P.door(cx, ph + 1, 1);
     P.crenels(0, 0, N - 1, N - 1, ph + 1, B.LOG);
     P.gable(1, 1, N - 2, N - 2, ph + 4, c.roof(B.DARKWOOD), wall);
-    P.set(2, ph + 1, N - 3, B.BED); P.set(N - 3, ph + 1, N - 3, B.LANTERN);
+    P.set(3, ph + 1, N - 3, B.BED); P.set(2, ph + 1, N - 3, B.BED_HEAD); P.set(N - 3, ph + 1, N - 3, B.LANTERN);
     const r = N / 2 + 1; for (let x = -r; x <= r; x++) for (let y = -2; y <= r; y++) for (let z = -r; z <= r; z++) if (Math.hypot(x, y * 1.4, z) < r && Math.random() < 0.8) P.soft(cx + x, ph + 6 + y, cx + z, B.LEAVES);
   },
   igloo(P, c) {
     const r = SZ(c.s, [3, 5, 7, 9]), m = c.mat(B.SNOW), cz = r + 3;
     P.disk(r, cz, r, -1, m); P.sphere(r, 0, cz, r, m, true, true); P.sphere(r, 0, cz, r - 1, 0, false, true);
     P.box(r - 1, 0, 0, r + 1, 2, cz - r + 1, m); P.air(r, 0, 0, r, 1, cz - r + 1);
-    P.set(r - 1, 1, cz, B.ICE); P.set(r + 1, 1, cz, B.ICE); P.set(r, 0, cz + r - 2, B.LANTERN); P.set(r + 1, 0, cz + r - 2, B.BED);
+    P.set(r - 1, 1, cz, B.ICE); P.set(r + 1, 1, cz, B.ICE); P.set(r, 0, cz + r - 2, B.LANTERN); P.set(r + 1, 0, cz + r - 3, B.BED); P.set(r + 1, 0, cz + r - 2, B.BED_HEAD);
   },
   tent(P, c) {
     const s = c.s, L = SZ(s, [5, 7, 9, 11]), W = odd(SZ(s, [5, 5, 7, 9])), h = Math.floor(W / 2);
     for (let z = 0; z < L; z++) for (let k = 0; k <= h; k++) { const id = z % 2 ? c.mat(B.W_RED) : B.W_WHITE; P.set(k, k, z, id); P.set(W - 1 - k, k, z, id); if (z === L - 1) for (let x = k; x < W - k; x++) P.set(x, k, z, id); }
-    P.set(h, 0, L - 2, B.BED); P.set(h - 1, 0, L - 2, B.LANTERN);
+    P.set(h, 0, L - 3, B.BED); P.set(h, 0, L - 2, B.BED_HEAD); P.set(h - 1, 0, L - 2, B.LANTERN);
     P.set(h, -1, -3, B.STONE); P.set(h, 0, -3, B.CAMPFIRE); P.set(h - 1, 0, -3, B.LOG);
   },
   palace(P, c) {
@@ -6846,7 +7451,7 @@ function ustaLoad(list) {
   }
 }
 
-window.G = { sunPos: () => sunMesh.position.clone(), fx: { FX, applyFxPreset, openGfx, FX_PRESETS }, lay: { openLayout, closeLayout, applyLayout, LAY, get ed() { return layEd; } }, ar: { get arena() { return arena; }, startArena, openArenaSel, arenaKill, arenaDeath, arenaTp, HOTBAR, ARENA_MAPS }, p4: { mgStart, mgEnd, get mg() { return mg; }, giveGift, openGames, friendInfo, continueFriend, get saveSlot() { return saveSlot; }, get giftOn() { return giftOn; }, set giftOn(v) { giftOn = v; } }, p3: { spawnBoss, rideHorse, mountUp, dismount, useRod, reelIn, get fish() { return fish; }, get mount() { return mount; }, petInteract, tameTry, useHoe, openTrade, merchantSpawn: () => { merchantT = 0; }, eat, placeBlock, bossReward, MERCHANT }, biomeAt, get wx() { return wx; }, blueprint, get settings() { return settings; }, applySettings, openChat, sendChat, openBigMap, closeBigMap, enterPhoto, exitPhoto, get mapTiles() { return mapTiles; }, get mus() { return mus; }, get photo() { return photo; }, vc, toggleMic, toggleSpk, get profile() { return profile; }, openProfile, closeProfile, get state() { return state; }, get player() { return player; }, get inv() { return inv; }, get ents() { return ents; },
+window.G = { waterStep: () => { waterT = 0; waterTick(0.01); }, get waterLvl() { return waterLvl; }, chestAnimStart, get chestAnim() { return chestAnim; }, get doorAnims() { return doorAnims; }, sunPos: () => sunMesh.position.clone(), fx: { FX, applyFxPreset, openGfx, FX_PRESETS }, lay: { openLayout, closeLayout, applyLayout, LAY, get ed() { return layEd; } }, ar: { get arena() { return arena; }, startArena, openArenaSel, arenaKill, arenaDeath, arenaTp, HOTBAR, ARENA_MAPS }, p4: { mgStart, mgEnd, get mg() { return mg; }, giveGift, openGames, friendInfo, continueFriend, get saveSlot() { return saveSlot; }, get giftOn() { return giftOn; }, set giftOn(v) { giftOn = v; } }, p3: { spawnBoss, rideHorse, mountUp, dismount, useRod, reelIn, get fish() { return fish; }, get mount() { return mount; }, petInteract, tameTry, useHoe, openTrade, merchantSpawn: () => { merchantT = 0; }, eat, placeBlock, bossReward, MERCHANT }, biomeAt, get wx() { return wx; }, blueprint, get settings() { return settings; }, applySettings, openChat, sendChat, openBigMap, closeBigMap, enterPhoto, exitPhoto, get mapTiles() { return mapTiles; }, get mus() { return mus; }, get photo() { return photo; }, vc, toggleMic, toggleSpk, get profile() { return profile; }, openProfile, closeProfile, get state() { return state; }, get player() { return player; }, get inv() { return inv; }, get ents() { return ents; },
   get clock() { return clock; }, set clock(v) { clock = v; }, get day() { return day; }, set day(v) { day = v; }, set selected(v) { selected = v; },
   renderer, scene, camera, update,
   net, netOn, mates, openInvite, joinGame, usta: { get lastTown() { return townLast; }, parseOrder, buildJob, townPlan, Plan, makeCtx, quickTap, toggleDoor: (...a) => toggleDoor(...a), ustaCommand, placeEgg, openUsta, renderUsta, UBUILD, GEN, nearBuilder, get fast() { return ustaSpeed === 'hizli'; }, set fast(v) { ustaSpeed = v ? 'hizli' : 'normal'; }, get speed() { return ustaSpeed; }, set speed(v) { ustaSpeed = v; } },
