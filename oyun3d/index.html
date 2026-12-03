@@ -94,7 +94,11 @@
   #bJump { right: 28px; bottom: 164px; width: 54px; height: 54px; font-size: 23px; }
   #bDown { right: 96px; bottom: 150px; width: 46px; height: 46px; font-size: 20px; }
   #bReload { right: 30px; bottom: 236px; width: 50px; height: 50px; font-size: 21px; flex-direction: column; line-height: 1; }
-  #bReload small { font: bold 9px system-ui; color: #fff; margin-top: 1px; }
+  #bReload small, #bAtt small { font: bold 9px system-ui; color: #fff; margin-top: 1px; }
+  #bAtt { right: 30px; bottom: 296px; width: 50px; height: 50px; font-size: 21px; flex-direction: column; line-height: 1; }
+  #scope.dot { background: radial-gradient(circle at 50% 50%, rgba(0,0,0,0) 0, rgba(0,0,0,0) 30vmin, rgba(0,0,0,.35) 46vmin); }
+  #scope.dot::before, #scope.dot::after { display: none; }
+  #scope.dot i { width: 6px; height: 6px; margin: -3px 0 0 -3px; }
   #vig { position: absolute; inset: 0; background: radial-gradient(ellipse at center, rgba(0,0,0,0) 58%, rgba(0,0,0,.32) 100%); }
   .slot .tag, .cell .tag { position: absolute; left: 3px; bottom: 1px; font: bold 9px system-ui; font-style: normal; color: #dde3ea; background: rgba(0,0,0,.55); padding: 0 2px; border-radius: 3px; }
   .slot.emo { display: flex; align-items: center; justify-content: center; font-size: calc(var(--s) * .5); }
@@ -210,6 +214,7 @@
     #bJump { right: 12px; bottom: 100px; width: 48px; height: 48px; font-size: 20px; }
     #bDown { right: 76px; bottom: 122px; width: 40px; height: 40px; font-size: 17px; }
     #bReload { right: 12px; bottom: 160px; width: 44px; height: 44px; font-size: 18px; }
+    #bAtt { right: 12px; bottom: 210px; width: 44px; height: 44px; font-size: 18px; }
     .screen .btn { padding: 9px; margin: 5px auto; font-size: 15px; }
     .screen h1 { margin-bottom: 4px; }
     #invLink { margin: 4px auto; padding: 7px; }
@@ -269,6 +274,7 @@
   <div class="tbtn" id="bJump">⬆️</div>
   <div class="tbtn hidden" id="bDown">⬇️</div>
   <div class="tbtn hidden" id="bReload">🔄<small>Şarjör</small></div>
+  <div class="tbtn hidden" id="bAtt">🔧<small>Eklenti</small></div>
 </div>
 
 <div id="craft" class="hidden"></div>
@@ -989,6 +995,21 @@ const gunMag = w => w === 'gun' ? MAG : GUNS[w].mag;
 function gunAmmo(w) { const p = player; if (w === 'gun') return p.mag; if (!p.mags) p.mags = {}; return p.mags[w] ?? GUNS[w].mag; }
 function setGunAmmo(w, n) { const p = player; if (w === 'gun') p.mag = n; else { if (!p.mags) p.mags = {}; p.mags[w] = n; } }
 // --- modeller (gerçek ölçülere yakın, sonra küçültülür; namlu -z yönünde, kabza başlangıçta) ---
+// takılabilir eklenti modelleri: susturucu ve nişangâhlar (gizli başlar, takılınca görünür)
+function attParts(G, q) {
+  const blk = std(0x18191c, 0.5, 0.45), lens = new THREE.MeshStandardMaterial({ color: 0x203a5a, metalness: 0.9, roughness: 0.05, emissive: 0x0a1428 }), red = new THREE.MeshBasicMaterial({ color: 0xff2020 });
+  const A = { sights: {} };
+  if (!q.builtSupp) { const sp = new THREE.Group(); G.add(sp); const L = q.len || 0.18; cy(sp, blk, q.r, L, 0, q.my, q.mz - L / 2, 'z', 18); for (let i = 0; i < 3; i++) cy(sp, std(0x2a2b2f, 0.6, 0.4), q.r * 1.04, 0.006, 0, q.my, q.mz - L * (0.2 + i * 0.3), 'z', 18); sp.visible = false; A.supp = sp; A.suppEnd = q.mz - L; }
+  const mount = (g, h) => { bx(g, blk, 0.026, h, 0.03, 0, q.top + h / 2, q.sz + 0.04); bx(g, blk, 0.026, h, 0.03, 0, q.top + h / 2, q.sz - 0.05); if (q.ak) bx(g, blk, 0.012, 0.05, 0.12, 0.03, q.top - 0.02, q.sz); };
+  { const g = new THREE.Group(); G.add(g); const s = q.pistol ? 0.6 : 1; bx(g, blk, 0.034 * s, 0.03 * s, 0.055 * s, 0, q.top + 0.017 * s, q.sz); bx(g, blk, 0.036 * s, 0.004, 0.055 * s, 0, q.top + 0.034 * s, q.sz); bx(g, red, 0.004, 0.004, 0.002, 0, q.top + 0.02 * s, q.sz - 0.029 * s); g.visible = false; A.sights.dot = g; }
+  if (!q.pistol) for (const [k, r, L, ob] of [['s2', 0.015, 0.12, 0.02], ['s4', 0.018, 0.2, 0.026], ['s8', 0.02, 0.28, 0.032]]) {
+    const g = new THREE.Group(); G.add(g); const y = q.top + 0.03 + r; mount(g, y - q.top - r + 0.004);
+    cy(g, blk, r, L, 0, y, q.sz, 'z', 16); cy(g, blk, ob, 0.05, 0, y, q.sz - L / 2 - 0.02, 'z', 16); cy(g, blk, r * 1.2, 0.04, 0, y, q.sz + L / 2 + 0.015, 'z', 16);
+    cy(g, lens, ob * 0.88, 0.002, 0, y, q.sz - L / 2 - 0.046, 'z', 16); cy(g, blk, 0.008, 0.02, 0, y + r + 0.008, q.sz - 0.01, 'y', 10); if (k !== 's2') cy(g, blk, 0.008, 0.02, r + 0.008, y, q.sz - 0.01, 'x', 10);
+    g.visible = false; A.sights[k] = g;
+  }
+  return A;
+}
 function rifleModel(o) {
   const root = new THREE.Group(), G = new THREE.Group(); root.add(G); G.scale.setScalar(o.scale || 0.62);
   const blk = std(0x1c1d20, 0.55, 0.45), rec = std(o.rec ?? 0x2a2b2f, 0.7, 0.38), steel = std(0x5a5e66, 0.92, 0.25), dark = std(0x0d0d0f, 0.4, 0.6);
@@ -1032,24 +1053,25 @@ function rifleModel(o) {
   else if (o.stock === 'sniper') { const s = new THREE.Group(); s.position.set(0, 0.06, 0.12); G.add(s); bx(s, furn, 0.05, 0.075, 0.3, 0, -0.005, 0.14); bx(s, furn, 0.052, 0.12, 0.08, 0, -0.025, 0.26); bx(s, furn, 0.04, 0.035, 0.14, 0, 0.045, 0.16); bx(s, blk, 0.054, 0.124, 0.014, 0, -0.025, 0.305); }
   else if (o.stock === 'skel') { for (const y of [0.1, 0.04]) bx(G, furn, 0.03, 0.016, 0.24, 0, y, 0.27); bx(G, furn, 0.034, 0.09, 0.03, 0, 0.07, 0.39); }
   else if (o.stock === 'tube') { cy(G, rec, 0.014, 0.22, 0, 0.09, 0.25, 'z', 10); bx(G, blk, 0.04, 0.07, 0.02, 0, 0.08, 0.37); }
-  // nişangâh
-  if (o.sight === 'dot') { bx(G, blk, 0.034, 0.032, 0.06, 0, 0.135, -0.02); bx(G, blk, 0.036, 0.004, 0.06, 0, 0.152, -0.02); const gl = bx(G, new THREE.MeshBasicMaterial({ color: 0xff2020 }), 0.004, 0.004, 0.002, 0, 0.138, -0.051); gl.userData.dot = 1; }
-  else if (o.sight === 'holo') { bx(G, blk, 0.04, 0.012, 0.07, 0, 0.122, -0.02); for (const sx of [-1, 1]) bx(G, blk, 0.005, 0.04, 0.06, sx * 0.018, 0.145, -0.02); bx(G, blk, 0.04, 0.005, 0.06, 0, 0.165, -0.02); }
+  // nişangâh (varsayılan; takılan eklenti dürbünü bunu gizler)
+  const sg = new THREE.Group(); G.add(sg);
+  if (o.sight === 'dot') { bx(sg, blk, 0.034, 0.032, 0.06, 0, 0.135, -0.02); bx(sg, blk, 0.036, 0.004, 0.06, 0, 0.152, -0.02); const gl = bx(sg, new THREE.MeshBasicMaterial({ color: 0xff2020 }), 0.004, 0.004, 0.002, 0, 0.138, -0.051); gl.userData.dot = 1; }
+  else if (o.sight === 'holo') { bx(sg, blk, 0.04, 0.012, 0.07, 0, 0.122, -0.02); for (const sx of [-1, 1]) bx(sg, blk, 0.005, 0.04, 0.06, sx * 0.018, 0.145, -0.02); bx(sg, blk, 0.04, 0.005, 0.06, 0, 0.165, -0.02); }
   else if (o.sight === 'scope') {
-    const sc = new THREE.Group(); sc.position.set(0, o.ak ? 0.165 : 0.16, -0.03); G.add(sc);
+    const sc = new THREE.Group(); sc.position.set(0, o.ak ? 0.165 : 0.16, -0.03); sg.add(sc);
     const sm = std(0x16171a, 0.6, 0.35), lens = new THREE.MeshStandardMaterial({ color: 0x203a5a, metalness: 0.9, roughness: 0.05, emissive: 0x0a1428 });
     cy(sc, sm, 0.018, 0.2, 0, 0, 0, 'z', 16); cy(sc, sm, 0.026, 0.06, 0, 0, -0.12, 'z', 16); cy(sc, sm, 0.022, 0.05, 0, 0, 0.11, 'z', 16);
     cy(sc, sm, 0.009, 0.025, 0, 0.022, -0.01, 'y', 10); cy(sc, sm, 0.009, 0.025, 0.022, 0, -0.01, 'x', 10);
     cy(sc, lens, 0.023, 0.002, 0, 0, -0.151, 'z', 16);
     for (const z of [-0.06, 0.05]) bx(sc, sm, 0.02, 0.03, 0.016, 0, -0.03, z);
-  } else if (!o.ak && !o.post) { bx(G, blk, 0.02, 0.02, 0.012, 0, 0.128, 0.09); }
+  } else if (!o.ak && !o.post) { bx(sg, blk, 0.02, 0.02, 0.012, 0, 0.128, 0.09); }
   // namlu alevi
   const fl = new THREE.Group(); fl.position.set(0, 0.078, mz - (o.muzzle === 'supp' ? 0.17 : 0.06)); G.add(fl);
   const fm = new THREE.MeshBasicMaterial({ map: flashTex, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
   const fs = o.muzzle === 'supp' ? 0.5 : 1;
   for (const r of [0, Math.PI / 2]) { const p = new THREE.Mesh(new THREE.PlaneGeometry(0.07 * fs, 0.16 * fs), fm); p.rotation.set(Math.PI / 2, r, 0); p.position.z = -0.06 * fs; fl.add(p); }
   fl.add(new THREE.Mesh(new THREE.PlaneGeometry(0.11 * fs, 0.11 * fs), fm)); fl.visible = false;
-  root.userData = { flash: fl, trigger: trig, mag: mg };
+  root.userData = { flash: fl, trigger: trig, mag: mg, baseSight: sg, flZ: fl.position.z, att: attParts(G, { mz: mz - (o.ak ? 0.045 : o.muzzle === 'supp' ? 0.08 : 0.055), my: 0.078, top: o.ak ? 0.128 : 0.117, sz: -0.03, r: 0.022, ak: o.ak, builtSupp: o.muzzle === 'supp' }) };
   root.position.set(0.02, -0.03, -0.12); root.rotation.set(0.03, 0.1, 0);
   return root;
 }
@@ -1087,7 +1109,7 @@ function deagleModel() {
   const fm = new THREE.MeshBasicMaterial({ map: flashTex, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
   for (const r of [0, Math.PI / 2]) { const p = new THREE.Mesh(new THREE.PlaneGeometry(0.06, 0.13), fm); p.rotation.set(Math.PI / 2, r, 0); p.position.z = -0.05; fl.add(p); }
   fl.add(new THREE.Mesh(new THREE.PlaneGeometry(0.09, 0.09), fm)); fl.visible = false;
-  root.userData = { flash: fl, trigger: trig, slide };
+  root.userData = { flash: fl, trigger: trig, slide, flZ: fl.position.z, att: attParts(G, { mz: -0.175, my: 0.032, top: 0.056, sz: -0.05, r: 0.012, len: 0.1, pistol: true }) };
   root.position.set(0.05, -0.04, -0.19); root.rotation.set(0.04, 0.38, 0.04);
   return root;
 }
@@ -1106,6 +1128,25 @@ const gunModels = {
 };
 const GUN_TAG = { akm: 'AKM', m416: 'M4', scar: 'SCAR', ump: 'UMP', vector: 'VEC', m249: 'M249', mini14: 'M14', kar98: 'K98', awm: 'AWM', s686: '686', deagle: 'DE' };
 for (const k in GUNS) { WEAPONS[k] = { icon: '🔫', name: GUNS[k].name, tag: GUN_TAG[k] }; TOOL_NAME[k] = '🔫 ' + GUNS[k].name; }
+// ---------- Silah eklentileri: susturucu ve nişangâhlar ----------
+GUNS.awm.supp = true; // AWM susturucusu yerleşik
+const SIGHTS = { dot: { name: 'Kırmızı Nokta', icon: '🔴', zoom: 1.35 }, s2: { name: '2x Dürbün', icon: '🔭', zoom: 2 }, s4: { name: '4x Dürbün', icon: '🔭', zoom: 4 }, s8: { name: '8x Dürbün', icon: '🔭', zoom: 8 } };
+const ATT_ITEMS = { supp: { name: 'Susturucu', icon: '🔇', need: { iron: 4, gunpowder: 1 } }, sdot: { sight: 'dot', name: 'Kırmızı Nokta', icon: '🔴', need: { iron: 2, [B.GLASS]: 1 } },
+  s2x: { sight: 's2', name: '2x Dürbün', icon: '🔭', need: { iron: 3, [B.GLASS]: 2 } }, s4x: { sight: 's4', name: '4x Dürbün', icon: '🔭', need: { iron: 4, [B.GLASS]: 3 } }, s8x: { sight: 's8', name: '8x Dürbün', icon: '🔭', need: { iron: 5, [B.GLASS]: 4, diamond: 1 } } };
+const SIGHT_ITEM = { dot: 'sdot', s2: 's2x', s4: 's4x', s8: 's8x' };
+for (const k in ATT_ITEMS) TOOL_NAME[k] = ATT_ITEMS[k].icon + ' ' + ATT_ITEMS[k].name;
+const gunAtt = w => (player && player.att && player.att[w]) || {};
+const attAllowed = (w, a) => w !== 's686' && w !== 'gun' && (a === 'supp' ? !GUNS[w].supp : w === 'deagle' ? a === 'dot' : true);
+function gunZoom(w) { if (!GUNS[w]) return 0; const a = gunAtt(w); return a.sight ? SIGHTS[a.sight].zoom : GUNS[w].zoom || 0; }
+const gunSupp = w => !!(GUNS[w] && (GUNS[w].supp || gunAtt(w).supp));
+const hasAtt = k => creative() || !!player.tools[k];
+function applyAtt(w) { // modelde takılı parçaları göster
+  const m = gunModels[w]; if (!m) return; const u = m.userData, a = gunAtt(w); if (!u.att) return;
+  if (u.att.supp) u.att.supp.visible = !!a.supp;
+  for (const k in u.att.sights) u.att.sights[k].visible = a.sight === k;
+  if (u.baseSight) u.baseSight.visible = !a.sight;
+  const sp = gunSupp(w); u.flash.scale.setScalar(sp ? 0.35 : 1); u.flash.position.z = a.supp && u.att.suppEnd !== undefined ? u.att.suppEnd - 0.02 : u.flZ;
+}
 
 // ---------- Kılıç, kazma ve balta ----------
 const TIER = {
@@ -2838,7 +2879,7 @@ function saveGame(manual) {
   const guest = net.noSave;
   const p = player, r2 = v => Math.round(v * 100) / 100;
   const data = { v: 3, mode: gameMode, seed, clock, day, diff: diffList(), chests: [...chests], inv, hotbar: HOTBAR,
-                 p: { x: r2(p.x), y: r2(p.y), z: r2(p.z), yaw: r2(p.yaw), pitch: r2(p.pitch), hp: p.hp, hunger: p.hunger, tools: p.tools, mag: p.mag }, usta: ustaSave(), wx: wx.type, wl: [...waterLvl], pets: petSave(), mount: mount ? { type: mount.type, v: mount.v } : null, bossDay };
+                 p: { x: r2(p.x), y: r2(p.y), z: r2(p.z), yaw: r2(p.yaw), pitch: r2(p.pitch), hp: p.hp, hunger: p.hunger, tools: p.tools, mag: p.mag, att: p.att }, usta: ustaSave(), wx: wx.type, wl: [...waterLvl], pets: petSave(), mount: mount ? { type: mount.type, v: mount.v } : null, bossDay };
   if (guest) { data.usta = []; data.pets = []; data.mount = null; data.friend = cleanName(net.mates.get('host')?.name || friendName) || 'Arkadaşın'; }
   else if (saveSlot === FRIEND_KEY) data.friend = curFriend;
   try { localStorage.setItem(guest && !net.server ? FRIEND_KEY : saveSlot, JSON.stringify(data)); } catch (e) { if (manual) showMsg('Kaydedilemedi (depolama dolu)'); return; }
@@ -3005,7 +3046,7 @@ function placeBlock() {
   if (hid === 'rod' && player.tools.rod) { useRod(); return; }
   if (hid === 'boat' && player.tools.boat) { useBoat(); return; }
   if (hid === 'carpet' && player.tools.carpet) { useCarpet(); return; }
-  if (!hit && isGun(hid)) { if (GUNS[hid] && GUNS[hid].zoom) setScope(!scoped); else reloadGun(); return; }
+  if (!hit && isGun(hid)) { if (gunZoom(hid)) setScope(!scoped); else reloadGun(); return; }
   if (!hit) return;
   if (hit.id === B.OVEN) { openOven(); return; }
   if (hid === 'hoe' && player.tools.hoe && hit.id !== B.CHEST && hit.id !== B.BED && hit.id !== B.BED_HEAD && !isDoor(hit.id) && hit.id !== B.CAMPFIRE) { useHoe(hit); return; }
@@ -3014,7 +3055,7 @@ function placeBlock() {
   if (isDoor(hit.id)) { toggleDoor(hit.x, hit.y, hit.z); return; }
   if (hit.id === B.CHEST) { openChest(posKey(hit.x, hit.y, hit.z)); return; }
   const id = HOTBAR[selected];
-  if (isGun(id)) { if (GUNS[id] && GUNS[id].zoom) setScope(!scoped); else reloadGun(); return; }
+  if (isGun(id)) { if (gunZoom(id)) setScope(!scoped); else reloadGun(); return; }
   if (id === 'lighter') { useLighter(hit); return; }
   if (typeof id !== 'number' || !id) return;
   if (!creative() && !inv[id]) { SFX.deny(); showMsg(`Hiç ${BL[id].name.toLowerCase()} yok.`); return; }
@@ -3118,8 +3159,9 @@ function fireBow() {
   SFX.bow(); updateHUD(true);
 }
 // gerçekçi silah sesleri: tüfek çatlaması, keskin nişancı gümbürtüsü + yankı, saçma, magnum
-function gunSnd(w, d) {
+function gunSnd(w, d, sup) {
   const k = GUNS[w] ? GUNS[w].snd : 'pistol';
+  if (sup) { noise(0.09, k === 'sniper' ? 0.32 : 0.22, 1100, 0, 'lowpass', d); noise(0.03, 0.12, 3500, 0, 'bandpass', d, 2); tone(k === 'sniper' ? 120 : 220, 0.05, 'square', 0.06, -60, 0.01, d); return; } // "pıf": susturuculu
   if (k === 'pistol') return SFX.gun(d);
   if (k === 'ar') { noise(0.2, 0.6, 1300, 0, 'lowpass', d); noise(0.04, 0.45, 6000, 0, 'highpass', d); tone(85, 0.16, 'square', 0.22, -50, 0, d); noise(0.35, 0.08, 500, 0.08, 'lowpass', d); }
   else if (k === 'smg') { noise(0.12, 0.45, 2000, 0, 'lowpass', d); noise(0.03, 0.35, 6500, 0, 'highpass', d); tone(140, 0.08, 'square', 0.16, -80, 0, d); }
@@ -3128,10 +3170,10 @@ function gunSnd(w, d) {
   else if (k === 'magnum') { noise(0.25, 0.7, 1200, 0, 'lowpass', d); noise(0.04, 0.5, 6000, 0, 'highpass', d); tone(75, 0.2, 'square', 0.26, -40, 0, d); }
 }
 function boltSnd(t) { tone(500, 0.04, 'square', 0.06, 0, t); noise(0.06, 0.12, 2500, t + 0.05, 'bandpass'); tone(700, 0.04, 'square', 0.07, 0, t + 0.25); }
-let scoped = false, scopedW = null;
+let scoped = false, scopedW = null, curZoom = 1;
 function setScope(on) {
-  const w = HOTBAR[selected]; scoped = !!(on && GUNS[w] && GUNS[w].zoom && player.tools[w]); scopedW = scoped ? w : null;
-  const el = $('scope'); if (el) el.classList.toggle('hidden', !scoped);
+  const w = HOTBAR[selected]; scoped = !!(on && gunZoom(w) && player.tools[w]); scopedW = scoped ? w : null; curZoom = scoped ? gunZoom(w) : 1;
+  const el = $('scope'); if (el) { el.classList.toggle('hidden', !scoped); el.classList.toggle('dot', scoped && curZoom < 1.6); }
 }
 function fireArm(w) {
   const p = player, G = GUNS[w];
@@ -3140,7 +3182,7 @@ function fireArm(w) {
   if (n <= 0) { reloadGun(); return; }
   setGunAmmo(w, --n); p.atkCd = G.rate; recoil = G.snd === 'sniper' || G.snd === 'shotgun' ? 1 : 0.55; flashT = 0.05;
   const moving = Math.hypot(p.mvx || 0, p.mvz || 0) > 0.5, air = !p.onGround && !p.flying;
-  const sp = (scoped ? 0.12 : 1) * G.spr * (moving ? 1.8 : 1) * (air ? 2.5 : 1) + (scoped || G.snd === 'shotgun' ? 0 : (G.snd === 'sniper' ? 0.04 : 0));
+  const sp = (scoped ? (curZoom < 1.6 ? 0.45 : 0.12) : 1) * G.spr * (moving ? 1.8 : 1) * (air ? 2.5 : 1) + (scoped || G.snd === 'shotgun' ? 0 : (G.snd === 'sniper' ? 0.04 : 0));
   const o = eyePos(), d0 = lookDir(), range = G.range || 120, ends = [];
   for (let k = 0; k < (G.pel || 1); k++) {
     const d = new THREE.Vector3(d0.x + rand(-sp, sp), d0.y + rand(-sp, sp), d0.z + rand(-sp, sp)).normalize();
@@ -3159,11 +3201,11 @@ function fireArm(w) {
   const r = { x: Math.cos(p.yaw) * 0.16, z: -Math.sin(p.yaw) * 0.16 };
   const sx = o.x + d0.x * 0.9 + r.x, sy = o.y + d0.y * 0.9 - 0.14, sz = o.z + d0.z * 0.9 + r.z;
   for (let i = 0; i < ends.length; i += 3) tracer(sx, sy, sz, ends[i], ends[i + 1], ends[i + 2]);
-  gunSnd(w); netSend({ t: 'shot', k: 'gun', w, x: sx, y: sy, z: sz, ex: ends[0], ey: ends[1], ez: ends[2], more: ends.length > 3 ? ends.slice(3).map(v => Math.round(v * 10) / 10) : undefined });
+  const sup = gunSupp(w); gunSnd(w, undefined, sup); netSend({ t: 'shot', k: 'gun', w, s: sup ? 1 : 0, x: sx, y: sy, z: sz, ex: ends[0], ey: ends[1], ez: ends[2], more: ends.length > 3 ? ends.slice(3).map(v => Math.round(v * 10) / 10) : undefined });
   // geri tepme: namlu yukarı ve biraz yana kalkar
   p.pitch = clamp(p.pitch + G.kick * (scoped ? 0.6 : 1) * rand(0.8, 1.2), -1.55, 1.55); p.yaw += G.kick * rand(-0.35, 0.35);
   if (G.bolt && n > 0) boltSnd(0.45);
-  for (const e of ents) if (MONSTER[e.kind] === undefined && FLEE[e.kind] && Math.hypot(e.x - p.x, e.z - p.z) < 30) e.scared = 5;
+  for (const e of ents) if (MONSTER[e.kind] === undefined && FLEE[e.kind] && Math.hypot(e.x - p.x, e.z - p.z) < (sup ? 6 : 30)) e.scared = 5; // susturucu hayvanları ürkütmez
   if (n === 0) reloadGun();
   updateHUD(true);
 }
@@ -3203,7 +3245,7 @@ function giveWeapon(w, silent) {
   for (let i = 9; i >= 0; i--) if (typeof HOTBAR[i] === 'number' && !inv[HOTBAR[i]]) { j = i; break; }
   if (j < 0) j = 9;
   HOTBAR[j] = w; if (!silent) selected = j; heldId = -1; buildHotbar();
-  if (!silent) setTimeout(() => showMsg(`${WEAPONS[w].icon} ${WEAPONS[w].name} elinde (${(j + 1) % 10}. kutu)! ${isGun(w) ? `${gunMag(w)} mermi · ${touchMode ? '🔄 düğmesi' : 'R'}: şarjör değiştir${GUNS[w] && GUNS[w].zoom ? ' · 🧱 / sağ tık: dürbün' : ''}` : w === 'bow' ? 'Ok ile atış yapar' : '🎒 ile yerini değiştirebilirsin'}`), 900);
+  if (!silent) setTimeout(() => showMsg(`${WEAPONS[w].icon} ${WEAPONS[w].name} elinde (${(j + 1) % 10}. kutu)! ${isGun(w) ? `${gunMag(w)} mermi · ${touchMode ? '🔄 düğmesi' : 'R'}: şarjör değiştir${gunZoom(w) ? ' · 🧱 / sağ tık: nişan al' : ''} · ${touchMode ? '🔧' : 'T'}: eklentiler` : w === 'bow' ? 'Ok ile atış yapar' : '🎒 ile yerini değiştirebilirsin'}`), 900);
 }
 function applyHit(e, dir, dmg, byMate) {
   if (e.hp <= 0) return;
@@ -3322,6 +3364,7 @@ const RECIPES = [
   { cat: 'silah', name: 'Yay',         need: { [B.PLANKS]: 3, [B.LEAVES]: 2 }, tool: 'bow', emoji: '🏹', note: 'Uzaktan ok atar' },
   { cat: 'silah', name: '8 Ok',        need: { [B.PLANKS]: 1, [B.STONE]: 1 }, give: { arrow: 8 }, emoji: '🪶', note: 'Taş uçlu, tahta gövdeli' },
   { cat: 'silah', name: 'Tabanca',     need: { iron: 6, [B.PLANKS]: 2 }, tool: 'gun', emoji: '🔫', note: `${MAG} mermilik şarjör, şarjör sınırsız` },
+  ...Object.keys(ATT_ITEMS).map(k => ({ cat: 'silah', name: ATT_ITEMS[k].name, need: ATT_ITEMS[k].need, tool: k, emoji: ATT_ITEMS[k].icon, note: k === 'supp' ? 'Silah eklentisi · sesi kısar, alevi gizler, hayvanları ürkütmez · 🔧 ile tak' : k === 'sdot' ? 'Silah eklentisi · nişan alırken tam ortaya kırmızı nokta · 🔧 ile tak' : `Silah eklentisi · ${SIGHTS[ATT_ITEMS[k].sight].zoom}x yakınlaştırır · 🔧 ile tak` })),
   ...Object.keys(GUNS).map(k => ({ cat: 'silah', name: GUNS[k].name, need: GUN_RECIPE[k], tool: k, emoji: '🔫', note: `${GUNS[k].cls} · ${GUNS[k].dmg}${GUNS[k].pel ? '×' + GUNS[k].pel : ''} hasar · ${GUNS[k].mag} mermi · ${GUNS[k].hint}` })),
   { cat: 'patlayici', name: 'Barut',   need: { [B.SAND]: 2, [B.LOG]: 1 }, give: { gunpowder: 1 }, emoji: '💥', fire: true, note: 'Odun kömürü + güherçile; canavarlar da düşürür' },
   { cat: 'patlayici', name: 'TNT',     need: { gunpowder: 3, [B.SAND]: 4 }, give: { [B.TNT]: 1 }, icon: B.TNT, note: 'Çakmakla yak, 2 saniye sonra patlar!' },
@@ -3398,6 +3441,38 @@ function bagText() {
 }
 // ---------- Envanter ----------
 let bagOpen = false, chestAt = null, chestAll = false;
+// ---------- Eklenti paneli: eldeki silaha susturucu / nişangâh tak-çıkar ----------
+let attOpen = false;
+function openAtt() {
+  if (state !== 'play') return; const w = HOTBAR[selected];
+  if (!GUNS[w] || !player.tools[w]) { showMsg('🔧 Eklenti takmak için önce bir silahı eline al.'); return; }
+  tradeWith = null; ustaWith = null; bagOpen = false; chestAt = null; setScope(false); attOpen = true; renderAtt(); openPanel();
+}
+function renderAtt() {
+  const w = HOTBAR[selected]; if (!GUNS[w]) { toggleCraft(false); return; }
+  const a = gunAtt(w), G = GUNS[w];
+  const btn = (id, on, ok, label, tip) => `<button data-a="${id}" class="${on ? 'on' : ''}"${ok ? '' : ' style="opacity:.45"'} title="${tip || ''}">${label}</button>`;
+  let h = `<h2>🔧 Eklentiler · ${G.name}</h2><div class="sub" style="text-align:center">${G.cls} · ${G.hint}</div>`;
+  if (w === 's686') h += '<div id="invline">Bu av tüfeğine eklenti takılmaz.</div>';
+  else {
+    h += '<div class="sub">🔇 Namlu</div><div class="row2">';
+    if (G.supp) h += '<button class="on">🔇 Yerleşik susturucu</button>';
+    else h += btn('supp0', !a.supp, true, 'Yok') + btn('supp1', !!a.supp, hasAtt('supp'), '🔇 Susturucu' + (hasAtt('supp') ? '' : ' (yok)'));
+    h += '</div><div class="sub">🎯 Nişangâh</div><div class="row2" style="flex-wrap:wrap">' + btn('sight0', !a.sight, true, G.zoom ? `Kendi dürbünü (${G.zoom}x)` : 'Yok');
+    for (const k in SIGHTS) if (attAllowed(w, k)) { const it = SIGHT_ITEM[k], ok = hasAtt(it); h += btn('sight_' + k, a.sight === k, ok, `${SIGHTS[k].icon} ${SIGHTS[k].name}${ok ? '' : ' (yok)'}`); }
+    h += '</div><div id="invline" style="font-size:12px">Susturucu sesi kısar ve alevi gizler, hayvanları ürkütmez. Nişangâh takınca 🧱 / sağ tık ile nişan alırsın. Eksik eklentiyi 🛠️ ▸ Silahlar bölümünden üret.</div>';
+  }
+  h += '<button class="btn alt" id="craftClose">Kapat</button>';
+  const el = $('craft'); el.innerHTML = XBTN + h; $('xClose').onclick = () => toggleCraft(false); $('craftClose').onclick = () => toggleCraft(false);
+  el.querySelectorAll('button[data-a]').forEach(b => b.onclick = () => {
+    const id = b.dataset.a, p = player; if (!p.att) p.att = {}; const cur = p.att[w] || (p.att[w] = {});
+    if (id === 'supp1') { if (!hasAtt('supp')) { SFX.deny(); showMsg('🔇 Susturucun yok. 🛠️ ▸ Silahlar bölümünden üret.'); return; } cur.supp = true; }
+    else if (id === 'supp0') cur.supp = false;
+    else if (id === 'sight0') delete cur.sight;
+    else { const k = id.slice(6); if (!hasAtt(SIGHT_ITEM[k])) { SFX.deny(); showMsg(`${SIGHTS[k].icon} ${SIGHTS[k].name} yok. 🛠️ ▸ Silahlar bölümünden üret.`); return; } cur.sight = k; }
+    applyAtt(w); tone(1200, 0.03, 'square', 0.06); noise(0.04, 0.1, 2500, 0.03, 'bandpass'); renderAtt(); updateHUD(true);
+  });
+}
 function openPanel() { craftOpen = true; SFX.click(); show('craft'); if (document.pointerLockElement) document.exitPointerLock(); }
 function openBag() { if (state !== 'play') return; if (bagOpen) { toggleCraft(false); return; } tradeWith = null; ustaWith = null; chestAt = null; bagOpen = true; renderBag(); openPanel(); }
 function setSlot(item) {
@@ -3465,7 +3540,7 @@ function renderChest() {
 }
 // ---------- Köylülerle takas ----------
 let tradeWith = null;
-function refreshPanel() { if (chestAt !== null) renderChest(); else if (bagOpen) renderBag(); else if (tradeWith) renderTrade(); else if (ustaWith) renderUsta(); else renderCraft(); }
+function refreshPanel() { if (attOpen) renderAtt(); else if (chestAt !== null) renderChest(); else if (bagOpen) renderBag(); else if (tradeWith) renderTrade(); else if (ustaWith) renderUsta(); else renderCraft(); }
 const giveText = o => Object.entries(o).map(([k, n]) => k === 'tool' ? TOOL_NAME[n] : `${n} ${itemLabel(k)}`).join(' + ');
 function canTrade(t) {
   if (t.get.tool && player.tools[t.get.tool]) return false;
@@ -3636,7 +3711,7 @@ function wakeMorning(text) {
 }
 function toggleCraft(open = !craftOpen) {
   if (state !== 'play') return;
-  craftOpen = open; SFX.click(); tradeWith = null; ustaWith = null; bagOpen = false; chestAt = null;
+  craftOpen = open; SFX.click(); tradeWith = null; ustaWith = null; bagOpen = false; chestAt = null; attOpen = false;
   if (open) { renderCraft(); show('craft'); if (document.pointerLockElement) document.exitPointerLock(); }
   else { hide('craft'); lockPointer(); }
 }
@@ -3736,7 +3811,8 @@ function update(dt) {
   }
   if (p.reload > 0) { p.reload -= dt; if (p.reload <= 0) { p.reload = 0; const w = p.reloadW || 'gun'; setGunAmmo(w, gunMag(w)); p.reloadW = null; SFX.click(); updateHUD(true); } }
   if (scoped && HOTBAR[selected] !== scopedW) setScope(false);
-  { const rb = $('bReload'), hw = HOTBAR[selected], sh = isGun(hw) && !!p.tools[hw]; if (rb.classList.contains('hidden') === sh) rb.classList.toggle('hidden', !sh); rb.classList.toggle('on', p.reload > 0); }
+  { const rb = $('bReload'), hw = HOTBAR[selected], sh = isGun(hw) && !!p.tools[hw]; if (rb.classList.contains('hidden') === sh) rb.classList.toggle('hidden', !sh); rb.classList.toggle('on', p.reload > 0);
+    const ab = $('bAtt'), sa = sh && hw !== 'gun' && hw !== 's686'; if (ab.classList.contains('hidden') === sa) ab.classList.toggle('hidden', !sa); if (GUNS[hw]) applyAtt(hw); }
   if (recoil > 0) recoil = Math.max(0, recoil - dt * 8);
   if (flashT > 0) flashT -= dt;
   updateProjectiles(dt); updateDrops(dt); updatePrimed(dt);
@@ -4134,7 +4210,7 @@ function updateCamera() {
   camera.rotation.y = p.yaw; camera.rotation.x = p.pitch; camera.rotation.z = Math.sin(bob) * 0.006 * bamp;
   if (shakeT > 0) { const k = shakeT * 0.12; camera.position.x += rand(-k, k); camera.position.y += rand(-k, k); camera.rotation.z += rand(-k, k) * 0.5; }
   // koşarken görüş açısı genişler
-  const fov = scoped ? 75 / GUNS[scopedW].zoom : p.sprinting ? 82 : 75;
+  const fov = scoped ? 75 / curZoom : p.sprinting ? 82 : 75;
   if (Math.abs(camera.fov - fov) > 0.05) { camera.fov += (fov - camera.fov) * (scoped ? 0.4 : 0.15); camera.updateProjectionMatrix(); }
   updateListener(camera.position, lookDir());
   // kol sallanması
@@ -4230,7 +4306,7 @@ function updateHUD(force) {
   const sid = HOTBAR[selected];
   if (force || lastSel !== selected || typeof sid === 'string') {
     $('slotname').textContent = sid === 0 ? '🎒 Boş kutu · çantadan bir şey koy' : typeof sid === 'number' ? BL[sid].name + (cr || inv[sid] ? '' : ' (yok)')
-      : isGun(sid) ? `🔫 ${WEAPONS[sid].name} ${gunAmmo(sid)}/${gunMag(sid)}${p.reload > 0 ? ' · şarjör değişiyor' : ''}${GUNS[sid] && GUNS[sid].zoom ? ' · 🧱/sağ tık: dürbün' : ''}` : sid === 'bow' ? `🏹 Yay · ${cr ? '∞' : inv.arrow} ok` : `${WEAPONS[sid].icon} ${WEAPONS[sid].name}${p.tools[sid] ? '' : ' (yok)'}`;
+      : isGun(sid) ? `🔫 ${WEAPONS[sid].name} ${gunAmmo(sid)}/${gunMag(sid)}${p.reload > 0 ? ' · şarjör değişiyor' : ''}${gunZoom(sid) ? ' · 🧱/sağ tık: nişan al' : ''}${gunSupp(sid) ? ' · 🔇' : ''}` : sid === 'bow' ? `🏹 Yay · ${cr ? '∞' : inv.arrow} ok` : `${WEAPONS[sid].icon} ${WEAPONS[sid].name}${p.tools[sid] ? '' : ' (yok)'}`;
     lastSel = selected;
   }
   $('bDown').classList.toggle('hidden', !p.flying);
@@ -4614,7 +4690,7 @@ function onNetData(m, c) {
     case 'sleep': if (net.role === 'host') wakeMorning('☀️ Arkadaşın uyudu, sabah oldu!'); break;
     case 'chest': if (typeof m.k === 'number') { if (m.items) chests.set(m.k, m.items); else chests.delete(m.k); if (chestAt === m.k) renderChest(); } break;
     case 'pvp': if (arena && arena.team && arena.tm[from] && arena.tm[from] === myTeam()) break; if (player && state !== 'over') { player.lastHitBy = from; player.lastHitT = performance.now(); hurtPlayer(Math.min(20, m.dmg | 0), true); player.kx = (m.dx || 0) * 6; player.kz = (m.dz || 0) * 6; player.vy = 3.5; showMsg('⚔️ Bir oyuncu sana vurdu!'); } break;
-    case 'shot': if (m.k === 'gun') { gunSnd(m.w, at(m.x, m.y, m.z)); tracer(m.x, m.y, m.z, m.ex, m.ey, m.ez); if (Array.isArray(m.more)) for (let i = 0; i + 2 < m.more.length && i < 60; i += 3) tracer(m.x, m.y, m.z, m.more[i], m.more[i + 1], m.more[i + 2]); } else if (m.k === 'arrow') shootArrow(m.x, m.y, m.z, m.dx, m.dy, m.dz, 'ghost'); break;
+    case 'shot': if (m.k === 'gun') { gunSnd(m.w, at(m.x, m.y, m.z), m.s); tracer(m.x, m.y, m.z, m.ex, m.ey, m.ez); if (Array.isArray(m.more)) for (let i = 0; i + 2 < m.more.length && i < 60; i += 3) tracer(m.x, m.y, m.z, m.more[i], m.more[i + 1], m.more[i + 2]); } else if (m.k === 'arrow') shootArrow(m.x, m.y, m.z, m.dx, m.dy, m.dz, 'ghost'); break;
     case 'prime': if (Number.isInteger(m.x)) igniteTNT(m.x, m.y, m.z, m.f || 2, true); break;
     case 'boom': if (player && typeof m.x === 'number') { boomFx(m.x, m.y, m.z, m.r || 3.3); boomHurt(m.x, m.y, m.z, m.r || 3.3);
       if (net.role === 'host') for (const e of ents) { const dx = e.x - m.x, dz = e.z - m.z, d = Math.hypot(dx, e.y - m.y, dz); if (d < 7) damageEnt(e, Math.round(50 * (1 - d / 7)), dx / (d || 1) * 12, dz / (d || 1) * 12); } } break;
@@ -4981,6 +5057,7 @@ addEventListener('keydown', e => {
   if (k === 'x' && mount) dismount();
   if (k === 'o' && !craftOpen) openGames();
   if (k === 'r' && !craftOpen) reloadGun();
+  if (k === 't' && !chatOpen) { if (attOpen) toggleCraft(false); else if (!craftOpen) openAtt(); }
   if (k === ' ' && !e.repeat) jumpTap();
   if (k === 'k') saveGame(true);
   if (k === 'p') { if (document.pointerLockElement) document.exitPointerLock(); pauseGame(); }
@@ -4999,7 +5076,7 @@ addEventListener('mouseup', e => { if (e.button === 0) { input.left = false; if 
 canvas.addEventListener('contextmenu', e => e.preventDefault());
 addEventListener('mousemove', e => {
   if (!document.pointerLockElement || state !== 'play' || craftOpen) return;
-  const sn = 0.0025 * settings.sens * (scoped ? 1.3 / GUNS[scopedW].zoom : 1); player.yaw -= e.movementX * sn;
+  const sn = 0.0025 * settings.sens * (scoped ? Math.min(1, 1.3 / curZoom) : 1); player.yaw -= e.movementX * sn;
   player.pitch = clamp(player.pitch - e.movementY * sn, -1.55, 1.55);
 });
 addEventListener('wheel', e => { if (state !== 'play' || craftOpen) return; selected = (selected + (e.deltaY > 0 ? 1 : 9)) % 10; updateHUD(true); }, { passive: true });
@@ -5020,7 +5097,7 @@ addEventListener('touchmove', e => {
   for (const t of e.changedTouches) {
     const L = looks.get(t.identifier); if (!L) continue; used = true;
     if (state === 'play' && !craftOpen) {
-      const sn = 0.006 * settings.sens * (scoped ? 1.3 / GUNS[scopedW].zoom : 1); player.yaw -= (t.clientX - L.x) * sn;
+      const sn = 0.006 * settings.sens * (scoped ? Math.min(1, 1.3 / curZoom) : 1); player.yaw -= (t.clientX - L.x) * sn;
       player.pitch = clamp(player.pitch - (t.clientY - L.y) * sn, -1.55, 1.55);
     }
     L.x = t.clientX; L.y = t.clientY;
@@ -5197,7 +5274,7 @@ const LAY = [
   ['msg', '💬 Mesajlar'], ['chatlog', '📝 Sohbet yazıları'], ['btnCraft', '🛠️ Üretim'], ['btnBag', '🎒 Çanta'], ['btnEat', '🍖 Ye'], ['btnSound', '🔊 Ses'],
   ['btnInvite', '👥 Davet'], ['btnMic', '🎤 Mikrofon'], ['btnSpk', '🎧 Hoparlör'], ['btnChat', '💬 Sohbet'], ['btnGames', '🎮 Oyunlar'], ['btnPause', '⏸️ Duraklat'],
   ['cmdBtn', '📜 Emret'], ['mountBtn', '⬇️ İn'], ['arbar', '⚔️ Arena skoru'], ['mgbar', '🏁 Oyun çubuğu'], ['bossbar', '👑 Boss canı'], ['ubar', '👷 İnşaat çubuğu'],
-  ['joy', '🕹️ Joystick', 1], ['bBreak', '⛏️ Kır / Vur', 1], ['bPlace', '🧱 Koy', 1], ['bJump', '⬆️ Zıpla', 1], ['bDown', '⬇️ Alçal', 1], ['bReload', '🔄 Şarjör değiştir', 1],
+  ['joy', '🕹️ Joystick', 1], ['bBreak', '⛏️ Kır / Vur', 1], ['bPlace', '🧱 Koy', 1], ['bJump', '⬆️ Zıpla', 1], ['bDown', '⬇️ Alçal', 1], ['bReload', '🔄 Şarjör değiştir', 1], ['bAtt', '🔧 Silah eklentisi', 1],
 ];
 const LAY_NAME = Object.fromEntries(LAY.map(([id, n]) => [id, n]));
 const LAY_PH = { msg: '💬 Mesajlar burada çıkar', slotname: '🏷️ Seçili eşya', chatlog: '📝 Sohbet yazıları', arbar: '⚔️ Arena skoru', mgbar: '🏁 Oyun çubuğu', ubar: '👷 İnşaat çubuğu' };
@@ -5836,6 +5913,7 @@ function p3Load(d) {
 }
 tapBtn('mountBtn', () => dismount());
 tapBtn('bReload', () => reloadGun());
+tapBtn('bAtt', () => attOpen ? toggleCraft(false) : openAtt());
 
 // =====================================================
 //  PAKET 4: TAKIM OYUNLARI, HEDİYE, ARKADAŞIN DÜNYASINI KAYDETME
