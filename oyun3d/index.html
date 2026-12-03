@@ -2979,6 +2979,14 @@ function update(dt) {
   for (const e of ents) {
     let tp = p, bd = Math.hypot(p.x - e.x, p.z - e.z); for (const m of ms) { const d = Math.hypot(m.x - e.x, m.z - e.z); if (d < bd) { bd = d; tp = m; } }
     if (e.tamed) { const o = petPreTarget(e); if (o) tp = o; }
+    if (MONSTER[e.kind] && !e.arena) { // yaratıcı moddaki oyunculara canavarlar saldırmaz, sadece dolaşır
+      let best = null, bd2 = 1e9; if (!creative()) { best = p; bd2 = Math.hypot(p.x - e.x, p.z - e.z); }
+      for (const m of ms) { if (m.cr) continue; const d = Math.hypot(m.x - e.x, m.z - e.z); if (d < bd2) { bd2 = d; best = m; } }
+      if (best) tp = best;
+      else { if (Math.abs(e.x - p.x) > 70 || Math.abs(e.z - p.z) > 70) continue;
+        let w = e.wpt; if (!w || Math.hypot(w.x - e.x, w.z - e.z) < 3 || (e.wt = (e.wt || 0) - dt) < 0) { const a = Math.random() * 6.28; w = e.wpt = { x: e.x + Math.sin(a) * 10, y: e.y, z: e.z + Math.cos(a) * 10, fake: true }; e.wt = rand(4, 8); }
+        tp = w; }
+    }
     if (Math.abs(e.x - tp.x) > 70 || Math.abs(e.z - tp.z) > 70) continue;
     if (e.hurt > 0) e.hurt -= dt;
     if (e.atk > 0) e.atk -= dt;
@@ -3004,19 +3012,19 @@ function update(dt) {
         const lx = e.x - (l.x + 0.5), lz = e.z - (l.z + 0.5), d = Math.hypot(lx, lz);
         if (d < 7 && Math.abs(l.y - e.y) < 6) { tx = lx / (d || 1); tz = lz / (d || 1); sp = 3; }
       }
-      if (dp < 0.95 && Math.abs(tp.y - e.y) < 1.5 && e.atk <= 0) {
+      if (!tp.fake && dp < 0.95 && Math.abs(tp.y - e.y) < 1.5 && e.atk <= 0) {
         e.atk = 1; ANIMAL_SFX.shadow.attack(at(e));
         hurtTarget(tp, 12, dx / (dp || 1) * 9, dz / (dp || 1) * 9, 4.5);
       }
     } else if (e.kind === 'spider') {
       tx = dx; tz = dz; sp = 3.2;
       if (e.bite > 0) e.bite -= dt;
-      if (dp < 4.5 && dp > 1.2 && e.onGround && e.atk <= 0 && Math.abs(tp.y - e.y) < 2) { e.atk = 1.8; e.vy = 6.5; e.kx = dx / dp * 5; e.kz = dz / dp * 5; ANIMAL_SFX.spider.attack(at(e)); } // atlar
-      if (dp < 1.3 && Math.abs(tp.y - e.y) < 1.5 && !(e.bite > 0)) { e.bite = 1; hurtTarget(tp, 7, dx / (dp || 1) * 6, dz / (dp || 1) * 6, 3); }
+      if (!tp.fake && dp < 4.5 && dp > 1.2 && e.onGround && e.atk <= 0 && Math.abs(tp.y - e.y) < 2) { e.atk = 1.8; e.vy = 6.5; e.kx = dx / dp * 5; e.kz = dz / dp * 5; ANIMAL_SFX.spider.attack(at(e)); } // atlar
+      if (!tp.fake && dp < 1.3 && Math.abs(tp.y - e.y) < 1.5 && !(e.bite > 0)) { e.bite = 1; hurtTarget(tp, 7, dx / (dp || 1) * 6, dz / (dp || 1) * 6, 3); }
     } else if (e.kind === 'raider') {
       let tg = nearestEnt(e, o => o.kind === 'villager' || o.kind === 'golem', 26), td = tg ? Math.hypot(tg.x - e.x, tg.z - e.z) : 1e9;
       let aim = tg;
-      if (dp < td && dp < 26) { aim = tp; td = dp; }
+      if (!tp.fake && dp < td && dp < 26) { aim = tp; td = dp; }
       if (aim) {
         const ax = aim.x - e.x, az = aim.z - e.z;
         if (td > 8) { tx = ax; tz = az; sp = 2.6; } else if (td < 4) { tx = -ax; tz = -az; sp = 1.6; }
@@ -3666,7 +3674,7 @@ function onNetData(m, c) {
       if (from === net.peer?.id) break;
       let mt = net.mates.get(from);
       if (!mt) { mt = { id: from, n: net.mates.size + 1 }; net.mates.set(from, mt); }
-      Object.assign(mt, { x: m.x, y: m.y, z: m.z, yaw: m.yaw, pitch: m.pitch, sw: m.sw, mt: MOUNTS[m.mt] ? m.mt : 0, mv: m.mv | 0 });
+      Object.assign(mt, { x: m.x, y: m.y, z: m.z, yaw: m.yaw, pitch: m.pitch, sw: m.sw, mt: MOUNTS[m.mt] ? m.mt : 0, mv: m.mv | 0, cr: !!m.cr });
       if (!!m.mic !== !!mt.mic) { mt.mic = !!m.mic; const vcl = vc.calls.get(from); if (mt.mic ? !(vcl && !vcl._mine) : false) voiceReset(from); }
       if (mt.avatar && !mt.avatar.visible) mt.avatar.position.set(m.x, m.y, m.z);
       if (net.role === 'guest' && m.wx && WX_TYPES.includes(m.wx)) wx.type = m.wx;
@@ -3867,7 +3875,7 @@ function netTick(dt) {
   if (net.sendT <= 0) {
     net.sendT = 1 / 12;
     const p = player, r2 = v => Math.round(v * 100) / 100;
-    const m = { t: 'p', x: r2(p.x), y: r2(p.y), z: r2(p.z), yaw: r2(p.yaw), pitch: r2(p.pitch), sw: swing > 0 ? 1 : 0, mic: vc.on ? 1 : 0, mt: mount ? mount.type : 0, mv: mount ? mount.v : 0 };
+    const m = { t: 'p', x: r2(p.x), y: r2(p.y), z: r2(p.z), yaw: r2(p.yaw), pitch: r2(p.pitch), sw: swing > 0 ? 1 : 0, mic: vc.on ? 1 : 0, mt: mount ? mount.type : 0, mv: mount ? mount.v : 0, cr: creative() ? 1 : 0 };
     if (net.role === 'host') { m.clock = Math.round(clock * 10) / 10; m.day = day; m.wx = wx.type; }
     netSend(m);
   }
