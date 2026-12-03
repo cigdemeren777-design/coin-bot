@@ -167,6 +167,45 @@ class BotTestleri(unittest.TestCase):
         self.assertGreaterEqual(len(r), 30)
         self.assertEqual([n for n, (g, _) in r.items() if not g], [])
 
+    def test_karar_kurali(self):
+        from botlar.karne import karar
+        from botlar.ortak import Sonuc
+        al = {i: Sonuc(True, "x", "yukari") for i in range(1, 5)}
+        self.assertEqual(karar(al)[0], "AL")
+        sat = {i: Sonuc(True, "x", "asagi") for i in range(1, 5)}
+        self.assertEqual(karar(sat)[0], "SAT")
+        karisik = {**{i: Sonuc(True, "x", "yukari") for i in range(1, 4)},
+                   **{i: Sonuc(True, "x", "asagi") for i in range(4, 7)}}
+        self.assertEqual(karar(karisik)[0], "BEKLE")
+        self.assertEqual(karar({1: Sonuc(True, "x", "yukari")})[0], "BEKLE")  # çok az görüş
+
+    def test_karne_24_saat_sonra_degerlendirir(self):
+        from botlar import karne
+        k = []
+        karne.kaydet(k, "BTCUSDT", "AL", 100.0, 0, "t0")
+        karne.kaydet(k, "ETHUSDT", "SAT", 10.0, 0, "t0")
+        karne.kaydet(k, "BTCUSDT", "AL", 101.0, 3600, "t1")  # aynı karar, 24s dolmadı: kaydedilmez
+        self.assertEqual(len(k), 2)
+        karne.degerlendir(k, {"BTCUSDT": 110.0, "ETHUSDT": 11.0}, 12 * 3600)
+        self.assertTrue(all(x["sonuc"] is None for x in k))  # vade dolmadı
+        karne.degerlendir(k, {"BTCUSDT": 110.0, "ETHUSDT": 11.0}, 25 * 3600)
+        self.assertEqual([x["sonuc"] for x in k], [True, False])  # AL tuttu, SAT tutmadı
+        ist = karne.istatistik(k)
+        self.assertEqual(ist["toplam"], {"adet": 2, "dogru": 1, "isabet": 50.0})
+        self.assertEqual(ist["kararlar"]["AL"]["ort_getiri"], 10.0)
+
+    def test_karne_calistirmada_birikir(self):
+        calistir.calistir(["BTCUSDT", "ETHUSDT"], SahteGenel(4, .06), simdi="2026-01-01T00:00:00+00:00")
+        c = json.loads(calistir.CIKTI.read_text(encoding="utf-8"))
+        self.assertEqual(set(c["kararlar"]), {"BTCUSDT", "ETHUSDT"})
+        self.assertIn(c["kararlar"]["BTCUSDT"]["karar"], ("AL", "SAT", "BEKLE"))
+        self.assertIn("KARAR:", c["sohbet"]["BTCUSDT"][-1]["metin"])
+        self.assertEqual(c["karne"]["bekleyen"], 2)
+        calistir.calistir(["BTCUSDT", "ETHUSDT"], SahteGenel(5), simdi="2026-01-02T01:00:00+00:00")
+        c = json.loads(calistir.CIKTI.read_text(encoding="utf-8"))
+        biten = [k for k in c["karne"]["son"] if k["sonuc"] is not None]
+        self.assertEqual(len(biten), 2)
+
 
 if __name__ == "__main__":
     unittest.main()

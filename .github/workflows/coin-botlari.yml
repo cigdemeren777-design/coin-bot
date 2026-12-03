@@ -18,7 +18,7 @@ jobs:
         with:
           python-version: "3.12"
       - name: Testler (internetsiz, sahte veriyle)
-        run: python -m unittest discover tests
+        run: python -m unittest discover -b -s tests
       - name: 70 botu çalıştır (yalnızca izleme, anahtar/emir yok)
         env:
           COIN_SEMBOLLER: ${{ vars.COIN_SEMBOLLER || 'BTCUSDT,ETHUSDT' }}
