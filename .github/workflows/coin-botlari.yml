@@ -11,7 +11,7 @@ concurrency:
 jobs:
   izle:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -19,21 +19,31 @@ jobs:
           python-version: "3.12"
       - name: Testler (internetsiz, sahte veriyle)
         run: python -m unittest discover -b -s tests
-      - name: 70 botu çalıştır (yalnızca izleme, anahtar/emir yok)
+      - name: Önceki veriyi al (veri dalı)
+        run: |
+          mkdir -p veri
+          if git fetch --depth=1 origin veri; then
+            git archive FETCH_HEAD | tar -x -C veri
+          else
+            echo "veri dalı henüz yok, ilk çalışma"
+          fi
+      - name: Tüm coinleri analiz et (yalnızca izleme, anahtar/emir yok)
         env:
           COIN_SEMBOLLER: ${{ vars.COIN_SEMBOLLER || 'BTCUSDT,ETHUSDT' }}
+          COIN_MIN_HACIM: ${{ vars.COIN_MIN_HACIM || '1000000' }}
+          COIN_EN_FAZLA: ${{ vars.COIN_EN_FAZLA || '400' }}
           TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
         run: python calistir.py
-      - name: Sonuçları kaydet
+      - name: Veriyi yayınla (veri dalı, geçmiş tutulmaz)
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
+          cd veri
+          git init -q -b veri
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add panel/uyarilar.json panel/uyari_hafiza.json
-          if git diff --cached --quiet; then exit 0; fi
-          git commit -m "Bot uyarıları güncellendi"
-          for i in 1 2 3; do
-            git pull --rebase -X theirs && git push && exit 0
-            sleep 5
-          done
-          exit 1
+          git add -A
+          git commit -q -m "Bot verisi $(date -u +%Y-%m-%dT%H:%MZ)"
+          # Bu dal yalnızca son veriyi tutar; her saat üzerine yazılır, böylece repo şişmez.
+          git push -q -f "https://x-access-token:${TOKEN}@github.com/${GITHUB_REPOSITORY}.git" veri

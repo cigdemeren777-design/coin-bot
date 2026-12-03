@@ -6,7 +6,8 @@ Her bot **tek bir görev** yapar: piyasayı izler, koşulu oluşursa uyarı veri
 ## Nasıl çalışır
 
 - GitHub Actions her saat (xx:07) `calistir.py` dosyasını çalıştırır (`.github/workflows/coin-botlari.yml`).
-- Sonuçlar `panel/uyarilar.json` dosyasına yazılır, `panel/botlar.html` sayfasında görünür.
+- **Tüm coinler:** Binance'teki tüm USDT coinleri taranır. 24 saatlik hacmi 1 milyon $'ın altındaki coinler, stabil coinler ve kaldıraçlı tokenlar elenir. Kalanlar (en fazla 400 coin) 70 botla analiz edilir.
+- Sonuçlar repodaki **`veri` dalına** yazılır (`ozet.json`, `coin/<SEMBOL>.json`, `hafiza.json`). Bu dal her saat geçmişsiz olarak üzerine yazılır, böylece repo şişmez. `panel/botlar.html` veriyi bu daldan okur.
 - Bir uyarı **ilk oluştuğunda** "yeni uyarı" sayılır; aynı uyarı devam ettikçe tekrar bildirilmez.
 - Veri kaynakları: Binance herkese açık piyasa verisi (`data-api.binance.vision`), alternative.me, CoinGecko.
 
@@ -14,7 +15,9 @@ Her bot **tek bir görev** yapar: piyasayı izler, koşulu oluşursa uyarı veri
 
 | Ad | Tür | Ne işe yarar |
 |---|---|---|
-| `COIN_SEMBOLLER` | Variable | İzlenecek coinler, ör. `BTCUSDT,ETHUSDT,SOLUSDT` (varsayılan `BTCUSDT,ETHUSDT`) |
+| `COIN_SEMBOLLER` | Variable | Bot bazında tek tek uyarıları Telegram'a gelen coinler (varsayılan `BTCUSDT,ETHUSDT`). Tüm coinler her durumda analiz edilir. |
+| `COIN_MIN_HACIM` | Variable | Analize girmek için gereken en az 24 saatlik hacim, $ (varsayılan `1000000`) |
+| `COIN_EN_FAZLA` | Variable | En fazla kaç coin analiz edilir (varsayılan `400`) |
 | `TELEGRAM_TOKEN` | Secret | (İsteğe bağlı) Yeni uyarıları Telegram'a göndermek için bot anahtarı |
 | `TELEGRAM_CHAT_ID` | Secret | (İsteğe bağlı) Mesajların gideceği sohbet numarası |
 
@@ -69,9 +72,31 @@ Her saat, her coin için panelin en üstünde bir karar gösterilir (`botlar/kar
 | SAT | fiyat düşmüşse |
 | BEKLE | fiyat ±%2'den az oynamışsa |
 
-Panelin **📊 Karne** sekmesi isabet oranını, ortalama getiriyi ve son 30 sinyali gösterir. En az 20 AL/SAT sinyali sonuçlandıktan sonra isabet %50'nin (yazı-tura) altındaysa denetçi #70'i **ŞÜPHELİ** işaretler ve sohbette uyarı verir. Karar değiştiğinde Telegram'a bildirim gider.
+Panelin **📊 Karne** sekmesi isabet oranını, ortalama getiriyi ve son 30 sinyali gösterir. En az 20 AL/SAT sinyali sonuçlandıktan sonra isabet %50'nin (yazı-tura) **istatistiksel olarak anlamlı şekilde** altındaysa denetçi #70'i **ŞÜPHELİ** işaretler ve sohbette uyarı verir. Karar değiştiğinde Telegram'a bildirim gider.
 
 > Kararlar test aşamasındadır. Gerçek parayla kullanmadan önce karnenin birkaç hafta boyunca yazı-turadan anlamlı şekilde iyi olduğunu görün.
+
+## 🟢 Kesin AL
+
+`botlar/kesin.py`, botların **en güçlü uzlaştığı** coinleri panelin ilk sekmesinde listeler. "Kesin" bir garanti değildir. Bir coinin listeye girmesi için bütün kriterleri sağlaması gerekir:
+
+1. Karar AL, yükseliş payı en az %85 ve yükseliş puanı en az 12
+2. Yükseliş görüşü en az 3 farklı bot kategorisinden geliyor
+3. Hacim teyidi: hacim, para akışı veya agresif alım botlarından en az biri yükseliş diyor
+4. Aşırı ısınma yok: günlük RSI 75'in üstünde değil
+5. Likidite: 24 saatlik hacim en az 5 milyon $
+
+Her Kesin AL için verilen fiyatlar (ATR = ortalama günlük fiyat aralığı):
+
+| | Fiyat |
+|---|---|
+| **AL (giriş)** | güncel fiyat |
+| **SAT (hedef)** | giriş + 1 × günlük ATR |
+| **Zarar-durdur** | giriş − ½ × günlük ATR (kazanç/risk oranı 2) |
+
+Panelde yükseliş diyen tüm botlar mesajlarıyla birlikte, karşı görüşteki botlar da ayrıca gösterilir.
+
+**Kesin AL karnesi:** Her sinyal 72 saat boyunca saatlik mumlarla izlenir. Fiyat önce hedefe değerse ✓, önce zarar-durdura değerse ✗ sayılır. İkisi de olmazsa süre doldu sayılır. Kazanç/risk oranı 2 olduğu için başabaş isabeti %33'tür. Denetçi, en az 20 sonuçlanmış sinyalde isabet bu seviyenin istatistiksel olarak anlamlı şekilde altındaysa uyarı verir. Yeni Kesin AL sinyalleri ve sonuçları Telegram'a bildirilir.
 
 ## Bot listesi
 

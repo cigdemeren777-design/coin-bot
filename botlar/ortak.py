@@ -167,6 +167,10 @@ class Genel:
             raise d
         return d
 
+    def tum_tickerlar(self):
+        """Binance'teki tüm sembollerin 24 saatlik özeti (tek istek)."""
+        return self._al("tum_ticker", lambda: binance("/api/v3/ticker/24hr"))
+
     def korku(self):
         """[(deger, zaman_s), ...] yeniden eskiye."""
         def uret():
@@ -280,3 +284,55 @@ def para(x):
     if x >= 1:
         return f"{x:.2f}"
     return f"{x:.6g}"
+
+
+# ---------------------------------------------------------------- coin evreni
+
+STABIL = {"USDC", "FDUSD", "TUSD", "DAI", "USDP", "BUSD", "EUR", "EURI", "AEUR", "USD1", "PYUSD", "USDE",
+          "XUSD", "BFUSD", "RLUSD", "USDS", "GBP", "TRY", "BRL", "PAXG", "WBTC", "WBETH", "BNSOL"}
+
+
+def evren(genel, en_az_hacim=1_000_000, en_fazla=400, zorunlu=("BTCUSDT",)):
+    """Analiz edilecek USDT coinleri: stabil/kaldıraçlı/sarılmış olmayan, yeterli hacimli, hacme göre sıralı."""
+    simdi = time.time() * 1000
+    adaylar = []
+    for t in genel.tum_tickerlar():
+        s = t["symbol"]
+        if not s.endswith("USDT"):
+            continue
+        taban = s[:-4]
+        if taban in STABIL or taban.endswith(("UP", "DOWN", "BULL", "BEAR")):
+            continue
+        if simdi - int(t.get("closeTime", 0)) > 2 * 86_400_000 or float(t.get("lastPrice", 0)) <= 0:
+            continue  # işlem görmeyen / delist edilmiş
+        hacim = float(t.get("quoteVolume", 0))
+        if hacim >= en_az_hacim:
+            adaylar.append((hacim, s, t))
+    adaylar.sort(reverse=True)
+    secilen = [s for _, s, _ in adaylar[:en_fazla]]
+    for z in reversed(zorunlu):
+        if z in secilen:
+            secilen.remove(z)
+        secilen.insert(0, z)
+    # Tek tek ticker isteği yapmamak için toplu veriyi önbelleğe koy
+    toplu = {s: t for _, s, t in adaylar}
+    for s in secilen:
+        if s in toplu:
+            genel.veri(s)._onbellek["ticker"] = toplu[s]
+    return secilen
+
+
+def on_yukle(genel, semboller, is_parcacigi=8):
+    """Tüm coinlerin verisini paralel çeker (botlar sonra önbellekten okur)."""
+    from concurrent.futures import ThreadPoolExecutor
+    veriler = [genel.veri(s) for s in semboller]  # nesneler ana iş parçacığında oluşsun
+
+    def yukle(v):
+        for f in (lambda: v.mumlar("1h"), lambda: v.mumlar("1d"), lambda: v.mumlar("15m"),
+                  v.ticker, v.defter, v.islemler):
+            try:
+                f()
+            except VeriYok:
+                pass
+    with ThreadPoolExecutor(is_parcacigi) as ex:
+        list(ex.map(yukle, veriler))
