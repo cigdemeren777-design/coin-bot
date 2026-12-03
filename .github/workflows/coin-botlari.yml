@@ -30,7 +30,7 @@ jobs:
       - name: Tüm coinleri analiz et (yalnızca izleme, anahtar/emir yok)
         env:
           COIN_SEMBOLLER: ${{ vars.COIN_SEMBOLLER || 'BTCUSDT,ETHUSDT' }}
-          COIN_MIN_HACIM: ${{ vars.COIN_MIN_HACIM || '1000000' }}
+          COIN_MIN_HACIM: ${{ vars.COIN_MIN_HACIM || '500000' }}
           COIN_EN_FAZLA: ${{ vars.COIN_EN_FAZLA || '400' }}
           TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}

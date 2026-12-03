@@ -5,7 +5,7 @@
 Yalnızca izleme: API anahtarı yok, emir yok, gerçek para yok.
 Ayarlar (ortam değişkenleri):
   COIN_SEMBOLLER    Telegram'da bot bazında takip edilen coinler (varsayılan BTCUSDT,ETHUSDT)
-  COIN_MIN_HACIM    analize girmek için en az 24s hacim, $ (varsayılan 1000000)
+  COIN_MIN_HACIM    analize girmek için en az 24s hacim, $ (varsayılan 500000)
   COIN_EN_FAZLA     en fazla kaç coin analiz edilir (varsayılan 400)
   TELEGRAM_TOKEN    (isteğe bağlı) Telegram bot anahtarı
   TELEGRAM_CHAT_ID  (isteğe bağlı) mesajın gideceği sohbet
@@ -86,7 +86,7 @@ def calistir(semboller=None, genel=None, simdi=None, izlenen=("BTCUSDT", "ETHUSD
 
     # 0) Coin evreni ve veri
     if semboller is None:
-        semboller = evren(genel, float(os.environ.get("COIN_MIN_HACIM", 1_000_000)),
+        semboller = evren(genel, float(os.environ.get("COIN_MIN_HACIM", 500_000)),
                           int(os.environ.get("COIN_EN_FAZLA", 400)), ("BTCUSDT",) + tuple(izlenen))
     on_yukle(genel, semboller)
     print(f"{len(semboller)} coin, veri {time.time() - bas:.0f} sn")
@@ -237,6 +237,10 @@ def calistir(semboller=None, genel=None, simdi=None, izlenen=("BTCUSDT", "ETHUSD
     telegram(bildirim)
 
     # 8) Yaz
+    try:
+        usdt_try = genel.veri("USDTTRY").fiyat()  # paneli TL gösterebilmek için kur
+    except Exception:
+        usdt_try = None
     gecerli_coinler = {c["s"] for c in coinler}
     if (VERI / "coin").exists():
         for eski in (VERI / "coin").glob("*.json"):
@@ -246,6 +250,7 @@ def calistir(semboller=None, genel=None, simdi=None, izlenen=("BTCUSDT", "ETHUSD
         "guncelleme": simdi,
         "sure_sn": round(time.time() - bas),
         "izlenen": list(izlenen),
+        "usdt_try": usdt_try,
         "botlar": [{"no": no, "ad": ad, "aciklama": ac, "genel": no in GENEL_BOTLAR} for no, ad, ac, _ in botlar],
         "coinler": coinler,
         "kesin_al": kesin_liste,

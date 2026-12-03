@@ -6,7 +6,7 @@ Her bot **tek bir görev** yapar: piyasayı izler, koşulu oluşursa uyarı veri
 ## Nasıl çalışır
 
 - GitHub Actions her saat (xx:07) `calistir.py` dosyasını çalıştırır (`.github/workflows/coin-botlari.yml`).
-- **Tüm coinler:** Binance'teki tüm USDT coinleri taranır. 24 saatlik hacmi 1 milyon $'ın altındaki coinler, stabil coinler ve kaldıraçlı tokenlar elenir. Kalanlar (en fazla 400 coin) 70 botla analiz edilir.
+- **Tüm coinler:** Binance'teki tüm USDT coinleri taranır. 24 saatlik hacmi 500 bin $'ın altındaki coinler, stabil coinler ve kaldıraçlı tokenlar elenir. Kalanlar (en fazla 400 coin) 70 botla analiz edilir.
 - Sonuçlar repodaki **`veri` dalına** yazılır (`ozet.json`, `coin/<SEMBOL>.json`, `hafiza.json`). Bu dal her saat geçmişsiz olarak üzerine yazılır, böylece repo şişmez. `panel/botlar.html` veriyi bu daldan okur.
 - Bir uyarı **ilk oluştuğunda** "yeni uyarı" sayılır; aynı uyarı devam ettikçe tekrar bildirilmez.
 - Veri kaynakları: Binance herkese açık piyasa verisi (`data-api.binance.vision`), alternative.me, CoinGecko.
@@ -16,7 +16,7 @@ Her bot **tek bir görev** yapar: piyasayı izler, koşulu oluşursa uyarı veri
 | Ad | Tür | Ne işe yarar |
 |---|---|---|
 | `COIN_SEMBOLLER` | Variable | Bot bazında tek tek uyarıları Telegram'a gelen coinler (varsayılan `BTCUSDT,ETHUSDT`). Tüm coinler her durumda analiz edilir. |
-| `COIN_MIN_HACIM` | Variable | Analize girmek için gereken en az 24 saatlik hacim, $ (varsayılan `1000000`) |
+| `COIN_MIN_HACIM` | Variable | Analize girmek için gereken en az 24 saatlik hacim, $ (varsayılan `500000`) |
 | `COIN_EN_FAZLA` | Variable | En fazla kaç coin analiz edilir (varsayılan `400`) |
 | `TELEGRAM_TOKEN` | Secret | (İsteğe bağlı) Yeni uyarıları Telegram'a göndermek için bot anahtarı |
 | `TELEGRAM_CHAT_ID` | Secret | (İsteğe bağlı) Mesajların gideceği sohbet numarası |
