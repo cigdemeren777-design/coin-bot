@@ -128,6 +128,8 @@
   #arena { overflow-y: auto; }
   .srvlist { display: grid; grid-template-columns: repeat(2, minmax(150px, 260px)); gap: 8px; margin: 8px 0; }
   .srv { display: flex; flex-direction: column; gap: 3px; padding: 10px 12px; border-radius: 12px; border: 2px solid #5a6a5a; background: #22302a; color: #fff; cursor: pointer; font: 15px system-ui; text-align: left; }
+  .srvw { position: relative; display: flex; } .srvw .srv { flex: 1; }
+  .srvrs { position: absolute; right: 6px; top: 6px; font: bold 11px system-ui; padding: 4px 7px; border-radius: 8px; border: 1px solid #e88; background: #6a1e1e; color: #fff; cursor: pointer; }
   .srv span { font-size: 12px; opacity: .9; } .srv .on { color: #6f6; } .srv.act { border-color: #4c4; background: #1e4a2a; } .srv:disabled { opacity: .5; }
   #servers { background: linear-gradient(rgba(0,0,0,.25), rgba(0,0,0,.7)); }
   .layHide { visibility: hidden !important; }
@@ -1248,7 +1250,7 @@ function keyPos(k) { const y = k % 64, t = (k - y) / 64, z = t % 2097152; return
 const colKey = (x, z) => (x + 1048576) * 2097152 + (z + 1048576);
 const lidx = (x, y, z) => (y * CS + (z & 15)) * CS + (x & 15);
 const chunkMap = new Map();            // parça anahtarı -> { cx, cz, d, o, p, w, built }
-let seed = 1, diff = new Map(), lightBlocks = new Map(), crops = new Set(), chests = new Map(), villages = [];
+let worldEp = 0, seed = 1, diff = new Map(), lightBlocks = new Map(), crops = new Set(), chests = new Map(), villages = [];
 const dirty = new Set();
 function get(x, y, z) { if (y < 0 || y >= WY) return 0; const c = chunkMap.get(chunkKey(x >> 4, z >> 4)); return c ? c.d[lidx(x, y, z)] : 0; }
 const inB = (x, y, z) => y >= 0 && y < WY && chunkMap.has(chunkKey(x >> 4, z >> 4));
@@ -2793,6 +2795,7 @@ function newGame(data, mode) {
   clearWorld(); pendingClose.length = 0; waterLvl.clear(); waterQ.clear(); chestAnimEnd(); doorAnims.forEach(d => scene.remove(d.g)); doorAnims.length = 0; hiddenBlocks.clear();
   seed = data ? data.seed : forceSeed ?? Math.floor(Math.random() * 1e9); forceSeed = null;
   gameMode = data ? (data.mode || 'survival') : (mode || 'survival');
+  worldEp = data ? data.ep || 0 : 0;
   if (data) {
     if (data.v >= 3) for (const [k, id] of data.diff) { const [x, y, z] = keyPos(k); diffSet(x, y, z, id); }
     else { const w = data.w || 128; for (const [i, id] of data.diff) diffSet(i % w, Math.floor(i / (w * w)), Math.floor(i / w) % w, id); } // eski kayıt
@@ -2845,7 +2848,7 @@ function newGame(data, mode) {
   buildHotbar(); updateHUD(true);
   show('hud'); hide('menu'); hide('pause'); hide('over'); hide('craft');
   if (touchMode) show('touch');
-  if (net.role === 'host' && netOn()) hostWelcome();
+  if (net.role === 'host' && netOn() && !srvResetting) hostWelcome();
 }
 // köyler oyuncu yaklaşınca canlanır, uzaklaşınca uykuya geçer
 function manageVillages(force) {
@@ -2879,7 +2882,7 @@ function saveGame(manual) {
   const guest = net.noSave;
   const p = player, r2 = v => Math.round(v * 100) / 100;
   const data = { v: 3, mode: gameMode, seed, clock, day, diff: diffList(), chests: [...chests], inv, hotbar: HOTBAR,
-                 p: { x: r2(p.x), y: r2(p.y), z: r2(p.z), yaw: r2(p.yaw), pitch: r2(p.pitch), hp: p.hp, hunger: p.hunger, tools: p.tools, mag: p.mag, att: p.att }, usta: ustaSave(), wx: wx.type, wl: [...waterLvl], pets: petSave(), mount: mount ? { type: mount.type, v: mount.v } : null, bossDay };
+                 p: { x: r2(p.x), y: r2(p.y), z: r2(p.z), yaw: r2(p.yaw), pitch: r2(p.pitch), hp: p.hp, hunger: p.hunger, tools: p.tools, mag: p.mag, att: p.att }, usta: ustaSave(), wx: wx.type, wl: [...waterLvl], pets: petSave(), mount: mount ? { type: mount.type, v: mount.v } : null, bossDay, ep: worldEp };
   if (guest) { data.usta = []; data.pets = []; data.mount = null; data.friend = cleanName(net.mates.get('host')?.name || friendName) || 'Arkadaşın'; }
   else if (saveSlot === FRIEND_KEY) data.friend = curFriend;
   try { localStorage.setItem(guest && !net.server ? FRIEND_KEY : saveSlot, JSON.stringify(data)); } catch (e) { if (manual) showMsg('Kaydedilemedi (depolama dolu)'); return; }
@@ -4446,12 +4449,13 @@ function renderServers() {
     const i = srvInfo[n], full = i && i.n >= SRV_MAX;
     const cnt = !i ? '⏳ bakılıyor…' : i.n ? `<b class="on">🟢 ${i.n} kişi aktif</b>${full ? ' · DOLU' : ''}` : '⚪ 0 kişi · boş';
     const ex = i && i.n ? ` · ${i.day}. gün${i.ar ? ' · ⚔️ arena' : ''}` : '';
-    h += `<button class="srv${i && i.n ? ' act' : ''}" data-s="${n}"${full ? ' disabled' : ''}><b>🌍 Sunucu ${n}</b><span>${cnt}${ex}</span></button>`;
+    h += `<div class="srvw"><button class="srv${i && i.n ? ' act' : ''}" data-s="${n}"${full ? ' disabled' : ''}><b>🌍 Sunucu ${n}</b><span>${cnt}${ex}</span></button>${isAdmin() ? `<button class="srvrs" data-r="${n}" title="Sunucuyu sıfırla">♻️ Sıfırla</button>` : ''}</div>`;
   }
   h += '</div><p id="srvSt"></p><button class="btn alt" id="srvSolo">🏠 Tek Başına Oyna</button>';
   const el = $('servers'), keep = $('srvSt') ? $('srvSt').innerHTML : '';
   el.innerHTML = h; srvSt(keep);
   el.querySelectorAll('[data-s]').forEach(b => b.onclick = () => { SFX.click(); joinServer(+b.dataset.s); });
+  el.querySelectorAll('[data-r]').forEach(b => b.onclick = e => { e.stopPropagation(); SFX.click(); adminReset(+b.dataset.r); });
   $('srvSolo').onclick = () => { SFX.click(); srvStopProbe(); clearInterval(srvTimer); hide('servers'); renderMenu(); show('menu'); };
 }
 function openServers() {
@@ -4483,10 +4487,12 @@ function hostConn(c) {
   c.on('data', m => {
     if (ready) return onNetData(m, c);
     if (!m) return;
+    if (m.t === 'reset') { const n = net.server, ts = +m.ts; (async () => { const ok = n && m.n === n && Math.abs(Date.now() - ts) < 15 * 60000 && ts > worldEp && await epLearn(n, { ts, sig: m.sig }); try { c.send({ t: ok ? 'resetok' : 'resetno', n: net.links.size + 1 }); } catch (e) {} setTimeout(() => { try { c.close(); } catch (e) {} }, 400); if (ok) srvResetWorld(ts); })(); return; }
     if (m.t === 'probe') { try { c.send({ t: 'pinfo', n: net.links.size + 1, day, ar: !!arena }); } catch (e) {} setTimeout(() => { try { c.close(); } catch (e) {} }, 400); return; }
     if (m.t === 'join') {
       if (net.server && net.links.size >= SRV_MAX - 1) { try { c.send({ t: 'full' }); } catch (e) {} setTimeout(() => { try { c.close(); } catch (e) {} }, 400); return; }
       ready = true; net.links.set(c.peer, c); c._rx = performance.now(); hostWelcome(c);
+      if (net.server && m.ep && m.ep.ts > worldEp) { const n = net.server; epLearn(n, m.ep).then(ok => { if (ok && m.ep.ts > worldEp) srvResetWorld(m.ep.ts); }); } // gelen oyuncu daha yeni bir sıfırlamayı biliyorsa
     }
   });
   c.on('close', () => { if (ready) onNetClose(c); });
@@ -4520,14 +4526,78 @@ function srvHost(peer, n, keep) {
   saveSlot = srvKey(n);
   if (!keep) {
     let d = null; try { d = JSON.parse(localStorage.getItem(saveSlot)); } catch (e) {}
+    const ep = epGet(n); if (d && (d.ep || 0) < ep.ts) wipeWorldData(d, ep.ts); // yönetici sonradan sıfırladıysa eski kopyayı kullanma
     hide('servers'); hide('menu');
     try { if (d) newGame(d); else { forceSeed = srvSeed(n); newGame(null, 'survival'); } } catch (e) { console.error(e); forceSeed = srvSeed(n); newGame(null, 'survival'); }
+    worldEp = d ? d.ep || 0 : ep.ts;
     net.peer = peer; net.role = 'host'; net.code = 'srv' + n; net.server = n;
     lockPointer();
   }
   srvBusy = false;
   showMsg(keep ? `👑 Sunucu ${n}'in yeni kurucusu sensin, dünya devam ediyor!` : `🌍 Sunucu ${n}'e girdin! Buradaki ilk oyuncu sensin, gelenler senin dünyana katılacak.`);
   updateHUD(true);
+}
+// ---------- Yönetici: sunucu sıfırlama (sadece yönetici anahtarı olan cihazda görünür) ----------
+// Anahtar cihaza bir kez #yonetici=... bağlantısıyla girilir. Sıfırlama komutu bu anahtarla imzalanır;
+// sunucudaki kurucu imzayı açık anahtarla doğrular, kimse sahte sıfırlama gönderemez.
+const ADMIN_PUB = { kty: 'EC', crv: 'P-256', x: 'vjYctXZy88_TQw7gtaTxgM3pwkL47uCBCzsA6fmpB-4', y: 'DnIbt7-a9XbYTPBntIzVw6DPi1snjT_Q0MioUt5ZQ6k' }, ADMIN_LS = SAVE_KEY + '_yonetici';
+let srvResetting = false;
+const subtleOk = () => !!(window.crypto && crypto.subtle);
+const b64u = { to: b => btoa(String.fromCharCode(...new Uint8Array(b))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''), from: s => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((s.length + 3) % 4)), c => c.charCodeAt(0)) };
+let adminPubKey = null;
+async function adminVerify(msg, sig) {
+  try { if (!subtleOk() || typeof sig !== 'string') return false; adminPubKey = adminPubKey || await crypto.subtle.importKey('jwk', ADMIN_PUB, { name: 'ECDSA', namedCurve: 'P-256' }, false, ['verify']);
+    return await crypto.subtle.verify({ name: 'ECDSA', hash: 'SHA-256' }, adminPubKey, b64u.from(sig), new TextEncoder().encode(msg)); } catch (e) { return false; }
+}
+async function adminSign(msg, d) {
+  try { d = d || localStorage.getItem(ADMIN_LS); if (!d || !subtleOk()) return null;
+    const k = await crypto.subtle.importKey('jwk', { ...ADMIN_PUB, d }, { name: 'ECDSA', namedCurve: 'P-256' }, false, ['sign']);
+    return b64u.to(await crypto.subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, k, new TextEncoder().encode(msg))); } catch (e) { return null; }
+}
+const isAdmin = () => !!localStorage.getItem(ADMIN_LS);
+(async () => { // #yonetici=ANAHTAR ile bu cihazı yönetici yap (#yonetici=cikis ile kaldır)
+  const m = location.hash.match(/yonetici=([A-Za-z0-9_-]+)/); if (!m) return;
+  history.replaceState(null, '', location.pathname + location.search);
+  if (m[1] === 'cikis') { localStorage.removeItem(ADMIN_LS); return; }
+  const t = 'deneme:' + Date.now(), sg = await adminSign(t, m[1]);
+  if (sg && await adminVerify(t, sg)) { localStorage.setItem(ADMIN_LS, m[1]); setTimeout(() => showMsg && showMsg('🔑 Bu cihaz yönetici oldu: sunucularda ♻️ Sıfırla düğmesi görünecek.'), 1500); }
+})();
+const epKey = n => srvKey(n) + '_ep';
+function epGet(n) { try { return JSON.parse(localStorage.getItem(epKey(n))) || { ts: 0 }; } catch (e) { return { ts: 0 }; } }
+async function epLearn(n, ep) { // daha yeni ve imzası doğru bir sıfırlama bilgisi gelirse sakla
+  if (!n || !ep || !(ep.ts >= epGet(n).ts) || !(await adminVerify(`reset:${n}:${ep.ts}`, ep.sig))) return false;
+  try { localStorage.setItem(epKey(n), JSON.stringify({ ts: ep.ts, sig: ep.sig })); } catch (e) {} return true;
+}
+function wipeWorldData(d, ts) { // dünyayı sıfırla, oyuncunun yeri ve eşyaları kalsın
+  Object.assign(d, { diff: [], chests: [], usta: [], wl: [], pets: [], mount: null, bossDay: 0, day: 1, clock: 0, ep: ts }); return d;
+}
+function srvResetWorld(ts) { // kurucu: dünyayı canlı sıfırla, herkes olduğu yerde kalır
+  const p = player, keep = { peer: net.peer, role: net.role, code: net.code, server: net.server };
+  const d = wipeWorldData({ v: 3, mode: gameMode, seed, inv: Object.assign({}, inv), hotbar: HOTBAR.slice(), wx: 'clear',
+    p: { x: p.x, y: p.y, z: p.z, yaw: p.yaw, pitch: p.pitch, hp: p.hp, hunger: p.hunger, tools: p.tools, mag: p.mag, att: p.att, mags: p.mags } }, ts);
+  const wasCraft = craftOpen; srvResetting = true;
+  try { newGame(d); } finally { srvResetting = false; }
+  Object.assign(net, keep); worldEp = ts; if (wasCraft) toggleCraft(false);
+  hostWelcome(null, true); saveGame();
+  setTimeout(() => showMsg('♻️ Sunucu yönetici tarafından sıfırlandı! Yapılar ve dünya baştan başladı, herkes yerinde kaldı.'), 300);
+}
+async function adminReset(n) {
+  if (!confirm(`♻️ Sunucu ${n} sıfırlansın mı?\n\nBütün yapılar, sandıklar ve dünya baştan başlar. İçeride oynayanlar olduğu yerde kalır.`)) return;
+  const ts = Date.now(), sig = await adminSign(`reset:${n}:${ts}`);
+  if (!sig) { srvSt('⚠️ Yönetici anahtarı çalışmadı.'); return; }
+  try { localStorage.setItem(epKey(n), JSON.stringify({ ts, sig })); } catch (e) {}
+  try { const d = JSON.parse(localStorage.getItem(srvKey(n))); if (d) localStorage.setItem(srvKey(n), JSON.stringify(wipeWorldData(d, ts))); } catch (e) {}
+  srvSt(`⏳ Sunucu ${n} sıfırlanıyor…`);
+  try { await loadPeerLib(); } catch (e) { srvSt(`✅ Sunucu ${n} sıfırlama kaydedildi (internet yok, sunucuya ulaşılamadı).`); return; }
+  const pr = new Peer(PEER_OPTS); let done = false;
+  const fin = t => { if (done) return; done = true; srvSt(t); setTimeout(() => { try { pr.destroy(); } catch (e) {} }, 500); probeServers(); };
+  pr.on('error', () => fin(`✅ Sunucu ${n} boştu: biri girdiğinde sıfırdan başlayacak.`));
+  pr.on('open', () => {
+    const c = pr.connect(srvId(n), { reliable: true });
+    c.on('open', () => { try { c.send({ t: 'reset', n, ts, sig }); } catch (e) {} });
+    c.on('data', m => { if (m && m.t === 'resetok') fin(`✅ Sunucu ${n} sıfırlandı! İçerideki ${m.n || ''} oyuncu yerinde kaldı.`); else if (m && m.t === 'resetno') fin('⚠️ Sunucu sıfırlamayı kabul etmedi (anahtar doğrulanamadı).'); });
+  });
+  setTimeout(() => fin(`✅ Sunucu ${n} boştu: biri girdiğinde sıfırdan başlayacak.`), 9000);
 }
 function srvRestoreInv() { // sunucuya misafir olarak girince eşyaların geri gelir
   let d = null; try { d = JSON.parse(localStorage.getItem(srvKey(net.server))); } catch (e) {}
@@ -4537,8 +4607,8 @@ function srvRestoreInv() { // sunucuya misafir olarak girince eşyaların geri g
   heldId = -1; buildHotbar(); updateHUD(true);
 }
 
-function hostWelcome(c) {
-  const init = { t: 'init', v: 3, seed, mode: gameMode, clock, day, diff: diffList(), chests: [...chests], x: player.x, y: player.y, z: player.z };
+function hostWelcome(c, rs) {
+  const init = { t: 'init', v: 3, seed, mode: gameMode, clock, day, diff: diffList(), chests: [...chests], x: player.x, y: player.y, z: player.z, rs: rs ? 1 : 0, ep: net.server ? Object.assign(epGet(net.server), { w: worldEp }) : undefined };
   if (arena) { if (c) arenaAssign(c.peer); init.ar = { n: arena.n, map: arena.map, R: arena.R, x: arena.x, y: arena.y, z: arena.z, kills: arena.kills, nm: arena.nm, team: arena.team, tm: arena.tm, ts: arena.ts }; if (arena.team) setTimeout(() => netSend({ t: 'ascore', k: arena.kills, nm: arena.nm, tm: arena.tm, ts: arena.ts }), 300); }
   if (c) { try { c.send(init); } catch (e) {} } else netSend(init);
   sendEnts();
@@ -4566,11 +4636,22 @@ async function joinGame(code) {
   peer.on('open', () => {
     const c = peer.connect(NET_PREFIX + code, { reliable: true });
     net.links.set('host', c); c._rx = performance.now(); wireConn(c);
-    c.on('open', () => { try { c.send({ t: 'join' }); } catch (e) {} });
+    c.on('open', () => { try { c.send({ t: 'join', ep: net.server ? epGet(net.server) : undefined }); } catch (e) {} });
   });
   peer.on('error', err => fail(netErr(err)));
 }
 function startGuest(m) {
+  if (m.rs && player && state !== 'menu') { // yönetici sıfırladı: dünya yenilenir, yerin ve eşyaların aynı kalır
+    const p = player, k = { x: p.x, y: p.y, z: p.z, yaw: p.yaw, pitch: p.pitch, hp: p.hp, hunger: p.hunger, tools: p.tools, mag: p.mag, att: p.att, mags: p.mags }, ki = Object.assign({}, inv), kh = HOTBAR.slice();
+    const keepNet = { peer: net.peer, role: net.role, server: net.server }, wasCraft = craftOpen;
+    net.entMap.clear();
+    newGame({ v: 3, seed: m.seed, mode: m.mode, diff: m.diff || [], chests: m.chests, clock: m.clock, day: m.day, inv: ki, hotbar: kh, p: k });
+    Object.assign(net, keepNet); net.noSave = true; if (net.server) saveSlot = srvKey(net.server); worldEp = m.ep ? m.ep.w || 0 : 0;
+    if (wasCraft) toggleCraft(false);
+    if (m.ep && net.server) epLearn(net.server, m.ep);
+    setTimeout(() => showMsg('♻️ Sunucu yönetici tarafından sıfırlandı! Dünya baştan başladı, sen yerinde kaldın.'), 300); return;
+  }
+  if (m.ep && net.server) { epLearn(net.server, m.ep); worldEp = m.ep.w || 0; }
   clearTimeout(net.joinTimer);
   net.noSave = true; net.entMap.clear();
   const srv = net.server;
