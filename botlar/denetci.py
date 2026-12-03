@@ -52,6 +52,8 @@ class SinavVerisi(Veri):
         self.isl = [(P, 1.0, now - (1000 - i) * 300, i % 2 == 0) for i in range(1000)]
 
     def mumlar(self, aralik):
+        if len(self.m[aralik]) < self.EN_AZ_MUM[aralik]:  # gerçek veriyle aynı kural
+            raise VeriYok(f"geçmiş kısa: {len(self.m[aralik])} adet {aralik} mum")
         return self.m[aralik]
 
     def ticker(self):

@@ -1,6 +1,6 @@
 """Botlar 31-40: Volatilite."""
 from .ortak import (bot, uyari, normal, kapanislar, bollinger, atr_seri, ema_seri,
-                    stdev, yuzde, para)
+                    stdev, yuzde, para, VeriYok)
 
 
 @bot(31, "Bollinger Üst Bant Taşması", "Saatlik kapanış Bollinger üst bandının dışına çıkarsa uyarır.")
@@ -46,7 +46,9 @@ def atr_patlama(v, h):
 def sessizlik(v, h):
     g = v.mumlar("1d")
     a = atr_seri(g)
-    oran = [a[i] / g[i].c * 100 for i in range(len(g) - 60, len(g))]
+    oran = [a[i] / g[i].c * 100 for i in range(len(g) - 60, len(g)) if a[i] is not None and g[i].c > 0]
+    if len(oran) < 30 or not any(oran):
+        raise VeriYok("Günlük ATR için veri yetersiz")
     if oran[-1] <= min(oran[:-1]):
         return uyari(f"Günlük ATR %{oran[-1]:.2f} — 60 günün en sakin dönemi")
     return normal(f"Günlük ATR %{oran[-1]:.2f}")
