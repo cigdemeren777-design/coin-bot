@@ -85,18 +85,22 @@ def degerlendir(kayitlar, fiyatlar, simdi):
         k["bitis_fiyat"] = f
 
 
-def kaydet(kayitlar, sembol, k, fiyat, simdi, zaman_yazi):
-    """Karar değiştiyse ya da son kayıttan 24 saat geçtiyse yeni sinyal kaydeder. Dönüş: önceki karar."""
+def kaydet(kayitlar, sembol, k, fiyat, simdi, zaman_yazi, kural_adi="esit"):
+    """Karar değiştiyse ya da son kayıttan 24 saat geçtiyse yeni sinyal kaydeder. Dönüş: önceki karar.
+    kural_adi: kararı veren kural (esit/agirlikli) — karne her kuralı ayrı ölçebilsin diye saklanır."""
     son = next((x for x in reversed(kayitlar) if x["sembol"] == sembol), None)
-    if son and son["karar"] == k and simdi - son["zaman"] < VADE_SN:
+    if son and son["karar"] == k and simdi - son["zaman"] < VADE_SN and son.get("kural", "esit") == kural_adi:
         return son["karar"]
     kayitlar.append({"sembol": sembol, "karar": k, "fiyat": fiyat, "zaman": simdi, "tarih": zaman_yazi,
-                     "sonuc": None})
+                     "sonuc": None, "kural": kural_adi})
     del kayitlar[:-KAYIT_SAKLA]
     return son["karar"] if son else None
 
 
-def istatistik(kayitlar):
+def istatistik(kayitlar, kural_adi=None):
+    """kural_adi verilirse yalnızca o kuralın kararları sayılır (kural değişince eski kararlar karışmasın)."""
+    if kural_adi:
+        kayitlar = [k for k in kayitlar if k.get("kural", "esit") == kural_adi]
     biten = [k for k in kayitlar if k.get("sonuc") is not None]
 
     def ozet(liste):
@@ -115,4 +119,5 @@ def istatistik(kayitlar):
         out["semboller"][s] = ozet([k for k in biten if k["sembol"] == s and k["karar"] != "BEKLE"])
     out["bekleyen"] = sum(1 for k in kayitlar if k.get("sonuc") is None)
     out["son"] = list(reversed(kayitlar[-30:]))
+    out["kural"] = kural_adi
     return out

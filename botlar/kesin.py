@@ -9,7 +9,8 @@ Kriterler (hepsi sağlanmalı):
   4. Aşırı ısınma yok: günlük RSI 75'in üstünde değil
   5. Likidite: 24 saatlik hacim en az 5 milyon $
   6. Fiyat gerçekten oynuyor (günlük ATR fiyatın en az %0,5'i)
-Geri test ağırlıklı kuralı seçtiyse 1-3 yerine: ağırlıklı skor eşiği (geçmişte işe yarayan botların puanı).
+Geri test ağırlıklı kuralı seçtiyse 1-3 yerine: ağırlıklı skor eşiği (geçmişte işe yarayan botların puanı);
+hedef ve zarar-durdur mesafesi de geri testte seçilir (ör. 1 ATR / 1 ATR).
 
 Fiyatlar (günlük ATR = ortalama günlük fiyat aralığı):
   Giriş         = güncel fiyat
@@ -109,7 +110,9 @@ def degerlendir(v, gecerli, karar, adlar, kural=None):
 
     def liste(d):
         return [{"no": n, "ad": adlar[n], "mesaj": s.mesaj, "uyari": s.uyari} for n, s in sorted(d.items())]
-    hedef, stop = fiyat + HEDEF_ATR * atr, fiyat - STOP_ATR * atr
+    kk = (kural or {}).get("kesin") or {}
+    hedef_atr, stop_atr = kk.get("hedef_atr", HEDEF_ATR), kk.get("stop_atr", STOP_ATR)
+    hedef, stop = fiyat + hedef_atr * atr, fiyat - stop_atr * atr
     return {
         "sembol": v.sembol,
         "giris": yuvarla(fiyat),

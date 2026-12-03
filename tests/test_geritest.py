@@ -116,6 +116,15 @@ class GeriTestTestleri(unittest.TestCase):
             self.assertIsInstance(r["kural"][ad]["esik"], float)
         al = r["karsilastirma"]["al"]
         self.assertGreater(al["esit"]["isabet"], al["esit"]["taban"])  # gizli sinyal gerçekten kazandırıyor
+        # Yön söylemeyen dikkat botları kendi işlerine göre (sonrasında fiyat çok oynadı mı) ölçülür
+        yonsuz = [no for no in ("33", "34", "35", "40", "47", "48") if "!" in b[no].get("kodlar", {})]
+        self.assertTrue(yonsuz)
+        for no in yonsuz:
+            self.assertGreater(b[no]["kodlar"]["!"]["oran"], 0)
+            self.assertIn(b[no]["hukum"], ("ise_yariyor", "ters", "etkisiz", "az_veri"))
+        k = r["karsilastirma"]["kesin"]
+        self.assertIn((k["agirlikli"]["hedef_atr"], k["agirlikli"]["stop_atr"]), geritest.CIKISLAR)
+        self.assertIn("hedef_atr", r["kural"]["kesin"])
 
     def test_sinyalsiz_piyasada_az_yanilir(self):
         """Saf rastgele piyasada bot 'işe yarıyor' sanılmamalı (yanlış pozitifler sınırlı)."""

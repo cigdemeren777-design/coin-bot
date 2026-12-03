@@ -74,6 +74,10 @@ Sonuç her bot için **SAĞLAM / ŞÜPHELİ / ARIZALI** olarak verilir. **ARIZAL
    - **etkisiz / az veri:** ağırlığı 0
 4. **Adil yarış:** Ağırlıklar dönemin ilk %70'inde öğrenilir, hiç görmediği son %30'da eski eşit kuralla karşılaştırılır (aynı sayıda AL sinyaliyle hangisi daha isabetli?). Ağırlıklı kural yalnızca orada daha iyiyse canlıda kullanılır. Kesin AL için de ayrı yarış yapılır.
 
+**Yön söylemeyen dikkat botları** (ör. #33 Bollinger sıkışması, #34 ATR patlaması, #40 volatilite rejimi, #47 işlem sayısı) karara katılmaz; kendi işlerine göre ölçülürler: uyarıdan sonraki 24 saatte fiyat, coinin normal oynaklığına göre gerçekten daha fazla oynamış mı?
+
+**Kesin AL hedef/stop mesafesi** de geri testte seçilir: 1/½, 1/1, 1,5/1 ve ½/½ ATR seçenekleri öğrenme döneminde denenir, en iyisi sınama döneminde doğrulanır.
+
 Emir defteri (51-60), 15 dakikalık mum (9) ve CoinGecko (63-64) botlarının geçmiş verisi olmadığı için test edilemez; ağırlıklı kuralda etkileri sıfırdır. Panelin **🧪 Geri test** sekmesi karşılaştırmayı ve her botun geçmiş karnesini gösterir; coin ayrıntısında her botun yanında geçmiş isabeti yazar.
 
 ## AL / BEKLE kararı ve sinyal karnesi
@@ -85,7 +89,7 @@ Her saat, her coin için bir karar gösterilir (`botlar/karne.py`). Geri testin 
 
 Denetçinin susturduğu botlar hiçbir kuralda sayılmaz. Yalnızca spot alım için kullanıldığından SAT kararı yoktur; düşüş görüşü BEKLE sayılır.
 
-**Karne:** Her yeni karar (karar değiştiğinde ya da 24 saatte bir) o anki fiyatla kaydedilir. 24 saat sonra fiyata bakılır:
+**Karne:** Her yeni karar (karar değiştiğinde ya da 24 saatte bir) o anki fiyatla ve kararı veren kuralla kaydedilir; karne yalnızca şu anki kuralın kararlarını sayar. 24 saat sonra fiyata bakılır:
 
 | Karar | Doğru sayılır, eğer 24 saat sonra… |
 |---|---|
@@ -114,8 +118,8 @@ Her Kesin AL için verilen fiyatlar (ATR = ortalama günlük fiyat aralığı):
 | | Fiyat |
 |---|---|
 | **AL (giriş)** | güncel fiyat |
-| **SAT (hedef)** | giriş + 1 × günlük ATR |
-| **Zarar-durdur** | giriş − ½ × günlük ATR (kazanç/risk oranı 2) |
+| **SAT (hedef)** | giriş + 1 × günlük ATR (geri test başka mesafe seçtiyse o) |
+| **Zarar-durdur** | giriş − ½ × günlük ATR (kazanç/risk oranı 2; geri test başka mesafe seçtiyse o) |
 
 Panelde yükseliş diyen tüm botlar mesajlarıyla birlikte, karşı görüşteki botlar da ayrıca gösterilir.
 

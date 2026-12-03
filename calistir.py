@@ -77,9 +77,12 @@ def agirlikli_mi(kural, ad):
 def kural_ozeti(kural, geritest):
     """Panel için: hangi karar kuralı kullanılıyor ve neden."""
     if not kural:
-        return {"al": "esit", "kesin": "esit", "geritest": None}
+        return {"al": "esit", "kesin": "esit", "geritest": None, "hedef_atr": kesin.HEDEF_ATR,
+                "stop_atr": kesin.STOP_ATR}
     return {"al": kural["al"]["secilen"], "al_esik": kural["al"].get("esik"),
             "kesin": kural["kesin"]["secilen"], "kesin_esik": kural["kesin"].get("esik"),
+            "hedef_atr": kural["kesin"].get("hedef_atr", kesin.HEDEF_ATR),
+            "stop_atr": kural["kesin"].get("stop_atr", kesin.STOP_ATR),
             "geritest": geritest.get("guncelleme")}
 
 
@@ -143,7 +146,8 @@ def calistir(semboller=None, genel=None, simdi=None, izlenen=("BTCUSDT", "ETHUSD
             pass
     karne.degerlendir(kayitlar, fiyatlar, zaman_sn)
     kayitlar[:] = [k for k in kayitlar if zaman_sn - k["zaman"] < 30 * 86400]
-    karne_ist = karne.istatistik(kayitlar)
+    al_kurali = "agirlikli" if agirlikli_mi(kural, "al") else "esit"
+    karne_ist = karne.istatistik(kayitlar, al_kurali)
     kesin_biten = kesin.takip(kesin_kayit, genel, zaman_sn)
 
     # 4) Denetçi
@@ -171,7 +175,7 @@ def calistir(semboller=None, genel=None, simdi=None, izlenen=("BTCUSDT", "ETHUSD
         k = karne.karar(gecerli, kural, piyasa_gecerli)
         kararlar[etiket] = {"karar": k[0], "yukari": k[1], "asagi": k[2], "skor": k[3]}
         if etiket in fiyatlar:
-            eski_k = karne.kaydet(kayitlar, etiket, k[0], fiyatlar[etiket], zaman_sn, simdi)
+            eski_k = karne.kaydet(kayitlar, etiket, k[0], fiyatlar[etiket], zaman_sn, simdi, al_kurali)
             if eski_k and eski_k != k[0] and etiket in izlenen:
                 karar_degisti.append((etiket, eski_k, k[0]))
         sinyal, eksik = kesin.degerlendir(v, gecerli, k, adlar, kural)
@@ -190,7 +194,7 @@ def calistir(semboller=None, genel=None, simdi=None, izlenen=("BTCUSDT", "ETHUSD
         adaylar.sort(key=lambda x: -(x["skor"] or 0))
     else:
         adaylar.sort(key=lambda x: (-x["yukari"] / max(1, x["yukari"] + x["asagi"]), -x["yukari"]))
-    karne_ist = karne.istatistik(kayitlar)
+    karne_ist = karne.istatistik(kayitlar, al_kurali)
 
     # 6) Uyarı başlangıç zamanları ve bot bazında yeni uyarılar (yalnızca izlenen coinler bildirilir)
     yeni_uyarilar, basarili, toplam, coinler, piyasa_sonuc = [], 0, 0, [], {}
