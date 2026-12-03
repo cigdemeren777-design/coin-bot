@@ -65,6 +65,8 @@ def degerlendir(v, gecerli, karar, adlar):
         atr = atr_seri(v.mumlar("1d"))[-1]
     except VeriYok as e:
         return None, [f"veri yok: {e}"]
+    if atr / fiyat < 0.005:
+        eksik.append("fiyat neredeyse hiç oynamıyor (stabil coin olabilir)")
     if hacim < EN_AZ_HACIM_USD:
         eksik.append(f"hacim {hacim / 1e6:.1f}M $")
     if eksik:

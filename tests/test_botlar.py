@@ -248,6 +248,7 @@ class BotTestleri(unittest.TestCase):
         adlar = {n: f"Bot {n}" for n in range(1, 71)}
         v = SinavGenel().veri("SINAVUSDT")
         v.t["quoteVolume"] = "1e8"
+        v.degistir("1d", slice(None), h=lambda x: x.h * 1.02, l=lambda x: x.l * 0.98)  # gerçekçi günlük oynaklık
         g = self._guclu_yukselis()
         sinyal, eksik = kesin.degerlendir(v, g, karne.karar(g), adlar)
         self.assertEqual(eksik, [])
@@ -262,6 +263,21 @@ class BotTestleri(unittest.TestCase):
         # Düşük hacimli coin kesin değil
         v.t["quoteVolume"] = "1e6"
         self.assertIsNone(kesin.degerlendir(v, g, karne.karar(g), adlar)[0])
+        # Fiyatı hiç oynamayan (stabil) coin kesin değil
+        v2 = SinavGenel().veri("RWUSDUSDT")
+        v2.t["quoteVolume"] = "1e8"
+        self.assertIn("stabil", " ".join(kesin.degerlendir(v2, g, karne.karar(g), adlar)[1]))
+
+    def test_kisa_gecmisli_coin_cokmez(self):
+        from botlar.denetci import SinavGenel
+        v = SinavGenel().veri("YENIUSDT")
+        v.m = {a: m[-40:] for a, m in v.m.items()}  # yeni listelenmiş: 40 mum
+        for no, _, _, f in tum_botlar():
+            v.sonuclar = {}
+            try:
+                f(v, {})
+            except VeriYok:
+                pass  # "veri yok" kabul, çökme değil
 
     def test_kesin_karne_hedef_ve_stop(self):
         from botlar import kesin

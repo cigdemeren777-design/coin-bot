@@ -91,6 +91,7 @@ class Veri:
     """Bir sembolün verisini ihtiyaç olduğunda bir kez çeker ve önbelleğe alır."""
 
     ARALIK_LIMIT = {"15m": 300, "1h": 500, "1d": 400}
+    EN_AZ_MUM = {"15m": 100, "1h": 300, "1d": 70}  # yeni listelenen coinlerde botlar çökmesin
 
     def __init__(self, sembol, genel):
         self.sembol = sembol
@@ -115,8 +116,8 @@ class Veri:
                           f"&limit={self.ARALIK_LIMIT[aralik]}")
             simdi = int(time.time() * 1000)
             mumlar = [Mum(x) for x in ham if int(x[6]) < simdi]
-            if len(mumlar) < 30:
-                raise VeriYok(f"{aralik} mum sayısı yetersiz")
+            if len(mumlar) < self.EN_AZ_MUM[aralik]:
+                raise VeriYok(f"geçmiş kısa: {len(mumlar)} adet {aralik} mum (en az {self.EN_AZ_MUM[aralik]})")
             return mumlar
         return self._al(("mum", aralik), uret)
 
@@ -301,7 +302,7 @@ def evren(genel, en_az_hacim=1_000_000, en_fazla=400, zorunlu=("BTCUSDT",)):
         if not s.endswith("USDT"):
             continue
         taban = s[:-4]
-        if taban in STABIL or taban.endswith(("UP", "DOWN", "BULL", "BEAR")):
+        if taban in STABIL or taban.endswith(("UP", "DOWN", "BULL", "BEAR", "USD")):
             continue
         if simdi - int(t.get("closeTime", 0)) > 2 * 86_400_000 or float(t.get("lastPrice", 0)) <= 0:
             continue  # işlem görmeyen / delist edilmiş
