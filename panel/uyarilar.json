@@ -1,5 +1,5 @@
 {
- "guncelleme": "2026-12-03T17:34:58+00:00",
+ "guncelleme": "2026-12-03T17:49:07+00:00",
  "semboller": [
   "PIYASA",
   "BTCUSDT",
@@ -445,14 +445,14 @@
    },
    "63": {
     "durum": "NORMAL",
-    "mesaj": "BTC dominansı %55.76 (24s geçmiş toplanıyor)",
+    "mesaj": "BTC dominansı %55.58 (24s geçmiş toplanıyor)",
     "yon": null,
     "baslangic": null,
     "susturuldu": false
    },
    "64": {
     "durum": "UYARI",
-    "mesaj": "Toplam kripto piyasası 24s'te %-9.63",
+    "mesaj": "Toplam kripto piyasası 24s'te %-10.11",
     "yon": "asagi",
     "baslangic": "2026-12-03T17:34:58+00:00",
     "susturuldu": false
@@ -468,7 +468,7 @@
    },
    "2": {
     "durum": "UYARI",
-    "mesaj": "24 saatte %-10.31",
+    "mesaj": "24 saatte %-10.85",
     "yon": "asagi",
     "baslangic": "2026-12-03T17:34:58+00:00",
     "susturuldu": false
@@ -503,7 +503,7 @@
    },
    "7": {
     "durum": "NORMAL",
-    "mesaj": "1 yıllık zirve 97.924, uzaklık %83.3",
+    "mesaj": "1 yıllık zirve 97.924, uzaklık %84.5",
     "yon": null,
     "baslangic": null,
     "susturuldu": false
@@ -517,7 +517,7 @@
    },
    "9": {
     "durum": "NORMAL",
-    "mesaj": "Son 15dk: %-0.62",
+    "mesaj": "Son 15dk: %-0.50",
     "yon": null,
     "baslangic": null,
     "susturuldu": false
@@ -811,14 +811,14 @@
    },
    "51": {
     "durum": "UYARI",
-    "mesaj": "Alış duvarı 53.322 (450K $), satış duvarı 53.571 (400K $)",
+    "mesaj": "Alış duvarı 52.976 (334K $), satış duvarı 53.192 (402K $)",
     "yon": null,
     "baslangic": "2026-12-03T17:34:58+00:00",
     "susturuldu": false
    },
    "52": {
     "durum": "NORMAL",
-    "mesaj": "Alış/satış oranı 1.10",
+    "mesaj": "Alış/satış oranı 0.83",
     "yon": null,
     "baslangic": null,
     "susturuldu": false
@@ -832,28 +832,28 @@
    },
    "54": {
     "durum": "NORMAL",
-    "mesaj": "En büyük işlem 67K $",
+    "mesaj": "En büyük işlem 223K $",
     "yon": null,
     "baslangic": null,
     "susturuldu": false
    },
    "55": {
     "durum": "NORMAL",
-    "mesaj": "Satış payı %38",
+    "mesaj": "Satış payı %46",
     "yon": null,
     "baslangic": null,
     "susturuldu": false
    },
    "56": {
     "durum": "NORMAL",
-    "mesaj": "Alış payı %62",
+    "mesaj": "Alış payı %54",
     "yon": null,
     "baslangic": null,
     "susturuldu": false
    },
    "57": {
     "durum": "NORMAL",
-    "mesaj": "Derinlik 14.45M $ (geçmiş toplanıyor)",
+    "mesaj": "Derinlik 14.66M $ (geçmiş toplanıyor)",
     "yon": null,
     "baslangic": null,
     "susturuldu": false
@@ -867,16 +867,16 @@
    },
    "59": {
     "durum": "NORMAL",
-    "mesaj": "1000 işlem 37 sn'de (geçmiş toplanıyor)",
+    "mesaj": "1000 işlem 27 sn'de (geçmiş toplanıyor)",
     "yon": null,
     "baslangic": null,
     "susturuldu": false
    },
    "60": {
-    "durum": "NORMAL",
-    "mesaj": "Takip edilen duvar 53.322",
-    "yon": null,
-    "baslangic": null,
+    "durum": "UYARI",
+    "mesaj": "Önceki destek duvarı 53.322 kırıldı, fiyat 53.075",
+    "yon": "asagi",
+    "baslangic": "2026-12-03T17:49:07+00:00",
     "susturuldu": false
    },
    "65": {
@@ -915,10 +915,10 @@
     "susturuldu": false
    },
    "70": {
-    "durum": "NORMAL",
-    "mesaj": "Yukarı 0 / aşağı 5 bot",
-    "yon": null,
-    "baslangic": null,
+    "durum": "UYARI",
+    "mesaj": "GÜÇLÜ DÜŞÜŞ SİNYALİ: 6 bot aşağı diyor (botlar 2, 30, 45, 50, 60, 67)",
+    "yon": "asagi",
+    "baslangic": "2026-12-03T17:49:07+00:00",
     "susturuldu": false
    }
   },
@@ -932,7 +932,7 @@
    },
    "2": {
     "durum": "NORMAL",
-    "mesaj": "24 saat: %-3.67",
+    "mesaj": "24 saat: %-4.02",
     "yon": null,
     "baslangic": null,
     "susturuldu": false
@@ -967,7 +967,7 @@
    },
    "7": {
     "durum": "NORMAL",
-    "mesaj": "1 yıllık zirve 3.447, uzaklık %114.4",
+    "mesaj": "1 yıllık zirve 3.447, uzaklık %115.2",
     "yon": null,
     "baslangic": null,
     "susturuldu": false
@@ -981,7 +981,7 @@
    },
    "9": {
     "durum": "NORMAL",
-    "mesaj": "Son 15dk: %-0.20",
+    "mesaj": "Son 15dk: %-0.01",
     "yon": null,
     "baslangic": null,
     "susturuldu": false
@@ -1275,14 +1275,14 @@
    },
    "51": {
     "durum": "UYARI",
-    "mesaj": "Alış duvarı 1.599 (347K $), satış duvarı 1.611 (370K $)",
+    "mesaj": "Alış duvarı 1.593 (346K $), satış duvarı 1.605 (480K $)",
     "yon": null,
     "baslangic": "2026-12-03T17:34:58+00:00",
     "susturuldu": false
    },
    "52": {
     "durum": "NORMAL",
-    "mesaj": "Alış/satış oranı 1.35",
+    "mesaj": "Alış/satış oranı 0.85",
     "yon": null,
     "baslangic": null,
     "susturuldu": false
@@ -1296,56 +1296,56 @@
    },
    "54": {
     "durum": "NORMAL",
-    "mesaj": "En büyük işlem 41K $",
+    "mesaj": "En büyük işlem 279K $",
     "yon": null,
     "baslangic": null,
     "susturuldu": false
    },
    "55": {
-    "durum": "NORMAL",
-    "mesaj": "Satış payı %36",
-    "yon": null,
-    "baslangic": null,
+    "durum": "UYARI",
+    "mesaj": "Son işlemlerin %69'i agresif satış (851K $)",
+    "yon": "asagi",
+    "baslangic": "2026-12-03T17:49:07+00:00",
     "susturuldu": false
    },
    "56": {
     "durum": "NORMAL",
-    "mesaj": "Alış payı %64",
+    "mesaj": "Alış payı %31",
     "yon": null,
     "baslangic": null,
     "susturuldu": false
    },
    "57": {
     "durum": "NORMAL",
-    "mesaj": "Derinlik 14.24M $ (geçmiş toplanıyor)",
+    "mesaj": "Derinlik 14.47M $ (geçmiş toplanıyor)",
     "yon": null,
     "baslangic": null,
     "susturuldu": false
    },
    "58": {
     "durum": "NORMAL",
-    "mesaj": "0 büyük işlem",
+    "mesaj": "1 büyük işlem",
     "yon": null,
     "baslangic": null,
     "susturuldu": false
    },
    "59": {
     "durum": "NORMAL",
-    "mesaj": "1000 işlem 44 sn'de (geçmiş toplanıyor)",
+    "mesaj": "1000 işlem 46 sn'de (geçmiş toplanıyor)",
     "yon": null,
     "baslangic": null,
     "susturuldu": false
    },
    "60": {
     "durum": "NORMAL",
-    "mesaj": "Takip edilen duvar 1.599",
+    "mesaj": "Takip edilen duvar 1.593",
     "yon": null,
     "baslangic": null,
     "susturuldu": false
    },
    "65": {
     "durum": "UYARI",
-    "mesaj": "BTC'ye göre %+6.64 güçlü",
+    "mesaj": "BTC'ye göre %+6.83 güçlü",
     "yon": "yukari",
     "baslangic": "2026-12-03T17:34:58+00:00",
     "susturuldu": false
@@ -1380,7 +1380,7 @@
    },
    "70": {
     "durum": "NORMAL",
-    "mesaj": "Yukarı 1 / aşağı 0 bot",
+    "mesaj": "Yukarı 1 / aşağı 1 bot",
     "yon": null,
     "baslangic": null,
     "susturuldu": false
@@ -1399,7 +1399,7 @@
     "no": 2,
     "kime": null,
     "tur": "gozlem",
-    "metin": "24 saatte %-10.31. Bence bu bir düşüş işareti."
+    "metin": "24 saatte %-10.85. Bence bu bir düşüş işareti."
    },
    {
     "no": 11,
@@ -1474,10 +1474,10 @@
     "metin": "Fiyat VWAP'ın (54.319) altına indi. Bence bu bir düşüş işareti."
    },
    {
-    "no": 24,
+    "no": 60,
     "kime": 45,
     "tur": "katiliyorum",
-    "metin": "Katılıyorum. MACD sinyalin altında — bu düşüş görüşünü destekliyor."
+    "metin": "Katılıyorum. Önceki destek duvarı 53.322 kırıldı, fiyat 53.075 — bu düşüş görüşünü destekliyor."
    },
    {
     "no": 13,
@@ -1492,10 +1492,10 @@
     "metin": "CMF -0.33 — güçlü dağıtım (satış). Bence bu bir düşüş işareti."
    },
    {
-    "no": 25,
+    "no": 24,
     "kime": 50,
     "tur": "katiliyorum",
-    "metin": "Katılıyorum. MACD -1697 — bu düşüş görüşünü destekliyor."
+    "metin": "Katılıyorum. MACD sinyalin altında — bu düşüş görüşünü destekliyor."
    },
    {
     "no": 19,
@@ -1507,7 +1507,25 @@
     "no": 51,
     "kime": null,
     "tur": "gozlem",
-    "metin": "Alış duvarı 53.322 (450K $), satış duvarı 53.571 (400K $). Yön söylemiyorum ama dikkat edilmeli."
+    "metin": "Alış duvarı 52.976 (334K $), satış duvarı 53.192 (402K $). Yön söylemiyorum ama dikkat edilmeli."
+   },
+   {
+    "no": 60,
+    "kime": null,
+    "tur": "gozlem",
+    "metin": "Önceki destek duvarı 53.322 kırıldı, fiyat 53.075. Bence bu bir düşüş işareti."
+   },
+   {
+    "no": 45,
+    "kime": 60,
+    "tur": "katiliyorum",
+    "metin": "Katılıyorum. Fiyat VWAP'ın (54.319) altına indi — bu düşüş görüşünü destekliyor."
+   },
+   {
+    "no": 13,
+    "kime": 60,
+    "tur": "itiraz",
+    "metin": "Katılmıyorum. SMA50 72.009 / SMA200 71.368 — bu yükseliş yönünü gösteriyor."
    },
    {
     "no": 67,
@@ -1516,22 +1534,22 @@
     "metin": "Ayı yutan mumu (kapanış 58.935). Bence bu bir düşüş işareti."
    },
    {
-    "no": 45,
+    "no": 50,
     "kime": 67,
     "tur": "katiliyorum",
-    "metin": "Katılıyorum. Fiyat VWAP'ın (54.319) altına indi — bu düşüş görüşünü destekliyor."
+    "metin": "Katılıyorum. CMF -0.33 — güçlü dağıtım (satış) — bu düşüş görüşünü destekliyor."
    },
    {
-    "no": 13,
+    "no": 19,
     "kime": 67,
     "tur": "itiraz",
-    "metin": "Katılmıyorum. SMA50 72.009 / SMA200 71.368 — bu yükseliş yönünü gösteriyor."
+    "metin": "Katılmıyorum. SAR yükseliş modunda — bu yükseliş yönünü gösteriyor."
    },
    {
     "no": 70,
     "kime": null,
     "tur": "ozet",
-    "metin": "Tartışma özeti: yükseliş puanı 2, düşüş puanı 19, 5 itiraz. Sonuç: botların çoğunluğu DÜŞÜŞ görüşünde."
+    "metin": "Tartışma özeti: yükseliş puanı 2, düşüş puanı 21, 6 itiraz. Sonuç: botların çoğunluğu DÜŞÜŞ görüşünde → KARAR: SAT."
    }
   ],
   "ETHUSDT": [
@@ -1545,31 +1563,119 @@
     "no": 51,
     "kime": null,
     "tur": "gozlem",
-    "metin": "Alış duvarı 1.599 (347K $), satış duvarı 1.611 (370K $). Yön söylemiyorum ama dikkat edilmeli."
+    "metin": "Alış duvarı 1.593 (346K $), satış duvarı 1.605 (480K $). Yön söylemiyorum ama dikkat edilmeli."
+   },
+   {
+    "no": 55,
+    "kime": null,
+    "tur": "gozlem",
+    "metin": "Son işlemlerin %69'i agresif satış (851K $). Bence bu bir düşüş işareti."
+   },
+   {
+    "no": 50,
+    "kime": 55,
+    "tur": "katiliyorum",
+    "metin": "Katılıyorum. CMF -0.06 — bu düşüş görüşünü destekliyor."
+   },
+   {
+    "no": 45,
+    "kime": 55,
+    "tur": "itiraz",
+    "metin": "Katılmıyorum. VWAP 1.570, fiyat üstünde — bu yükseliş yönünü gösteriyor."
+   },
+   {
+    "no": 55,
+    "kime": 52,
+    "tur": "soru",
+    "metin": "Emir defteri bu baskıyı destekliyor mu?"
+   },
+   {
+    "no": 52,
+    "kime": 55,
+    "tur": "cevap",
+    "metin": "Alış/satış oranı 0.85. Benim tarafımda belirgin bir yön yok."
    },
    {
     "no": 65,
     "kime": null,
     "tur": "gozlem",
-    "metin": "BTC'ye göre %+6.64 güçlü. Bence bu bir yükseliş işareti."
+    "metin": "BTC'ye göre %+6.83 güçlü. Bence bu bir yükseliş işareti."
    },
    {
-    "no": 52,
+    "no": 24,
     "kime": 65,
     "tur": "katiliyorum",
-    "metin": "Katılıyorum. Alış/satış oranı 1.35 — bu yükseliş görüşünü destekliyor."
+    "metin": "Katılıyorum. MACD sinyalin üstünde — bu yükseliş görüşünü destekliyor."
    },
    {
-    "no": 50,
+    "no": 55,
     "kime": 65,
     "tur": "itiraz",
-    "metin": "Katılmıyorum. CMF -0.06 — bu düşüş yönünü gösteriyor."
+    "metin": "Katılmıyorum. Son işlemlerin %69'i agresif satış (851K $) — bu düşüş yönünü gösteriyor."
    },
    {
     "no": 70,
     "kime": null,
     "tur": "ozet",
-    "metin": "Tartışma özeti: yükseliş puanı 7, düşüş puanı 9, 1 itiraz. Sonuç: görüşler bölünmüş, net bir uzlaşma yok — temkinli olun."
+    "metin": "Tartışma özeti: yükseliş puanı 6, düşüş puanı 11, 2 itiraz. Sonuç: görüşler bölünmüş, net bir uzlaşma yok → KARAR: BEKLE."
+   }
+  ]
+ },
+ "kararlar": {
+  "BTCUSDT": {
+   "karar": "SAT",
+   "yukari": 2,
+   "asagi": 21,
+   "fiyat": 53075.19
+  },
+  "ETHUSDT": {
+   "karar": "BEKLE",
+   "yukari": 6,
+   "asagi": 11,
+   "fiyat": 1601.91
+  }
+ },
+ "karne": {
+  "toplam": {
+   "adet": 0,
+   "dogru": 0,
+   "isabet": null
+  },
+  "kararlar": {
+   "AL": {
+    "adet": 0,
+    "dogru": 0,
+    "isabet": null
+   },
+   "SAT": {
+    "adet": 0,
+    "dogru": 0,
+    "isabet": null
+   },
+   "BEKLE": {
+    "adet": 0,
+    "dogru": 0,
+    "isabet": null
+   }
+  },
+  "semboller": {},
+  "bekleyen": 2,
+  "son": [
+   {
+    "sembol": "ETHUSDT",
+    "karar": "BEKLE",
+    "fiyat": 1601.91,
+    "zaman": 1796320147.0,
+    "tarih": "2026-12-03T17:49:07+00:00",
+    "sonuc": null
+   },
+   {
+    "sembol": "BTCUSDT",
+    "karar": "SAT",
+    "fiyat": 53075.19,
+    "zaman": 1796320147.0,
+    "tarih": "2026-12-03T17:49:07+00:00",
+    "sonuc": null
    }
   ]
  },
@@ -1929,12 +2035,37 @@
    "70": {
     "durum": "SAĞLAM",
     "notlar": [
-     "✓ '7 bot yukarı uyarı veriyor' sınavını geçti"
+     "✓ '7 bot yukarı uyarı veriyor' sınavını geçti",
+     "AL/SAT isabeti için veri birikiyor (0/20 sinyal)"
     ]
    }
   }
  },
  "gecmis": [
+  {
+   "zaman": "2026-12-03T17:49:07+00:00",
+   "sembol": "ETHUSDT",
+   "no": 55,
+   "ad": "Agresif Satış Baskısı",
+   "mesaj": "Son işlemlerin %69'i agresif satış (851K $)",
+   "yon": "asagi"
+  },
+  {
+   "zaman": "2026-12-03T17:49:07+00:00",
+   "sembol": "BTCUSDT",
+   "no": 70,
+   "ad": "Uyarı Konsensüsü",
+   "mesaj": "GÜÇLÜ DÜŞÜŞ SİNYALİ: 6 bot aşağı diyor (botlar 2, 30, 45, 50, 60, 67)",
+   "yon": "asagi"
+  },
+  {
+   "zaman": "2026-12-03T17:49:07+00:00",
+   "sembol": "BTCUSDT",
+   "no": 60,
+   "ad": "Destek Duvarı Kırıldı",
+   "mesaj": "Önceki destek duvarı 53.322 kırıldı, fiyat 53.075",
+   "yon": "asagi"
+  },
   {
    "zaman": "2026-12-03T17:34:58+00:00",
    "sembol": "ETHUSDT",
