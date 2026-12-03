@@ -189,7 +189,7 @@ class BotTestleri(unittest.TestCase):
         al = {i: Sonuc(True, "x", "yukari") for i in range(1, 5)}
         self.assertEqual(karar(al)[0], "AL")
         sat = {i: Sonuc(True, "x", "asagi") for i in range(1, 5)}
-        self.assertEqual(karar(sat)[0], "SAT")
+        self.assertEqual(karar(sat)[0], "BEKLE")  # SAT kararı kaldırıldı
         karisik = {**{i: Sonuc(True, "x", "yukari") for i in range(1, 4)},
                    **{i: Sonuc(True, "x", "asagi") for i in range(4, 7)}}
         self.assertEqual(karar(karisik)[0], "BEKLE")

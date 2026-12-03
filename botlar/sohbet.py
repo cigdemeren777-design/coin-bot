@@ -126,10 +126,13 @@ def ozet(gecerli, piyasa, susturulan, mesajlar):
         parcalar.append("Hacim teyidi " + ("var." if "Evet" in hacim["metin"] else "yok."))
     if susturulan:
         parcalar.append(f"Denetçinin güvenilmez bulduğu {len(susturulan)} bot hesaba katılmadı.")
-    if k == "AL":
+    oran_d = puan["asagi"] / toplam if toplam else 0
+    if k == "BEKLE" and oran_d >= 0.7:
+        parcalar.append("Sonuç: botların çoğunluğu DÜŞÜŞ görüşünde → KARAR: BEKLE (alım için uygun değil).")
+    elif k == "AL":
         parcalar.append("Sonuç: botların çoğunluğu YÜKSELİŞ görüşünde → KARAR: AL.")
     elif k == "SAT":
-        parcalar.append("Sonuç: botların çoğunluğu DÜŞÜŞ görüşünde → KARAR: SAT.")
+        parcalar.append("Sonuç: botların çoğunluğu DÜŞÜŞ görüşünde → KARAR: BEKLE.")
     elif toplam < 6:
         parcalar.append("Sonuç: botlar belirgin bir yön görmüyor → KARAR: BEKLE.")
     else:
