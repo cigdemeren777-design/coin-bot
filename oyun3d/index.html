@@ -266,6 +266,7 @@
 
 <div id="arena" class="screen hidden"></div>
 <div id="servers" class="screen hidden"></div>
+<button id="updBtn" title="Oyunu güncelle" style="position:fixed;top:max(10px,env(safe-area-inset-top));right:max(10px,env(safe-area-inset-right));z-index:60;padding:9px 14px;border:2px solid #fff;border-radius:12px;background:#1a8a4a;color:#fff;font:bold 15px system-ui;box-shadow:0 3px 10px rgba(0,0,0,.4);cursor:pointer">🔄 Güncelle</button>
 <div id="menu" class="screen">
   <div id="avWrap" title="Karakterini düzenle"><div id="avName"></div><canvas id="avCv" width="340" height="480"></canvas><div id="avHint">✏️ Dokun: adını ve kıyafetini değiştir</div></div>
   <h1>⛏️ HAYATTA KAL 3D 🌙</h1>
@@ -5641,6 +5642,7 @@ function loop(now) {
   if (player && state !== 'menu' && held.visible) { fpCamera.aspect = camera.aspect; fpCamera.updateProjectionMatrix(); renderer.clearDepth(); renderer.render(fpScene, fpCamera); }
   }
   if (snapNow) { snapNow = false; takePhoto(); }
+    { const ub = $('updBtn'); if (ub) { const v = !$('menu').classList.contains('hidden') || !$('servers').classList.contains('hidden'); if ((ub.style.display !== 'none') !== v) ub.style.display = v ? '' : 'none'; } }
   requestAnimationFrame(loop);
 }
 
@@ -5648,6 +5650,11 @@ function loop(now) {
 seed = 12345; loadAround(0, 0, 4);
 skyCol.copy(skyDay); scene.fog.color.copy(skyCol);
 renderMenu();
+$('updBtn').onclick = async () => { const b = $('updBtn'); b.textContent = '⏳ Güncelleniyor...'; b.disabled = true;
+  try { if (player && state !== 'menu') saveGame(); } catch (e) {}
+  try { if (window.caches) for (const k of await caches.keys()) await caches.delete(k); } catch (e) {}
+  try { await fetch(location.pathname + '?t=' + Date.now(), { cache: 'reload' }); await fetch('three.module.min.js', { cache: 'reload' }); } catch (e) {}
+  const u = new URL(location.href); u.searchParams.set('v', Date.now().toString(36)); location.replace(u.toString()); };
 if (!JOIN_CODE) openServers();
 requestAnimationFrame(loop);
 
