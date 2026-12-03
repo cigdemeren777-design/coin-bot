@@ -706,6 +706,18 @@ const ANIMAL_SFX = {
     die(d) { voice({ type: 'square', f0: 900, f1: 200, dur: 0.5, vol: 0.12, filter: ['bandpass', 1200, 2] }, d); noise(0.3, 0.1, 3000, 0, 'highpass', d); },
     attack(d) { noise(0.15, 0.2, 3000, 0, 'highpass', d); },
   },
+  fox: { idle(d) { for (let i = 0; i < 2; i++) voice({ type: 'sawtooth', f0: 900, f1: 600, dur: 0.12, vol: 0.12, filter: ['bandpass', 1400, 3], delay: i * 0.2 }, d); },
+    hurt(d) { voice({ type: 'sawtooth', f0: 1300, f1: 800, dur: 0.25, vol: 0.15, filter: ['bandpass', 1600, 2] }, d); } },
+  bear: { idle(d) { voice({ type: 'sawtooth', f0: 85, f1: 65, dur: 0.8, vol: 0.28, filter: ['lowpass', 500, 3], trem: [14, 0.2] }, d); },
+    hurt(d) { voice({ type: 'sawtooth', f0: 180, f1: 90, dur: 0.5, vol: 0.3, filter: ['lowpass', 900, 2] }, d); },
+    angry(d) { voice({ type: 'sawtooth', f0: 70, f1: 120, dur: 0.7, vol: 0.34, filter: ['lowpass', 700, 3], trem: [25, 0.25] }, d); noise(0.5, 0.18, 400, 0, 'lowpass', d); } },
+  turtle: { idle(d) { noise(0.15, 0.05, 700, 0, 'lowpass', d); }, hurt(d) { tone(300, 0.12, 'square', 0.08, -60, 0, d); } },
+  owl: { idle(d) { voice({ type: 'sine', f0: 380, f1: 340, dur: 0.35, vol: 0.12, attack: 0.08 }, d); voice({ type: 'sine', f0: 360, f1: 320, dur: 0.5, vol: 0.12, attack: 0.08, delay: 0.45 }, d); },
+    hurt(d) { voice({ type: 'square', f0: 1200, f1: 700, dur: 0.15, vol: 0.12, filter: ['bandpass', 1500, 3] }, d); } },
+  ghost: { idle(d) { voice({ type: 'sine', f0: 260, f1: 180, dur: 1.4, vol: 0.12, vib: [5, 30], attack: 0.3 }, d); },
+    hurt(d) { voice({ type: 'sine', f0: 600, f1: 300, dur: 0.4, vol: 0.14, vib: [12, 40] }, d); },
+    die(d) { voice({ type: 'sine', f0: 700, f1: 90, dur: 1.2, vol: 0.16, vib: [8, 50] }, d); },
+    attack(d) { voice({ type: 'triangle', f0: 200, f1: 520, dur: 0.3, vol: 0.2, vib: [20, 40] }, d); } },
   shadow: {
     idle(d) { voice({ type: 'sawtooth', f0: 58, f1: 48, dur: 1.1, vol: 0.22, filter: ['lowpass', 420, 4], trem: [7, 0.12], attack: 0.15 }, d); noise(1.0, 0.07, 700, 0.1, 'bandpass', d); }, // hırıltı
     hurt(d) { voice({ type: 'sawtooth', f0: 160, f1: 70, dur: 0.35, vol: 0.25, filter: ['lowpass', 900, 3] }, d); },
@@ -1785,6 +1797,7 @@ const PROF = [
     trades: [{ give: { ironore: 2 }, get: { iron: 2 } }, { give: { iron: 4, [B.PLANKS]: 2 }, get: { tool: 'gun' } }, { give: { iron: 5 }, get: { tool: 'armor1' } },
              { give: { diamond: 2 }, get: { tool: 'diasword' } }, { give: { [B.STONE]: 4 }, get: { arrow: 8 } }, { give: { bread: 3 }, get: { tool: 'bow' } }, { give: { coin: 8 }, get: { tool: 'ironsword' } }, { give: { iron: 3 }, get: { coin: 2 } }] },
 ];
+const FEMALE = new Set(['Ayşe', 'Fatma', 'Elif', 'Zeynep', 'Emine', 'Selin']);
 const VNAMES = ['Ali', 'Ayşe', 'Mehmet', 'Fatma', 'Hasan', 'Elif', 'Murat', 'Zeynep', 'Osman', 'Emine', 'Kemal', 'Selin'];
 const SKIN = [0xe8b88a, 0xd9a37a, 0xc08860, 0x9a6a48];
 // eklemli insan modeli: kollar ve bacaklar omuz/kalçadan döner
@@ -1858,7 +1871,13 @@ KINDS.egg = { hw: 0.25, h: 0.55, hp: 999, build(g, m, e) {
 } };
 KINDS.builder = { hw: 0.3, h: 1.85, hp: 999, build(g, m, e) {
   const v = e.variant || 0, skin = SKIN[Math.floor(v / 12) % SKIN.length], hair = HAIR[Math.floor(v / 48) % HAIR.length];
-  const H = humanoid(g, m, e, { skin, hair, shirt: 0xf07a18, sleeve: 0x2f5fa0, pants: 0x2c4a7a, shoes: 0x5a3a1e, belt: 0x6a4a28, collar: 0x2f5fa0 });
+  const girl = FEMALE.has(VNAMES[v % VNAMES.length]);
+  const H = humanoid(g, m, e, { skin, hair, shirt: girl ? 0xf06a8a : 0xf07a18, sleeve: girl ? 0x6a3fa0 : 0x2f5fa0, pants: girl ? 0x3a3a6a : 0x2c4a7a, shoes: 0x5a3a1e, belt: 0x6a4a28, collar: girl ? 0x6a3fa0 : 0x2f5fa0, brow: girl ? 0x3a2418 : undefined });
+  if (girl) { // kız usta: uzun saç, at kuyruğu, kirpik, pembe dudak
+    part(H, m, 0.42, 0.62, 0.08, hair, 0, 0.08, -0.2); for (const sx of [-1, 1]) { part(H, m, 0.06, 0.5, 0.12, hair, sx * 0.21, 0.14, -0.1); part(H, m, 0.1, 0.03, 0.02, 0x1a1210, sx * 0.085, 0.32, 0.19); }
+    part(H, m, 0.14, 0.14, 0.14, hair, 0, 0.42, -0.26); part(H, m, 0.12, 0.42, 0.12, hair, 0, 0.12, -0.3); part(H, m, 0.15, 0.05, 0.15, 0xe04080, 0, 0.36, -0.27);
+    part(H, m, 0.12, 0.03, 0.025, 0xd04a6a, 0, 0.14, 0.19);
+  }
   part(g, m, 0.52, 0.04, 0.3, 0xdfe6e6, 0, 1.22, 0); part(g, m, 0.52, 0.04, 0.3, 0xdfe6e6, 0, 1.02, 0);
   part(g, m, 0.1, 0.12, 0.08, 0x6a4a28, -0.2, 0.8, 0.15); part(g, m, 0.1, 0.12, 0.08, 0x6a4a28, 0.2, 0.8, 0.15);
   part(H, m, 0.44, 0.14, 0.42, 0xf2c418, 0, 0.54, 0); part(H, m, 0.46, 0.03, 0.52, 0xf2c418, 0, 0.47, 0.04);
@@ -1867,9 +1886,49 @@ KINDS.builder = { hw: 0.3, h: 1.85, hp: 999, build(g, m, e) {
   c.fillStyle = 'rgba(0,0,0,.55)'; c.fillRect(8, 8, 240, 48); c.font = 'bold 28px system-ui'; c.fillStyle = '#ffd040'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('👷 Usta ' + VNAMES[v % VNAMES.length], 128, 33);
   const tag = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(cv), depthTest: false, transparent: true })); tag.scale.set(1.3, 0.33, 1); tag.position.y = 2.25; tag.renderOrder = 998; g.add(tag);
 } };
-const MONSTER = { shadow: 1, raider: 1, spider: 1 };
-const LOOT = { shadow: () => ({ gunpowder: 1 + (Math.random() * 2 | 0) }), raider: () => ({ arrow: 2 + (Math.random() * 4 | 0), iron: Math.random() < 0.4 ? 1 : 0 }), spider: () => ({ arrow: Math.random() < 0.5 ? 2 : 0, gunpowder: Math.random() < 0.6 ? 1 : 0 }), golem: () => ({ iron: 4 }) };
-const ANIMAL_TARGET = { rabbit: 8, boar: 5, deer: 5, chicken: 8 };
+// yeni canlılar: tilki, ayı, kaplumbağa, baykuş, hayalet (gece canavarı)
+KINDS.fox = { hw: 0.25, h: 0.6, hp: 8, build(g, m, e) {
+  const o = 0xd8682a, w = 0xf2ece2;
+  part(g, m, 0.3, 0.28, 0.62, o, 0, 0.38, 0); part(g, m, 0.26, 0.12, 0.5, w, 0, 0.27, 0.02);
+  part(g, m, 0.3, 0.26, 0.26, o, 0, 0.5, 0.38); part(g, m, 0.14, 0.1, 0.14, w, 0, 0.44, 0.56); part(g, m, 0.05, 0.05, 0.03, 0x111111, 0, 0.47, 0.64);
+  for (const sx of [-1, 1]) { part(g, m, 0.08, 0.12, 0.04, o, sx * 0.09, 0.68, 0.36); part(g, m, 0.04, 0.04, 0.02, 0x111111, sx * 0.08, 0.54, 0.515); }
+  part(g, m, 0.14, 0.14, 0.42, o, 0, 0.42, -0.48); part(g, m, 0.12, 0.12, 0.12, w, 0, 0.42, -0.72);
+  e.legs = [[-0.1, 0.22], [0.1, 0.22], [-0.1, -0.22], [0.1, -0.22]].map(([lx, lz]) => part(g, m, 0.08, 0.26, 0.08, 0x2a1a12, lx, 0.13, lz));
+} };
+KINDS.bear = { hw: 0.55, h: 1.3, hp: 30, build(g, m, e) {
+  const c = 0x5a3a22, d = 0x3e2716;
+  part(g, m, 0.85, 0.75, 1.3, c, 0, 0.85, 0); part(g, m, 0.7, 0.3, 0.5, d, 0, 1.25, 0.3);
+  part(g, m, 0.56, 0.52, 0.5, c, 0, 1.0, 0.82); part(g, m, 0.3, 0.22, 0.2, 0x8a6a4a, 0, 0.92, 1.12); part(g, m, 0.1, 0.07, 0.04, 0x111111, 0, 0.98, 1.22);
+  for (const sx of [-1, 1]) { part(g, m, 0.14, 0.14, 0.08, c, sx * 0.22, 1.3, 0.75); part(g, m, 0.06, 0.06, 0.02, 0x111111, sx * 0.13, 1.1, 1.075); }
+  e.legs = [[-0.27, 0.42], [0.27, 0.42], [-0.27, -0.42], [0.27, -0.42]].map(([lx, lz]) => part(g, m, 0.24, 0.5, 0.26, d, lx, 0.25, lz));
+} };
+KINDS.turtle = { hw: 0.3, h: 0.4, hp: 10, build(g, m, e) {
+  part(g, m, 0.6, 0.22, 0.7, 0x3e6a2a, 0, 0.22, 0); part(g, m, 0.44, 0.1, 0.54, 0x5a8a3a, 0, 0.37, 0);
+  for (const [x, z] of [[-0.15, -0.15], [0.15, 0.15], [0.15, -0.15], [-0.15, 0.15]]) part(g, m, 0.12, 0.03, 0.12, 0x2e4e1e, x, 0.43, z);
+  part(g, m, 0.2, 0.16, 0.22, 0x8aa05a, 0, 0.2, 0.42); for (const sx of [-1, 1]) part(g, m, 0.04, 0.04, 0.02, 0x111111, sx * 0.07, 0.24, 0.535);
+  e.legs = [[-0.26, 0.24], [0.26, 0.24], [-0.26, -0.24], [0.26, -0.24]].map(([lx, lz]) => part(g, m, 0.14, 0.14, 0.14, 0x8aa05a, lx, 0.07, lz));
+} };
+KINDS.owl = { hw: 0.2, h: 0.6, hp: 4, build(g, m, e) {
+  const c = 0x8a6a48;
+  part(g, m, 0.34, 0.4, 0.3, c, 0, 0.3, 0); part(g, m, 0.26, 0.28, 0.04, 0xd8c8a8, 0, 0.27, 0.15);
+  part(g, m, 0.34, 0.26, 0.3, c, 0, 0.62, 0.01);
+  for (const sx of [-1, 1]) { part(g, m, 0.12, 0.12, 0.02, 0xf2e8c8, sx * 0.08, 0.64, 0.165); part(g, m, 0.05, 0.05, 0.02, 0x111111, sx * 0.08, 0.64, 0.175); part(g, m, 0.06, 0.1, 0.04, c, sx * 0.13, 0.78, 0); }
+  part(g, m, 0.05, 0.07, 0.05, 0xd0a020, 0, 0.58, 0.18);
+  e.wings = [part(g, m, 0.05, 0.32, 0.24, 0x6a4e34, -0.19, 0.34, 0), part(g, m, 0.05, 0.32, 0.24, 0x6a4e34, 0.19, 0.34, 0)];
+  e.legs = [part(g, m, 0.05, 0.1, 0.05, 0xd0a020, -0.07, 0.05, 0.03), part(g, m, 0.05, 0.1, 0.05, 0xd0a020, 0.07, 0.05, 0.03)];
+} };
+KINDS.ghost = { hw: 0.3, h: 1.8, hp: 18, build(g, m, e) {
+  const c = 0xdfe8f4;
+  e.body = part(g, m, 0.64, 0.9, 0.5, c, 0, 1.15, 0); part(g, m, 0.58, 0.5, 0.5, c, 0, 1.75, 0);
+  part(g, m, 0.54, 0.3, 0.46, 0xc8d4e4, 0, 0.6, 0); part(g, m, 0.4, 0.25, 0.36, 0xb4c2d6, 0, 0.35, 0.02);
+  for (const sx of [-1, 1]) part(g, m, 0.12, 0.14, 0.02, 0x40e0ff, sx * 0.13, 1.78, 0.26, true);
+  part(g, m, 0.16, 0.12, 0.02, 0x203040, 0, 1.6, 0.26);
+  e.armL = part(g, m, 0.14, 0.6, 0.14, c, -0.4, 1.2, 0.1); e.armR = part(g, m, 0.14, 0.6, 0.14, c, 0.4, 1.2, 0.1);
+  for (const mt of m) { mt.transparent = true; mt.opacity = 0.62; mt.emissive?.setHex(0x203040); }
+} };
+const MONSTER = { shadow: 1, raider: 1, spider: 1, ghost: 1 };
+const LOOT = { shadow: () => ({ gunpowder: 1 + (Math.random() * 2 | 0) }), raider: () => ({ arrow: 2 + (Math.random() * 4 | 0), iron: Math.random() < 0.4 ? 1 : 0 }), spider: () => ({ arrow: Math.random() < 0.5 ? 2 : 0, gunpowder: Math.random() < 0.6 ? 1 : 0 }), golem: () => ({ iron: 4 }), ghost: () => ({ gunpowder: 1, coin: Math.random() < 0.3 ? 1 : 0 }) };
+const ANIMAL_TARGET = { rabbit: 8, boar: 5, deer: 5, chicken: 8, fox: 3, bear: 2, turtle: 3, owl: 3 };
 const BIOME_ANIMALS = { penguin: 'snow', camel: 'desert', frog: 'swamp' };
 KINDS.penguin = { hw: 0.25, h: 0.8, hp: 6, build(g, m) {
   part(g, m, 0.42, 0.55, 0.36, 0x1c1c24, 0, 0.36, 0); part(g, m, 0.3, 0.44, 0.04, 0xf4f4f0, 0, 0.34, 0.18);
@@ -1885,9 +1944,9 @@ KINDS.frog = { hw: 0.2, h: 0.35, hp: 3, build(g, m) {
   part(g, m, 0.36, 0.2, 0.42, 0x4a9a3a, 0, 0.14, 0); part(g, m, 0.32, 0.14, 0.2, 0x5aaa44, 0, 0.26, 0.14);
   for (const sx of [-1, 1]) { part(g, m, 0.1, 0.1, 0.1, 0xe8e8a0, sx * 0.1, 0.34, 0.18); part(g, m, 0.05, 0.05, 0.02, 0x111111, sx * 0.1, 0.35, 0.235); part(g, m, 0.12, 0.08, 0.22, 0x3a8a2a, sx * 0.2, 0.05, -0.08); }
 } };
-const FLEE = { rabbit: { r: 6, sp: 4.4 }, deer: { r: 10, sp: 5.4 }, chicken: { r: 2.5, sp: 2.6 }, penguin: { r: 3, sp: 2.2 }, frog: { r: 4, sp: 3.4 }, camel: { r: 2, sp: 3 } };
-const WANDER = { rabbit: 1.6, boar: 1.1, deer: 1.2, chicken: 0.9, penguin: 0.7, camel: 1.0, frog: 1.4 };
-const MEAT = { rabbit: 1, boar: 3, deer: 3, chicken: 1, penguin: 1, camel: 4, frog: 1 };
+const FLEE = { fox: { r: 7, sp: 4.8 }, owl: { r: 4, sp: 3 }, rabbit: { r: 6, sp: 4.4 }, deer: { r: 10, sp: 5.4 }, chicken: { r: 2.5, sp: 2.6 }, penguin: { r: 3, sp: 2.2 }, frog: { r: 4, sp: 3.4 }, camel: { r: 2, sp: 3 } };
+const WANDER = { fox: 1.5, bear: 0.8, turtle: 0.35, owl: 0.8, rabbit: 1.6, boar: 1.1, deer: 1.2, chicken: 0.9, penguin: 0.7, camel: 1.0, frog: 1.4 };
+const MEAT = { fox: 1, bear: 5, owl: 1, rabbit: 1, boar: 3, deer: 3, chicken: 1, penguin: 1, camel: 4, frog: 1 };
 // ---------- Paket 3: kurt (evcil), at (binek), gezgin tüccar, gölge kral ----------
 const PET_NAMES = ['Karabaş', 'Pamuk', 'Duman', 'Boncuk', 'Zeytin', 'Fındık', 'Tarçın', 'Kömür', 'Bulut', 'Paşa', 'Minnoş', 'Yıldız'];
 KINDS.wolf = { hw: 0.3, h: 0.85, hp: 20, build(g, m, e) {
@@ -2423,7 +2482,7 @@ function applyHit(e, dir, dmg, byMate) {
   }
   e.hp -= dmg; e.hurt = 0.2;
   e.kx += dir.x * 7; e.kz += dir.z * 7; e.vy = 4;
-  if (e.kind === 'boar' || e.kind === 'wolf') e.angry = 12; else if (e.kind === 'golem') { e.angry = 20; if (!byMate) showMsg('🗿 Golemi kızdırdın!'); } else if (!MONSTER[e.kind]) e.scared = 8;
+  if (e.kind === 'boar' || e.kind === 'wolf' || e.kind === 'bear') e.angry = 12; else if (e.kind === 'golem') { e.angry = 20; if (!byMate) showMsg('🗿 Golemi kızdırdın!'); } else if (!MONSTER[e.kind]) e.scared = 8;
   // sürüdeki diğer geyikler de kaçar
   if (e.kind === 'deer') for (const o of ents) if (o.kind === 'deer' && Math.hypot(o.x - e.x, o.z - e.z) < 14) o.scared = 8;
   const snd = ANIMAL_SFX[e.kind];
@@ -2807,6 +2866,7 @@ function update(dt) {
   // zaman
   const wasNight = isNight();
   clock += dt;
+  { const tm = TIME_MODES.find(t => t[0] === settings.timeMode); if (tm && tm[2] !== null) clock = tm[2]; } // ayarlardan sabitlenen gün saati
   if (clock >= CYCLE) { clock -= CYCLE; day++; showMsg(`☀️ Sabah oldu! ${day}. gün`); SFX.morning(); saveGame(); }
   if (!wasNight && isNight()) { showMsg('🌙 Gece geldi! Gölgeler ve örümcekler ortaya çıkıyor!'); SFX.night(); }
   if (wasNight && !isNight()) for (const v of villages) v.raidDay = 0;
@@ -2950,11 +3010,13 @@ function update(dt) {
   if (isNight() && !arena) {
     spawnTimer -= dt;
     const cap = 3 + day * 2;
-    if (spawnTimer <= 0 && ents.filter(e => e.kind === 'shadow' || e.kind === 'spider').length < cap) {
+    if (spawnTimer <= 0 && ents.filter(e => e.kind === 'shadow' || e.kind === 'spider' || e.kind === 'ghost').length < cap) {
       spawnTimer = Math.max(1.5, 5 - day * 0.4);
       const s = findSpawn(16, 28, false);
       if (s) {
-        if (Math.random() < 0.35) { const e = spawnEnt('spider', s.x, s.y, s.z); e.maxHp = e.hp = 16 + day * 2; }
+        const r = Math.random();
+        if (r < 0.3) { const e = spawnEnt('spider', s.x, s.y, s.z); e.maxHp = e.hp = 16 + day * 2; }
+        else if (r < 0.5) { const e = spawnEnt('ghost', s.x, s.y, s.z); e.maxHp = e.hp = 18 + day * 2; e.speed = 2.2 + Math.min(1.2, day * 0.12); }
         else { const e = spawnEnt('shadow', s.x, s.y, s.z); e.maxHp = e.hp = 20 + day * 3; e.speed = 2.5 + Math.min(1.5, day * 0.15); }
       }
     }
@@ -3001,20 +3063,20 @@ function update(dt) {
     else if (e.kind === 'boss') { const r = bossAI(e, dt, tp, dx, dz, dp); tx = r[0]; tz = r[1]; sp = r[2]; }
     else if (e.kind === 'wolf' && e.tamed) { const r = petAI(e, dt, petOwner(e)); tx = r[0]; tz = r[1]; sp = r[2]; }
     else if (e.kind === 'merchant') { const r = merchantAI(e, dt, dx, dz, dp); tx = r[0]; tz = r[1]; sp = r[2]; }
-    else if (e.kind === 'shadow') {
+    else if (e.kind === 'shadow' || e.kind === 'ghost') {
       tx = dx; tz = dz; sp = e.speed || 2.5;
       const vt = nearestEnt(e, o => o.kind === 'villager', Math.min(10, dp));
       if (vt) {
         const vx = vt.x - e.x, vz = vt.z - e.z, vd = Math.hypot(vx, vz); tx = vx; tz = vz;
-        if (vd < 1.1 && e.atk <= 0) { e.atk = 1; ANIMAL_SFX.shadow.attack(at(e)); damageEnt(vt, 6, vx / vd * 6, vz / vd * 6); }
+        if (vd < 1.1 && e.atk <= 0) { e.atk = 1; ANIMAL_SFX[e.kind].attack(at(e)); damageEnt(vt, 6, vx / vd * 6, vz / vd * 6); }
       }
       for (const l of lightBlocks.values()) {
         const lx = e.x - (l.x + 0.5), lz = e.z - (l.z + 0.5), d = Math.hypot(lx, lz);
         if (d < 7 && Math.abs(l.y - e.y) < 6) { tx = lx / (d || 1); tz = lz / (d || 1); sp = 3; }
       }
       if (!tp.fake && dp < 0.95 && Math.abs(tp.y - e.y) < 1.5 && e.atk <= 0) {
-        e.atk = 1; ANIMAL_SFX.shadow.attack(at(e));
-        hurtTarget(tp, 12, dx / (dp || 1) * 9, dz / (dp || 1) * 9, 4.5);
+        e.atk = 1; ANIMAL_SFX[e.kind].attack(at(e));
+        hurtTarget(tp, e.kind === 'ghost' ? 9 : 12, dx / (dp || 1) * 9, dz / (dp || 1) * 9, 4.5);
       }
     } else if (e.kind === 'spider') {
       tx = dx; tz = dz; sp = 3.2;
@@ -3080,7 +3142,7 @@ function update(dt) {
     } else if (FLEE[e.kind] && (dp < FLEE[e.kind].r || e.scared > 0)) {
       if (e.scared <= 0 && e.kind === 'deer') { e.scared = 4; ANIMAL_SFX.deer.hurt(at(e)); } // geyik seni fark edince alarm verir
       e.scared -= dt; tx = -dx; tz = -dz; sp = FLEE[e.kind].sp;
-    } else if ((e.kind === 'boar' || e.kind === 'wolf') && e.angry > 0) {
+    } else if ((e.kind === 'boar' || e.kind === 'wolf' || e.kind === 'bear') && e.angry > 0) {
       e.angry -= dt; tx = dx; tz = dz; sp = 3.4;
       if (dp < 1.1 && Math.abs(tp.y - e.y) < 1.2 && e.atk <= 0) {
         e.atk = 1.2; ANIMAL_SFX[e.kind].angry(at(e));
@@ -4164,6 +4226,8 @@ addEventListener('beforeunload', () => saveGame());
 //  HAVA DURUMU, ZİNDAN TUZAKLARI, GÖLGELER
 // =====================================================
 const WX_TYPES = ['clear', 'rain', 'storm', 'snow'];
+const TIME_MODES = [['auto', '🔄 Akış', null], ['sabah', '🌅 Sabah', 40], ['ogle', '☀️ Öğle', 200], ['aksam', '🌇 Akşam', 398], ['gece', '🌙 Gece', 510]];
+const FPS_OPTS = [30, 60, 90, 120];
 const WX_MODES = [['auto', '🔄 Otomatik'], ['clear', '☀️ Açık'], ['rain', '🌧️ Yağmur'], ['storm', '⛈️ Fırtına'], ['snow', '❄️ Kar']];
 var wx = { type: 'clear', t: 150, k: 0, flash: 0, boltT: 8, snd: null, sndG: null };
 const wxGray = new THREE.Color(), wxWhite = new THREE.Color(1, 1, 1);
@@ -4376,6 +4440,8 @@ function openSettings() {
   $('setBox').innerHTML = `<label>👀 Bakış hassasiyeti: <b id="svSens">${settings.sens.toFixed(1)}</b><input type="range" min="0.3" max="2.5" step="0.1" value="${settings.sens}" data-r="sens"></label>
     <label>🎵 Müzik sesi<input type="range" min="0" max="1" step="0.05" value="${settings.music}" data-r="music"></label>
     <label>🔊 Efekt sesi<input type="range" min="0" max="1" step="0.05" value="${settings.sfx}" data-r="sfx"></label>
+    <div style="margin:6px 0"><b>🌗 Gece / gündüz</b><div id="setTime" style="display:flex;flex-wrap:wrap;gap:4px;margin-top:4px"></div></div>
+    <div style="margin:6px 0"><b>🎞️ FPS (kare hızı)</b> <span id="fpsNow" style="opacity:.75;font-size:12px"></span><div id="setFps" style="display:flex;flex-wrap:wrap;gap:4px;margin-top:4px"></div></div>
     <div style="margin:6px 0"><b>🌦️ Hava durumu</b><div id="setWx" style="display:flex;flex-wrap:wrap;gap:4px;margin-top:4px"></div></div>
     <button class="btn" id="setGfx" style="background:#b0601a;margin:6px 0">🎬 Görüntü Ayarları: kalite ve efektler</button>
     <label>📱 Dokunmatik tuş boyutu</label>${opt('btn', [[0.8, 'Küçük'], [1, 'Orta'], [1.25, 'Büyük']])}
@@ -4386,6 +4452,12 @@ function openSettings() {
       b.style.cssText = 'flex:1;min-width:30%;padding:6px 4px;font-size:13px;margin:0;' + ((settings.wxMode || 'auto') === k ? 'background:#2a8a3a;outline:2px solid #fff' : 'background:#445');
       b.onclick = () => { SFX.click(); settings.wxMode = k; if (k === 'auto') wx.t = 0; try { localStorage.setItem('ayarlar', JSON.stringify(settings)); } catch (e) {} wxR(); showMsg('🌦️ Hava: ' + n); }; el.appendChild(b); } };
   wxR();
+  const btnRow = (id, opts, cur, pick) => { const el = $(id); if (!el) return; el.innerHTML = ''; for (const [k, n] of opts) { const b = document.createElement('button'); b.className = 'btn'; b.textContent = n; b.dataset.v = k;
+      b.style.cssText = 'flex:1;min-width:18%;padding:6px 4px;font-size:13px;margin:0;' + (cur() === k ? 'background:#2a8a3a;outline:2px solid #fff' : 'background:#445');
+      b.onclick = () => { SFX.click(); pick(k, n); try { localStorage.setItem('ayarlar', JSON.stringify(settings)); } catch (e) {} btnRow(id, opts, cur, pick); }; el.appendChild(b); } };
+  btnRow('setTime', TIME_MODES.map(t => [t[0], t[1]]), () => settings.timeMode || 'auto', (k, n) => { settings.timeMode = k; showMsg('🌗 ' + n + (k === 'auto' ? ': gün normal akıyor' : ' sabitlendi')); });
+  btnRow('setFps', FPS_OPTS.map(f => [f, f + ' FPS']), () => FPS_OPTS.includes(settings.fps) ? settings.fps : 120, (k) => { settings.fps = k; showMsg('🎞️ Kare hızı sınırı: ' + k + ' FPS'); });
+  { const fe = $('fpsNow'), upd = () => { if (!document.body.contains(fe)) return; fe.textContent = fpsNow ? '· şu an ' + fpsNow : ''; setTimeout(upd, 500); }; upd(); }
   $('setLay').onclick = openLayout; $('setGfx').onclick = () => { SFX.click(); openGfx(); };
   $('setBox').querySelectorAll('input[type=range]').forEach(r => r.oninput = () => { settings[r.dataset.r] = +r.value; if (r.dataset.r === 'sens') $('svSens').textContent = (+r.value).toFixed(1); applySettings(); });
   $('setBox').querySelectorAll('button[data-k]').forEach(b => b.onclick = () => { const k = b.dataset.k, v = b.dataset.v; settings[k] = v === 'true' ? true : v === 'false' ? false : isNaN(v) ? v : +v; SFX.click(); applySettings(); openSettings(); });
@@ -5536,7 +5608,11 @@ function openGfx() {
   B2.querySelectorAll('input[data-g]').forEach(r => r.oninput = () => { f[r.dataset.g] = +r.value; $('gv_' + r.dataset.g).textContent = (+r.value).toFixed(2); applySettings(); });
   $('gfxBack').onclick = () => { SFX.click(); openSettings(); };
 }
+let lastF = 0, fpsN = 0, fpsT = 0, fpsNow = 0;
 function loop(now) {
+  { const fps = FPS_OPTS.includes(settings.fps) ? settings.fps : 120, iv = 1000 / fps; // FPS sınırı
+    if (now - lastF < iv - 1) { requestAnimationFrame(loop); return; }
+    lastF = Math.max(lastF + iv, now - iv); fpsN++; if (now - fpsT > 1000) { fpsNow = Math.round(fpsN * 1000 / (now - fpsT)); fpsN = 0; fpsT = now; } }
   const raw = (now - last) / 1000, dt = Math.min(0.05, raw); last = now;
   // yavaş cihazda çözünürlüğü düşür, hızlıda yükselt
   perfT += raw; perfN++;
