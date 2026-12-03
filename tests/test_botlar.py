@@ -40,7 +40,8 @@ class SahteVeri(Veri):
         self._m = {a: sahte_mumlar(a, n, fiyat, rnd, {"15m": .003, "1h": .006, "1d": .03}[a], sok)
                    for a, n in self.ARALIK_LIMIT.items()}
         son = self._m["1h"][-1].c
-        self._t = {"lastPrice": str(son), "priceChangePercent": str(rnd.uniform(-10, 10))}
+        self._t = {"lastPrice": str(son), "priceChangePercent": str(rnd.uniform(-10, 10)),
+                   "quoteVolume": str(rnd.uniform(1e6, 5e8))}
         self._d = ([(son * (1 - i / 5000), rnd.uniform(.1, 2) * (40 if i == 30 else 1)) for i in range(1, 500)],
                    [(son * (1 + i / 5000), rnd.uniform(.1, 2)) for i in range(1, 500)])
         now = int(time.time() * 1000)
@@ -84,7 +85,23 @@ class BotTestleri(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         d = pathlib.Path(self.tmp.name)
-        calistir.CIKTI, calistir.HAFIZA = d / "uyarilar.json", d / "hafiza.json"
+        calistir.VERI = d / "veri"
+        calistir.ESKI_HAFIZA = d / "yok.json"
+
+    def ozet(self):
+        return json.loads((calistir.VERI / "ozet.json").read_text(encoding="utf-8"))
+
+    def coin(self, s):
+        return json.loads((calistir.VERI / "coin" / f"{s}.json").read_text(encoding="utf-8"))
+
+    def hepsi(self):
+        """Eski testlerin beklediği biçim: {etiket: sonuçlar} ve {sembol: sohbet}."""
+        o = self.ozet()
+        sonuclar, sohbet = {"PIYASA": o["piyasa"]}, {}
+        for c in o["coinler"]:
+            d = self.coin(c["s"])
+            sonuclar[c["s"]], sohbet[c["s"]] = d["sonuclar"], d["sohbet"]
+        return o, sonuclar, sohbet
 
     def tearDown(self):
         self.tmp.cleanup()
@@ -100,8 +117,8 @@ class BotTestleri(unittest.TestCase):
             sok = [0, .06, -.06][tohum % 3]
             for _ in range(3):  # hafıza kullanan botlar için art arda çalıştır
                 calistir.calistir(["BTCUSDT", "ETHUSDT"], SahteGenel(tohum, sok))
-                c = json.loads(calistir.CIKTI.read_text(encoding="utf-8"))
-                for etiket, s in c["sonuclar"].items():
+                _, sonuclar, _ = self.hepsi()
+                for etiket, s in sonuclar.items():
                     for no, x in s.items():
                         self.assertNotEqual(x["durum"], "HATA", f"{etiket} #{no}: {x['mesaj']}")
                         self.assertIn(x["durum"], ("UYARI", "NORMAL"), f"{etiket} #{no}: {x['mesaj']}")
@@ -112,24 +129,23 @@ class BotTestleri(unittest.TestCase):
 
     def test_veri_yoksa_diger_botlar_calisir(self):
         calistir.calistir(["BTCUSDT"], SahteGenel(1, kuresel_yok=True))
-        c = json.loads(calistir.CIKTI.read_text(encoding="utf-8"))
-        self.assertEqual(c["sonuclar"]["PIYASA"]["63"]["durum"], "VERI_YOK")
-        self.assertEqual(c["sonuclar"]["BTCUSDT"]["1"]["durum"] in ("UYARI", "NORMAL"), True)
+        _, sonuclar, _ = self.hepsi()
+        self.assertEqual(sonuclar["PIYASA"]["63"]["durum"], "VERI_YOK")
+        self.assertIn(sonuclar["BTCUSDT"]["1"]["durum"], ("UYARI", "NORMAL"))
 
     def test_ayni_uyari_tekrar_yeni_sayilmaz(self):
         calistir.calistir(["BTCUSDT"], SahteGenel(7, .06))
-        ilk = json.loads(calistir.CIKTI.read_text(encoding="utf-8"))
+        ilk = [o for o in self.ozet()["olaylar"] if o["tur"] == "uyari"]
         calistir.calistir(["BTCUSDT"], SahteGenel(7, .06))
-        ikinci = json.loads(calistir.CIKTI.read_text(encoding="utf-8"))
-        self.assertTrue(ilk["gecmis"])
-        yeni = len(ikinci["gecmis"]) - len(ilk["gecmis"])
-        self.assertLess(yeni, len(ilk["gecmis"]))
+        ikinci = [o for o in self.ozet()["olaylar"] if o["tur"] == "uyari"]
+        self.assertTrue(ilk)
+        self.assertLess(len(ikinci) - len(ilk), len(ilk))
 
     def test_sohbet_uretilir(self):
         calistir.calistir(["BTCUSDT", "ETHUSDT"], SahteGenel(4, .06))
-        c = json.loads(calistir.CIKTI.read_text(encoding="utf-8"))
+        _, _, sohbetler = self.hepsi()
         for s in ("BTCUSDT", "ETHUSDT"):
-            sohbet = c["sohbet"][s]
+            sohbet = sohbetler[s]
             turler = {m["tur"] for m in sohbet}
             self.assertEqual(sohbet[0]["tur"], "denetim")
             self.assertEqual(sohbet[-1]["tur"], "ozet")
@@ -154,10 +170,10 @@ class BotTestleri(unittest.TestCase):
                 return ortak.uyari("x", "yukari") if abs(d) >= 30 else ortak.normal("y")
             ortak.KAYIT[i] = (no, ad, ac, bozuk)
             calistir.calistir(["BTCUSDT"], SahteGenel(4, .06))
-            c = json.loads(calistir.CIKTI.read_text(encoding="utf-8"))
-            self.assertEqual(c["denetim"]["botlar"]["1"]["durum"], "ARIZALI")
-            self.assertTrue(c["sonuclar"]["BTCUSDT"]["1"]["susturuldu"])
-            self.assertFalse(any(m["no"] == 1 for m in c["sohbet"]["BTCUSDT"]))
+            o, sonuclar, sohbetler = self.hepsi()
+            self.assertEqual(o["denetim"]["botlar"]["1"]["durum"], "ARIZALI")
+            self.assertTrue(sonuclar["BTCUSDT"]["1"]["susturuldu"])
+            self.assertFalse(any(m["no"] == 1 for m in sohbetler["BTCUSDT"]))
         finally:
             ortak.KAYIT[:] = kayit
 
@@ -196,15 +212,91 @@ class BotTestleri(unittest.TestCase):
 
     def test_karne_calistirmada_birikir(self):
         calistir.calistir(["BTCUSDT", "ETHUSDT"], SahteGenel(4, .06), simdi="2026-01-01T00:00:00+00:00")
-        c = json.loads(calistir.CIKTI.read_text(encoding="utf-8"))
-        self.assertEqual(set(c["kararlar"]), {"BTCUSDT", "ETHUSDT"})
-        self.assertIn(c["kararlar"]["BTCUSDT"]["karar"], ("AL", "SAT", "BEKLE"))
-        self.assertIn("KARAR:", c["sohbet"]["BTCUSDT"][-1]["metin"])
-        self.assertEqual(c["karne"]["bekleyen"], 2)
+        o, _, sohbetler = self.hepsi()
+        self.assertEqual({x["s"] for x in o["coinler"]}, {"BTCUSDT", "ETHUSDT"})
+        self.assertTrue(all(x["k"] in ("AL", "SAT", "BEKLE") for x in o["coinler"]))
+        self.assertIn("KARAR:", sohbetler["BTCUSDT"][-1]["metin"])
+        self.assertEqual(o["karne"]["bekleyen"], 2)
         calistir.calistir(["BTCUSDT", "ETHUSDT"], SahteGenel(5), simdi="2026-01-02T01:00:00+00:00")
-        c = json.loads(calistir.CIKTI.read_text(encoding="utf-8"))
+        c = self.ozet()
         biten = [k for k in c["karne"]["son"] if k["sonuc"] is not None]
         self.assertEqual(len(biten), 2)
+
+    def test_evren_filtreler(self):
+        from botlar.ortak import evren
+        simdi = int(time.time() * 1000)
+
+        class G(SahteGenel):
+            def tum_tickerlar(self):
+                def t(s, h, kapanis=simdi):
+                    return {"symbol": s, "quoteVolume": str(h), "lastPrice": "1", "closeTime": kapanis}
+                return [t("BTCUSDT", 9e9), t("ETHUSDT", 5e9), t("SOLUSDT", 2e9), t("USDCUSDT", 8e9),
+                        t("BTCUPUSDT", 3e9), t("ETHBTC", 9e9), t("AZUSDT", 5e5), t("ESKIUSDT", 4e9, simdi - 9e9),
+                        t("DOGEUSDT", 1e9)]
+        s = evren(G(1), en_az_hacim=1e6, en_fazla=3, zorunlu=("BTCUSDT", "DOGEUSDT"))
+        self.assertEqual(s, ["BTCUSDT", "DOGEUSDT", "ETHUSDT", "SOLUSDT"])  # zorunlular başta, sonra hacme göre
+
+    def _guclu_yukselis(self):
+        from botlar.ortak import Sonuc
+        g = {n: Sonuc(True, f"bot {n}", "yukari") for n in (1, 3, 11, 17, 24, 41, 45, 52)}
+        g[30] = Sonuc(False, "zayıf itiraz", egilim="asagi")
+        return g
+
+    def test_kesin_al_kriterleri_ve_fiyatlar(self):
+        from botlar import kesin, karne
+        from botlar.denetci import SinavGenel
+        adlar = {n: f"Bot {n}" for n in range(1, 71)}
+        v = SinavGenel().veri("SINAVUSDT")
+        v.t["quoteVolume"] = "1e8"
+        g = self._guclu_yukselis()
+        sinyal, eksik = kesin.degerlendir(v, g, karne.karar(g), adlar)
+        self.assertEqual(eksik, [])
+        self.assertLess(sinyal["stop"], sinyal["giris"])
+        self.assertLess(sinyal["giris"], sinyal["hedef"])
+        self.assertAlmostEqual(sinyal["hedef_yuzde"], -2 * sinyal["stop_yuzde"], delta=0.02)  # kazanç/risk = 2
+        self.assertEqual(len(sinyal["destekleyen"]), 8)
+        self.assertEqual([x["no"] for x in sinyal["karsi"]], [30])
+        # Hacim teyidi yoksa kesin değil
+        g2 = {n: s for n, s in g.items() if n not in (41,)}
+        self.assertIsNone(kesin.degerlendir(v, g2, karne.karar(g2), adlar)[0])
+        # Düşük hacimli coin kesin değil
+        v.t["quoteVolume"] = "1e6"
+        self.assertIsNone(kesin.degerlendir(v, g, karne.karar(g), adlar)[0])
+
+    def test_kesin_karne_hedef_ve_stop(self):
+        from botlar import kesin
+        from botlar.ortak import Mum
+
+        class G:
+            def __init__(self, mumlar):
+                self.m = mumlar
+
+            def veri(self, s):
+                g = self
+
+                class V:
+                    def mumlar(self, a):
+                        return g.m[s]
+                return V()
+        t0 = 1_000_000
+
+        def mum(t, h, lo, c=100):
+            return Mum([t * 1000, c, h, lo, c, 1, t * 1000 + 1, 1, 1, 0.5])
+        k = []
+        kesin.kaydet(k, {"sembol": "A", "giris": 100, "hedef": 110, "stop": 95}, t0, "t")
+        kesin.kaydet(k, {"sembol": "B", "giris": 100, "hedef": 110, "stop": 95}, t0, "t")
+        kesin.kaydet(k, {"sembol": "C", "giris": 100, "hedef": 110, "stop": 95}, t0, "t")
+        self.assertFalse(kesin.kaydet(k, {"sembol": "A", "giris": 1, "hedef": 2, "stop": 0.5}, t0, "t"))
+        mumlar = {"A": [mum(t0 - 3600, 200, 1), mum(t0 + 3600, 111, 99)],   # sinyalden önceki mum sayılmaz
+                  "B": [mum(t0 + 3600, 104, 94)],                            # stop
+                  "C": [mum(t0 + 3600, 104, 96, 103)]}                       # henüz bir şey yok
+        biten = kesin.takip(k, G(mumlar), t0 + 7200)
+        self.assertEqual({x["sembol"]: x["sonuc"] for x in biten}, {"A": "HEDEF", "B": "STOP"})
+        kesin.takip(k, G(mumlar), t0 + 73 * 3600)
+        self.assertEqual(k[2]["sonuc"], "SURE")
+        self.assertEqual(k[2]["getiri"], 3.0)
+        ist = kesin.istatistik(k)
+        self.assertEqual((ist["hedef"], ist["stop"], ist["sure"], ist["isabet"]), (1, 1, 1, 50.0))
 
 
 if __name__ == "__main__":

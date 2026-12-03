@@ -1,28 +1,35 @@
 #!/usr/bin/env python3
-"""70 izleme botunu ve denetçiyi çalıştırır, botları sohbet ettirir, sonuçları panele yazar,
-yeni uyarıları (isteğe bağlı) Telegram'a gönderir.
+"""Tüm coinleri 70 bot ve denetçiyle analiz eder, botları sohbet ettirir, AL/SAT/BEKLE ve KESİN AL listesi
+çıkarır, sonuçları veri/ klasörüne yazar, önemli olayları (isteğe bağlı) Telegram'a gönderir.
 
 Yalnızca izleme: API anahtarı yok, emir yok, gerçek para yok.
 Ayarlar (ortam değişkenleri):
-  COIN_SEMBOLLER    izlenecek coinler, ör. "BTCUSDT,ETHUSDT,SOLUSDT" (varsayılan BTCUSDT,ETHUSDT)
+  COIN_SEMBOLLER    Telegram'da bot bazında takip edilen coinler (varsayılan BTCUSDT,ETHUSDT)
+  COIN_MIN_HACIM    analize girmek için en az 24s hacim, $ (varsayılan 1000000)
+  COIN_EN_FAZLA     en fazla kaç coin analiz edilir (varsayılan 400)
   TELEGRAM_TOKEN    (isteğe bağlı) Telegram bot anahtarı
   TELEGRAM_CHAT_ID  (isteğe bağlı) mesajın gideceği sohbet
+Çıktı (veri/ klasörü, GitHub Actions bunu 'veri' dalına yayınlar):
+  ozet.json           panelin ana verisi: tüm coinlerin kararı, KESİN AL listesi, karneler, denetim
+  coin/<SEMBOL>.json  coin detayı: 70 botun sonucu ve botların sohbeti
+  hafiza.json         çalışmalar arası durum (karne kayıtları, bot hafızaları)
 """
 import datetime
 import json
 import os
 import pathlib
 import sys
+import time
 import traceback
 import urllib.parse
 import urllib.request
 
-from botlar import tum_botlar, GENEL_BOTLAR, denetci, sohbet, karne
-from botlar.ortak import Genel, VeriYok
+from botlar import tum_botlar, GENEL_BOTLAR, denetci, sohbet, karne, kesin
+from botlar.ortak import Genel, VeriYok, evren, on_yukle
 
 KOK = pathlib.Path(__file__).resolve().parent
-CIKTI = KOK / "panel" / "uyarilar.json"
-HAFIZA = KOK / "panel" / "uyari_hafiza.json"
+VERI = KOK / "veri"
+ESKI_HAFIZA = KOK / "panel" / "uyari_hafiza.json"  # veri dalına geçmeden önceki durum (bir kez taşınır)
 GENEL_ETIKET = "PIYASA"
 KONSENSUS = 70
 
@@ -34,13 +41,18 @@ def oku(yol, varsayilan):
         return varsayilan
 
 
+def yaz(yol, veri):
+    yol.parent.mkdir(parents=True, exist_ok=True)
+    yol.write_text(json.dumps(veri, ensure_ascii=False, separators=(",", ":")) + "\n", encoding="utf-8")
+
+
 def telegram(mesajlar):
-    token, sohbet = os.environ.get("TELEGRAM_TOKEN"), os.environ.get("TELEGRAM_CHAT_ID")
-    if not (token and sohbet and mesajlar):
+    token, sohbet_id = os.environ.get("TELEGRAM_TOKEN"), os.environ.get("TELEGRAM_CHAT_ID")
+    if not (token and sohbet_id and mesajlar):
         return
-    metin = "🔔 Coin botları — yeni uyarılar\n\n" + "\n".join(mesajlar)
+    metin = "🔔 Coin botları\n\n" + "\n".join(mesajlar)
     for i in range(0, len(metin), 3900):  # Telegram mesaj sınırı 4096
-        veri = urllib.parse.urlencode({"chat_id": sohbet, "text": metin[i:i + 3900]}).encode()
+        veri = urllib.parse.urlencode({"chat_id": sohbet_id, "text": metin[i:i + 3900]}).encode()
         try:
             urllib.request.urlopen(f"https://api.telegram.org/bot{token}/sendMessage", veri, timeout=20)
         except Exception as e:
@@ -58,18 +70,28 @@ def _calistir_bot(fonk, v, h):
         return None, "HATA", f"{type(e).__name__}: {e}"[:200], None
 
 
-def calistir(semboller, genel=None, simdi=None):
+def calistir(semboller=None, genel=None, simdi=None, izlenen=("BTCUSDT", "ETHUSDT")):
+    bas = time.time()
     genel = genel or Genel()
     simdi = simdi or datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds")
-    eski = oku(CIKTI, {})
-    eski_sonuc = eski.get("sonuclar", {})
-    hafiza = oku(HAFIZA, {})
+    zaman_sn = datetime.datetime.fromisoformat(simdi).timestamp()
+    hafiza = oku(VERI / "hafiza.json", None)
+    if hafiza is None:
+        hafiza = oku(ESKI_HAFIZA, {})
+    onceki = hafiza.setdefault("ONCEKI", {})  # {etiket: {no: uyarının başladığı zaman}}
+    kayitlar = hafiza.setdefault("KARNE", [])
+    kesin_kayit = hafiza.setdefault("KESIN", [])
     botlar = tum_botlar()
     adlar = {no: ad for no, ad, _, _ in botlar}
-    zaman_sn = datetime.datetime.fromisoformat(simdi).timestamp()
-    kayitlar = hafiza.setdefault("KARNE", [])
 
-    # 1) Denetçi: sınav (canlı veriden bağımsız)
+    # 0) Coin evreni ve veri
+    if semboller is None:
+        semboller = evren(genel, float(os.environ.get("COIN_MIN_HACIM", 1_000_000)),
+                          int(os.environ.get("COIN_EN_FAZLA", 400)), ("BTCUSDT",) + tuple(izlenen))
+    on_yukle(genel, semboller)
+    print(f"{len(semboller)} coin, veri {time.time() - bas:.0f} sn")
+
+    # 1) Denetçi: sınav
     sinav_sonuc = denetci.sinav(botlar)
 
     # 2) Botlar (konsensüs #70 hariç)
@@ -87,7 +109,7 @@ def calistir(semboller, genel=None, simdi=None):
             if nesne:
                 nesneler[etiket][no] = nesne
 
-    # 3) Karne: vadesi dolan eski AL/SAT/BEKLE kararlarını güncel fiyatla değerlendir
+    # 3) Karneler: vadesi dolan kararları ve açık Kesin AL sinyallerini değerlendir
     fiyatlar = {}
     for s in semboller:
         try:
@@ -95,15 +117,20 @@ def calistir(semboller, genel=None, simdi=None):
         except VeriYok:
             pass
     karne.degerlendir(kayitlar, fiyatlar, zaman_sn)
+    kayitlar[:] = [k for k in kayitlar if zaman_sn - k["zaman"] < 30 * 86400]
     karne_ist = karne.istatistik(kayitlar)
+    kesin_biten = kesin.takip(kesin_kayit, genel, zaman_sn)
 
-    # 4) Denetçi: sağlık, bağımsız doğrulama, mantık, gürültü, sinyal isabeti
+    # 4) Denetçi
     durumlar = {e: {no: d[0] for no, d in x.items()} for e, x in ham.items()}
-    rapor, arizali, denetci_notu = denetci.denetle(botlar, durumlar, nesneler, genel, sinav_sonuc, hafiza, karne_ist)
+    rapor, arizali, denetci_notu = denetci.denetle(botlar, durumlar, nesneler, genel, sinav_sonuc, hafiza,
+                                                   karne_ist, kesin.istatistik(kesin_kayit))
 
-    # 5) Konsensüs botu yalnızca güvenilir botları dinler
+    # 5) Konsensüs, sohbet, karar, Kesin AL
     konsensus = next(b for b in botlar if b[0] == KONSENSUS)
-    for etiket, sembol, liste in hedefler:
+    piyasa = nesneler.get(GENEL_ETIKET, {})
+    sohbetler, kararlar, karar_degisti, kesin_liste, adaylar, yeni_kesin = {}, {}, [], [], [], []
+    for etiket, sembol, _ in hedefler:
         if etiket == GENEL_ETIKET:
             continue
         v = genel.veri(sembol)
@@ -112,86 +139,142 @@ def calistir(semboller, genel=None, simdi=None):
         ham[etiket][KONSENSUS] = (durum, mesaj, yon)
         if nesne:
             nesneler[etiket][KONSENSUS] = nesne
-
-    # 6) Sohbet ve AL/SAT/BEKLE kararı
-    sohbetler, kararlar, karar_degisti = {}, {}, []
-    for etiket in ham:
-        if etiket == GENEL_ETIKET:
-            continue
-        sohbetler[etiket] = sohbet.sohbet(nesneler[etiket], nesneler.get(GENEL_ETIKET, {}), adlar,
-                                          arizali, denetci_notu.get(etiket, ()), etiket)
+        sohbetler[etiket] = sohbet.sohbet(nesneler[etiket], piyasa, adlar, arizali,
+                                          denetci_notu.get(etiket, ()), etiket)
         gecerli = {n: s for n, s in nesneler[etiket].items() if n not in arizali}
-        k, py, pa = karne.karar(gecerli)
-        kararlar[etiket] = {"karar": k, "yukari": py, "asagi": pa, "fiyat": fiyatlar.get(etiket)}
+        k = karne.karar(gecerli)
+        kararlar[etiket] = {"karar": k[0], "yukari": k[1], "asagi": k[2]}
         if etiket in fiyatlar:
-            onceki = karne.kaydet(kayitlar, etiket, k, fiyatlar[etiket], zaman_sn, simdi)
-            if onceki and onceki != k:
-                karar_degisti.append((etiket, onceki, k))
+            eski_k = karne.kaydet(kayitlar, etiket, k[0], fiyatlar[etiket], zaman_sn, simdi)
+            if eski_k and eski_k != k[0] and etiket in izlenen:
+                karar_degisti.append((etiket, eski_k, k[0]))
+        sinyal, eksik = kesin.degerlendir(v, gecerli, k, adlar)
+        if sinyal:
+            kesin_liste.append(sinyal)
+            if kesin.kaydet(kesin_kayit, sinyal, zaman_sn, simdi):
+                yeni_kesin.append(sinyal)
+        elif k[0] == "AL":
+            adaylar.append({"sembol": etiket, "yukari": k[1], "asagi": k[2], "eksik": eksik})
+    kesin_liste.sort(key=lambda x: (-x["oran"], -x["yukari"]))
+    adaylar.sort(key=lambda x: (-x["yukari"] / max(1, x["yukari"] + x["asagi"]), -x["yukari"]))
     karne_ist = karne.istatistik(kayitlar)
 
-    # 7) Sonuçları yaz, yeni uyarıları bul
-    sonuclar, yeni_uyarilar, basarili, toplam = {}, [], 0, 0
+    # 6) Uyarı başlangıç zamanları ve bot bazında yeni uyarılar (yalnızca izlenen coinler bildirilir)
+    yeni_uyarilar, basarili, toplam, coinler, piyasa_sonuc = [], 0, 0, [], {}
+    yeni_onceki = {}
     for etiket, d in ham.items():
-        sonuclar[etiket] = {}
+        sonuc = {}
         for no in sorted(d):
             durum, mesaj, yon = d[no]
             toplam += 1
             basarili += durum in ("UYARI", "NORMAL")
-            onceki = eski_sonuc.get(etiket, {}).get(str(no), {})
-            baslangic = onceki.get("baslangic") if onceki.get("durum") == "UYARI" and durum == "UYARI" else None
-            if durum == "UYARI" and not baslangic:
-                baslangic = simdi
-                if no not in arizali:
-                    yeni_uyarilar.append({"zaman": simdi, "sembol": etiket, "no": no, "ad": adlar[no],
-                                          "mesaj": mesaj, "yon": yon})
-            sonuclar[etiket][str(no)] = {"durum": durum, "mesaj": mesaj, "yon": yon, "baslangic": baslangic,
-                                         "susturuldu": no in arizali}
+            baslangic = None
+            if durum == "UYARI":
+                baslangic = onceki.get(etiket, {}).get(str(no))
+                if not baslangic:
+                    baslangic = simdi
+                    if no not in arizali and (etiket in izlenen or etiket == GENEL_ETIKET):
+                        yeni_uyarilar.append({"zaman": simdi, "sembol": etiket, "no": no, "ad": adlar[no],
+                                              "mesaj": mesaj, "yon": yon})
+                yeni_onceki.setdefault(etiket, {})[str(no)] = baslangic
+            sonuc[str(no)] = {"durum": durum, "mesaj": mesaj, "yon": yon, "baslangic": baslangic,
+                              "susturuldu": no in arizali}
+        if etiket == GENEL_ETIKET:
+            piyasa_sonuc = sonuc
+            continue
+        try:
+            t = genel.veri(etiket).ticker()
+        except VeriYok:
+            t = {}
+        coinler.append({"s": etiket, "f": fiyatlar.get(etiket), "d": float(t.get("priceChangePercent", 0) or 0),
+                        "h": round(float(t.get("quoteVolume", 0) or 0)),
+                        "u": sum(1 for x in sonuc.values() if x["durum"] == "UYARI"),
+                        "k": kararlar[etiket]["karar"], "y": kararlar[etiket]["yukari"],
+                        "a": kararlar[etiket]["asagi"]})
+        yaz(VERI / "coin" / f"{etiket}.json", {"sembol": etiket, "guncelleme": simdi, "karar": kararlar[etiket],
+                                                "sonuclar": sonuc, "sohbet": sohbetler[etiket]})
+    hafiza["ONCEKI"] = yeni_onceki
+    kesin_semboller = {x["sembol"] for x in kesin_liste}
+    for c in coinler:
+        c["ks"] = c["s"] in kesin_semboller
 
-    eski_arizali = {int(n) for n, x in eski.get("denetim", {}).get("botlar", {}).items() if x.get("durum") == denetci.ARIZALI}
+    # 7) Olay geçmişi ve bildirimler
+    olaylar = []
+    for x in yeni_kesin:
+        olaylar.append({"zaman": simdi, "tur": "kesin", "sembol": x["sembol"],
+                        "metin": f"KESİN AL — giriş {x['giris']:g}, hedef {x['hedef']:g} (%{x['hedef_yuzde']:+}), "
+                                 f"stop {x['stop']:g} (%{x['stop_yuzde']:+})"})
+    sonuc_ad = {"HEDEF": "✅ hedefe ulaştı", "STOP": "❌ zarar-durdura düştü", "SURE": "⌛ süre doldu"}
+    for k in kesin_biten:
+        olaylar.append({"zaman": simdi, "tur": "kesin_sonuc", "sembol": k["sembol"],
+                        "metin": f"Kesin AL {sonuc_ad[k['sonuc']]}: giriş {k['giris']:g} → çıkış {k['cikis']:g} "
+                                 f"(%{k['getiri']:+})"})
+    for e, a, b in karar_degisti:
+        olaylar.append({"zaman": simdi, "tur": "karar", "sembol": e, "metin": f"Karar değişti: {a} → {b}"})
+    for u in yeni_uyarilar:
+        olaylar.append({"zaman": simdi, "tur": "uyari", "sembol": u["sembol"], "yon": u["yon"],
+                        "metin": f"#{u['no']} {u['ad']}: {u['mesaj']}"})
+    eski_ozet = oku(VERI / "ozet.json", {})
+    gecmis = (olaylar + eski_ozet.get("olaylar", []))[:400]
+    eski_arizali = {int(n) for n, x in eski_ozet.get("denetim", {}).get("botlar", {}).items()
+                    if x.get("durum") == denetci.ARIZALI}
     yeni_arizali = sorted(arizali - eski_arizali)
 
-    gecmis = (yeni_uyarilar[::-1] + eski.get("gecmis", []))[:300]
-    cikti = {
-        "guncelleme": simdi,
-        "semboller": [GENEL_ETIKET] + list(semboller),
-        "botlar": [{"no": no, "ad": ad, "aciklama": ac, "genel": no in GENEL_BOTLAR} for no, ad, ac, _ in botlar],
-        "sonuclar": sonuclar,
-        "sohbet": sohbetler,
-        "kararlar": kararlar,
-        "karne": karne_ist,
-        "denetim": rapor,
-        "gecmis": gecmis,
-    }
-    CIKTI.parent.mkdir(parents=True, exist_ok=True)
-    CIKTI.write_text(json.dumps(cikti, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
-    HAFIZA.write_text(json.dumps(hafiza, ensure_ascii=False) + "\n", encoding="utf-8")
-
-    ok = {"yukari": "🟢", "asagi": "🔴"}
-    bildirim = [f"{ok.get(u['yon'], '🟡')} {u['sembol']} #{u['no']} {u['ad']}: {u['mesaj']}" for u in yeni_uyarilar]
-    for e, msj in sohbetler.items():
-        if any(u["sembol"] == e for u in yeni_uyarilar):
-            bildirim.append(f"💬 {e}: {msj[-1]['metin']}")
+    bildirim = []
+    for x in yeni_kesin:
+        bildirim.append(f"🟢 KESİN AL {x['sembol']}: giriş {x['giris']:g} → SAT hedefi {x['hedef']:g} "
+                        f"(%{x['hedef_yuzde']:+}), zarar-durdur {x['stop']:g} (%{x['stop_yuzde']:+}). "
+                        f"{len(x['destekleyen'])} bot yükseliş diyor.")
+    for k in kesin_biten:
+        bildirim.append(f"{sonuc_ad[k['sonuc']]} — {k['sembol']} {k['giris']:g} → {k['cikis']:g} (%{k['getiri']:+})")
     simge = {"AL": "🟢", "SAT": "🔴", "BEKLE": "⏸️"}
-    for e, eski_k, yeni_k in karar_degisti:
-        bildirim.insert(0, f"{simge[yeni_k]} {e} KARAR: {eski_k} → {yeni_k} (fiyat {fiyatlar[e]:g})")
+    for e, a, b in karar_degisti:
+        bildirim.append(f"{simge[b]} {e} KARAR: {a} → {b} (fiyat {fiyatlar[e]:g})")
+    ok = {"yukari": "🟢", "asagi": "🔴"}
+    bildirim += [f"{ok.get(u['yon'], '🟡')} {u['sembol']} #{u['no']} {u['ad']}: {u['mesaj']}" for u in yeni_uyarilar]
     for no in yeni_arizali:
         bildirim.append(f"🛑 Denetçi: #{no} {adlar[no]} ARIZALI — {'; '.join(rapor['botlar'][str(no)]['notlar'][-2:])}")
     telegram(bildirim)
 
-    aktif = sum(1 for s in sonuclar.values() for x in s.values() if x["durum"] == "UYARI")
-    print(f"{simdi}: {basarili}/{toplam} bot çalıştı, {aktif} aktif uyarı, {len(yeni_uyarilar)} yeni uyarı")
+    # 8) Yaz
+    gecerli_coinler = {c["s"] for c in coinler}
+    if (VERI / "coin").exists():
+        for eski in (VERI / "coin").glob("*.json"):
+            if eski.stem not in gecerli_coinler:
+                eski.unlink()  # artık analiz edilmeyen coinin eski detayı kalmasın
+    yaz(VERI / "ozet.json", {
+        "guncelleme": simdi,
+        "sure_sn": round(time.time() - bas),
+        "izlenen": list(izlenen),
+        "botlar": [{"no": no, "ad": ad, "aciklama": ac, "genel": no in GENEL_BOTLAR} for no, ad, ac, _ in botlar],
+        "coinler": coinler,
+        "kesin_al": kesin_liste,
+        "kesin_adaylar": adaylar[:8],
+        "kesin_kriterler": kesin.KRITERLER,
+        "piyasa": piyasa_sonuc,
+        "karne": karne_ist,
+        "kesin_karne": kesin.istatistik(kesin_kayit),
+        "denetim": rapor,
+        "olaylar": gecmis,
+    })
+    yaz(VERI / "hafiza.json", hafiza)
+
+    sayim = {x: sum(1 for c in coinler if c["k"] == x) for x in ("AL", "SAT", "BEKLE")}
+    print(f"{simdi}: {len(coinler)} coin, {basarili}/{toplam} bot çalıştı, {time.time() - bas:.0f} sn")
+    print("Kararlar:", ", ".join(f"{x} {n}" for x, n in sayim.items()))
+    print("KESİN AL:", ", ".join(f"{x['sembol']} {x['giris']:g}→{x['hedef']:g}" for x in kesin_liste) or "yok")
     print("Denetçi:", rapor["ozet"])
-    print("Kararlar:", ", ".join(f"{e} {x['karar']} ({x['yukari']}/{x['asagi']})" for e, x in kararlar.items()))
     t = karne_ist["toplam"]
     print(f"Karne: {t['adet']} değerlendirilmiş AL/SAT, isabet {t['isabet'] if t['isabet'] is not None else '-'}%, "
           f"{karne_ist['bekleyen']} sinyal 24 saati bekliyor")
-    for u in yeni_uyarilar:
-        print(f"  YENİ  {u['sembol']} #{u['no']} {u['ad']}: {u['mesaj']}")
+    for o in olaylar:
+        print(f"  {o['tur']:<11} {o['sembol']}: {o['metin']}")
     return basarili, toplam
 
 
 if __name__ == "__main__":
-    semboller = [s.strip().upper() for s in os.environ.get("COIN_SEMBOLLER", "BTCUSDT,ETHUSDT").split(",") if s.strip()]
-    basarili, toplam = calistir(semboller)
+    izlenen = tuple(s.strip().upper() for s in os.environ.get("COIN_SEMBOLLER", "BTCUSDT,ETHUSDT").split(",")
+                    if s.strip())
+    basarili, toplam = calistir(izlenen=izlenen)
     if basarili == 0:
         sys.exit("Hiçbir bot veri alamadı — ağ veya veri kaynağı sorunu")

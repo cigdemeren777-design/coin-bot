@@ -10,7 +10,7 @@ VADE_SN = 24 * 3600
 BEKLE_BANDI = 2.0       # %
 EN_AZ_PUAN = 6          # bundan az görüş varsa kesin karar verilmez
 AL_ORANI, SAT_ORANI = 0.7, 0.3
-KAYIT_SAKLA = 1000
+KAYIT_SAKLA = 30000
 DENETIM_EN_AZ = 20      # isabet denetimi için gereken en az değerlendirilmiş AL/SAT
 
 

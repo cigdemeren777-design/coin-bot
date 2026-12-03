@@ -236,7 +236,17 @@ CELISKILER = [(3, 4), (5, 6), (21, 22), (31, 32), (55, 56)]
 GEREKTIRIR = [(5, 3), (6, 4)]
 
 
-def denetle(botlar, durumlar, nesneler, genel, sinav_sonuc, hafiza, karne_ist=None):
+def isabet_olcumleri(karne_ist, kesin_ist):
+    """(ad, adet, doğru, başabaş oranı) listesi."""
+    t = karne_ist["toplam"]
+    out = [("AL/SAT kararlarının", t["adet"], t["dogru"], 0.5)]
+    if kesin_ist:
+        n = kesin_ist["hedef"] + kesin_ist["stop"]
+        out.append(("Kesin AL sinyallerinin", n, kesin_ist["hedef"], 1 / 3))  # kazanç/risk 2 -> başabaş 1/3
+    return out
+
+
+def denetle(botlar, durumlar, nesneler, genel, sinav_sonuc, hafiza, karne_ist=None, kesin_ist=None):
     """
     durumlar: {etiket: {no: durum_str}}, nesneler: {etiket: {no: Sonuc}}
     Dönüş: (rapor dict, arizali set, {etiket: [sohbet notu]})
@@ -246,7 +256,10 @@ def denetle(botlar, durumlar, nesneler, genel, sinav_sonuc, hafiza, karne_ist=No
     sohbet_notu = {e: [] for e in durumlar}
 
     def isaretle(no, sev, metin):
-        notlar[no].append(metin)
+        if len(notlar[no]) < 8:
+            notlar[no].append(metin)
+        elif len(notlar[no]) == 8:
+            notlar[no].append("… (daha fazla not var)")
         if sev == ARIZALI or (sev == SUPHELI and seviye[no] == SAGLAM):
             seviye[no] = sev
 
@@ -257,22 +270,31 @@ def denetle(botlar, durumlar, nesneler, genel, sinav_sonuc, hafiza, karne_ist=No
         else:
             isaretle(no, ARIZALI, "✗ " + aciklama)
 
-    # 2. Sağlık ve 5. gürültü istatistiği
-    ist = hafiza.setdefault("DENETCI", {})
+    # 2. Sağlık ve 5. gürültü istatistiği (her bot için tüm coinlerin toplamı)
+    ist = hafiza.setdefault("DENETCI2", {})
+    hafiza.pop("DENETCI", None)  # eski coin bazlı istatistik
+    bu_tur = {}
     for etiket, d in durumlar.items():
         for no, durum in d.items():
-            k = ist.setdefault(f"{etiket}:{no}", {"calisma": 0, "uyari": 0, "veriyok_seri": 0})
-            k["calisma"] += 1
-            k["uyari"] += durum == "UYARI"
-            k["veriyok_seri"] = k["veriyok_seri"] + 1 if durum == "VERI_YOK" else 0
+            b = bu_tur.setdefault(no, {"n": 0, "uyari": 0, "veriyok": 0, "hata": []})
+            b["n"] += 1
+            b["uyari"] += durum == "UYARI"
+            b["veriyok"] += durum == "VERI_YOK"
             if durum == "HATA":
-                isaretle(no, ARIZALI, f"{etiket}: çalışırken çöktü")
-            if k["veriyok_seri"] >= 6:
-                isaretle(no, SUPHELI, f"{etiket}: {k['veriyok_seri']} çalışmadır veri alamıyor")
-            if k["calisma"] >= 24 and k["uyari"] / k["calisma"] > 0.7:
-                isaretle(no, SUPHELI, f"{etiket}: çalışmaların %{k['uyari'] * 100 // k['calisma']}'inde uyarı veriyor — çok gürültülü")
-            if k["calisma"] > 500:  # pencereyi kaydır
-                k["calisma"], k["uyari"] = k["calisma"] // 2, k["uyari"] // 2
+                b["hata"].append(etiket)
+    for no, b in bu_tur.items():
+        if b["hata"]:
+            isaretle(no, ARIZALI, f"{len(b['hata'])} coinde çalışırken çöktü ({', '.join(b['hata'][:5])})")
+        k = ist.setdefault(str(no), {"calisma": 0, "uyari": 0, "veriyok_seri": 0})
+        k["calisma"] += b["n"]
+        k["uyari"] += b["uyari"]
+        k["veriyok_seri"] = k["veriyok_seri"] + 1 if b["n"] and b["veriyok"] / b["n"] > 0.5 else 0
+        if k["veriyok_seri"] >= 6:
+            isaretle(no, SUPHELI, f"{k['veriyok_seri']} çalışmadır coinlerin yarısından fazlasında veri alamıyor")
+        if k["calisma"] >= 24 * max(1, len(durumlar) // 2) and k["uyari"] / k["calisma"] > 0.7:
+            isaretle(no, SUPHELI, f"Çalışmaların %{k['uyari'] * 100 // k['calisma']}'inde uyarı veriyor — çok gürültülü")
+        if k["calisma"] > 200_000:  # pencereyi kaydır
+            k["calisma"], k["uyari"] = k["calisma"] // 2, k["uyari"] // 2
 
     # 3. Bağımsız doğrulama
     for etiket, sn in nesneler.items():
@@ -303,19 +325,24 @@ def denetle(botlar, durumlar, nesneler, genel, sinav_sonuc, hafiza, karne_ist=No
                 isaretle(b, SUPHELI, f"{etiket}: #{a} uyardıysa #{b} de uyarmalıydı")
                 sohbet_notu[etiket].append(f"#{a} uyardı ama #{b} sessiz kaldı — mantıksal tutarsızlık.")
 
-    # 6. Sinyal isabeti: AL/SAT kararları yazı-turadan iyi mi?
+    # 6. Sinyal isabeti: kararlar tesadüften anlamlı şekilde kötü mü? (tek yönlü z-testi, %95)
     isabet_notu = None
     if karne_ist and 70 in seviye:
         from .karne import DENETIM_EN_AZ
-        t = karne_ist["toplam"]
-        if t["adet"] >= DENETIM_EN_AZ and t["isabet"] < 50:
-            isabet_notu = (f"AL/SAT kararlarının isabeti %{t['isabet']} ({t['adet']} sinyal) — "
-                           f"yazı-turadan kötü, kararlara güvenmeyin")
-            isaretle(70, SUPHELI, isabet_notu)
-        elif t["adet"] >= DENETIM_EN_AZ:
-            notlar[70].append(f"✓ AL/SAT isabeti %{t['isabet']} ({t['adet']} sinyal)")
-        else:
-            notlar[70].append(f"AL/SAT isabeti için veri birikiyor ({t['adet']}/{DENETIM_EN_AZ} sinyal)")
+        for ad, adet, dogru, esik in isabet_olcumleri(karne_ist, kesin_ist):
+            if adet < DENETIM_EN_AZ:
+                notlar[70].append(f"{ad} isabeti için veri birikiyor ({adet}/{DENETIM_EN_AZ} sinyal)")
+                continue
+            oran = dogru / adet
+            z = (oran - esik) / ((esik * (1 - esik) / adet) ** 0.5)
+            metin = f"{ad} isabeti %{oran * 100:.1f} ({adet} sinyal, başabaş %{esik * 100:.0f})"
+            if z < -1.645:
+                isabet_notu = metin + " — anlamlı şekilde kötü, bu sinyallere güvenmeyin"
+                isaretle(70, SUPHELI, isabet_notu)
+            elif z > 1.645:
+                notlar[70].append("✓ " + metin + " — anlamlı şekilde iyi")
+            else:
+                notlar[70].append(metin + " — henüz tesadüften ayırt edilemiyor")
 
     arizali = {no for no, s in seviye.items() if s == ARIZALI}
     sayim = {s: sum(1 for x in seviye.values() if x == s) for s in (SAGLAM, SUPHELI, ARIZALI)}
