@@ -62,7 +62,7 @@ function coinlerSekme(){
   c.sort({h:(a,b)=>b.h-a.h,d:(a,b)=>b.d-a.d,dd:(a,b)=>a.d-b.d,y:(a,b)=>oran(b)-oran(a)||b.y-a.y,a:(a,b)=>oran(a)-oran(b)||b.a-a.a}[sira]);
   const btn=(v,t)=>`<button class="tab ${filtre===v?"on":""}" data-f="${v}">${t}</button>`;
   return `<div class="card"><div class="ara"><input id="ara" placeholder="Coin ara (ör. SOL)" value="${esc(arama)}"><select id="sira">${[["h","Hacme göre"],["d","En çok yükselen"],["dd","En çok düşen"],["y","Yükseliş görüşü"],["a","Düşüş görüşü"]].map(([v,t])=>`<option value="${v}" ${sira===v?"selected":""}>${t}</option>`).join("")}</select></div>
-  <div class="ara">${btn("HEPSI","Hepsi")}${btn("KESIN","🟢 Kesin AL")}${btn("AL","AL")}${btn("SAT","SAT")}${btn("BEKLE","BEKLE")}</div>
+  <div class="ara">${btn("HEPSI","Hepsi")}${btn("KESIN","🟢 Kesin AL")}${btn("AL","AL")}${btn("BEKLE","BEKLE")}</div>
   <div class="muted" style="margin-bottom:6px">${c.length} coin · ayrıntı için coine dokunun</div>
   <table class="tbl"><tr><th>Coin</th><th class="r1">Fiyat</th><th class="r1">24s</th><th>Karar</th><th class="r1">Puan</th></tr>${c.map(x=>`<tr class="tik" data-coin="${esc(x.s)}"><td><b>${esc(kisa(x.s))}</b>${x.ks?" 🟢":""}</td><td class="r1">${fy(x.f)}</td><td class="r1 ${x.d>=0?"g":"r"}">${yz(x.d)}</td><td><span class="tag ${x.k}">${x.k}</span></td><td class="r1 muted">${x.y}/${x.a}</td></tr>`).join("")}</table></div>`;
 }
@@ -75,9 +75,9 @@ function karneSekme(){
   ${(kk.adet||0)<20?'<p class="msg">⏳ Güvenilir bir oran için en az 20 sonuçlanmış Kesin AL sinyali gerekir. Kazanç/risk 2 olduğundan, isabet %34\'ün üstündeyse sinyaller komisyon öncesi kârlı demektir.</p>':""}
   <div class="kay"><table class="tbl"><tr><th>Zaman</th><th>Coin</th><th class="r1">Giriş</th><th class="r1">Hedef</th><th class="r1">Stop</th><th>Sonuç</th></tr>${(kk.son||[]).map(x=>`<tr><td class="muted">${zamanYaz(x.tarih)}</td><td><b>${esc(kisa(x.sembol))}</b></td><td class="r1">${fy(x.giris)}</td><td class="r1 g">${fy(x.hedef)}</td><td class="r1 r">${fy(x.stop)}</td><td>${x.sonuc?sonuc[x.sonuc]+` ${yz(x.getiri)}`:'<span class="muted">açık</span>'}</td></tr>`).join("")||'<tr><td colspan="6" class="muted">Henüz Kesin AL sinyali yok.</td></tr>'}</table></div></div>`;
   const kr=k.kararlar||{};const sat=n=>{const o=kr[n]||{};return `<tr><td><b>${n}</b></td><td class="r1">${o.adet||0}</td><td class="r1">${o.dogru||0}</td><td class="r1">${p(o.isabet)}</td><td class="r1">${o.ort_getiri!=null?yz(o.ort_getiri):"–"}</td></tr>`};
-  h+=`<div class="card"><h2>📊 AL / SAT / BEKLE karnesi</h2><p class="msg">Tüm coinlerdeki her karar 24 saat sonra kontrol edilir. AL doğru = fiyat yükseldi, SAT doğru = düştü, BEKLE doğru = ±%2'den az oynadı. %50 yazı-tura seviyesidir.</p>
-  <div class="sum"><div><b>${p(k.toplam.isabet)}</b><span class="muted">AL/SAT isabeti</span></div><div><b>${k.toplam.adet||0}</b><span class="muted">değerlendirilen</span></div><div><b>${k.bekleyen||0}</b><span class="muted">24 saati bekleyen</span></div></div>
-  <table class="tbl"><tr><th>Karar</th><th class="r1">Adet</th><th class="r1">Doğru</th><th class="r1">İsabet</th><th class="r1">Ort. getiri*</th></tr>${["AL","SAT","BEKLE"].map(sat).join("")}</table><p class="muted">* Sinyal yönünde 24 saatlik ortalama değişim (SAT için düşüş kazanç sayılır), komisyon hariç.</p></div>`;
+  h+=`<div class="card"><h2>📊 AL / BEKLE karnesi</h2><p class="msg">Tüm coinlerdeki her karar 24 saat sonra kontrol edilir. AL doğru = fiyat yükseldi, BEKLE doğru = ±%2'den az oynadı. %50 yazı-tura seviyesidir.</p>
+  <div class="sum"><div><b>${p(k.toplam.isabet)}</b><span class="muted">AL isabeti</span></div><div><b>${k.toplam.adet||0}</b><span class="muted">değerlendirilen</span></div><div><b>${k.bekleyen||0}</b><span class="muted">24 saati bekleyen</span></div></div>
+  <table class="tbl"><tr><th>Karar</th><th class="r1">Adet</th><th class="r1">Doğru</th><th class="r1">İsabet</th><th class="r1">Ort. getiri*</th></tr>${["AL","BEKLE"].map(sat).join("")}</table><p class="muted">* Sinyal yönünde 24 saatlik ortalama değişim komisyon hariç.</p></div>`;
   return h;
 }
 
@@ -108,8 +108,8 @@ function detay(){
 }
 
 function ciz(){
-  const say={AL:0,SAT:0,BEKLE:0};O.coinler.forEach(c=>say[c.k]++);
-  $("ozet").innerHTML=`<div><b>${(O.kesin_al||[]).length}</b><span class="muted">🟢 kesin AL</span></div><div><b>${O.coinler.length}</b><span class="muted">coin tarandı</span></div><div><b class="g">${say.AL}</b><span class="muted">AL</span></div><div><b class="r">${say.SAT}</b><span class="muted">SAT</span></div><div><b>${say.BEKLE}</b><span class="muted">BEKLE</span></div>`;
+  const say={AL:0,BEKLE:0};O.coinler.forEach(c=>say[c.k]=(say[c.k]||0)+1);
+  $("ozet").innerHTML=`<div><b>${(O.kesin_al||[]).length}</b><span class="muted">🟢 kesin AL</span></div><div><b>${O.coinler.length}</b><span class="muted">coin tarandı</span></div><div><b class="g">${say.AL}</b><span class="muted">AL</span></div><div><b>${say.BEKLE}</b><span class="muted">BEKLE</span></div>`;
   const S=[["KESIN","🟢 Kesin AL"],["COINLER","📋 Tüm coinler"],["KARNE","📊 Karne"],["DENETIM","🛡️ Denetim"],["PIYASA","🌍 Piyasa"],["OLAY","🕘 Olaylar"]];
   $("sekmeler").innerHTML=S.map(([v,t])=>`<button class="tab ${!coinDetay&&sekme===v?"on":""}" data-s="${v}">${t}</button>`).join("");
   $("icerik").innerHTML=coinDetay?detay():{KESIN:kesinSekme,COINLER:coinlerSekme,KARNE:karneSekme,DENETIM:denetimSekme,PIYASA:piyasaSekme,OLAY:olaylarSekme}[sekme]();

@@ -26,8 +26,7 @@ def karar(gecerli):
     oran = y / (y + a)
     if oran >= AL_ORANI:
         return "AL", y, a
-    if oran <= SAT_ORANI:
-        return "SAT", y, a
+    # SAT kararı kullanılmıyor (yalnızca spot alım): düşüş görüşü BEKLE sayılır
     return "BEKLE", y, a
 
 
