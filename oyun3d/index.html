@@ -1646,17 +1646,21 @@ function genChunk(cx, cz) {
         else if (v < 0.018) d[lidx(x, h + 1, z)] = B.DEADBUSH;
         continue;
       }
-      if (bio === 'snow' && v < 0.02) { // çam ağacı
-        const th = 6 + Math.floor(hash2(x, z, seed + 12) * 3);
-        for (let dy = 2; dy <= th + 1; dy++) {
-          const rad = dy > th - 1 ? 0 : Math.max(0, Math.min(2, Math.floor((th - dy) / 2.2)));
-          for (let dx = -rad; dx <= rad; dx++) for (let dz = -rad; dz <= rad; dz++) {
-            if (rad > 0 && Math.abs(dx) === rad && Math.abs(dz) === rad) continue;
+      if (bio === 'snow' && v < 0.02) { // çam ağacı: düz gövde, aşağıda geniş yukarı doğru daralan katmanlı külah
+        const r1 = hash2(x, z, seed + 12), th = 7 + Math.floor(r1 * 4), bot = 3 + (r1 < 0.5 ? 0 : 1), top = th + 2;
+        for (let dy = bot; dy <= top; dy++) {
+          const f = (dy - bot) / (top - bot); let R = 2.3 * (1 - f) + 0.35;
+          if ((top - dy) % 2 === 1 && dy < th) R *= 0.62; // katman katman dallar
+          if (dy >= th) R = dy === th ? 1.05 : 0;
+          const ri = Math.ceil(R);
+          for (let dx = -ri; dx <= ri; dx++) for (let dz = -ri; dz <= ri; dz++) {
+            if (dx * dx + dz * dz > R * R + 0.2) continue;
+            if (dx * dx + dz * dz > 1 && hash2(x * 7 + dx, z * 7 + dz, seed + dy * 13) < 0.12) continue; // kenarlar düzensiz
             const tx = x + dx, tz = z + dz, ty = h + dy;
             if ((tx >> 4) === cx && (tz >> 4) === cz && ty < WY && d[lidx(tx, ty, tz)] === B.AIR) d[lidx(tx, ty, tz)] = B.SPRUCE;
           }
         }
-        for (let i = 1; i <= th; i++) S(x, h + i, z, B.LOG);
+        for (let i = 1; i < th; i++) S(x, h + i, z, B.LOG);
         continue;
       }
       if (bio === 'mushroom' && v < 0.012) { // dev mantar
@@ -1974,7 +1978,7 @@ function moveBody(e, dt) {
   e.onGround = landed || (e.vy <= 0 && collides(e.x, e.y - 0.05, e.z, e.hw, e.h));
   return landed ? prevVy : 0;
 }
-function raycast(o, d, maxD) {
+function raycast(o, d, maxD, thru) { // thru: dizi verilirse camlar içinden geçilir ve diziye yazılır (mermi)
   let x = Math.floor(o.x), y = Math.floor(o.y), z = Math.floor(o.z);
   const sx = d.x > 0 ? 1 : -1, sy = d.y > 0 ? 1 : -1, sz = d.z > 0 ? 1 : -1;
   const tdx = Math.abs(1 / d.x), tdy = Math.abs(1 / d.y), tdz = Math.abs(1 / d.z);
@@ -1985,7 +1989,7 @@ function raycast(o, d, maxD) {
   while (t <= maxD) {
     if (y < 0 || y >= WY) return null;
     const id = get(x, y, z);
-    if (id && id !== B.WATER) return { x, y, z, face, id, t };
+    if (id && id !== B.WATER) { if (thru && id === B.GLASS && thru.length < 4) thru.push({ x, y, z, t }); else return { x, y, z, face, id, t }; }
     if (tmx < tmy && tmx < tmz) { x += sx; t = tmx; tmx += tdx; face = [-sx, 0, 0]; }
     else if (tmy < tmz) { y += sy; t = tmy; tmy += tdy; face = [0, -sy, 0]; }
     else { z += sz; t = tmz; tmz += tdz; face = [0, 0, -sz]; }
@@ -3178,6 +3182,10 @@ function setScope(on) {
   const w = HOTBAR[selected]; scoped = !!(on && gunZoom(w) && player.tools[w]); scopedW = scoped ? w : null; curZoom = scoped ? gunZoom(w) : 1;
   const el = $('scope'); if (el) { el.classList.toggle('hidden', !scoped); el.classList.toggle('dot', scoped && curZoom < 1.6); }
 }
+function shatterGlass(x, y, z) { // kurşun camı kırar: parçalar saçılır, cam düşmez
+  if (get(x, y, z) !== B.GLASS) return;
+  setBlock(x, y, z, B.AIR); SFX.glass(); burstBlock(x, y, z, 0xdceef0, 18); burstBlock(x, y, z, 0xffffff, 8);
+}
 function fireArm(w) {
   const p = player, G = GUNS[w];
   if (p.reload > 0) return;
@@ -3189,7 +3197,8 @@ function fireArm(w) {
   const o = eyePos(), d0 = lookDir(), range = G.range || 120, ends = [];
   for (let k = 0; k < (G.pel || 1); k++) {
     const d = new THREE.Vector3(d0.x + rand(-sp, sp), d0.y + rand(-sp, sp), d0.z + rand(-sp, sp)).normalize();
-    const hit = raycast(o, d, range); let maxT = hit ? hit.t : range, target = null, mateHit = false;
+    const glass = [], hit = raycast(o, d, range, glass); // mermi camı kırıp geçer
+    let maxT = hit ? hit.t : range, target = null, mateHit = false;
     for (const e of ents) {
       if (Math.abs(e.x - o.x) > range + 2 || Math.abs(e.z - o.z) > range + 2) continue;
       const t = rayAABB(o, d, { x: e.x - e.hw, y: e.y, z: e.z - e.hw }, { x: e.x + e.hw, y: e.y + e.h, z: e.z + e.hw });
@@ -3199,6 +3208,7 @@ function fireArm(w) {
     let dmg = G.dmg * (G.snd === 'shotgun' ? clamp(1.4 - maxT / 16, 0.3, 1.2) : 1);
     if (target) { const hy = o.y + d.y * maxT; if (hy > target.y + target.h * 0.8) { dmg *= 1.8; if (k === 0) showMsg('🎯 Kafadan vuruş!'); } strikeEnt(target, d, Math.round(dmg)); }
     else if (mateHit) hitMate(d, Math.round(dmg), mateHit); else if (hit) burstBlock(hit.x, hit.y, hit.z, BL[hit.id].color, G.pel ? 2 : 4);
+    for (const g of glass) if (g.t < maxT) shatterGlass(g.x, g.y, g.z);
     ends.push(o.x + d.x * maxT, o.y + d.y * maxT, o.z + d.z * maxT);
   }
   const r = { x: Math.cos(p.yaw) * 0.16, z: -Math.sin(p.yaw) * 0.16 };
@@ -3218,7 +3228,7 @@ function fireGun() {
   if (p.reload > 0) return;
   if (p.mag <= 0) { reloadGun(); return; }
   p.atkCd = 0.22; p.mag--; recoil = 1; flashT = 0.06;
-  const o = eyePos(), d = lookDir(), hit = raycast(o, d, 60);
+  const o = eyePos(), d = lookDir(), glass = [], hit = raycast(o, d, 60, glass);
   let maxT = hit ? hit.t : 60, target = null, mateHit = false;
   for (const e of ents) {
     if (Math.abs(e.x - o.x) > 62 || Math.abs(e.z - o.z) > 62) continue;
@@ -3227,6 +3237,7 @@ function fireGun() {
   }
   const mr = mateRay(o, d); if (mr && mr.t < maxT) { maxT = mr.t; target = null; mateHit = mr.id; }
   if (target) strikeEnt(target, d, 9); else if (mateHit) hitMate(d, 9, mateHit); else if (hit) burstBlock(hit.x, hit.y, hit.z, BL[hit.id].color, 4);
+  for (const g of glass) if (g.t < maxT) shatterGlass(g.x, g.y, g.z);
   const r = { x: Math.cos(p.yaw) * 0.18, z: -Math.sin(p.yaw) * 0.18 };
   const sx = o.x + d.x * 0.7 + r.x, sy = o.y + d.y * 0.7 - 0.15, sz = o.z + d.z * 0.7 + r.z;
   const ex = o.x + d.x * maxT, ey = o.y + d.y * maxT, ez = o.z + d.z * maxT;
