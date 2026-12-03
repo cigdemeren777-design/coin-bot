@@ -7,7 +7,7 @@ ROOT=pathlib.Path(__file__).resolve().parent
 STATE=ROOT/"panel"/"bot_state.json"
 SYMBOLS=("BTCUSDT","ETHUSDT")
 def candles(symbol):
-    url="https://api.binance.com/api/v3/klines?symbol="+symbol+"&interval=1h&limit=210"
+    url="https://data-api.binance.vision/api/v3/klines?symbol="+symbol+"&interval=1h&limit=210"
     req=urllib.request.Request(url,headers={"User-Agent":"CoinPaperBot/1.0"})
     with urllib.request.urlopen(req,timeout=20) as resp: data=json.load(resp)
     now=int(datetime.datetime.now(datetime.timezone.utc).timestamp()*1000)
