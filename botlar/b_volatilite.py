@@ -21,7 +21,8 @@ def bb_alt(v, h):
     return normal(f"Alt bant {para(alt)}")
 
 
-@bot(33, "Bollinger Sıkışması", "Bant genişliği son 5 günün en dar seviyesine inerse (büyük hareket yaklaşıyor) uyarır.")
+@bot(33, "Bollinger Sıkışması", "Bant genişliği son 5 günün en dar seviyesine inerse uyarır (piyasa sıkıştı; geri testte "
+     "sıkışmadan sonraki 24 saat genellikle sakin geçti, kırılım daha uzun vadede gelir).")
 def bb_sikisma(v, h):
     d = kapanislar(v.mumlar("1h"))
     gen = []
@@ -29,7 +30,8 @@ def bb_sikisma(v, h):
         a, o, u = bollinger(d[:i])
         gen.append((u - a) / o * 100)
     if gen[-1] <= min(gen[:-1]):
-        return uyari(f"Bantlar 5 günün en dar seviyesinde (%{gen[-1]:.2f}) — sert hareket gelebilir")
+        return uyari(f"Bantlar 5 günün en dar seviyesinde (%{gen[-1]:.2f}) — sıkışma sürüyor, yakın saatlerde "
+                     "sakin seyir olası; kırılım daha uzun vadede")
     return normal(f"Bant genişliği %{gen[-1]:.2f}")
 
 

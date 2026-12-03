@@ -74,7 +74,7 @@ Sonuç her bot için **SAĞLAM / ŞÜPHELİ / ARIZALI** olarak verilir. **ARIZAL
    - **etkisiz / az veri:** ağırlığı 0
 4. **Adil yarış:** Ağırlıklar dönemin ilk %70'inde öğrenilir, hiç görmediği son %30'da eski eşit kuralla karşılaştırılır (aynı sayıda AL sinyaliyle hangisi daha isabetli?). Ağırlıklı kural yalnızca orada daha iyiyse canlıda kullanılır. Kesin AL için de ayrı yarış yapılır.
 
-**Yön söylemeyen dikkat botları** (ör. #33 Bollinger sıkışması, #34 ATR patlaması, #40 volatilite rejimi, #47 işlem sayısı) karara katılmaz; kendi işlerine göre ölçülürler: uyarıdan sonraki 24 saatte fiyat, coinin normal oynaklığına göre gerçekten daha fazla oynamış mı?
+**Yön söylemeyen dikkat botları** (ör. #33 Bollinger sıkışması, #34 ATR patlaması, #40 volatilite rejimi, #47 işlem sayısı) karara katılmaz; kendi iddialarına göre ölçülürler: uyarıdan sonraki 24 saatte fiyat, coinin normal oynaklığına göre gerçekten daha fazla (ya da "durgun" diyenler için daha az) oynamış mı? İlk geri test #33'ün "sert hareket gelebilir" iddiasının yanlış olduğunu gösterdi (sonraki 24 saat %31 daha sakin geçti); mesajı buna göre düzeltildi.
 
 **Kesin AL hedef/stop mesafesi** de geri testte seçilir: 1/½, 1/1, 1,5/1 ve ½/½ ATR seçenekleri öğrenme döneminde denenir, en iyisi sınama döneminde doğrulanır.
 
@@ -178,7 +178,7 @@ Panelde yükseliş diyen tüm botlar mesajlarıyla birlikte, karşı görüştek
 |---|---|---|
 | 31 | Bollinger Üst Bant Taşması | Saatlik kapanış Bollinger üst bandının dışına çıkarsa uyarır. |
 | 32 | Bollinger Alt Bant Taşması | Saatlik kapanış Bollinger alt bandının altına inerse uyarır. |
-| 33 | Bollinger Sıkışması | Bant genişliği son 5 günün en dar seviyesine inerse (büyük hareket yaklaşıyor) uyarır. |
+| 33 | Bollinger Sıkışması | Bant genişliği son 5 günün en dar seviyesine inerse uyarır (piyasa sıkıştı; geri testte sıkışmadan sonraki 24 saat genellikle sakin geçti, kırılım daha uzun vadede gelir). |
 | 34 | ATR Patlaması | Saatlik ATR son 100 saatin ortalamasının 2 katına çıkarsa uyarır. |
 | 35 | Sessizlik Alarmı | Günlük volatilite son 60 günün en düşüğüne inerse uyarır. |
 | 36 | Keltner Kanalı Kırılımı | Saatlik kapanış Keltner kanalının dışına çıkarsa uyarır. |
