@@ -1,0 +1,260 @@
+/**
+ * SES (WebAudio ile kodda üretilen sesler)
+ *
+ * Prototip için ses dosyası indirmeden; gürültü + filtre + osilatörle
+ * silah, adım, şarjör, isabet sesleri üretilir. Diğer oyuncuların sesleri
+ * 3D konumludur (sağdan gelen ses sağ kulaktan duyulur, uzaktaki boğuk).
+ * 4. aşamada CC0 ses kayıtlarıyla zenginleşecek.
+ *
+ * Tarayıcılar sesi ancak kullanıcı bir butona dokunduktan sonra açar;
+ * bu yüzden `unlock()` OYNA butonunda çağrılır.
+ */
+import { Surface } from "@siper/shared/maps/index";
+
+type Vec3 = { x: number; y: number; z: number };
+
+export class GameAudio {
+  private ctx: AudioContext | null = null;
+  private master!: GainNode;
+  private reverbIn!: GainNode;
+  private noise!: AudioBuffer;
+  private lastStep = 0;
+  private lastImpact = 0;
+  private impactsThisFrame = 0;
+  private readonly mobile = matchMedia("(pointer: coarse)").matches;
+
+  /** İlk dokunuşta çağrılmalı. */
+  unlock(): void {
+    if (this.ctx) { void this.ctx.resume(); return; }
+    const AC = window.AudioContext ?? (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+    if (!AC) return;
+    const ctx = new AC({ latencyHint: "interactive" });
+    this.ctx = ctx;
+    const comp = ctx.createDynamicsCompressor();
+    comp.threshold.value = -14;
+    comp.ratio.value = 6;
+    this.master = ctx.createGain();
+    this.master.gain.value = 0.8;
+    this.master.connect(comp).connect(ctx.destination);
+
+    // 1 sn beyaz gürültü (tüm patlama/adım seslerinin hammaddesi)
+    const len = ctx.sampleRate;
+    this.noise = ctx.createBuffer(1, len, ctx.sampleRate);
+    const d = this.noise.getChannelData(0);
+    for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+
+    // Basit yankı (beton avlu hissi)
+    const ir = ctx.createBuffer(2, Math.floor(ctx.sampleRate * 1.1), ctx.sampleRate);
+    for (let ch = 0; ch < 2; ch++) {
+      const data = ir.getChannelData(ch);
+      for (let i = 0; i < data.length; i++) data[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / data.length, 3.2);
+    }
+    const conv = ctx.createConvolver();
+    conv.buffer = ir;
+    const wet = ctx.createGain();
+    wet.gain.value = 0.22;
+    this.reverbIn = ctx.createGain();
+    this.reverbIn.connect(conv).connect(wet).connect(this.master);
+    void ctx.resume();
+  }
+
+  get ready(): boolean {
+    return !!this.ctx && this.ctx.state === "running";
+  }
+
+  /** Dinleyici (kamera) konumu ve yönü. Her kare. */
+  setListener(p: Vec3, fwd: Vec3): void {
+    const ctx = this.ctx;
+    if (!ctx) return;
+    const l = ctx.listener;
+    if (l.positionX) {
+      const t = ctx.currentTime;
+      l.positionX.setValueAtTime(p.x, t); l.positionY.setValueAtTime(p.y, t); l.positionZ.setValueAtTime(p.z, t);
+      l.forwardX.setValueAtTime(fwd.x, t); l.forwardY.setValueAtTime(fwd.y, t); l.forwardZ.setValueAtTime(fwd.z, t);
+      l.upX.setValueAtTime(0, t); l.upY.setValueAtTime(1, t); l.upZ.setValueAtTime(0, t);
+    } else {
+      // Eski Safari
+      (l as unknown as { setPosition(x: number, y: number, z: number): void }).setPosition(p.x, p.y, p.z);
+      (l as unknown as { setOrientation(a: number, b: number, c: number, d: number, e: number, f: number): void }).setOrientation(fwd.x, fwd.y, fwd.z, 0, 1, 0);
+    }
+    this.impactsThisFrame = 0;
+  }
+
+  /** Konumlu çıkış (null = kendi sesimiz, ortada). */
+  private out(pos: Vec3 | null, listener?: Vec3): AudioNode {
+    const ctx = this.ctx!;
+    if (!pos) return this.master;
+    const pan = ctx.createPanner();
+    pan.panningModel = this.mobile ? "equalpower" : "HRTF";
+    pan.distanceModel = "inverse";
+    pan.refDistance = 3;
+    pan.rolloffFactor = 1.1;
+    pan.maxDistance = 200;
+    if (pan.positionX) {
+      pan.positionX.value = pos.x; pan.positionY.value = pos.y; pan.positionZ.value = pos.z;
+    } else {
+      (pan as unknown as { setPosition(x: number, y: number, z: number): void }).setPosition(pos.x, pos.y, pos.z);
+    }
+    // Uzaktaki ses boğuklaşır
+    let node: AudioNode = pan;
+    if (listener) {
+      const dist = Math.hypot(pos.x - listener.x, pos.y - listener.y, pos.z - listener.z);
+      const lp = ctx.createBiquadFilter();
+      lp.type = "lowpass";
+      lp.frequency.value = Math.max(900, 16000 * Math.exp(-dist / 35));
+      lp.connect(pan);
+      node = lp;
+    }
+    pan.connect(this.master);
+    return node;
+  }
+
+  private noiseSrc(offset = Math.random() * 0.5): AudioBufferSourceNode {
+    const s = this.ctx!.createBufferSource();
+    s.buffer = this.noise;
+    s.loop = true;
+    s.loopStart = offset;
+    return s;
+  }
+
+  /** Zarflı gürültü patlaması. */
+  private burst(dest: AudioNode, t: number, type: BiquadFilterType, freq: number, q: number, gain: number, decay: number, attack = 0.002): void {
+    const ctx = this.ctx!;
+    const src = this.noiseSrc();
+    const f = ctx.createBiquadFilter();
+    f.type = type; f.frequency.value = freq; f.Q.value = q;
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0, t);
+    g.gain.linearRampToValueAtTime(gain, t + attack);
+    g.gain.exponentialRampToValueAtTime(0.0008, t + attack + decay);
+    src.connect(f).connect(g).connect(dest);
+    src.start(t, Math.random() * 0.5);
+    src.stop(t + attack + decay + 0.05);
+  }
+
+  /** Kısa ton (tık, ding, gümbürtü). */
+  private tone(dest: AudioNode, t: number, type: OscillatorType, f0: number, f1: number, gain: number, decay: number): void {
+    const ctx = this.ctx!;
+    const o = ctx.createOscillator();
+    o.type = type;
+    o.frequency.setValueAtTime(f0, t);
+    o.frequency.exponentialRampToValueAtTime(Math.max(20, f1), t + decay);
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(gain, t);
+    g.gain.exponentialRampToValueAtTime(0.0008, t + decay);
+    o.connect(g).connect(dest);
+    o.start(t);
+    o.stop(t + decay + 0.02);
+  }
+
+  /** Silah sesi. pos = null → kendi silahımız. */
+  gunshot(pos: Vec3 | null, listener?: Vec3): void {
+    if (!this.ready) return;
+    const ctx = this.ctx!;
+    const t = ctx.currentTime;
+    const dest = this.out(pos, listener);
+    const v = pos ? 1 : 0.75;
+    this.burst(dest, t, "highpass", 2500, 0.7, 0.5 * v, 0.03);       // mekanik çatırtı
+    this.burst(dest, t, "bandpass", 1100, 0.9, 1.1 * v, 0.11);      // patlama
+    this.burst(dest, t, "lowpass", 420, 0.7, 1.0 * v, 0.24);        // gövde
+    this.tone(dest, t, "sine", 140, 42, 0.9 * v, 0.13);             // göğüs vuruşu
+    // Yankı
+    this.burst(this.reverbIn, t, "bandpass", 900, 0.6, 0.45 * v * (pos ? 0.8 : 1), 0.12);
+  }
+
+  /** Adım sesi (kısa aralıklarla sınırlandırılır). */
+  footstep(pos: Vec3 | null, listener?: Vec3, loud = 1): void {
+    if (!this.ready) return;
+    const ctx = this.ctx!;
+    const t = ctx.currentTime;
+    if (pos === null) {
+      if (t - this.lastStep < 0.2) return;
+      this.lastStep = t;
+    }
+    const dest = this.out(pos, listener);
+    const g = (pos ? 0.55 : 0.18) * loud;
+    this.burst(dest, t, "bandpass", 700 + Math.random() * 300, 1.2, g, 0.06, 0.004);
+    this.burst(dest, t + 0.012, "lowpass", 260, 0.8, g * 0.8, 0.05, 0.003);
+  }
+
+  land(): void {
+    if (!this.ready) return;
+    const t = this.ctx!.currentTime;
+    this.burst(this.master, t, "lowpass", 300, 0.7, 0.35, 0.12, 0.003);
+  }
+
+  jump(): void {
+    if (!this.ready) return;
+    const t = this.ctx!.currentTime;
+    this.burst(this.master, t, "bandpass", 500, 1, 0.12, 0.05, 0.003);
+  }
+
+  /** Şarjör değiştirme: çıkar, tak, mekanizmayı çek. */
+  reload(duration: number): void {
+    if (!this.ready) return;
+    const t = this.ctx!.currentTime;
+    const m = this.master;
+    this.burst(m, t + duration * 0.15, "bandpass", 2200, 3, 0.35, 0.04);
+    this.tone(m, t + duration * 0.16, "square", 900, 500, 0.06, 0.04);
+    this.burst(m, t + duration * 0.6, "bandpass", 1800, 3, 0.45, 0.05);
+    this.tone(m, t + duration * 0.61, "square", 700, 400, 0.08, 0.05);
+    this.burst(m, t + duration * 0.85, "bandpass", 3000, 4, 0.4, 0.03);
+    this.burst(m, t + duration * 0.9, "bandpass", 2400, 4, 0.45, 0.04);
+  }
+
+  dryFire(): void {
+    if (!this.ready) return;
+    const t = this.ctx!.currentTime;
+    this.burst(this.master, t, "bandpass", 3200, 5, 0.35, 0.025);
+  }
+
+  /** İsabet onayı (hitmarker sesi). */
+  hit(head: boolean, kill: boolean): void {
+    if (!this.ready) return;
+    const t = this.ctx!.currentTime;
+    const m = this.master;
+    if (kill) {
+      this.tone(m, t, "triangle", 1400, 1300, 0.35, 0.08);
+      this.tone(m, t + 0.07, "triangle", 950, 900, 0.35, 0.16);
+    } else if (head) {
+      this.tone(m, t, "sine", 2600, 2500, 0.35, 0.18);
+      this.burst(m, t, "highpass", 5000, 1, 0.2, 0.02);
+    } else {
+      this.burst(m, t, "bandpass", 3800, 2, 0.45, 0.03);
+      this.tone(m, t, "square", 1900, 1700, 0.06, 0.03);
+    }
+  }
+
+  /** Vurulma sesi. */
+  hurt(): void {
+    if (!this.ready) return;
+    const t = this.ctx!.currentTime;
+    this.tone(this.master, t, "sine", 160, 60, 0.6, 0.18);
+    this.burst(this.master, t, "lowpass", 600, 1, 0.4, 0.08);
+  }
+
+  /** Merminin yüzeye çarpma sesi (yakındaysa). */
+  impact(pos: Vec3, surface: number, listener: Vec3): void {
+    if (!this.ready) return;
+    const dist = Math.hypot(pos.x - listener.x, pos.y - listener.y, pos.z - listener.z);
+    if (dist > 30 || this.impactsThisFrame > 2) return;
+    const ctx = this.ctx!;
+    const t = ctx.currentTime;
+    if (t - this.lastImpact < 0.03) return;
+    this.lastImpact = t;
+    this.impactsThisFrame++;
+    const dest = this.out(pos, listener);
+    if (surface === Surface.Metal) {
+      this.tone(dest, t, "sine", 2400 + Math.random() * 1600, 1800, 0.25, 0.25);
+      this.burst(dest, t, "highpass", 3000, 1, 0.3, 0.03);
+    } else if (surface === Surface.Wood) {
+      this.burst(dest, t, "bandpass", 800, 4, 0.5, 0.05);
+      this.tone(dest, t, "triangle", 300, 200, 0.2, 0.06);
+    } else if (surface === Surface.Flesh) {
+      this.burst(dest, t, "lowpass", 500, 1, 0.5, 0.07);
+    } else {
+      this.burst(dest, t, "bandpass", 1600, 1.5, 0.4, 0.04);
+      this.burst(dest, t, "lowpass", 700, 1, 0.25, 0.06);
+    }
+  }
+}

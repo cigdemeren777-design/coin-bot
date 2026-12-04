@@ -1,0 +1,249 @@
+/**
+ * DİĞER OYUNCULARIN GÖRÜNÜMÜ
+ *
+ * Prototip karakter: basit parçalardan (kapsül/kutu) yapılmış asker.
+ * Ölçüler sunucudaki vuruş kutularıyla (hitbox) birebir aynıdır:
+ * boy 1.8 m, kafa küresi tepede, gövde kapsülü yarıçapı 0.3 m.
+ * (4. aşamada lisansı açık hazır karakter modeli + animasyonlarla değişecek.)
+ *
+ * Animasyon: yürürken bacak/kol salınımı, eğilme, yukarı-aşağı bakış,
+ * ölünce yere düşme, doğuş korumasında yanıp sönme.
+ */
+import * as THREE from "three";
+import { PLAYER_HEIGHT } from "@siper/shared/constants";
+
+/** Oyuncu renkleri (sunucunun verdiği `color` sırası). */
+export const PLAYER_COLORS = [0x5b7f3a, 0x3d6aa8, 0xa8483d, 0xb08a3a, 0x6d4f9e, 0x2f8f86, 0x8f8f8f, 0xa05d2a];
+
+const SKIN = 0xc99a7b;
+
+/** Tüm avatarların paylaştığı geometri ve malzemeler (bellek dostu). */
+class Shared {
+  thigh = new THREE.CapsuleGeometry(0.085, 0.3, 4, 8);
+  shin = new THREE.CapsuleGeometry(0.075, 0.32, 4, 8);
+  boot = new THREE.BoxGeometry(0.13, 0.1, 0.27);
+  torso = new THREE.CapsuleGeometry(0.19, 0.26, 4, 10);
+  vest = new THREE.BoxGeometry(0.42, 0.36, 0.3);
+  upperArm = new THREE.CapsuleGeometry(0.06, 0.22, 4, 8);
+  foreArm = new THREE.CapsuleGeometry(0.055, 0.22, 4, 8);
+  head = new THREE.SphereGeometry(0.12, 16, 12);
+  helmet = new THREE.SphereGeometry(0.145, 16, 10, 0, Math.PI * 2, 0, Math.PI * 0.55);
+  goggles = new THREE.BoxGeometry(0.17, 0.045, 0.05);
+  gunBody = new THREE.BoxGeometry(0.06, 0.09, 0.62);
+  gunMag = new THREE.BoxGeometry(0.04, 0.16, 0.07);
+  skin = new THREE.MeshStandardMaterial({ color: SKIN, roughness: 0.75 });
+  dark = new THREE.MeshStandardMaterial({ color: 0x23262a, roughness: 0.6, metalness: 0.3 });
+  boots = new THREE.MeshStandardMaterial({ color: 0x2a2520, roughness: 0.9 });
+  gun = new THREE.MeshStandardMaterial({ color: 0x1b1d20, roughness: 0.45, metalness: 0.6 });
+  lens = new THREE.MeshStandardMaterial({ color: 0x111111, roughness: 0.15, metalness: 0.8 });
+  uniforms = PLAYER_COLORS.map((c) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.85 }));
+  vests = PLAYER_COLORS.map((c) => new THREE.MeshStandardMaterial({ color: new THREE.Color(c).multiplyScalar(0.55), roughness: 0.8 }));
+}
+
+let shared: Shared | null = null;
+
+function part(geo: THREE.BufferGeometry, mat: THREE.Material, parent: THREE.Object3D, x = 0, y = 0, z = 0): THREE.Mesh {
+  const m = new THREE.Mesh(geo, mat);
+  m.position.set(x, y, z);
+  m.castShadow = true;
+  parent.add(m);
+  return m;
+}
+
+/** Bir bacak: kalça → diz → ayak. */
+class Leg {
+  hip = new THREE.Group();
+  knee = new THREE.Group();
+  constructor(s: Shared, mat: THREE.Material, parent: THREE.Object3D, side: number) {
+    this.hip.position.set(0.11 * side, 0, 0);
+    parent.add(this.hip);
+    part(s.thigh, mat, this.hip, 0, -0.225, 0);
+    this.knee.position.set(0, -0.45, 0);
+    this.hip.add(this.knee);
+    part(s.shin, mat, this.knee, 0, -0.22, 0);
+    part(s.boot, s.boots, this.knee, 0, -0.42, 0.05);
+  }
+}
+
+export class Avatar {
+  readonly root = new THREE.Group();
+  /** Kalça (eğilmede alçalır). */
+  private pelvis = new THREE.Group();
+  /** Üst gövde (bakışla eğilir). */
+  private chest = new THREE.Group();
+  private headPivot = new THREE.Group();
+  private legL: Leg;
+  private legR: Leg;
+  private armR = new THREE.Group();
+  private armL = new THREE.Group();
+  /** Silah ucu (namlu ağzı ateşi için dünya konumu). */
+  readonly muzzle = new THREE.Object3D();
+  private nameSprite: THREE.Sprite;
+
+  private walkPhase = 0;
+  private deathT = 0;
+  private lastX = 0;
+  private lastZ = 0;
+  private speed = 0;
+  private colorIndex = -1;
+
+  constructor(name: string, colorIndex: number) {
+    const s = (shared ??= new Shared());
+    this.root.add(this.pelvis);
+    this.pelvis.add(this.chest);
+    this.legL = new Leg(s, s.uniforms[0], this.pelvis, -1);
+    this.legR = new Leg(s, s.uniforms[0], this.pelvis, 1);
+
+    // Gövde + yelek
+    part(s.torso, s.uniforms[0], this.chest, 0, 0.3, 0);
+    part(s.vest, s.vests[0], this.chest, 0, 0.33, 0.01);
+
+    // Kafa + kask + gözlük
+    this.headPivot.position.set(0, 0.62, 0);
+    this.chest.add(this.headPivot);
+    part(s.head, s.skin, this.headPivot, 0, 0.06, 0);
+    part(s.helmet, s.dark, this.headPivot, 0, 0.08, 0.005);
+    part(s.goggles, s.lens, this.headPivot, 0, 0.09, -0.115);
+
+    // Kollar: tüfeği iki elle tutar
+    this.armR.position.set(0.23, 0.5, 0);
+    this.chest.add(this.armR);
+    const uaR = part(s.upperArm, s.uniforms[0], this.armR, 0, -0.14, -0.03);
+    uaR.rotation.x = 0.35;
+    const faR = part(s.foreArm, s.uniforms[0], this.armR, -0.04, -0.27, -0.2);
+    faR.rotation.set(1.35, 0, 0.25);
+    this.armL.position.set(-0.23, 0.5, 0);
+    this.chest.add(this.armL);
+    const uaL = part(s.upperArm, s.uniforms[0], this.armL, 0.02, -0.12, -0.08);
+    uaL.rotation.set(0.9, 0, -0.3);
+    const faL = part(s.foreArm, s.uniforms[0], this.armL, 0.12, -0.2, -0.32);
+    faL.rotation.set(1.5, 0, -0.9);
+
+    // Tüfek (göğüs hizasında, ileri bakar = -Z)
+    const gun = new THREE.Group();
+    gun.position.set(0.1, 0.36, -0.3);
+    this.chest.add(gun);
+    part(s.gunBody, s.gun, gun);
+    part(s.gunMag, s.gun, gun, 0, -0.1, -0.08);
+    this.muzzle.position.set(0, 0.02, -0.34);
+    gun.add(this.muzzle);
+
+    // İsim etiketi
+    this.nameSprite = makeNameSprite(name);
+    this.nameSprite.position.set(0, PLAYER_HEIGHT + 0.32, 0);
+    this.root.add(this.nameSprite);
+
+    // Önce bakış (Y), sonra yere düşme (X) dönüşü uygulansın
+    this.root.rotation.order = "YXZ";
+    this.setColor(colorIndex);
+  }
+
+  /** Forma rengini değiştirir (paylaşılan renk malzemeleri). */
+  setColor(i: number): void {
+    if (i === this.colorIndex || !shared) return;
+    const s = shared;
+    const ci = ((i % PLAYER_COLORS.length) + PLAYER_COLORS.length) % PLAYER_COLORS.length;
+    this.root.traverse((o) => {
+      const mesh = o as THREE.Mesh;
+      if (!mesh.isMesh) return;
+      if (s.uniforms.includes(mesh.material as THREE.MeshStandardMaterial)) mesh.material = s.uniforms[ci];
+      else if (s.vests.includes(mesh.material as THREE.MeshStandardMaterial)) mesh.material = s.vests[ci];
+    });
+    this.colorIndex = i;
+  }
+
+  setName(name: string): void {
+    const old = this.nameSprite;
+    this.nameSprite = makeNameSprite(name);
+    this.nameSprite.position.copy(old.position);
+    this.root.remove(old);
+    (old.material as THREE.SpriteMaterial).map?.dispose();
+    old.material.dispose();
+    this.root.add(this.nameSprite);
+  }
+
+  /** İsim etiketini göster/gizle (duvar arkasındaysa gizlenir). */
+  showName(v: boolean): void {
+    this.nameSprite.visible = v;
+  }
+
+  /**
+   * Her karede çağrılır.
+   * @param yaw bakış (rad), @param pitch yukarı-aşağı, @param crouch 0..1
+   * @param protectedBlink doğuş korumasında yarı saydam yanıp söner
+   */
+  update(dt: number, x: number, y: number, z: number, yaw: number, pitch: number, crouch: number, alive: boolean, protectedBlink: boolean, time: number): void {
+    // Yatay hız (yürüme animasyonu için), kare hızından bağımsız yumuşatılmış
+    const inst = dt > 0 ? Math.hypot(x - this.lastX, z - this.lastZ) / dt : 0;
+    this.lastX = x; this.lastZ = z;
+    this.speed += (Math.min(inst, 8) - this.speed) * Math.min(1, dt * 10);
+
+    this.root.position.set(x, y, z);
+    this.root.rotation.y = yaw;
+
+    // Ölüm: geriye doğru yere yığılma
+    if (!alive) {
+      this.deathT = Math.min(1, this.deathT + dt * 2.6);
+      const k = 1 - (1 - this.deathT) * (1 - this.deathT);
+      this.root.rotation.x = k * 1.45;
+      this.root.position.y = y + 0.12 * k;
+      this.nameSprite.visible = false;
+    } else {
+      this.deathT = 0;
+      this.root.rotation.x = 0;
+    }
+
+    // Eğilme: kalça alçalır, dizler bükülür (ayaklar yerde kalır)
+    const hipH = 0.9 - 0.5 * crouch;
+    this.pelvis.position.y = hipH;
+    const legLen = 0.45;
+    const bend = Math.acos(Math.min(1, hipH / (2 * legLen)));
+
+    // Yürüme salınımı
+    const moving = Math.min(1, this.speed / 5.6);
+    this.walkPhase += dt * (4 + this.speed * 1.6) * (moving > 0.05 ? 1 : 0);
+    const swing = Math.sin(this.walkPhase) * 0.55 * moving;
+    for (const [leg, sgn] of [[this.legL, 1], [this.legR, -1]] as const) {
+      const sw = swing * sgn;
+      leg.hip.rotation.x = -bend + sw;
+      leg.knee.rotation.x = bend * 2 + Math.max(0, -sw) * 0.9 + moving * 0.15;
+    }
+    // Gövde: eğilince öne yatar; bakış yönüne göre üst gövde döner
+    this.chest.rotation.x = pitch * 0.55 + crouch * 0.18;
+    this.headPivot.rotation.x = pitch * 0.45;
+    this.chest.position.y = Math.abs(Math.cos(this.walkPhase)) * 0.025 * moving;
+
+    // Doğuş koruması: yanıp sönme (paylaşılan malzemeler değişmesin diye görünürlükle)
+    this.root.visible = !protectedBlink || Math.sin(time * 18) > -0.4;
+  }
+
+  dispose(): void {
+    (this.nameSprite.material as THREE.SpriteMaterial).map?.dispose();
+    this.nameSprite.material.dispose();
+    this.root.removeFromParent();
+  }
+}
+
+/** İsim etiketi: tuval üzerine yazı → sprite (ekranda sabit boyut). */
+function makeNameSprite(name: string): THREE.Sprite {
+  const c = document.createElement("canvas");
+  c.width = 256; c.height = 64;
+  const g = c.getContext("2d")!;
+  g.font = "bold 30px system-ui, sans-serif";
+  g.textAlign = "center";
+  g.textBaseline = "middle";
+  const w = Math.min(240, g.measureText(name).width + 24);
+  g.fillStyle = "rgba(0,0,0,0.45)";
+  g.beginPath();
+  g.roundRect(128 - w / 2, 12, w, 40, 10);
+  g.fill();
+  g.fillStyle = "#ffffff";
+  g.fillText(name, 128, 33);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  const mat = new THREE.SpriteMaterial({ map: tex, depthTest: false, transparent: true, fog: false, sizeAttenuation: false });
+  const s = new THREE.Sprite(mat);
+  s.scale.set(0.16, 0.04, 1);
+  s.renderOrder = 10;
+  return s;
+}

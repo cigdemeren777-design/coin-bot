@@ -1,0 +1,26 @@
+{
+  "name": "siper",
+  "private": true,
+  "type": "module",
+  "description": "SİPER: telefonda oynanan çok oyunculu 3D FPS",
+  "workspaces": [
+    "shared",
+    "server",
+    "client"
+  ],
+  "scripts": {
+    "dev:server": "npm run dev -w server",
+    "dev:client": "npm run dev -w client",
+    "build": "npm run build -w server && npm run build -w client",
+    "test": "npm test -w shared && npm test -w server",
+    "typecheck": "npm run typecheck --workspaces --if-present"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "devDependencies": {
+    "typescript": "^7.0.2",
+    "tsx": "^4.23.15",
+    "@types/node": "^22.20.7"
+  }
+}

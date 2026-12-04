@@ -1,0 +1,42 @@
+/**
+ * Oyuncu ayarları (tarayıcıda localStorage'da saklanır).
+ */
+export type Quality = "auto" | "low" | "medium" | "high";
+
+export interface Settings {
+  name: string;
+  /** Bakış hassasiyeti çarpanı. */
+  sens: number;
+  quality: Quality;
+  vibrate: boolean;
+  blood: boolean;
+  /** true: nişan butonu basılı tutulur; false: dokun-aç/kapa. */
+  adsHold: boolean;
+}
+
+const KEY = "siper.settings";
+
+const DEFAULTS: Settings = {
+  name: "",
+  sens: 1,
+  quality: "auto",
+  vibrate: true,
+  blood: true,
+  adsHold: false,
+};
+
+function load(): Settings {
+  try {
+    const raw = localStorage.getItem(KEY);
+    if (raw) return { ...DEFAULTS, ...JSON.parse(raw) };
+  } catch {
+    /* bozuk kayıt: varsayılanlara dön */
+  }
+  return { ...DEFAULTS };
+}
+
+export const settings: Settings = load();
+
+export function saveSettings(): void {
+  localStorage.setItem(KEY, JSON.stringify(settings));
+}

@@ -1,0 +1,17 @@
+{
+  "name": "@siper/shared",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "İstemci ve sunucunun ortak kodu: harita, hareket, çarpışma, silah ayarları, ağ şemaları",
+  "exports": {
+    "./*": "./src/*.ts"
+  },
+  "scripts": {
+    "test": "tsx --test test/*.test.ts",
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@colyseus/schema": "^5.0.52"
+  }
+}

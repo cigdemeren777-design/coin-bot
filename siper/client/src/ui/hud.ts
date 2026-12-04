@@ -1,0 +1,278 @@
+/**
+ * HUD: ekrandaki göstergeler (can, mermi, süre, skor, öldürme akışı,
+ * nişangah, isabet işareti, hasar yönü, ölüm ekranı, skor tablosu, mini harita).
+ *
+ * DOM'a sadece değer değişince yazılır (her kare yazmak telefonda pahalı).
+ */
+import type { MapDef } from "@siper/shared/maps/index";
+import { t } from "./i18n.ts";
+
+const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
+
+export interface ScoreRow {
+  name: string;
+  kills: number;
+  deaths: number;
+  me: boolean;
+}
+
+export interface MinimapDot {
+  x: number;
+  z: number;
+  /** "me" | "enemy" */
+  kind: "me" | "enemy";
+}
+
+export class Hud {
+  private root = $("hud");
+  private cache = new Map<string, string>();
+  private hitTimer = 0;
+  private vignette = 0;
+  private announceTimer = 0;
+  private mapCanvas: HTMLCanvasElement;
+  private mapCtx: CanvasRenderingContext2D;
+  /** Haritanın üstten görünüşü (bir kez çizilir). */
+  private mapImage: HTMLCanvasElement | null = null;
+  private mapScale = 1;
+  private mapCenter = { x: 0, z: 0 };
+
+  constructor() {
+    this.mapCanvas = $("minimap") as HTMLCanvasElement;
+    this.mapCtx = this.mapCanvas.getContext("2d")!;
+  }
+
+  show(v: boolean): void {
+    this.root.classList.toggle("hidden", !v);
+  }
+
+  /** Değişmişse metni yazar. */
+  private text(id: string, value: string): void {
+    if (this.cache.get(id) === value) return;
+    this.cache.set(id, value);
+    $(id).textContent = value;
+  }
+
+  private toggle(id: string, cls: string, on: boolean): void {
+    const key = `${id}.${cls}`;
+    const v = on ? "1" : "0";
+    if (this.cache.get(key) === v) return;
+    this.cache.set(key, v);
+    $(id).classList.toggle(cls, on);
+  }
+
+  setHealth(hp: number): void {
+    this.text("health-num", String(hp));
+    const w = `${Math.max(0, Math.min(100, hp))}%`;
+    if (this.cache.get("hpw") !== w) { this.cache.set("hpw", w); $("health-fill").style.width = w; }
+    this.toggle("health", "low", hp <= 30);
+  }
+
+  setAmmo(mag: number, reserve: number, weaponName: string, reloading: boolean): void {
+    this.text("ammo-mag", String(mag));
+    this.text("ammo-res", `/ ${reserve}`);
+    this.text("ammo-name", weaponName);
+    this.toggle("ammo", "empty", mag === 0);
+    this.toggle("reloading", "hidden", !reloading);
+  }
+
+  setTimer(ms: number): void {
+    const s = Math.max(0, Math.ceil(ms / 1000));
+    this.text("timer", `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`);
+  }
+
+  setScore(mine: number, limit: number, leaderName: string, leaderKills: number, iLead: boolean): void {
+    this.text("score-me", String(mine));
+    this.text("score-limit", `/ ${limit}`);
+    this.text("leader", iLead ? (mine > 0 ? t("youLead") : "") : t("leader", { name: leaderName, k: leaderKills }));
+  }
+
+  setNet(ping: number, fps: number): void {
+    this.text("ping", `${Math.round(ping)} ms`);
+    this.text("fps", `${Math.round(fps)} fps`);
+  }
+
+  /** Nişangah açıklığı (px) ve ADS'de gizleme. */
+  setCrosshair(gapPx: number, ads: boolean, onEnemy: boolean): void {
+    const g = `${Math.round(Math.max(4, Math.min(80, gapPx)))}px`;
+    if (this.cache.get("xgap") !== g) { this.cache.set("xgap", g); $("crosshair").style.setProperty("--gap", g); }
+    this.toggle("crosshair", "ads", ads);
+    this.toggle("crosshair", "on-enemy", onEnemy);
+  }
+
+  setProtected(on: boolean): void {
+    this.toggle("protect", "hidden", !on);
+  }
+
+  /** İsabet işareti. */
+  hitMarker(head: boolean, kill: boolean): void {
+    const el = $("hitmarker");
+    el.classList.toggle("head", head);
+    el.classList.toggle("kill", kill);
+    el.style.opacity = "1";
+    this.hitTimer = kill ? 0.45 : 0.22;
+  }
+
+  /** Vurulma: kırmızı kenar + saldırı yönü oku. `angle` ekrana göre (0 = önden). */
+  hurt(amount: number, angle: number): void {
+    this.vignette = Math.min(1, this.vignette + 0.25 + amount / 80);
+    const el = document.createElement("div");
+    el.className = "ddir";
+    el.style.transform = `rotate(${angle}rad)`;
+    $("damage-dirs").appendChild(el);
+    requestAnimationFrame(() => {
+      setTimeout(() => { el.style.opacity = "0"; }, 600);
+      setTimeout(() => el.remove(), 1500);
+    });
+  }
+
+  /** Öldürme akışına satır ekler. */
+  killFeed(killer: string, victim: string, weapon: string, head: boolean, meKiller: boolean, meVictim: boolean): void {
+    const box = $("killfeed");
+    const row = document.createElement("div");
+    row.className = "kf";
+    const k = document.createElement("span");
+    k.textContent = killer;
+    if (meKiller) k.className = "me";
+    const w = document.createElement("span");
+    w.className = "w";
+    w.textContent = weapon;
+    const v = document.createElement("span");
+    v.textContent = victim;
+    if (meVictim) v.className = "me";
+    if (killer) row.append(k, w, v); else row.append(w, v);
+    if (head) {
+      const h = document.createElement("span");
+      h.className = "hs";
+      h.textContent = "✛";
+      row.append(h);
+    }
+    box.prepend(row);
+    while (box.children.length > 5) box.lastElementChild?.remove();
+    setTimeout(() => row.remove(), 6000);
+  }
+
+  /** Ekranın ortasında büyük duyuru (çifte vuruş vb.). */
+  announce(text: string): void {
+    const el = $("announce");
+    el.textContent = text;
+    el.classList.add("show");
+    this.announceTimer = 1.8;
+  }
+
+  /** Ölüm ekranı. */
+  setDeath(visible: boolean, by = "", secondsLeft = 0): void {
+    this.toggle("death", "hidden", !visible);
+    if (visible) {
+      this.text("death-by", by);
+      this.text("death-timer", t("respawnIn", { s: Math.max(0, Math.ceil(secondsLeft)) }));
+    }
+  }
+
+  /** Skor tablosu (basılı tutunca veya maç sonunda). */
+  setScoreboard(visible: boolean, rows: ScoreRow[], title: string, footer: string): void {
+    this.toggle("scoreboard", "hidden", !visible);
+    if (!visible) return;
+    this.text("sb-title", title);
+    this.text("sb-footer", footer);
+    const key = rows.map((r) => `${r.name}|${r.kills}|${r.deaths}|${r.me}`).join(";");
+    if (this.cache.get("sb") === key) return;
+    this.cache.set("sb", key);
+    const body = $("sb-body");
+    body.textContent = "";
+    rows.forEach((r, i) => {
+      const tr = document.createElement("tr");
+      if (r.me) tr.className = "me";
+      for (const v of [String(i + 1), r.name, String(r.kills), String(r.deaths)]) {
+        const td = document.createElement("td");
+        td.textContent = v;
+        tr.appendChild(td);
+      }
+      body.appendChild(tr);
+    });
+  }
+
+  /** Mini harita için haritanın üstten görünüşünü bir kez çizer. */
+  buildMinimap(map: MapDef): void {
+    const [minX, minZ, maxX, maxZ] = map.bounds;
+    const S = 6; // piksel / metre (yüksek çözünürlüklü taban görüntü)
+    const w = Math.ceil((maxX - minX) * S), h = Math.ceil((maxZ - minZ) * S);
+    const c = document.createElement("canvas");
+    c.width = w; c.height = h;
+    const g = c.getContext("2d")!;
+    g.fillStyle = "rgba(40,44,50,0.9)";
+    g.fillRect(0, 0, w, h);
+    // Yükseklik sırasına göre (alçaklar önce)
+    const boxes = [...map.boxes].filter((b) => b.max[1] > 0.3 && !b.noCollide).sort((a, b) => a.max[1] - b.max[1]);
+    for (const b of boxes) {
+      const hgt = b.max[1];
+      // Çatı şeritlerini atla (üstten bakınca depoyu kapatmasın)
+      if (b.min[1] > 5) continue;
+      const shade = Math.min(230, 110 + hgt * 22);
+      g.fillStyle = `rgb(${shade},${shade},${shade - 6})`;
+      g.fillRect((b.min[0] - minX) * S, (b.min[2] - minZ) * S, (b.max[0] - b.min[0]) * S, (b.max[2] - b.min[2]) * S);
+    }
+    this.mapImage = c;
+    this.mapScale = S;
+    this.mapCenter = { x: minX, z: minZ };
+  }
+
+  /** Mini haritayı çizer: oyuncu ortada, harita bakış yönüne göre döner. */
+  drawMinimap(meX: number, meZ: number, yaw: number, dots: MinimapDot[]): void {
+    const g = this.mapCtx;
+    const W = this.mapCanvas.width, H = this.mapCanvas.height;
+    const viewMeters = 44; // mini harita çapı (m)
+    const k = W / viewMeters; // piksel / metre
+    g.clearRect(0, 0, W, H);
+    g.save();
+    g.beginPath();
+    g.arc(W / 2, H / 2, W / 2, 0, Math.PI * 2);
+    g.clip();
+    g.translate(W / 2, H / 2);
+    // Bakış yönü yukarıda olsun: yaw = 0 kuzey (-Z) → döndürme yaw
+    g.rotate(yaw);
+    if (this.mapImage) {
+      const s = k / this.mapScale;
+      g.drawImage(this.mapImage, (this.mapCenter.x - meX) * k, (this.mapCenter.z - meZ) * k, this.mapImage.width * s, this.mapImage.height * s);
+    }
+    for (const d of dots) {
+      if (d.kind === "me") continue;
+      g.fillStyle = "#ff4b4b";
+      g.beginPath();
+      g.arc((d.x - meX) * k, (d.z - meZ) * k, 4, 0, Math.PI * 2);
+      g.fill();
+    }
+    g.restore();
+    // Oyuncu oku (hep yukarı bakar)
+    g.fillStyle = "#ffd166";
+    g.beginPath();
+    g.moveTo(W / 2, H / 2 - 8);
+    g.lineTo(W / 2 + 6, H / 2 + 6);
+    g.lineTo(W / 2, H / 2 + 3);
+    g.lineTo(W / 2 - 6, H / 2 + 6);
+    g.closePath();
+    g.fill();
+  }
+
+  /** Zamanlı efektleri (isabet işareti, kırmızı kenar, duyuru) söndürür. */
+  update(dt: number): void {
+    if (this.hitTimer > 0) {
+      this.hitTimer -= dt;
+      if (this.hitTimer <= 0) $("hitmarker").style.opacity = "0";
+    }
+    if (this.vignette > 0) {
+      this.vignette = Math.max(0, this.vignette - dt * 0.9);
+      $("damage-vignette").style.opacity = this.vignette.toFixed(2);
+    }
+    if (this.announceTimer > 0) {
+      this.announceTimer -= dt;
+      if (this.announceTimer <= 0) $("announce").classList.remove("show");
+    }
+  }
+
+  /** Düşük canda kalıcı kırmızı kenar. */
+  lowHealthPulse(hp: number, time: number): void {
+    if (hp > 0 && hp <= 25 && this.vignette < 0.35) {
+      $("damage-vignette").style.opacity = (0.25 + 0.1 * Math.sin(time * 4)).toFixed(2);
+    }
+  }
+}
