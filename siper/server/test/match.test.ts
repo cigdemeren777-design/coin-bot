@@ -15,7 +15,7 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 describe("Maç odası", () => {
   let colyseus: ColyseusTestServer<typeof appConfig>;
 
-  before(async () => { colyseus = await boot(appConfig); });
+  before(async () => { colyseus = await boot(appConfig, 2572); });
   after(async () => { await colyseus.shutdown(); });
   afterEach(async () => { await colyseus.cleanup(); });
 

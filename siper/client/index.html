@@ -22,6 +22,7 @@
   <!-- Oyun içi göstergeler (HUD) -->
   <div id="hud" class="hidden">
     <canvas id="minimap" width="160" height="160"></canvas>
+    <div id="roomlabel"></div>
     <div id="topbar">
       <div id="timer">6:00</div>
       <div id="score"><span id="score-me">0</span><small id="score-limit">/ 30</small></div>
@@ -75,6 +76,10 @@
       </label>
       <button id="play-btn" class="primary" data-i18n="play">OYNA</button>
       <div class="menu-row">
+        <button id="servers-btn" data-i18n="servers">Sunucular</button>
+        <button id="private-btn" data-i18n="privateRoom">Özel Oda</button>
+      </div>
+      <div class="menu-row">
         <button id="settings-btn" data-i18n="settings">Ayarlar</button>
         <button id="lang-btn">English</button>
       </div>
@@ -83,9 +88,47 @@
     </div>
   </div>
 
+  <!-- Sunucu listesi -->
+  <div id="servers" class="screen hidden">
+    <div class="menu-card wide">
+      <div class="card-head">
+        <h2 data-i18n="servers">Sunucular</h2>
+        <button id="servers-refresh" class="small" aria-label="Yenile">⟳</button>
+      </div>
+      <div class="srv-head"><span data-i18n="server">Sunucu</span><span data-i18n="mapMode">Harita · Mod</span><span data-i18n="playersCol">Oyuncu</span><span>Ping</span></div>
+      <div id="server-list"></div>
+      <p id="servers-status" class="status"></p>
+      <button id="servers-back" data-i18n="back">Geri</button>
+    </div>
+  </div>
+
+  <!-- Özel oda -->
+  <div id="private" class="screen hidden">
+    <div class="menu-card">
+      <h2 data-i18n="privateRoom">Özel Oda</h2>
+      <p class="hint" data-i18n="privateHint">Oda kur, çıkan kodu veya linki arkadaşlarına gönder. En fazla 12 kişi.</p>
+      <label class="field">
+        <span data-i18n="yourName">Adın</span>
+        <input id="private-name" maxlength="16" autocomplete="off" spellcheck="false" />
+      </label>
+      <button id="private-create" class="primary" data-i18n="createRoom">ODA KUR</button>
+      <div class="divider"><span data-i18n="orJoin">veya koda katıl</span></div>
+      <div class="menu-row">
+        <input id="code-input" maxlength="7" autocomplete="off" spellcheck="false" autocapitalize="characters" placeholder="ABCDE" />
+        <button id="private-join" data-i18n="join">Katıl</button>
+      </div>
+      <p id="private-status" class="status"></p>
+      <button id="private-back" data-i18n="back">Geri</button>
+    </div>
+  </div>
+
   <!-- Ayarlar -->
   <div id="settings" class="screen hidden">
     <div class="menu-card">
+      <div id="room-box" class="room-box hidden">
+        <div><span data-i18n="roomCode">Oda kodu</span>: <b id="room-code"></b></div>
+        <button id="share-btn" class="primary small-primary" data-i18n="shareInvite">Davet linkini paylaş</button>
+      </div>
       <h2 data-i18n="settings">Ayarlar</h2>
       <label class="field"><span data-i18n="sensitivity">Bakış hassasiyeti</span>
         <input type="range" id="set-sens" min="0.3" max="3" step="0.05" /><output id="set-sens-val"></output></label>

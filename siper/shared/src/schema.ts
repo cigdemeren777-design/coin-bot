@@ -84,6 +84,10 @@ export type Player = SchemaType<typeof Player>;
 export const MatchState = schema({
   players: t.map(Player),
   serverName: t.string().default(""),
+  /** Açık sunucu numarası (1..10); özel odada 0. */
+  serverId: t.uint8().default(0),
+  /** Özel oda kodu (açık sunucuda ""). */
+  code: t.string().default(""),
   mapId: t.string().default(""),
   mode: t.string().default(""),
   /** 0 = oynanıyor, 1 = maç bitti (skor tablosu). */

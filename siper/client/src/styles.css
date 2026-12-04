@@ -39,6 +39,9 @@ html, body {
   z-index: 20; padding: calc(12px + var(--sa-t)) calc(12px + var(--sa-r)) calc(12px + var(--sa-b)) calc(12px + var(--sa-l));
   overflow-y: auto; touch-action: pan-y;
 }
+/* Kart ekrandan uzunsa üstü kesilmesin: ortalamayı margin:auto ile yap (kaydırılabilir kalır) */
+.screen:not(#rotate) { align-items: flex-start; justify-content: flex-start; }
+.screen > .menu-card { margin: auto; }
 #settings, #loading { background: rgba(5, 7, 10, 0.78); z-index: 30; }
 
 .menu-card {
@@ -71,7 +74,7 @@ button:active { transform: scale(0.97); }
 button.primary { background: linear-gradient(180deg, #f6c453, #e09a14); color: #1a1205; border: none; font-size: 20px; font-weight: 800; letter-spacing: 2px; }
 button.danger { background: #3a1517; border-color: #6b2226; color: #ffb4b6; }
 .menu-row { display: flex; gap: 10px; }
-.menu-row > * { flex: 1; }
+.menu-row > * { flex: 1; min-width: 0; }
 .status { min-height: 20px; margin: 0; color: var(--accent); font-size: 14px; text-align: center; }
 .hint { margin: 0; color: var(--muted); font-size: 12px; text-align: center; }
 .bar { height: 10px; background: #0b0e12; border-radius: 6px; overflow: hidden; border: 1px solid var(--line); }
@@ -83,6 +86,33 @@ button.danger { background: #3a1517; border-color: #6b2226; color: #ffb4b6; }
   animation: rot 1.8s ease-in-out infinite;
 }
 @keyframes rot { 0%, 30% { transform: rotate(0); } 60%, 100% { transform: rotate(-90deg); } }
+
+/* ---------- Lobi ---------- */
+.menu-card.wide { width: min(640px, 100%); }
+.card-head { display: flex; align-items: center; justify-content: space-between; }
+button.small { min-height: 38px; padding: 6px 14px; font-size: 20px; }
+.srv-head, .srv-row { display: grid; grid-template-columns: 1.3fr 1.6fr 0.8fr 0.7fr; align-items: center; gap: 8px; }
+.srv-head { font-size: 12px; color: var(--muted); padding: 0 12px; }
+#server-list { display: flex; flex-direction: column; gap: 5px; max-height: max(150px, calc(100dvh - 200px)); overflow-y: auto; touch-action: pan-y; }
+.srv-row { text-align: left; font-weight: 500; padding: 6px 12px; min-height: 40px; font-size: 15px; }
+.srv-row > span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.srv-row .mm { color: var(--muted); font-size: 13px; }
+.srv-row b { font-weight: 700; }
+.srv-row small { color: var(--muted); font-size: 11px; margin-right: 4px; }
+.srv-row .pl { font-variant-numeric: tabular-nums; }
+.srv-row .pl.some { color: var(--ok); font-weight: 700; }
+.srv-row .pl.full { color: var(--danger); }
+.srv-row:disabled { opacity: 0.5; }
+.ping-good { color: var(--ok); } .ping-mid { color: var(--accent); } .ping-bad { color: var(--danger); }
+.divider { display: flex; align-items: center; gap: 10px; color: var(--muted); font-size: 13px; }
+.divider::before, .divider::after { content: ""; flex: 1; height: 1px; background: var(--line); }
+#private-join { flex: 0 0 auto; padding-left: 22px; padding-right: 22px; }
+#code-input { text-transform: uppercase; letter-spacing: 6px; font-size: 22px; text-align: center; font-weight: 700; }
+.room-box { display: flex; flex-direction: column; gap: 8px; padding: 12px; border: 1px dashed var(--accent); border-radius: 12px; font-size: 16px; }
+.room-box b { color: var(--accent); letter-spacing: 4px; font-size: 20px; }
+button.small-primary { font-size: 16px; letter-spacing: 0; }
+#roomlabel { position: absolute; left: calc(10px + var(--sa-l)); top: calc(132px + var(--sa-t)); width: 118px; text-align: center; font-size: 11px; color: var(--muted); }
+#roomlabel b { color: var(--accent); letter-spacing: 2px; }
 
 /* ---------- HUD ---------- */
 #hud { position: fixed; inset: 0; pointer-events: none; z-index: 5; font-variant-numeric: tabular-nums; text-shadow: 0 1px 2px rgba(0,0,0,0.8); }
@@ -209,8 +239,16 @@ button.danger { background: #3a1517; border-color: #6b2226; color: #ffb4b6; }
 @media (max-height: 380px) {
   .tbtn { transform: scale(0.88); }
   #minimap { width: 96px; height: 96px; }
+  #roomlabel { top: calc(110px + var(--sa-t)); width: 96px; }
   #btn-fire { right: calc(104px + var(--sa-r)); bottom: calc(86px + var(--sa-b)); }
 }
 
 /* Masaüstü: dokunmatik butonlar yok */
 body.desktop #touch { display: none !important; }
+
+/* Yatay telefonda ekran kısa: menü kartlarını sıkılaştır */
+@media (max-height: 500px) {
+  .menu-card { padding: 14px 18px; gap: 9px; }
+  .menu-card h2 { font-size: 19px; }
+  .logo { font-size: 38px; }
+}

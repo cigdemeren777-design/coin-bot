@@ -4,6 +4,10 @@
 import "./styles.css";
 import { Game } from "./game/Game.ts";
 import { wakeServer } from "./net/connection.ts";
+import { fetchServers, lookupPrivate, measurePing, pickQuickServer } from "./net/lobby.ts";
+import type { JoinTarget, RoomInfo } from "./game/Game.ts";
+import { MAX_PLAYERS, MODES, normalizeCode, PUBLIC_SERVERS, type ServerListEntry } from "@siper/shared/servers";
+import { getMap } from "@siper/shared/maps/index";
 import { isTouchDevice } from "./input/controls.ts";
 import { applyI18n, getLang, setLang, t } from "./ui/i18n.ts";
 import { saveSettings, settings, type Quality } from "./settings.ts";
@@ -66,15 +70,49 @@ $("lang-btn").addEventListener("click", () => {
   $("lang-btn").textContent = getLang() === "tr" ? "English" : "Türkçe";
 });
 
-$("play-btn").addEventListener("click", () => void play());
-nameInput.addEventListener("keydown", (e) => { if (e.key === "Enter") void play(); });
+$("play-btn").addEventListener("click", () => void enter({ kind: "quick" }, status));
+nameInput.addEventListener("keydown", (e) => { if (e.key === "Enter") void enter({ kind: "quick" }, status); });
 
-async function play(): Promise<void> {
+/** Menüden seçilen hedef: oyun içi hedeflere ek olarak "hızlı oyun" ve "koda katıl". */
+type MenuTarget = JoinTarget | { kind: "quick" } | { kind: "code"; code: string };
+
+/** Uyanmış ve cevap veren sunucu adresi (bir kez bulunur, sonra tekrar kullanılır). */
+let serverUrl = "";
+
+/** Sunucuyu uyandırır (gerekirse); yükleme çubuğunun `from..to` aralığını kullanır. */
+async function ensureServer(signal: AbortSignal, from: number, to: number): Promise<string> {
+  if (serverUrl) {
+    // Hâlâ ayakta mı? (Uzun süre menüde kalınırsa ücretsiz sunucu uyumuş olabilir)
+    try {
+      const r = await fetch(`${serverUrl}/health`, { cache: "no-store", signal: AbortSignal.timeout(4000) });
+      if (r.ok) return serverUrl;
+    } catch { /* yeniden uyandır */ }
+  }
+  serverUrl = await wakeServer((sec) => {
+    if (sec >= 2) {
+      $("loading-title").textContent = t("wakingServer");
+      $("loading-detail").textContent = `${t("wakingDetail")} (${sec} sn)`;
+      setProgress(from + (to - from) * Math.min(1, sec / 75));
+    }
+  }, signal);
+  return serverUrl;
+}
+
+/** Hata metnini kullanıcıya uygun mesaja çevirir. */
+function errorText(e: unknown): string {
+  const msg = (e as Error)?.message ?? String(e);
+  if (msg === "timeout") return t("serverDown");
+  if (/dolu|full|locked/i.test(msg)) return t("serverFull");
+  return `${t("joinFailed")}: ${msg}`;
+}
+
+/** Odaya gir: dokular + sunucu uyandırma paralel, sonra katılım. */
+async function enter(target: MenuTarget, statusEl: HTMLElement): Promise<void> {
   if (!game || inGame) return;
   const name = nameInput.value.trim().slice(0, 16);
   settings.name = name;
   saveSettings();
-  status.textContent = "";
+  statusEl.textContent = "";
   game.audio.unlock();
   enterFullscreen();
 
@@ -82,29 +120,210 @@ async function play(): Promise<void> {
   const signal = loadAbort.signal;
   showLoading(t("loadingAssets"), 0, "");
   try {
-    // Dokular ve sunucu uyandırma aynı anda başlar (bekleme süresi kısalır)
-    const texturesP = game.load((k) => setProgress(k * 0.5));
-    let serverUrl = "";
-    const serverP = wakeServer((sec) => {
-      if (sec >= 2) {
-        $("loading-title").textContent = t("wakingServer");
-        $("loading-detail").textContent = `${t("wakingDetail")} (${sec} sn)`;
-        setProgress(0.5 + Math.min(0.4, sec / 75));
-      }
-    }, signal).then((u) => { serverUrl = u; });
-    await Promise.all([texturesP, serverP]);
+    const [, url] = await Promise.all([
+      game.load((k) => setProgress(k * 0.5)),
+      ensureServer(signal, 0.5, 0.9),
+    ]);
     if (signal.aborted) throw new Error("aborted");
     $("loading-title").textContent = t("connecting");
     $("loading-detail").textContent = "";
     setProgress(0.95);
-    await game.join(serverUrl, name);
+
+    // Menü hedefini gerçek oda hedefine çevir
+    let jt: JoinTarget;
+    if (target.kind === "quick") {
+      const id = pickQuickServer(await fetchServers(url));
+      if (id < 0) throw new Error("full");
+      jt = { kind: "public", serverId: id };
+    } else if (target.kind === "code") {
+      const r = await lookupPrivate(url, target.code);
+      if (!r.ok) {
+        hideLoading();
+        statusEl.textContent = r.reason === "full" ? t("roomFull") : r.reason === "network" ? t("serverDown") : r.reason === "bad_code" ? t("codeInvalid") : t("codeNotFound");
+        return;
+      }
+      jt = { kind: "room", roomId: r.roomId };
+    } else {
+      jt = target;
+    }
+
+    await game.join(url, name, jt);
     setProgress(1);
     startGame();
+    const info = await game.waitRoomInfo();
+    showRoomInfo(info);
+    if (target.kind === "create" && info?.code) showToast(t("roomCreated", { code: info.code }));
   } catch (e) {
-    const msg = (e as Error)?.message ?? String(e);
     console.warn("Başlatılamadı:", e);
     hideLoading();
-    if (msg !== "aborted") status.textContent = msg === "timeout" ? t("serverDown") : `${t("joinFailed")}: ${msg}`;
+    if ((e as Error)?.message !== "aborted") statusEl.textContent = errorText(e);
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Sunucu listesi
+// ---------------------------------------------------------------------------
+
+const serversEl = $("servers");
+const serverListEl = $("server-list");
+const serversStatus = $("servers-status");
+let serversTimer = 0;
+let lastPing = -1;
+
+function showScreen(el: HTMLElement): void {
+  for (const s of [menu, serversEl, privateEl]) s.classList.toggle("hidden", s !== el);
+}
+
+/** Listeyi çizer (veri yoksa 10 boş satır). */
+function renderServers(list: ServerListEntry[] | null): void {
+  const lang = getLang();
+  const rows = list ?? PUBLIC_SERVERS.map((s) => ({ ...s, players: -1, max: MAX_PLAYERS }));
+  serverListEl.textContent = "";
+  for (const s of rows) {
+    const b = document.createElement("button");
+    b.className = "srv-row";
+    const full = s.players >= s.max;
+    b.disabled = full || s.players < 0;
+    const mapName = getMap(s.map).name[lang];
+    const pingCls = lastPing < 0 ? "" : lastPing < 80 ? "ping-good" : lastPing < 150 ? "ping-mid" : "ping-bad";
+    b.innerHTML = `<span><small>#${s.id}</small><b></b></span><span class="mm"></span>` +
+      `<span class="pl ${full ? "full" : s.players > 0 ? "some" : ""}"></span><span class="${pingCls}"></span>`;
+    (b.querySelector("b") as HTMLElement).textContent = s.name[lang];
+    (b.querySelector(".mm") as HTMLElement).textContent = `${mapName} · ${MODES[s.mode][lang]}`;
+    (b.querySelector(".pl") as HTMLElement).textContent = s.players < 0 ? "–" : full ? `${t("full")} ${s.players}/${s.max}` : `${s.players}/${s.max}`;
+    (b.children[3] as HTMLElement).textContent = lastPing < 0 ? "–" : `${lastPing} ms`;
+    b.addEventListener("click", () => void enter({ kind: "public", serverId: s.id }, serversStatus));
+    serverListEl.appendChild(b);
+  }
+}
+
+async function refreshServers(): Promise<void> {
+  if (!serverUrl) return;
+  try {
+    const [list, ping] = await Promise.all([fetchServers(serverUrl), measurePing(serverUrl)]);
+    lastPing = ping;
+    if (!serversEl.classList.contains("hidden")) renderServers(list);
+    serversStatus.textContent = "";
+  } catch {
+    serversStatus.textContent = t("serverDown");
+  }
+}
+
+async function openServers(): Promise<void> {
+  showScreen(serversEl);
+  renderServers(null);
+  serversStatus.textContent = t("refreshing");
+  if (!serverUrl) {
+    // Önce sunucuyu uyandır (iptal edilebilir yükleme ekranıyla)
+    loadAbort = new AbortController();
+    showLoading(t("wakingServer"), 0, "");
+    try {
+      await ensureServer(loadAbort.signal, 0, 1);
+    } catch (e) {
+      hideLoading();
+      serversStatus.textContent = (e as Error)?.message === "aborted" ? "" : t("serverDown");
+      return;
+    } finally {
+      hideLoading();
+    }
+  }
+  await refreshServers();
+  clearInterval(serversTimer);
+  serversTimer = window.setInterval(() => {
+    if (serversEl.classList.contains("hidden") || inGame) { clearInterval(serversTimer); return; }
+    void refreshServers();
+  }, 4000);
+}
+
+$("servers-btn").addEventListener("click", () => void openServers());
+$("servers-refresh").addEventListener("click", () => { serversStatus.textContent = t("refreshing"); void refreshServers(); });
+$("servers-back").addEventListener("click", () => { clearInterval(serversTimer); showScreen(menu); });
+
+// ---------------------------------------------------------------------------
+// Özel oda
+// ---------------------------------------------------------------------------
+
+const privateEl = $("private");
+const privateStatus = $("private-status");
+const codeInput = $<HTMLInputElement>("code-input");
+// Davet linkiyle gelen arkadaş ana menüyü görmeden adını buradan yazabilsin
+const privateName = $<HTMLInputElement>("private-name");
+privateName.addEventListener("input", () => { nameInput.value = privateName.value; });
+nameInput.addEventListener("input", () => { privateName.value = nameInput.value; });
+privateName.value = nameInput.value;
+
+$("private-btn").addEventListener("click", () => { privateStatus.textContent = ""; showScreen(privateEl); });
+$("private-back").addEventListener("click", () => showScreen(menu));
+$("private-create").addEventListener("click", () => void enter({ kind: "create" }, privateStatus));
+const joinByCode = () => {
+  const code = normalizeCode(codeInput.value);
+  if (!code) { privateStatus.textContent = t("codeInvalid"); return; }
+  codeInput.value = code;
+  void enter({ kind: "code", code }, privateStatus);
+};
+$("private-join").addEventListener("click", joinByCode);
+codeInput.addEventListener("keydown", (e) => { if (e.key === "Enter") joinByCode(); });
+
+/** Adres çubuğundaki ?oda= değerini ayarlar/siler (diğer parametreler korunur). */
+function setRoomParam(code: string): void {
+  const u = new URL(location.href);
+  if (code) u.searchParams.set("oda", code); else u.searchParams.delete("oda");
+  history.replaceState(null, "", u.toString());
+}
+
+function inviteLink(code: string): string {
+  const u = new URL(location.href);
+  u.search = "";
+  u.hash = "";
+  u.searchParams.set("oda", code);
+  const srv = new URLSearchParams(location.search).get("server");
+  if (srv) u.searchParams.set("server", srv);
+  return u.toString();
+}
+
+/** Odaya girince: köşedeki etiket, menüdeki kod kutusu, adres çubuğu. */
+function showRoomInfo(info: RoomInfo | null): void {
+  const label = $("roomlabel");
+  const box = $("room-box");
+  if (!info) { label.textContent = ""; box.classList.add("hidden"); return; }
+  if (info.code) {
+    label.innerHTML = `${t("privateLabel")}: <b></b>`;
+    (label.querySelector("b") as HTMLElement).textContent = info.code;
+    $("room-code").textContent = info.code;
+    box.classList.remove("hidden");
+    setRoomParam(info.code);
+  } else {
+    const def = PUBLIC_SERVERS.find((s) => s.id === info.serverId);
+    const mode = MODES[(info.mode as keyof typeof MODES)] ?? MODES.ffa;
+    label.textContent = `${def ? def.name[getLang()] : info.serverName} · ${mode[getLang()]}`;
+    box.classList.add("hidden");
+    setRoomParam("");
+  }
+}
+
+$("share-btn").addEventListener("click", async () => {
+  const code = game?.roomInfo()?.code;
+  if (!code) return;
+  const url = inviteLink(code);
+  const text = t("shareText", { code });
+  try {
+    if (navigator.share) { await navigator.share({ title: "Siper", text, url }); return; }
+  } catch { /* paylaşım iptal edildi: panoya kopyalamayı dene */ }
+  try {
+    await navigator.clipboard.writeText(`${text} ${url}`);
+    showToast(t("linkCopied", { code }));
+  } catch {
+    showToast(url);
+  }
+});
+
+// Davet linkiyle gelindiyse: özel oda ekranı, kod hazır
+{
+  const invited = normalizeCode(new URLSearchParams(location.search).get("oda"));
+  if (invited && !camParam) {
+    codeInput.value = invited;
+    showScreen(privateEl);
+    privateStatus.textContent = t("invited", { code: invited });
   }
 }
 
@@ -116,6 +335,8 @@ $("loading-cancel").addEventListener("click", () => {
 function startGame(): void {
   hideLoading();
   menu.classList.add("hidden");
+  serversEl.classList.add("hidden");
+  privateEl.classList.add("hidden");
   touch.classList.toggle("hidden", !isTouchDevice);
   inGame = true;
   game!.start();
@@ -124,6 +345,9 @@ function startGame(): void {
 
 function exitToMenu(reason = ""): void {
   inGame = false;
+  showRoomInfo(null);
+  setRoomParam("");
+  showScreen(menu);
   touch.classList.add("hidden");
   settingsEl.classList.add("hidden");
   rotate.classList.add("hidden");

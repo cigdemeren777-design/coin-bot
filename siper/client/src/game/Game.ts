@@ -55,6 +55,19 @@ function wrapAngle(a: number): number {
   return a;
 }
 
+/** Hangi odaya girilecek. */
+export type JoinTarget =
+  | { kind: "public"; serverId: number }
+  | { kind: "create" }
+  | { kind: "room"; roomId: string };
+
+export interface RoomInfo {
+  serverId: number;
+  serverName: string;
+  code: string;
+  mode: string;
+}
+
 export interface GameEvents {
   /** Oyundan çıkıldı (bağlantı koptu vb.); sebep metni ekranda gösterilir. */
   onExit(reason: string): void;
@@ -209,10 +222,14 @@ export class Game {
   // Bağlantı
   // -------------------------------------------------------------------------
 
-  /** Sunucudaki odaya katılır. */
-  async join(serverUrl: string, name: string, serverId = 1): Promise<void> {
+  /** Sunucudaki odaya katılır: açık sunucu, yeni özel oda veya kodla bulunan oda. */
+  async join(serverUrl: string, name: string, target: JoinTarget): Promise<void> {
     const client = new Client(serverUrl);
-    const room = await client.joinOrCreate("match", { serverId, name }, MatchState);
+    const room = target.kind === "public"
+      ? await client.joinOrCreate("match", { serverId: target.serverId, name }, MatchState)
+      : target.kind === "create"
+        ? await client.create("private", { name }, MatchState)
+        : await client.joinById(target.roomId, { name }, MatchState);
     this.room = room;
     this.mySid = room.sessionId;
     this.leaving = false;
@@ -253,6 +270,24 @@ export class Game {
       if (!this.leaving) this.events.onExit(`${t("disconnected")} (${code})`);
       this.cleanupRoom();
     });
+  }
+
+  /** Bulunulan odanın bilgisi (ilk durum geldikten sonra dolu). */
+  roomInfo(): RoomInfo | null {
+    const st = this.room?.state;
+    if (!st) return null;
+    return { serverId: st.serverId, serverName: st.serverName, code: st.code, mode: st.mode };
+  }
+
+  /** Oda bilgisi sunucudan gelene kadar bekler (özel oda kodu için). */
+  async waitRoomInfo(timeoutMs = 3000): Promise<RoomInfo | null> {
+    const t0 = performance.now();
+    while (performance.now() - t0 < timeoutMs) {
+      const info = this.roomInfo();
+      if (info && (info.serverId > 0 || info.code)) return info;
+      await new Promise((r) => setTimeout(r, 50));
+    }
+    return this.roomInfo();
   }
 
   /** Kendi oyuncumuz: tahmin (reconciler) kurulumu. */

@@ -9,13 +9,14 @@
  * - Prototip modu: Herkes Tek (FFA). 6 dakika veya 30 öldürme; sonra 10 sn skor
  *   tablosu ve yeni maç.
  */
-import { Room, type Client, type CloseCode, type StepContext } from "colyseus";
+import { matchMaker, Room, type Client, type CloseCode, type StepContext } from "colyseus";
 import { MatchState, Player, PlayerInput, REWIND_FIELDS } from "@siper/shared/schema";
 import { CollisionWorld, HitPart, newRayHit, rayPlayer, type PlayerHit } from "@siper/shared/physics";
 import { EV_FIRE, newStepOut, stepPlayer } from "@siper/shared/sim";
 import { getMap, Surface, surfaceOf } from "@siper/shared/maps/index";
 import { DEFAULT_WEAPON, weaponById } from "@siper/shared/weapons";
 import { computeDamage, pickSpawn } from "@siper/shared/combat";
+import { MAX_PLAYERS, randomCode, serverById } from "@siper/shared/servers";
 import { MSG, type HitConfirm, type Hurt, type KillFeed, type ShotFx } from "@siper/shared/messages";
 import {
   AXIS_MAX, MAX_HP, MAX_REWIND_MS, PATCH_INTERVAL_MS, PITCH_LIMIT, RESPAWN_SECONDS,
@@ -23,12 +24,21 @@ import {
 } from "@siper/shared/constants";
 
 export interface MatchOptions {
-  /** Sunucu listesindeki numara (aynı numaralı istekler aynı odaya düşer). */
+  /** Sunucu listesindeki numara 1..10 (aynı numaralı istekler aynı odaya düşer). */
   serverId?: number;
-  serverName?: string;
-  map?: string;
-  mode?: string;
 }
+
+/** Odanın listede/arayüzde görünen bilgileri (matchMaker sorgularında kullanılır). */
+export interface MatchMetadata {
+  serverId: number;
+  code: string;
+  map: string;
+  mode: string;
+}
+
+/** Oda adları: açık sunucular ve kodla girilen özel odalar. */
+export const ROOM_PUBLIC = "match";
+export const ROOM_PRIVATE = "private";
 
 export interface JoinOptions {
   name?: string;
@@ -49,7 +59,7 @@ export function cleanName(raw: unknown): string {
 }
 
 export class MatchRoom extends Room<{ state: MatchState; input: PlayerInput }> {
-  maxClients = 12;
+  maxClients = MAX_PLAYERS;
   state = new MatchState();
 
   /** Oyuncu girdileri: her alan yasal aralığa sıkıştırılır (hileli istemciye karşı). */
@@ -72,26 +82,49 @@ export class MatchRoom extends Room<{ state: MatchState; input: PlayerInput }> {
   private playerHit: PlayerHit = { t: 0, part: HitPart.None };
   private colorCounter = 0;
 
-  onCreate(options: MatchOptions = {}) {
-    const map = getMap(options.map ?? "depo");
+  async onCreate(options: MatchOptions = {}) {
+    const isPrivate = this.roomName === ROOM_PRIVATE;
+    let serverId = 0, code = "", mapId = "depo", mode = "ffa", serverName = "";
+
+    if (isPrivate) {
+      // Özel oda: benzersiz kod üret, oda listelerde ve hızlı oyunda görünmesin
+      const taken = new Set((await matchMaker.query({ name: ROOM_PRIVATE })).map((r) => (r.metadata as MatchMetadata | undefined)?.code));
+      do { code = randomCode(); } while (taken.has(code));
+      await this.setPrivate(true);
+      serverName = code;
+    } else {
+      // Açık sunucu: bilgiler istemciden değil, sabit listeden alınır
+      const def = serverById(Number(options.serverId));
+      if (!def) throw new Error("Geçersiz sunucu numarası");
+      // Aynı numarada çalışan oda varsa (dolu olduğu için yenisi açılmak isteniyor) reddet
+      const running = await matchMaker.query({ name: ROOM_PUBLIC });
+      if (running.some((r) => r.roomId !== this.roomId && (r.metadata as MatchMetadata | undefined)?.serverId === def.id)) {
+        throw new Error("Sunucu dolu");
+      }
+      serverId = def.id;
+      mapId = def.map;
+      mode = def.mode;
+      serverName = def.name.tr;
+    }
+
+    const map = getMap(mapId);
     this.world = new CollisionWorld(map);
     this.patchRate = PATCH_INTERVAL_MS;
 
     this.state.mapId = map.id;
-    this.state.mode = options.mode ?? "ffa";
-    this.state.serverName = options.serverName ?? map.name.tr;
+    this.state.mode = mode;
+    this.state.serverName = serverName;
+    this.state.serverId = serverId;
+    this.state.code = code;
     this.state.killLimit = 30;
 
     this.rewind.attachAll(this.state.players, { fields: [...REWIND_FIELDS] });
     this.setFixedTimestep((ctx) => this.step(ctx), TICK_RATE);
     this.startMatch();
 
-    void this.setMetadata({
-      serverId: options.serverId ?? 0,
-      serverName: this.state.serverName,
-      map: map.id,
-      mode: this.state.mode,
-    });
+    const meta: MatchMetadata = { serverId, code, map: map.id, mode };
+    await this.setMetadata(meta as never);
+    console.log(`[${this.roomId}] oda açıldı: ${isPrivate ? `özel ${code}` : `sunucu ${serverId}`}`);
   }
 
   onJoin(client: Client, options: JoinOptions = {}) {
@@ -108,6 +141,10 @@ export class MatchRoom extends Room<{ state: MatchState; input: PlayerInput }> {
   onDrop(client: Client, _code: CloseCode) {
     // Bağlantısı kopan oyuncuya 20 sn geri dönme şansı: yeri ve skoru korunur.
     this.allowReconnection(client, 20).catch(() => {});
+  }
+
+  onDispose() {
+    console.log(`[${this.roomId}] oda kapandı (boş)`);
   }
 
   onLeave(client: Client, _code: CloseCode) {
