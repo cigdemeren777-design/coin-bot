@@ -6866,7 +6866,8 @@ const FX = (() => {
     const live = f.live && player && state !== 'menu';
     U.hurt.value = live ? Math.min(0.55, hurtTime * 1.8) + (player.hp < 25 ? (0.12 + 0.08 * Math.sin(t * 6)) : 0) : 0;
     U.low.value = live && player.hp < 25 ? 1 - player.hp / 25 : 0; U.water.value = live && under ? 1 : 0;
-    U.speed.value = live && player.sprinting && !player.flying ? Math.min(1, Math.hypot(player.mvx || 0, player.mvz || 0) / 7) : live && player.flying ? Math.min(1, Math.hypot(player.mvx || 0, player.mvz || 0) / 14) : 0;
+    U.speed.value = 0; // koşma bulanıklığı kapalı: ekranda yuvarlak çizgi gibi görünüyordu
+    if (false) U.speed.value = live && player.sprinting && !player.flying ? Math.min(1, Math.hypot(player.mvx || 0, player.mvz || 0) / 7) : live && player.flying ? Math.min(1, Math.hypot(player.mvx || 0, player.mvz || 0) / 14) : 0;
     if (f.aa) { pass(fin, T.l); aa.uniforms.tSrc.value = T.l.texture; aa.uniforms.px.value.set(1 / W, 1 / H); pass(aa, null); } else pass(fin, null);
     renderer.setRenderTarget(null);
     return true;
