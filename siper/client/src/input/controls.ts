@@ -116,7 +116,9 @@ export class Controls {
     this.canvas.addEventListener("touchstart", lookStart, { passive: false });
 
     const move = (e: TouchEvent) => {
-      e.preventDefault();
+      // Menü/ayar ekranlarında parmakla kaydırma serbest kalsın (yalnız oyun alanında engelle)
+      const onScreen = (e.target as Element | null)?.closest?.(".screen");
+      if (!onScreen) e.preventDefault();
       const sens = settings.sens * TOUCH_RAD_PER_PX * this.lookScale;
       for (const t of Array.from(e.changedTouches)) {
         if (t.identifier === this.stick.id) {

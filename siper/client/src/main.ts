@@ -451,6 +451,9 @@ for (const [el, key] of [[vibrate, "vibrate"], [blood, "blood"], [adsHold, "adsH
 
 $("settings-btn").addEventListener("click", openSettings);
 $("settings-close").addEventListener("click", closeSettings);
+$("settings-x").addEventListener("click", closeSettings);
+// Kartın dışındaki karanlık alana dokununca da kapansın
+settingsEl.addEventListener("click", (e) => { if (e.target === settingsEl) closeSettings(); });
 $("leave-btn").addEventListener("click", () => {
   void game?.leave();
   exitToMenu();
