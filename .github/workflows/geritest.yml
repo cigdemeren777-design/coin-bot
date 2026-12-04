@@ -1,15 +1,20 @@
 name: Geri Test (botları geçmiş veriyle sına)
 on:
   workflow_dispatch:
+  pull_request:
+    branches: [main]
   schedule:
     - cron: "23 3 * * 0"   # her pazar 03:23 UTC
 permissions:
-  contents: write
+  contents: read
 concurrency:
-  group: coin-geri-test   # saatlik analizi bekletmez (veri dalına yalnızca geritest.json ekler)
+  group: ${{ github.ref == 'refs/heads/main' && 'coin-geri-test' || github.run_id }}
   cancel-in-progress: false
 jobs:
   geritest:
+    if: github.ref == 'refs/heads/main'
+    permissions:
+      contents: write
     runs-on: ubuntu-latest
     timeout-minutes: 120
     steps:
@@ -49,3 +54,34 @@ jobs:
             cd .. && sleep 10
           done
           exit 1
+  regression:
+    if: github.event_name == 'pull_request'
+    permissions:
+      contents: read
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m unittest discover -b -s tests
+  validation-data:
+    if: github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/main'
+    permissions:
+      contents: read
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: git fetch --depth=1 origin 790146169dc15b52e67e79fad942cd722b565d32
+      - run: python scripts/binance_sample.py ${{ runner.temp }}/binance-spot.json.gz
+      - run: python scripts/compare_pr53.py ${{ runner.temp }}/binance-spot.json.gz ${{ runner.temp }}/pr53-results.json --annotations
+      - uses: actions/upload-artifact@v4
+        with:
+          name: binance-spot
+          path: |
+            ${{ runner.temp }}/binance-spot.json.gz
+            ${{ runner.temp }}/pr53-results.json

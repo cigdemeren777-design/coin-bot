@@ -21,6 +21,7 @@ Sonuç: 72 saat içinde önce hedefe değerse ✓, önce stopa değerse ✗, iki
 """
 from .ortak import atr_seri, VeriYok
 from .sohbet import kategori
+from . import icra, karne
 
 EN_AZ_ORAN = 0.85
 EN_AZ_PUAN = 12
@@ -133,9 +134,11 @@ def degerlendir(v, gecerli, karar, adlar, kural=None, piyasa=None):
     hedef, stop = fiyat + hedef_atr * atr, fiyat - stop_atr * atr
     return {
         "sembol": v.sembol,
-        "giris": yuvarla(fiyat),
-        "hedef": yuvarla(hedef),
-        "stop": yuvarla(stop),
+        "giris": fiyat,
+        "hedef": hedef,
+        "stop": stop,
+        "hedef_atr": hedef_atr, "stop_atr": stop_atr,
+        **karne.kimlik(kural),
         "hedef_yuzde": round((hedef - fiyat) / fiyat * 100, 2),
         "stop_yuzde": round((stop - fiyat) / fiyat * 100, 2),
         "yukari": y, "asagi": a, "oran": round(y / (y + a) * 100) if y + a else 0,
@@ -152,10 +155,13 @@ def degerlendir(v, gecerli, karar, adlar, kural=None, piyasa=None):
 
 def kaydet(kayitlar, sinyal, simdi, tarih):
     """Coin için açık kayıt yoksa yeni Kesin AL kaydı açar. Dönüş: yeni kayıt açıldı mı."""
-    if any(k["sembol"] == sinyal["sembol"] and k["sonuc"] is None for k in kayitlar):
+    if any(k["sembol"] == sinyal["sembol"] and (k["sonuc"] is None or k["zaman"] == simdi) for k in kayitlar):
         return False
     kayitlar.append({"sembol": sinyal["sembol"], "giris": sinyal["giris"], "hedef": sinyal["hedef"],
-                     "stop": sinyal["stop"], "zaman": simdi, "tarih": tarih, "sonuc": None})
+                     "stop": sinyal["stop"], "zaman": simdi, "tarih": tarih, "sonuc": None,
+                     **{a: sinyal[a] for a in ("model_surumu", "kural_id", "hedef_atr", "stop_atr",
+                                               "tutar", "maliyet") if a in sinyal},
+                     **({"kart": sinyal} if "destekleyen" in sinyal else {})})
     del kayitlar[:-5000]
     return True
 
@@ -166,34 +172,41 @@ def takip(kayitlar, genel, simdi):
     for k in kayitlar:
         if k["sonuc"] is not None:
             continue
+        bas = int(k["zaman"] * 1000)
+        son = bas + VADE_SN * 1000
         try:
             mumlar = genel.veri(k["sembol"]).mumlar("1h")
         except VeriYok:
-            continue
-        for m in mumlar:
-            if m.t < k["zaman"] * 1000:
-                continue
-            if m.l <= k["stop"]:  # aynı mumda ikisi de olduysa temkinli davran: stop say
-                k.update(sonuc="STOP", cikis=k["stop"])
-                break
-            if m.h >= k["hedef"]:
-                k.update(sonuc="HEDEF", cikis=k["hedef"])
-                break
-        if k["sonuc"] is None and simdi - k["zaman"] >= VADE_SN:
-            k.update(sonuc="SURE", cikis=mumlar[-1].c)
+            mumlar = ()
+        # While running, an intermediate close without a touch is not a timeout.
+        simdi_ms = int(simdi * 1000)
+        sonuc = icra.cikis((m for m in mumlar if m.t + icra.SAAT <= simdi_ms),
+                          bas, son, k["hedef"], k["stop"])
+        if sonuc:
+            ad, fiyat, bitis = sonuc
+            k.update(sonuc=ad, cikis=fiyat, bitis=bitis / 1000)
+            k["getiri"] = round((fiyat / k["giris"] - 1) * 100, 4)
+            if k.get("maliyet"):
+                k["net_getiri"] = icra.Kosullar(**k["maliyet"]).net(k["giris"], fiyat)
+        elif simdi_ms >= son:
+            k.update(sonuc="VERI_YOK", bitis=son / 1000, cikis=None, getiri=None)
         if k["sonuc"]:
-            k["getiri"] = round((k["cikis"] - k["giris"]) / k["giris"] * 100, 2)
-            k["bitis"] = simdi
+            k.pop("kart", None)
             biten.append(k)
     return biten
 
 
-def istatistik(kayitlar):
-    biten = [k for k in kayitlar if k["sonuc"]]
+def istatistik(kayitlar, model=None):
+    if model is not None:
+        kayitlar = [k for k in kayitlar if karne.grup(k) == karne.grup(model)]
+    biten = [k for k in kayitlar if k["sonuc"] in {"STOP", "HEDEF", "SURE"}]
     hedef = sum(1 for k in biten if k["sonuc"] == "HEDEF")
     stop = sum(1 for k in biten if k["sonuc"] == "STOP")
+    net = [k["net_getiri"] for k in biten if "net_getiri" in k]
     return {
+        "ort_net_getiri": round(sum(net) / len(net), 4) if net else None,
         "adet": len(biten), "hedef": hedef, "stop": stop,
+        "veri_yok": sum(k["sonuc"] == "VERI_YOK" for k in kayitlar),
         "sure": sum(1 for k in biten if k["sonuc"] == "SURE"),
         "isabet": round(hedef / (hedef + stop) * 100, 1) if hedef + stop else None,
         "ort_getiri": round(sum(k["getiri"] for k in biten) / len(biten), 2) if biten else None,

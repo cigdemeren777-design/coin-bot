@@ -114,6 +114,43 @@ def katkilar(gecerli, kural=None, piyasa=None):
     return round(taban, 2), out
 
 
+MODEL_SURUMU = "pr53-v2"
+
+
+def kimlik(kural):
+    import hashlib
+    import json
+    kural = kural or {}
+    model = kural.get("model_surumu", "legacy")
+    icerik = {k: v for k, v in kural.items() if k != "kural_id"}
+    ozet = hashlib.sha256(json.dumps(icerik, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+    return {"model_surumu": model, "kural_id": ozet}
+
+
+def grup(k):
+    return (k.get("model_surumu", "legacy"), k.get("kural_id", "legacy"),
+            k.get("hedef_atr"), k.get("stop_atr"))
+
+
+def grupla(kayitlar, hesapla):
+    gruplar = {}
+    for k in kayitlar:
+        gruplar.setdefault(grup(k), []).append(k)
+    anahtarlar = ("model_surumu", "kural_id", "hedef_atr", "stop_atr")
+    sonuc = []
+    for anahtar, liste in sorted(gruplar.items(), key=lambda a: a[1][-1]["zaman"], reverse=True):
+        ozet = hesapla(liste)
+        ozet.pop("son", None)
+        ozet.pop("semboller", None)
+        sonuc.append({**dict(zip(anahtarlar, anahtar)), **ozet})
+    return sonuc
+
+
+def tekrar(son, karar, simdi, kimlik, vade=VADE_SN):
+    return (son is not None and son["karar"] == karar and simdi - son["zaman"] < vade
+            and grup(son) == grup(kimlik))
+
+
 def _dogru_mu(k, degisim):
     if k == "AL":
         return degisim > 0
@@ -122,36 +159,49 @@ def _dogru_mu(k, degisim):
     return abs(degisim) <= BEKLE_BANDI
 
 
-def degerlendir(kayitlar, fiyatlar, simdi):
+def degerlendir(kayitlar, fiyatlar, simdi, genel=None):
     """Vadesi dolan kayıtları güncel fiyatla değerlendirir. fiyatlar: {sembol: fiyat}."""
     for k in kayitlar:
         if k.get("sonuc") is not None or simdi - k["zaman"] < VADE_SN:
             continue
-        f = fiyatlar.get(k["sembol"])
+        if genel is None or k.get("model_surumu") != MODEL_SURUMU:
+            f = fiyatlar.get(k["sembol"])
+        else:
+            from .ortak import VeriYok
+            hedef = int((k["zaman"] + VADE_SN - 3600) * 1000)
+            try:
+                f = next((m.c for m in genel.veri(k["sembol"]).mumlar("1h") if m.t == hedef), None)
+            except VeriYok:
+                f = None
         if not f:
             continue
         d = (f - k["fiyat"]) / k["fiyat"] * 100
         k["sonuc"] = _dogru_mu(k["karar"], d)
         k["degisim"] = round(d, 2)
         k["bitis_fiyat"] = f
+        if k.get("model_surumu") == MODEL_SURUMU and k["karar"] == "AL":
+            from .icra import Kosullar
+            k["net_getiri"] = Kosullar(**k.get("maliyet", {})).net(k["fiyat"], f)
 
 
-def kaydet(kayitlar, sembol, k, fiyat, simdi, zaman_yazi, kural_adi="esit"):
+def kaydet(kayitlar, sembol, k, fiyat, simdi, zaman_yazi, kural_adi="esit", model=None):
     """Karar değiştiyse ya da son kayıttan 24 saat geçtiyse yeni sinyal kaydeder. Dönüş: önceki karar.
     kural_adi: kararı veren kural (esit/agirlikli/rejimli) — karne her kuralı ayrı ölçebilsin diye saklanır."""
     son = next((x for x in reversed(kayitlar) if x["sembol"] == sembol), None)
-    if son and son["karar"] == k and simdi - son["zaman"] < VADE_SN and son.get("kural", "esit") == kural_adi:
+    if tekrar(son, k, simdi, model or {}) and son.get("kural", "esit") == kural_adi:
         return son["karar"]
     kayitlar.append({"sembol": sembol, "karar": k, "fiyat": fiyat, "zaman": simdi, "tarih": zaman_yazi,
-                     "sonuc": None, "kural": kural_adi})
+                     "sonuc": None, "kural": kural_adi, **(model or {})})
     del kayitlar[:-KAYIT_SAKLA]
     return son["karar"] if son else None
 
 
-def istatistik(kayitlar, kural_adi=None):
+def istatistik(kayitlar, kural_adi=None, model=None):
     """kural_adi verilirse yalnızca o kuralın kararları sayılır (kural değişince eski kararlar karışmasın)."""
     if kural_adi:
         kayitlar = [k for k in kayitlar if k.get("kural", "esit") == kural_adi]
+    if model is not None:
+        kayitlar = [k for k in kayitlar if grup(k) == grup(model)]
     biten = [k for k in kayitlar if k.get("sonuc") is not None]
 
     def ozet(liste):
@@ -165,6 +215,8 @@ def istatistik(kayitlar, kural_adi=None):
         if kr != "BEKLE" and liste:  # sinyal yönünde ortalama getiri
             yonlu = [k["degisim"] if kr == "AL" else -k["degisim"] for k in liste]
             o["ort_getiri"] = round(sum(yonlu) / len(yonlu), 2)
+            net = [x["net_getiri"] for x in liste if "net_getiri" in x]
+            o["ort_net_getiri"] = round(sum(net) / len(net), 4) if net else None
         out["kararlar"][kr] = o
     for s in sorted({k["sembol"] for k in biten}):
         out["semboller"][s] = ozet([k for k in biten if k["sembol"] == s and k["karar"] != "BEKLE"])
