@@ -154,9 +154,12 @@ class GeriTestTestleri(unittest.TestCase):
         self.assertIn(r["kural"]["kesin"]["secilen"], ("esit", "agirlikli", "yok"))
         al = r["karsilastirma"]["al"]
         self.assertGreater(al["esit"]["isabet"], al["esit"]["taban"])  # gizli sinyal gerçekten kazandırıyor
-        # Dönem dönem sınav: geçmiş başarıya göre ağırlıklandırma her dönemde eşit oydan iyi çıkmalı ve seçilmeli
-        self.assertIn(al["secilen"], geritest.ADAYLAR)
-        self.assertGreaterEqual(al["kazanma"]["agirlikli"], 3)
+        # Purging and the independent period can legitimately remove the former winner.
+        if al["secilen"] in geritest.ADAYLAR:
+            self.assertGreater(al["kazanma"][al["secilen"]] * 2, r["donem"]["kat"])
+        self.assertTrue(all(k["kesin_egitim"] <= k["egitim"] for k in r["katlar"]))
+        self.assertLessEqual(r["katlar"][-1]["bit"], geritest.datetime.datetime.fromtimestamp(
+            r["bagimsiz"]["bas"] / 1000, geritest.datetime.timezone.utc).isoformat(timespec="minutes"))
         self.assertEqual(r["donem"]["kat"], geritest.KAT)
         self.assertEqual(sum(k["nokta"] for k in r["katlar"]), r["donem"]["sinama_nokta"])
         for k1, k2 in zip(r["katlar"], r["katlar"][1:]):

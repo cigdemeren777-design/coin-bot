@@ -240,6 +240,18 @@ function geritestSekme(){
   const say=h=>tb.filter(([_,b])=>b.hukum===h).length;
   const tut=b=>b.tutarlilik&&b.tutarlilik[1]>=3?` · <span class="${b.tutarlilik[0]*4>=b.tutarlilik[1]*3?"g":b.tutarlilik[0]*2<=b.tutarlilik[1]?"r":"muted"}">${b.tutarlilik[1]} dönemin ${b.tutarlilik[0]}'${EK(b.tutarlilik[0])} aynı yönde</span>`:"";
   const dilim=s=>s.donem?`<div class="msg muted">Dönemlere göre tabandan fark: ${s.donem.map(v=>v==null?"–":`<span class="${v>0?"g":"r"}">${v>0?"+":""}${v}</span>`).join(" · ")} (yüzde puan)</div>`:"";
+  const oos=GT.bagimsiz;
+  if(oos){
+    const metric=(v)=>v==null?"–":Number(v).toLocaleString("tr-TR",{maximumFractionDigits:2});
+    const adaylar=Object.entries(oos.adaylar||{}).map(([ad,m])=>["Kesin AL · "+(KURALAD[ad]||ad),m]);
+    const satir=([ad,m])=>`<tr><td>${esc(ad)}</td><td>${metric(m.sermaye)}</td><td>${metric(m.son_sermaye)}</td>
+      <td>${metric(m.islem)}</td><td>${metric(m.azami_acik)}</td><td>${yz(m.net_getiri)}</td>
+      <td>${metric(m.profit_factor)}</td><td>${metric(m.sharpe)}</td><td>${metric(m.sortino)}</td><td>${metric(m.max_drawdown)}</td></tr>`;
+    h+=`<div class="card"><h2>Bağımsız dönem · Sanal portföy</h2><p class="msg">Kesin AL: ${oos.kesin_kabul?"doğrulama eşiğini geçti":"kapalı"}. Net sonuçlar işlem maliyetlerini içerir.</p>
+      <div class="kay"><table class="tbl"><tr><th>Kural</th><th>Sermaye</th><th>Son bakiye</th><th>İşlem</th>
+      <th>En çok açık</th><th>Net getiri</th><th>Profit factor</th><th>Sharpe</th><th>Sortino</th><th>Azami düşüş (%)</th></tr>
+      ${[["AL",oos.al],...adaylar].map(satir).join("")}</table></div></div>`;
+  }
   h+=`<div class="card"><h2>Botların geçmiş karnesi</h2><div class="sum"><div><b class="g">${say("ise_yariyor")}</b><span class="muted">işe yaradı</span></div><div><b class="r">${say("ters")}</b><span class="muted">ters çalıştı</span></div><div><b>${say("etkisiz")+say("karisik")}</b><span class="muted">etkisiz / karışık</span></div><div><b>${say("az_veri")}</b><span class="muted">az veri</span></div></div>
   <p class="msg">"Ters çalıştı": bot örneğin "düşüş" dediğinde fiyat çoğunlukla yükselmiş. Ağırlıklı kural bu botları ters yönde sayar. Dönem 4 parçaya bölünüp sinyalin her parçada aynı yönde çalışıp çalışmadığına da bakıldı: gerçekten işe yarayan bir sinyal dönemlerin çoğunda aynı yönde olmalı.</p>
   ${tb.map(([no,b])=>{const kd=Object.entries(b.kodlar).sort((x,y)=>(!!y[1].agirlik-!!x[1].agirlik)||Math.abs(y[1].z)-Math.abs(x[1].z));

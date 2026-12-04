@@ -216,8 +216,6 @@ def calistir(semboller=None, genel=None, simdi=None, izlenen=("BTCUSDT", "ETHUSD
         ham[etiket][KONSENSUS] = (durum, mesaj, yon)
         if nesne:
             nesneler[etiket][KONSENSUS] = nesne
-        sohbetler[etiket] = sohbet.sohbet(nesneler[etiket], piyasa, adlar, arizali,
-                                          denetci_notu.get(etiket, ()), etiket, kural)
         saat_v = karar_verisi.veri(sembol)
         try:
             son_mum = saat_v.mumlar("1h")[-1]
@@ -230,6 +228,8 @@ def calistir(semboller=None, genel=None, simdi=None, izlenen=("BTCUSDT", "ETHUSD
         k = karne.karar(gecerli, kural)
         if not karar_fiyat:
             k = ("BEKLE", 0, 0, None)
+        sohbetler[etiket] = sohbet.sohbet(nesneler[etiket], piyasa, adlar, arizali,
+                                          denetci_notu.get(etiket, ()), etiket, kural, (gecerli, k))
         kararlar[etiket] = {"karar": k[0], "yukari": k[1], "asagi": k[2], "skor": k[3]}
         if karar_fiyat:
             eski_k = karne.kaydet(kayitlar, etiket, k[0], karar_fiyat, karar_sn, simdi, al_kurali, model)

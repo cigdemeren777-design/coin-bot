@@ -1,34 +1,10 @@
 #!/usr/bin/env python3
-"""Geri test: botları geçmişteki gerçek fiyat verisiyle sınar ve hangilerinin gerçekten işe yaradığını ölçer.
+"""Hourly, observation-only Binance replay.
 
-Nasıl çalışır?
-  1. En hacimli coinlerin son ~16 aylık saatlik ve ~3 yıllık günlük mumları Binance'ten çekilir (yükselen ve düşen
-     piyasaların ikisi de içinde olsun diye uzun bir dönem).
-  2. Geçmişte her 4 saatte bir "o an şimdiymiş gibi" tüm botlar çalıştırılır. Botlar yalnızca o ana kadarki
-     veriyi görür (geleceği göremez).
-  3. Her bot görüşünden (yükseliş/düşüş, uyarı/görüş) sonra fiyatın 24 saatte gerçekten yükselip yükselmediği
-     ölçülür. Genel yükselme oranından (taban) anlamlı şekilde farklıysa bot işe yarıyor demektir.
-     Anlamlılık testi aynı günlerin coinlerini tek bir gözlem gibi sayar (piyasa hep birlikte hareket eder).
-     Ayrıca dönem 4 parçaya bölünüp sinyalin her parçada aynı yönde çalışıp çalışmadığına bakılır (tutarlılık).
-  4. Karar kuralları dönem dönem sınanır (walk-forward): ilk %40 yalnızca öğrenmedir; kalan süre 4 parçaya bölünür
-     ve her parça, yalnızca ondan önceki veriyle öğrenilmiş kurallarla sınanır. Adaylar:
-       eşit      — her bot aynı (uyarı 2, görüş 1 puan)
-       ağırlıklı — geçmişte işe yarayan botların ağırlıkları
-       rejimli   — BTC boğa / ayı rejimi için ayrı öğrenilmiş ağırlıklar (bir taktik bir rejimde işe yarayıp
-                   ötekinde yaramayabilir)
-     Bir aday ancak tüm sınama dönemlerinin birleşik sonucunda eşit kuraldan iyiyse (daha isabetli ve getirisi
-     standart hata payından fazla düşük değil) VE dönemlerin çoğunda daha isabetliyse canlı kararda kullanılır.
-     Kesin AL için ölçü getiridir: birleşik sonuçta kârlı ve eşit kriterlerden iyi olmalı, dönemlerin çoğunda da kârlı
-     olmalı. Seçilen Kesin AL kuralı bile kârlı değilse ("yok") canlıda Kesin AL verilmez. Bir coinde açık Kesin AL
-     varken (72 saat) yeni sinyal sayılmaz, canlıdaki gibi.
-  5. Sonuç veri/geritest.json'a yazılır; calistir.py ve panel bunu okur.
-
-Emir defteri (51-60), 15 dakikalık mum (9) ve CoinGecko (63-64) botlarının geçmiş verisi olmadığından test
-edilemez; ağırlıklı kuralda etkileri sıfırdır. Bunları canlı bot karnesi (botlar/bot_karne.py) ölçer.
-
-Ayarlar: GERITEST_COIN (varsayılan 60), GERITEST_SAAT (saatlik mum sayısı, varsayılan 12000 ≈ 16 ay),
-GERITEST_ADIM (kaç saatte bir ölçüm, varsayılan 1: her saat; böylece sonuç ölçümlerin hangi saatlere denk
-geldiğine bağlı kalmaz — 4 saatte bir ölçümle saat 1 kayınca seçilen kural değişebiliyordu).
+The earliest 80% is for expanding walk-forward model selection. The remaining
+20% is frozen before fitting, and can reject the chosen Kesin AL candidate.
+24h AL labels and 72h Kesin AL exit labels are purged independently.
+See PR53_DOGRULAMA.md for data, costs, and live/replay differences.
 """
 import bisect
 import datetime

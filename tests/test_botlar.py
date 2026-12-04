@@ -10,7 +10,7 @@ import unittest
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 
 import calistir  # noqa: E402
-from botlar import tum_botlar  # noqa: E402
+from botlar import tum_botlar, karne  # noqa: E402
 from botlar.ortak import Genel, Veri, Mum, VeriYok  # noqa: E402
 
 ADIM = {"15m": 900_000, "1h": 3_600_000, "1d": 86_400_000}
@@ -62,13 +62,20 @@ class SahteVeri(Veri):
 
 
 class SahteGenel(Genel):
-    def __init__(self, tohum, sok=0.0, kuresel_yok=False):
+    def __init__(self, tohum, sok=0.0, kuresel_yok=False, zaman=None):
         super().__init__()
         self.rnd, self.sok, self.kuresel_yok = random.Random(tohum), sok, kuresel_yok
+        self.zaman = zaman
 
     def veri(self, sembol):
         if sembol not in self._veriler:
-            self._veriler[sembol] = SahteVeri(sembol, self, self.rnd, self.sok)
+            v = self._veriler[sembol] = SahteVeri(sembol, self, self.rnd, self.sok)
+            if self.zaman is not None:
+                for a, mumlar in v._m.items():
+                    adim = ADIM[a]
+                    kayma = self.zaman // adim * adim - (mumlar[-1].t + adim)
+                    for mum in mumlar:
+                        mum.t += kayma
         return self._veriler[sembol]
 
     def korku(self):
@@ -239,14 +246,14 @@ class BotTestleri(unittest.TestCase):
         self.assertEqual(karne.istatistik(k, "esit")["toplam"]["adet"], 2)
 
     def test_karne_calistirmada_birikir(self):
-        calistir.calistir(["BTCUSDT", "ETHUSDT"], SahteGenel(4, .06), simdi="2026-01-01T00:00:00+00:00")
+        calistir.calistir(["BTCUSDT", "ETHUSDT"], SahteGenel(4, .06, zaman=1767225600000), simdi="2026-01-01T00:00:00+00:00")
         o, _, sohbetler = self.hepsi()
         self.assertEqual({x["s"] for x in o["coinler"]}, {"BTCUSDT", "ETHUSDT"})
         self.assertTrue(all(x["k"] in ("AL", "SAT", "BEKLE") for x in o["coinler"]))
         self.assertIn("KARAR:", sohbetler["BTCUSDT"][-1]["metin"])
         self.assertEqual(o["karne"]["bekleyen"], 2)
         self.assertEqual(o["bot_karne"]["bekleyen"], 1)  # botların görüşleri canlı karne için kaydedildi
-        calistir.calistir(["BTCUSDT", "ETHUSDT"], SahteGenel(5), simdi="2026-01-02T01:00:00+00:00")
+        calistir.calistir(["BTCUSDT", "ETHUSDT"], SahteGenel(5, zaman=1767315600000), simdi="2026-01-02T01:00:00+00:00")
         c = self.ozet()
         biten = [k for k in c["karne"]["son"] if k["sonuc"] is not None]
         self.assertEqual(len(biten), 2)
@@ -302,11 +309,12 @@ class BotTestleri(unittest.TestCase):
         calistir.VERI.mkdir(parents=True)
         (calistir.VERI / "geritest.json").write_text(json.dumps({
             "guncelleme": "2026-01-01T00:00:00+00:00", "taban": 50.0, "botlar": {},
-            "kural": {"agirlik": {"3": {"U": 4.0}},
+            "bagimsiz": {"kesin_kabul": True},
+            "kural": {"model_surumu": karne.MODEL_SURUMU, "agirlik": {"3": {"U": 4.0}},
                       "rejim": {"agirlik": {"yukari": {"5": {"u": 3.0, "d": 1.0}}, "asagi": {"5": {"u": -9.0, "d": -9.0}}},
                                 "taban": {"yukari": 2.0, "asagi": -3.0}},
                       "al": {"secilen": "rejimli", "esik": 4.5}, "kesin": {"secilen": "esit"}}}))
-        calistir.calistir(["BTCUSDT", "ETHUSDT"], SahteGenel(4), simdi="2026-01-01T00:00:00+00:00")
+        calistir.calistir(["BTCUSDT", "ETHUSDT"], SahteGenel(4, zaman=1767225600000), simdi="2026-01-01T00:00:00+00:00")
         o = self.ozet()
         self.assertEqual(o["kural"]["al"], "rejimli")
         self.assertIn(o["kural"]["btc_rejim"], ("yukari", "asagi", None))
@@ -341,7 +349,8 @@ class BotTestleri(unittest.TestCase):
             "botlar": {"21": {"test": True, "hukum": "ters", "kodlar": {"D": {"n": 900, "isabet": 58.0, "fark": 8.0,
                                                                              "z": 4.1, "getiri": 0.5, "agirlik": 6.1}}},
                        "52": {"test": False}},
-            "kural": {"agirlik": {"3": {"U": 4.0}, "21": {"D": 6.1}, "71": {"U": 3.0, "D": -3.0}},
+            "bagimsiz": {"kesin_kabul": True},
+            "kural": {"model_surumu": karne.MODEL_SURUMU, "agirlik": {"3": {"U": 4.0}, "21": {"D": 6.1}, "71": {"U": 3.0, "D": -3.0}},
                       "al": {"secilen": "agirlikli", "esik": 3.5}, "kesin": {"secilen": "agirlikli", "esik": 6.0}}}))
         calistir.calistir(None, G(3, .06), izlenen=("BTCUSDT",))
         o = self.ozet()

@@ -55,7 +55,7 @@ SORULAR = [
 ]
 
 
-def sohbet(sonuclar, piyasa, adlar, susturulan, denetci_notlari=(), sembol="", kural=None):
+def sohbet(sonuclar, piyasa, adlar, susturulan, denetci_notlari=(), sembol="", kural=None, karar_girdisi=None):
     """
     sonuclar: {no: Sonuc} bu sembol için; piyasa: {no: Sonuc} genel botlar
     susturulan: denetçinin güvenilmez bulduğu bot numaraları; kural: geri testin seçtiği karar kuralı
@@ -109,15 +109,19 @@ def sohbet(sonuclar, piyasa, adlar, susturulan, denetci_notlari=(), sembol="", k
             mesajlar.append(_msg(n, "soru", soru, cevaplayan))
             mesajlar.append(_msg(cevaplayan, "cevap", f"{c.mesaj}. {yorum(c)}", n))
 
-    mesajlar.append(_msg(70, "ozet", ozet(gecerli, piyasa, susturulan, mesajlar, kural)))
+    if karar_girdisi is None:
+        mesajlar.append(_msg(70, "ozet", ozet(gecerli, piyasa, susturulan, mesajlar, kural)))
+    else:
+        gorusler, ortak_karar = karar_girdisi
+        mesajlar.append(_msg(70, "ozet", ozet(gorusler, {}, (), mesajlar, kural, ortak_karar)))
     return mesajlar
 
 
-def ozet(gecerli, piyasa, susturulan, mesajlar, kural=None):
+def ozet(gecerli, piyasa, susturulan, mesajlar, kural=None, ortak_karar=None):
     """Konsensüs botunun tartışma özeti. Uyarılar 2, sadece görüşler 1 puan sayılır."""
     from .karne import karar, agirlikli_mi, rejim
     piyasa_gecerli = {n: s for n, s in piyasa.items() if n not in susturulan}
-    k, y, a, sk = karar(gecerli, kural, piyasa_gecerli)
+    k, y, a, sk = ortak_karar or karar(gecerli, kural, piyasa_gecerli)
     agirlikli = sk is not None and agirlikli_mi(kural)
     rejimli = agirlikli and kural["al"]["secilen"] == "rejimli"
     puan = {"yukari": y, "asagi": a}
