@@ -38,6 +38,13 @@ def _gun(t):
     return datetime.datetime.fromtimestamp(t, datetime.timezone.utc).strftime("%Y-%m-%d")
 
 
+def volatilite(mumlar, giris):
+    """24h high-low as % of entry; realized volatility of hourly log returns (%)."""
+    kapanislar = [giris, *(m.c for m in mumlar)]
+    rv = math.sqrt(sum(math.log(b / a) ** 2 for a, b in zip(kapanislar, kapanislar[1:])))
+    return (max(m.h for m in mumlar) - min(m.l for m in mumlar)) / giris * 100, rv * 100
+
+
 def _hareket(r, atr):
     """24 saatlik mutlak hareket, coinin günlük ATR'sine göre (geri testteki ölçüyle aynı)."""
     return min(abs(r) / max(atr * 100, 0.1), 10.0)

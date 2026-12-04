@@ -114,6 +114,29 @@ def katkilar(gecerli, kural=None, piyasa=None):
     return round(taban, 2), out
 
 
+MODEL_SURUMU = "pr53-v2"
+
+
+def kimlik(kural):
+    import hashlib
+    import json
+    kural = kural or {}
+    model = kural.get("model_surumu", "legacy")
+    icerik = {k: v for k, v in kural.items() if k != "kural_id"}
+    ozet = hashlib.sha256(json.dumps(icerik, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+    return {"model_surumu": model, "kural_id": ozet}
+
+
+def grup(k):
+    return (k.get("model_surumu", "legacy"), k.get("kural_id", "legacy"),
+            k.get("hedef_atr"), k.get("stop_atr"))
+
+
+def tekrar(son, karar, simdi, kimlik, vade=VADE_SN):
+    return (son is not None and son["karar"] == karar and simdi - son["zaman"] < vade
+            and grup(son) == grup(kimlik))
+
+
 def _dogru_mu(k, degisim):
     if k == "AL":
         return degisim > 0
@@ -136,22 +159,24 @@ def degerlendir(kayitlar, fiyatlar, simdi):
         k["bitis_fiyat"] = f
 
 
-def kaydet(kayitlar, sembol, k, fiyat, simdi, zaman_yazi, kural_adi="esit"):
+def kaydet(kayitlar, sembol, k, fiyat, simdi, zaman_yazi, kural_adi="esit", model=None):
     """Karar değiştiyse ya da son kayıttan 24 saat geçtiyse yeni sinyal kaydeder. Dönüş: önceki karar.
     kural_adi: kararı veren kural (esit/agirlikli/rejimli) — karne her kuralı ayrı ölçebilsin diye saklanır."""
     son = next((x for x in reversed(kayitlar) if x["sembol"] == sembol), None)
-    if son and son["karar"] == k and simdi - son["zaman"] < VADE_SN and son.get("kural", "esit") == kural_adi:
+    if tekrar(son, k, simdi, model or {}) and son.get("kural", "esit") == kural_adi:
         return son["karar"]
     kayitlar.append({"sembol": sembol, "karar": k, "fiyat": fiyat, "zaman": simdi, "tarih": zaman_yazi,
-                     "sonuc": None, "kural": kural_adi})
+                     "sonuc": None, "kural": kural_adi, **(model or {})})
     del kayitlar[:-KAYIT_SAKLA]
     return son["karar"] if son else None
 
 
-def istatistik(kayitlar, kural_adi=None):
+def istatistik(kayitlar, kural_adi=None, model=None):
     """kural_adi verilirse yalnızca o kuralın kararları sayılır (kural değişince eski kararlar karışmasın)."""
     if kural_adi:
         kayitlar = [k for k in kayitlar if k.get("kural", "esit") == kural_adi]
+    if model is not None:
+        kayitlar = [k for k in kayitlar if grup(k) == grup(model)]
     biten = [k for k in kayitlar if k.get("sonuc") is not None]
 
     def ozet(liste):

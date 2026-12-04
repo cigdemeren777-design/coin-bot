@@ -47,14 +47,18 @@ jobs:
     permissions:
       contents: read
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+      - run: git fetch --depth=1 origin 790146169dc15b52e67e79fad942cd722b565d32
       - run: python scripts/binance_sample.py ${{ runner.temp }}/binance-spot.json.gz
+      - run: python scripts/compare_pr53.py ${{ runner.temp }}/binance-spot.json.gz ${{ runner.temp }}/pr53-results.json --annotations
       - uses: actions/upload-artifact@v4
         with:
           name: binance-spot
-          path: ${{ runner.temp }}/binance-spot.json.gz
+          path: |
+            ${{ runner.temp }}/binance-spot.json.gz
+            ${{ runner.temp }}/pr53-results.json
