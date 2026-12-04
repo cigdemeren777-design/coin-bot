@@ -1,0 +1,176 @@
+<!doctype html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8" />
+  <!-- Telefonda yakınlaştırma kapalı, çentikli ekranlarda tam ekran -->
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#0d1014" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Siper" />
+  <meta name="description" content="Arkadaşlarınla telefondan oynanan çok oyunculu 3D atış oyunu." />
+  <link rel="manifest" href="./manifest.webmanifest" />
+  <link rel="icon" type="image/png" href="./icons/icon-192.png" />
+  <link rel="apple-touch-icon" href="./icons/icon-180.png" />
+  <title>Siper</title>
+  <script type="module" crossorigin src="./assets/index-TK-hYS6Z.js"></script>
+  <link rel="stylesheet" crossorigin href="./assets/index-CLJszpBH.css">
+</head>
+<body>
+  <!-- 3D sahne -->
+  <canvas id="game"></canvas>
+
+  <!-- Oyun içi göstergeler (HUD) -->
+  <div id="hud" class="hidden">
+    <canvas id="minimap" width="160" height="160"></canvas>
+    <div id="roomlabel"></div>
+    <div id="topbar">
+      <div id="timer">6:00</div>
+      <div id="score"><span id="score-me">0</span><small id="score-limit">/ 30</small></div>
+      <div id="leader"></div>
+    </div>
+    <div id="netinfo"><span id="ping">– ms</span> · <span id="fps">– fps</span></div>
+    <div id="killfeed"></div>
+    <div id="announce"></div>
+    <div id="crosshair"><i class="t"></i><i class="b"></i><i class="l"></i><i class="r"></i></div>
+    <div id="hitmarker"><i></i><i></i><i></i><i></i></div>
+    <div id="damage-vignette"></div>
+    <div id="damage-dirs"></div>
+    <div id="protect" class="hidden" data-i18n="protected">Doğuş koruması</div>
+    <div id="health"><div id="health-fill"></div><span id="health-num">100</span></div>
+    <div id="ammo"><span id="ammo-mag">30</span><small id="ammo-res">/ 90</small><div id="ammo-name"></div></div>
+    <div id="reloading" class="hidden" data-i18n="reloading">Şarjör değişiyor…</div>
+    <div id="death" class="hidden">
+      <div id="death-title" data-i18n="youDied">Vuruldun</div>
+      <div id="death-by"></div>
+      <div id="death-timer"></div>
+    </div>
+    <div id="scoreboard" class="hidden">
+      <div id="sb-title"></div>
+      <table><thead><tr><th>#</th><th data-i18n="player">Oyuncu</th><th>K</th><th>D</th></tr></thead><tbody id="sb-body"></tbody></table>
+      <div id="sb-footer"></div>
+    </div>
+  </div>
+
+  <!-- Dokunmatik kontroller -->
+  <div id="touch" class="hidden">
+    <div id="stick-zone"></div>
+    <div id="stick"><div id="stick-knob"></div></div>
+    <button class="tbtn" id="btn-fire" aria-label="Ateş"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="7" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="12" r="2" fill="currentColor"/><path d="M12 1v5M12 18v5M1 12h5M18 12h5" stroke="currentColor" stroke-width="2"/></svg></button>
+    <button class="tbtn" id="btn-fire2" aria-label="Ateş"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="7" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="12" r="2" fill="currentColor"/></svg></button>
+    <button class="tbtn" id="btn-ads" aria-label="Nişan"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 5v4M12 15v4M5 12h4M15 12h4" stroke="currentColor" stroke-width="2"/></svg></button>
+    <button class="tbtn" id="btn-jump" aria-label="Zıpla"><svg viewBox="0 0 24 24"><path d="M5 15l7-7 7 7" fill="none" stroke="currentColor" stroke-width="2.5"/></svg></button>
+    <button class="tbtn" id="btn-crouch" aria-label="Eğil"><svg viewBox="0 0 24 24"><path d="M5 9l7 7 7-7" fill="none" stroke="currentColor" stroke-width="2.5"/></svg></button>
+    <button class="tbtn" id="btn-reload" aria-label="Şarjör"><svg viewBox="0 0 24 24"><path d="M19 12a7 7 0 1 1-2.05-4.95M19 4v4h-4" fill="none" stroke="currentColor" stroke-width="2.2"/></svg></button>
+    <button class="tbtn" id="btn-score" aria-label="Skor"><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16" stroke="currentColor" stroke-width="2"/></svg></button>
+    <button class="tbtn" id="btn-menu" aria-label="Menü"><svg viewBox="0 0 24 24"><path d="M9 4h6v6H9zM9 14h6v6H9z" fill="none" stroke="currentColor" stroke-width="2"/></svg></button>
+  </div>
+
+  <!-- Ana menü -->
+  <div id="menu" class="screen">
+    <div class="menu-card">
+      <h1 class="logo">SİPER</h1>
+      <p class="tagline" data-i18n="tagline">Arkadaşlarınla çok oyunculu atış</p>
+      <label class="field">
+        <span data-i18n="yourName">Adın</span>
+        <input id="name-input" maxlength="16" autocomplete="off" spellcheck="false" />
+      </label>
+      <button id="play-btn" class="primary" data-i18n="play">OYNA</button>
+      <div class="menu-row">
+        <button id="servers-btn" data-i18n="servers">Sunucular</button>
+        <button id="private-btn" data-i18n="privateRoom">Özel Oda</button>
+      </div>
+      <div class="menu-row">
+        <button id="settings-btn" data-i18n="settings">Ayarlar</button>
+        <button id="lang-btn">English</button>
+      </div>
+      <p id="menu-status" class="status"></p>
+      <p class="hint build-tag"></p>
+      <p class="hint" data-i18n="installHint">İpucu: Tarayıcı menüsünden "Ana ekrana ekle" dersen tam ekran açılır.</p>
+    </div>
+  </div>
+
+  <!-- Sunucu listesi -->
+  <div id="servers" class="screen hidden">
+    <div class="menu-card wide">
+      <div class="card-head">
+        <h2 data-i18n="servers">Sunucular</h2>
+        <button id="servers-refresh" class="small" aria-label="Yenile">⟳</button>
+      </div>
+      <div class="srv-head"><span data-i18n="server">Sunucu</span><span data-i18n="mapMode">Harita · Mod</span><span data-i18n="playersCol">Oyuncu</span><span>Ping</span></div>
+      <div id="server-list"></div>
+      <p id="servers-status" class="status"></p>
+      <button id="servers-back" data-i18n="back">Geri</button>
+    </div>
+  </div>
+
+  <!-- Özel oda -->
+  <div id="private" class="screen hidden">
+    <div class="menu-card">
+      <h2 data-i18n="privateRoom">Özel Oda</h2>
+      <p class="hint" data-i18n="privateHint">Oda kur, çıkan kodu veya linki arkadaşlarına gönder. En fazla 12 kişi.</p>
+      <label class="field">
+        <span data-i18n="yourName">Adın</span>
+        <input id="private-name" maxlength="16" autocomplete="off" spellcheck="false" />
+      </label>
+      <button id="private-create" class="primary" data-i18n="createRoom">ODA KUR</button>
+      <div class="divider"><span data-i18n="orJoin">veya koda katıl</span></div>
+      <div class="menu-row">
+        <input id="code-input" maxlength="7" autocomplete="off" spellcheck="false" autocapitalize="characters" placeholder="ABCDE" />
+        <button id="private-join" data-i18n="join">Katıl</button>
+      </div>
+      <p id="private-status" class="status"></p>
+      <button id="private-back" data-i18n="back">Geri</button>
+    </div>
+  </div>
+
+  <!-- Ayarlar -->
+  <div id="settings" class="screen hidden">
+    <div class="menu-card settings-card">
+      <div class="card-head sticky-head">
+        <h2 data-i18n="settings">Ayarlar</h2>
+        <button id="settings-x" class="close-x" aria-label="Kapat">✕</button>
+      </div>
+      <div id="room-box" class="room-box hidden">
+        <div><span data-i18n="roomCode">Oda kodu</span>: <b id="room-code"></b></div>
+        <button id="share-btn" class="primary small-primary" data-i18n="shareInvite">Davet linkini paylaş</button>
+      </div>
+      <label class="field"><span data-i18n="sensitivity">Bakış hassasiyeti</span>
+        <input type="range" id="set-sens" min="0.3" max="3" step="0.05" /><output id="set-sens-val"></output></label>
+      <label class="field"><span data-i18n="quality">Grafik kalitesi</span>
+        <select id="set-quality">
+          <option value="auto" data-i18n="qAuto">Otomatik</option>
+          <option value="low" data-i18n="qLow">Düşük</option>
+          <option value="medium" data-i18n="qMedium">Orta</option>
+          <option value="high" data-i18n="qHigh">Yüksek</option>
+        </select></label>
+      <label class="check"><input type="checkbox" id="set-vibrate" /><span data-i18n="vibration">Titreşim</span></label>
+      <label class="check"><input type="checkbox" id="set-blood" /><span data-i18n="blood">Kan efekti</span></label>
+      <label class="check"><input type="checkbox" id="set-adshold" /><span data-i18n="adsHold">Nişanı basılı tut (kapalıysa dokun-aç/kapa)</span></label>
+      <div class="menu-row">
+        <button id="settings-close" class="primary" data-i18n="ok">Tamam</button>
+        <button id="leave-btn" class="danger hidden" data-i18n="leave">Maçtan çık</button>
+      </div>
+      <p class="hint build-tag"></p>
+    </div>
+  </div>
+
+  <!-- Yükleniyor / sunucu uyanıyor -->
+  <div id="loading" class="screen hidden">
+    <div class="menu-card">
+      <h2 id="loading-title" data-i18n="loading">Yükleniyor…</h2>
+      <div class="bar"><div id="loading-bar"></div></div>
+      <p id="loading-detail" class="status"></p>
+      <button id="loading-cancel" data-i18n="cancel">Vazgeç</button>
+    </div>
+  </div>
+
+  <!-- Telefon dik tutulursa -->
+  <div id="rotate" class="screen hidden">
+    <div class="rotate-icon"></div>
+    <p data-i18n="rotate">Telefonu yan çevir</p>
+  </div>
+
+</body>
+</html>

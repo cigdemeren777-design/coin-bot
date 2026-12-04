@@ -1,0 +1,58 @@
+[
+  {
+    "file": "tex/asphalt_*.jpg",
+    "name": "Asphalt 02",
+    "source": "https://polyhaven.com/a/asphalt_02",
+    "author": "Rob Tuytel",
+    "license": "CC0 1.0"
+  },
+  {
+    "file": "tex/concrete_floor_*.jpg",
+    "name": "Concrete Floor Worn 001",
+    "source": "https://polyhaven.com/a/concrete_floor_worn_001",
+    "author": "Dimitrios Savva, Rico Cilliers",
+    "license": "CC0 1.0"
+  },
+  {
+    "file": "tex/corrugated_*.jpg",
+    "name": "Corrugated Iron 02",
+    "source": "https://polyhaven.com/a/corrugated_iron_02",
+    "author": "Jenelle van Heerden, Sergej Majboroda",
+    "license": "CC0 1.0"
+  },
+  {
+    "file": "tex/concrete_wall_*.jpg",
+    "name": "Concrete Block Wall",
+    "source": "https://polyhaven.com/a/concrete_block_wall",
+    "author": "Charlotte Baglioni",
+    "license": "CC0 1.0"
+  },
+  {
+    "file": "tex/planks_*.jpg",
+    "name": "Brown Planks 03",
+    "source": "https://polyhaven.com/a/brown_planks_03",
+    "author": "Rob Tuytel",
+    "license": "CC0 1.0"
+  },
+  {
+    "file": "tex/container_*.jpg",
+    "name": "Container Side",
+    "source": "https://polyhaven.com/a/container_side",
+    "author": "Dimitrios Savva",
+    "license": "CC0 1.0"
+  },
+  {
+    "file": "tex/barrier_*.jpg",
+    "name": "Brushed Concrete ",
+    "source": "https://polyhaven.com/a/brushed_concrete",
+    "author": "Dario Barresi, Dimitrios Savva",
+    "license": "CC0 1.0"
+  },
+  {
+    "file": "tex/metal_*.jpg",
+    "name": "Metal Plate",
+    "source": "https://polyhaven.com/a/metal_plate",
+    "author": "Rob Tuytel",
+    "license": "CC0 1.0"
+  }
+]
