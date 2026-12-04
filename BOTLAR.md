@@ -121,7 +121,7 @@ Panelin **📊 Karne** sekmesi isabet oranını, ortalama getiriyi ve son 30 sin
 3. Hacim teyidi: hacim, para akışı veya agresif alım botlarından en az biri yükseliş diyor
 4. Aşırı ısınma yok: günlük RSI 75'in üstünde değil
 5. Likidite: 24 saatlik hacim en az 5 milyon $
-6. Fiyat gerçekten oynuyor: günlük ATR fiyatın en az %0,5'i (stabil coin değil)
+6. Fiyat gerçekten oynuyor ama aşırı değil: günlük ATR fiyatın %0,5'i ile %10'u arasında (stabil coin değil; zarar-durdur en fazla yaklaşık −%10)
 
 Geri test ağırlıklı Kesin AL kuralını seçtiyse 1-3 yerine **ağırlıklı skor eşiği** kullanılır (geçmişte işe yarayan botların toplam etkisi; eşik, sinyallerin en güçlü küçük bir kısmını seçer).
 

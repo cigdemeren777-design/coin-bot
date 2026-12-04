@@ -454,7 +454,7 @@ def _al_karari(x, kural):
 
 
 def _kesin_mi(x, kural, nolar):
-    if not _al_karari(x, kural) or x["h"] < kesin.EN_AZ_HACIM_USD or x["atr"] < kesin.EN_AZ_ATR_ORANI:
+    if not _al_karari(x, kural) or x["h"] < kesin.EN_AZ_HACIM_USD or not kesin.EN_AZ_ATR_ORANI <= x["atr"] <= kesin.EN_FAZLA_ATR_ORANI:
         return False  # hızlı eleme; asıl karar aşağıda canlıdaki fonksiyonla verilir
     k = ("AL", x["y"], x["a"], x[_anahtar(kural)])
     return not kesin.kosullar(kodlar_sozlugu(x, nolar), k, x["h"], x["atr"], kural)
@@ -475,7 +475,7 @@ def kurallari_ogren(noktalar, nolar, model, al_secilen="agirlikli", kesin_secile
     kesin_sikligi = sum(1 for x in noktalar if _kesin_mi(x, esit, nolar)) / len(noktalar)
     i23 = nolar.index(23) if 23 in nolar else None
     uygun = [x[anahtar] for x in noktalar if _al_karari(x, kural) and (i23 is None or x["k"][i23] != "D")
-             and x["h"] >= kesin.EN_AZ_HACIM_USD and x["atr"] >= kesin.EN_AZ_ATR_ORANI]
+             and x["h"] >= kesin.EN_AZ_HACIM_USD and kesin.EN_AZ_ATR_ORANI <= x["atr"] <= kesin.EN_FAZLA_ATR_ORANI]
     kesin_esik = max(al_esik, _yuzdelik(uygun, max(kesin_sikligi, 0.005) * len(noktalar) / max(1, len(uygun))))
     kesin_esik = min(kesin_esik, 1e6)  # uygun ölçüm yoksa sonsuz olmasın (JSON'a yazılamaz)
     kural["kesin"] = {"secilen": kesin_secilen, "esik": round(kesin_esik, 2),

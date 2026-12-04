@@ -8,7 +8,7 @@ Kriterler (hepsi sağlanmalı):
   3. Hacim teyidi: hacim / para akışı / agresif alım botlarından en az biri yükseliş diyor
   4. Aşırı ısınma yok: günlük RSI 75'in üstünde değil
   5. Likidite: 24 saatlik hacim en az 5 milyon $
-  6. Fiyat gerçekten oynuyor (günlük ATR fiyatın en az %0,5'i)
+  6. Fiyat gerçekten oynuyor ama aşırı değil (günlük ATR fiyatın %0,5'i ile %10'u arasında)
 Geri test ağırlıklı kuralı seçtiyse 1-3 yerine: ağırlıklı skor eşiği (geçmişte işe yarayan botların puanı);
 hedef ve zarar-durdur mesafesi de geri testte seçilir (ör. 1 ATR / 1 ATR).
 Geri testte hiçbir Kesin AL kuralı hiç görmediği dönemlerde kâr etmediyse ("yok") Kesin AL verilmez.
@@ -31,6 +31,7 @@ HEDEF_ATR, STOP_ATR = 1.0, 0.5
 VADE_SN = 72 * 3600
 KARLI_KURAL_YOK = "geri testte kârlı bir Kesin AL kuralı bulunamadı"
 EN_AZ_ATR_ORANI = 0.005
+EN_FAZLA_ATR_ORANI = 0.10   # günlük ortalama aralık fiyatın %10'undan büyükse (zarar-durdur −%10'dan derin) aşırı oynak
 
 
 def kriterler(kural=None):
@@ -50,7 +51,8 @@ def kriterler(kural=None):
                "Hacim teyidi: hacim, para akışı veya agresif alım botlarından en az biri yükseliş diyor"]
     return bas + ["Aşırı ısınma yok: günlük RSI 75'in üstünde değil",
                   f"Likidite: 24 saatlik hacim en az {EN_AZ_HACIM_USD // 1_000_000} milyon $",
-                  "Fiyat gerçekten oynuyor: günlük ortalama aralık fiyatın en az %0,5'i (stabil coin değil)"]
+                  "Fiyat gerçekten oynuyor ama aşırı değil: günlük ortalama aralık fiyatın %0,5'i ile %10'u arasında "
+                  "(stabil coin değil; zarar-durdur en fazla yaklaşık −%10)"]
 
 
 KRITERLER = kriterler()
@@ -85,6 +87,8 @@ def kosullar(kodlar, karar, hacim, atr_oran, kural=None):
         eksik.append("günlük RSI aşırı ısınmış")
     if atr_oran < EN_AZ_ATR_ORANI:
         eksik.append("fiyat neredeyse hiç oynamıyor (stabil coin olabilir)")
+    elif atr_oran > EN_FAZLA_ATR_ORANI:
+        eksik.append(f"aşırı oynak: günlük ortalama aralık fiyatın %{atr_oran * 100:.0f}'i")
     if hacim < EN_AZ_HACIM_USD:
         eksik.append(f"hacim {hacim / 1e6:.1f}M $")
     return eksik
