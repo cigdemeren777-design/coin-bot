@@ -1,7 +1,7 @@
 """AL / BEKLE kararı ve sinyal karnesi.
 
-Karar: botların görüşlerinden çıkarılır — eşit kural (uyarı 2, görüş 1 puan) ya da geri testte ölçülen
-ağırlıklar (geritest.py hangisi geçmişte daha iyiyse onu seçer).
+Karar: botların görüşlerinden çıkarılır — eşit kural (uyarı 2, görüş 1 puan), geri testte ölçülen ağırlıklar ya da
+BTC rejimine (boğa / ayı) göre ayrı öğrenilmiş ağırlıklar (geritest.py dönem dönem sınayıp en iyisini seçer).
 Karne: her yeni karar o anki fiyatla kaydedilir; 24 saat sonra fiyata bakılıp doğru/yanlış not edilir.
   AL    doğru: 24 saatte fiyat yükseldi
   SAT   doğru: 24 saatte fiyat düştü
@@ -46,21 +46,52 @@ def esit_al(y, a):
     return y + a >= EN_AZ_PUAN and y / (y + a) >= AL_ORANI
 
 
+REJIM_BOTU = 73  # BTC piyasa rejimi (boğa / ayı)
+
+
+def rejim(gecerli):
+    """BTC piyasa rejimi botunun görüşü: 'yukari' (boğa), 'asagi' (ayı) ya da 'yok' (kararsız / veri yok)."""
+    s = gecerli.get(REJIM_BOTU)
+    return (s.gorus if s else None) or "yok"
+
+
+def rejimli_skor(sonuclar, kural, rj):
+    """Rejime göre ağırlıklı skor: o rejim için ayrı öğrenilmiş ağırlıklar + rejimin kendi etkisi.
+    Rejim için yeterli geçmiş yoksa genel ağırlıklar kullanılır."""
+    r = kural.get("rejim") or {}
+    agirlik = (r.get("agirlik") or {}).get(rj)
+    if agirlik is None:
+        return skor(sonuclar, kural.get("agirlik") or {})
+    return (r.get("taban") or {}).get(rj, 0.0) + skor(sonuclar, agirlik)
+
+
 def karar(gecerli, kural=None, piyasa=None):
     """
     gecerli: {no: Sonuc} coin botları (denetçinin susturduğu botlar çıkarılmış); piyasa: genel botlar.
     kural: geri testin seçtiği kural (geritest.json). Yoksa ya da 'esit' seçildiyse eski kural: uyarı 2, görüş 1 puan,
     yükseliş payı %70 ve en az 6 puan → AL. 'agirlikli' seçildiyse geçmişte işe yarayan botların ağırlıklı puanı eşiği
-    geçerse AL. SAT kararı kullanılmıyor (yalnızca spot alım): düşüş görüşü BEKLE sayılır.
-    Dönüş: (karar, yükseliş puanı, düşüş puanı, ağırlıklı skor veya None)
+    geçerse AL. 'rejimli' seçildiyse ağırlıklar BTC'nin boğa / ayı rejimine göre ayrı öğrenilmiştir.
+    SAT kararı kullanılmıyor (yalnızca spot alım): düşüş görüşü BEKLE sayılır.
+    Dönüş: (karar, yükseliş puanı, düşüş puanı, skor veya None) — skor, kullanılan kuralın skorudur
+    (eşit kuralda bilgi için genel ağırlıklı skor).
     """
     y, a = esit_puan(gecerli)
-    agirlik = (kural or {}).get("agirlik")
-    sk = round(skor({**(piyasa or {}), **gecerli}, agirlik), 2) if agirlik else None
-    al = (kural or {}).get("al") or {}
+    kural = kural or {}
+    al = kural.get("al") or {}
+    tum = {**(piyasa or {}), **gecerli}
+    if al.get("secilen") == "rejimli" and kural.get("rejim"):
+        sk = round(rejimli_skor(tum, kural, rejim(gecerli)), 2)
+        return ("AL" if sk >= al["esik"] else "BEKLE"), y, a, sk
+    agirlik = kural.get("agirlik")
+    sk = round(skor(tum, agirlik), 2) if agirlik else None
     if sk is not None and al.get("secilen") == "agirlikli":
         return ("AL" if sk >= al["esik"] else "BEKLE"), y, a, sk
     return ("AL" if esit_al(y, a) else "BEKLE"), y, a, sk
+
+
+def agirlikli_mi(kural):
+    """AL kararı geri testte öğrenilmiş bir skorla mı veriliyor (ağırlıklı ya da rejime göre ağırlıklı)?"""
+    return ((kural or {}).get("al") or {}).get("secilen") in ("agirlikli", "rejimli")
 
 
 def _dogru_mu(k, degisim):
@@ -87,7 +118,7 @@ def degerlendir(kayitlar, fiyatlar, simdi):
 
 def kaydet(kayitlar, sembol, k, fiyat, simdi, zaman_yazi, kural_adi="esit"):
     """Karar değiştiyse ya da son kayıttan 24 saat geçtiyse yeni sinyal kaydeder. Dönüş: önceki karar.
-    kural_adi: kararı veren kural (esit/agirlikli) — karne her kuralı ayrı ölçebilsin diye saklanır."""
+    kural_adi: kararı veren kural (esit/agirlikli/rejimli) — karne her kuralı ayrı ölçebilsin diye saklanır."""
     son = next((x for x in reversed(kayitlar) if x["sembol"] == sembol), None)
     if son and son["karar"] == k and simdi - son["zaman"] < VADE_SN and son.get("kural", "esit") == kural_adi:
         return son["karar"]

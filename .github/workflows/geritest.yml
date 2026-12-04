@@ -11,7 +11,7 @@ concurrency:
 jobs:
   geritest:
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 120
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -28,7 +28,7 @@ jobs:
       - name: Botları geçmiş veriyle sına (yalnızca okuma, anahtar/emir yok)
         env:
           GERITEST_COIN: ${{ vars.GERITEST_COIN || '60' }}
-          GERITEST_SAAT: ${{ vars.GERITEST_SAAT || '5000' }}
+          GERITEST_SAAT: ${{ vars.GERITEST_SAAT || '12000' }}
         run: python geritest.py
       - name: Veriyi yayınla (veri dalı, geçmiş tutulmaz)
         env:

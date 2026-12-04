@@ -245,10 +245,83 @@ class BotTestleri(unittest.TestCase):
         self.assertTrue(all(x["k"] in ("AL", "SAT", "BEKLE") for x in o["coinler"]))
         self.assertIn("KARAR:", sohbetler["BTCUSDT"][-1]["metin"])
         self.assertEqual(o["karne"]["bekleyen"], 2)
+        self.assertEqual(o["bot_karne"]["bekleyen"], 1)  # botların görüşleri canlı karne için kaydedildi
         calistir.calistir(["BTCUSDT", "ETHUSDT"], SahteGenel(5), simdi="2026-01-02T01:00:00+00:00")
         c = self.ozet()
         biten = [k for k in c["karne"]["son"] if k["sonuc"] is not None]
         self.assertEqual(len(biten), 2)
+        bk = c["bot_karne"]  # 25 saat sonra: önceki görüntü değerlendirildi, yenisi alındı
+        self.assertEqual((bk["gun"], bk["olcum"], bk["bekleyen"]), (1, 2, 1))
+        self.assertTrue(all(b["hukum"] == "az_veri" for b in bk["botlar"].values()))
+        self.assertTrue({"61", "70"} & set(bk["botlar"]))  # piyasa ve konsensüs botları da ölçülür
+
+    def test_canli_bot_karnesi(self):
+        """Görüşler 4 saatte bir kaydedilir, 24 saat sonra gerçek fiyatla karşılaştırılır."""
+        from botlar import bot_karne
+        rnd = random.Random(7)
+        coinler = [f"C{i}" for i in range(10)]
+        adim = 6 * 25 + 7
+        fiyat = {c: [100.0] for c in coinler}
+        for c in coinler:
+            for _ in range(adim + 6):
+                fiyat[c].append(fiyat[c][-1] * (1 + rnd.gauss(0, 0.02)))
+        bk, t0, nolar = {}, 1_780_000_000, [51, 52, 33]
+        for i in range(adim):
+            simdi = t0 + i * bot_karne.ADIM_SN
+            bot_karne.degerlendir(bk, simdi, {c: fiyat[c][i] for c in coinler})
+            self.assertTrue(bot_karne.anlik_zamani(bk, simdi))
+            # #51 geleceği biliyormuş gibi (24 saat sonra fiyat yüksekse 'U'), #52 rastgele, #33 hep yönsüz uyarı
+            kodlar = {c: ("U" if fiyat[c][i + 6] > fiyat[c][i] else "d") + rnd.choice("ud") + "!" for c in coinler}
+            bot_karne.anlik_ekle(bk, simdi, nolar, kodlar, {c: fiyat[c][i] for c in coinler},
+                                 {c: 0.03 for c in coinler})
+            self.assertFalse(bot_karne.anlik_zamani(bk, simdi + 3600))
+        self.assertEqual(len(bk["anlik"]), 6)  # son 24 saatin görüntüleri sonucu bekliyor
+        ist = bot_karne.istatistik(bk)
+        b = ist["botlar"]
+        self.assertEqual(ist["olcum"], (adim - 6) * 10)
+        self.assertEqual(b["51"]["kodlar"]["U"]["isabet"], 100.0)
+        self.assertEqual(b["51"]["kodlar"]["d"]["isabet"], 0.0)
+        self.assertEqual(b["51"]["hukum"], "ise_yariyor")
+        self.assertIn(b["52"]["hukum"], ("etkisiz", "karisik", "ise_yariyor", "ters"))
+        self.assertLessEqual(abs(b["52"]["kodlar"]["u"]["fark"]), 6)
+        self.assertEqual(b["33"]["kodlar"]["!"]["oran"], 1.0)  # her ölçümde uyarı: hareket genel ortalamayla aynı
+        self.assertEqual(b["33"]["hukum"], "etkisiz")
+        # Çalışmalar aksarsa çok bayat görüntüler değerlendirilmeden atılır; eski günler silinir
+        geç = t0 + adim * bot_karne.ADIM_SN + bot_karne.VADE_SN + bot_karne.GEC_SN + 3600
+        self.assertEqual(bot_karne.degerlendir(bk, geç, {c: 1.0 for c in coinler}), 0)
+        self.assertEqual(bk["anlik"], [])
+        import datetime
+        eski = [(datetime.date(2020, 1, 1) + datetime.timedelta(g)).isoformat() for g in range(100)]
+        bk["gun"].update({g: {"t": [1, 1, 0.0, 0], "b": {}} for g in eski})
+        bot_karne.degerlendir(bk, geç, {})
+        self.assertEqual(len(bk["gun"]), bot_karne.SAKLA_GUN)
+        self.assertNotIn("2020-01-01", bk["gun"])
+
+    def test_rejimli_kural_canlida(self):
+        """Geri test BTC rejimine göre kuralı seçtiyse canlı karar o rejimin ağırlıklarını kullanır."""
+        calistir.VERI.mkdir(parents=True)
+        (calistir.VERI / "geritest.json").write_text(json.dumps({
+            "guncelleme": "2026-01-01T00:00:00+00:00", "taban": 50.0, "botlar": {},
+            "kural": {"agirlik": {"3": {"U": 4.0}},
+                      "rejim": {"agirlik": {"yukari": {"5": {"u": 3.0, "d": 1.0}}, "asagi": {"5": {"u": -9.0, "d": -9.0}}},
+                                "taban": {"yukari": 2.0, "asagi": -3.0}},
+                      "al": {"secilen": "rejimli", "esik": 4.5}, "kesin": {"secilen": "esit"}}}))
+        calistir.calistir(["BTCUSDT", "ETHUSDT"], SahteGenel(4), simdi="2026-01-01T00:00:00+00:00")
+        o = self.ozet()
+        self.assertEqual(o["kural"]["al"], "rejimli")
+        self.assertIn(o["kural"]["btc_rejim"], ("yukari", "asagi", None))
+        for c in o["coinler"]:
+            d = self.coin(c["s"])
+            rejim = d["sonuclar"]["73"]["gorus"] or "yok"
+            g5 = {"yukari": "u", "asagi": "d"}.get(d["sonuclar"]["5"]["gorus"])
+            if d["sonuclar"]["5"]["durum"] == "UYARI":
+                g5 = g5.upper() if g5 else None
+            beklenen = ({"yukari": 2.0, "asagi": -3.0}[rejim] + {"yukari": {"u": 3.0, "d": 1.0},
+                        "asagi": {"u": -9.0, "d": -9.0}}[rejim].get(g5, 0.0)) if rejim != "yok" else 0.0
+            self.assertEqual(c["sk"], beklenen)
+            self.assertEqual(c["k"], "AL" if beklenen >= 4.5 else "BEKLE")
+            if rejim != "yok":
+                self.assertIn("rejimine göre", d["sohbet"][-1]["metin"])
 
     def test_tum_coinler_uctan_uca(self):
         """Gerçek akış: coin evreni seçilir, göreli güç tüm coinler arasında hesaplanır, geri test kuralı uygulanır."""
