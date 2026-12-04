@@ -84,6 +84,7 @@
         <button id="lang-btn">English</button>
       </div>
       <p id="menu-status" class="status"></p>
+      <p class="hint build-tag"></p>
       <p class="hint" data-i18n="installHint">İpucu: Tarayıcı menüsünden "Ana ekrana ekle" dersen tam ekran açılır.</p>
     </div>
   </div>
@@ -125,13 +126,13 @@
   <!-- Ayarlar -->
   <div id="settings" class="screen hidden">
     <div class="menu-card settings-card">
+      <div class="card-head sticky-head">
+        <h2 data-i18n="settings">Ayarlar</h2>
+        <button id="settings-x" class="close-x" aria-label="Kapat">✕</button>
+      </div>
       <div id="room-box" class="room-box hidden">
         <div><span data-i18n="roomCode">Oda kodu</span>: <b id="room-code"></b></div>
         <button id="share-btn" class="primary small-primary" data-i18n="shareInvite">Davet linkini paylaş</button>
-      </div>
-      <div class="card-head">
-        <h2 data-i18n="settings">Ayarlar</h2>
-        <button id="settings-x" class="small" aria-label="Kapat">✕</button>
       </div>
       <label class="field"><span data-i18n="sensitivity">Bakış hassasiyeti</span>
         <input type="range" id="set-sens" min="0.3" max="3" step="0.05" /><output id="set-sens-val"></output></label>
@@ -149,6 +150,7 @@
         <button id="settings-close" class="primary" data-i18n="ok">Tamam</button>
         <button id="leave-btn" class="danger hidden" data-i18n="leave">Maçtan çık</button>
       </div>
+      <p class="hint build-tag"></p>
     </div>
   </div>
 

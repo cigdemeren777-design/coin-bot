@@ -48,6 +48,13 @@ services:
       - path: /assets/*
         name: Cache-Control
         value: public, max-age=31536000, immutable
+      # Sayfanın kendisi önbellekte bayatlamasın (güncellemeler hemen gelsin)
+      - path: /
+        name: Cache-Control
+        value: no-cache
+      - path: /index.html
+        name: Cache-Control
+        value: no-cache
       # Servis çalışanı her açılışta güncel mi diye bakılsın
       - path: /sw.js
         name: Cache-Control

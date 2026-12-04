@@ -5,7 +5,7 @@
  * - Diğer dosyalar (adları içerik özetiyle değişen JS/CSS, dokular): önce önbellek.
  * Oyun sunucusuna giden istekler (WebSocket, /health) hiç önbelleğe alınmaz.
  */
-const CACHE = "siper-v2";
+const CACHE = "siper-v3";
 
 self.addEventListener("install", () => self.skipWaiting());
 // Eski sürümün önbelleğini sil, yeni sürüm hemen devreye girsin
@@ -26,7 +26,8 @@ self.addEventListener("fetch", (e) => {
 
   if (req.mode === "navigate") {
     e.respondWith(
-      fetch(req)
+      // Sayfanın kendisi hiçbir önbellekten gelmesin: her açılışta en yeni sürüm
+      fetch(req, { cache: "no-store" })
         .then((res) => {
           const copy = res.clone();
           caches.open(CACHE).then((c) => c.put(req, copy));

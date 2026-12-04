@@ -5,8 +5,12 @@
  */
 import { defineConfig } from "vite";
 
+// Sürüm etiketi: Render derlerken RENDER_GIT_COMMIT verir; yerelde tarih/saat kullanılır.
+const BUILD = (process.env.RENDER_GIT_COMMIT ?? "").slice(0, 7) || new Date().toISOString().slice(5, 16).replace("T", " ");
+
 export default defineConfig({
   base: "./",
+  define: { __BUILD__: JSON.stringify(BUILD) },
   server: { host: true, port: 5173 },
   preview: { host: true, port: 4173 },
   build: {

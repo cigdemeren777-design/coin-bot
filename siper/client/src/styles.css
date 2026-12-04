@@ -271,3 +271,16 @@ body.desktop #touch { display: none !important; }
   .settings-card .check { min-height: 30px; }
   .settings-card .menu-row button { min-height: 44px; }
 }
+
+/* Ayarlar kartı kendi içinde kayar; başlık ve ✕ hep üstte görünür (kaydırma çalışmasa bile kapatılabilir) */
+.settings-card { max-height: calc(100dvh - 24px); overflow-y: auto; -webkit-overflow-scrolling: touch; touch-action: pan-y; }
+.sticky-head { position: sticky; top: -20px; z-index: 2; background: var(--card); padding: 4px 0; margin-top: -4px; }
+button.close-x {
+  width: auto; min-height: 44px; min-width: 64px; padding: 6px 16px; font-size: 22px; font-weight: 800;
+  background: var(--accent); color: #1a1205; border: none;
+}
+.build-tag { opacity: 0.6; font-size: 11px; }
+@media (max-height: 500px) {
+  .sticky-head { top: -10px; }
+  .settings-card .build-tag { grid-column: 1 / -1; }
+}

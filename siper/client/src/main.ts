@@ -390,13 +390,13 @@ function enterFullscreen(): void {
     .catch(() => { /* desteklenmiyor: sorun değil */ });
 }
 
-/** Oyundayken telefon dik tutulursa "yan çevir" uyarısı. */
+/**
+ * "Telefonu yan çevir" uyarısı kullanıcı isteğiyle kapalı: oyun dik tutulunca da
+ * çalışır (yalnız ekran dar olur). Uyarı ekranı hiç gösterilmez.
+ */
 function checkOrientation(): void {
-  const portrait = isTouchDevice && window.innerHeight > window.innerWidth;
-  rotate.classList.toggle("hidden", !(inGame && portrait));
+  rotate.classList.add("hidden");
 }
-window.addEventListener("resize", checkOrientation);
-screen.orientation?.addEventListener?.("change", checkOrientation);
 
 // ---------------------------------------------------------------------------
 // Ayarlar
@@ -452,6 +452,8 @@ for (const [el, key] of [[vibrate, "vibrate"], [blood, "blood"], [adsHold, "adsH
 $("settings-btn").addEventListener("click", openSettings);
 $("settings-close").addEventListener("click", closeSettings);
 $("settings-x").addEventListener("click", closeSettings);
+// Sürüm etiketi: telefonda güncel sürümün açıldığını görmek için (Render'daki commit kodu)
+for (const el of document.querySelectorAll<HTMLElement>(".build-tag")) el.textContent = `sürüm ${__BUILD__}`;
 // Kartın dışındaki karanlık alana dokununca da kapansın
 settingsEl.addEventListener("click", (e) => { if (e.target === settingsEl) closeSettings(); });
 $("leave-btn").addEventListener("click", () => {
