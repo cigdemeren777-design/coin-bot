@@ -7,7 +7,7 @@ Telefon tarayıcısında oynanan, çok oyunculu, gerçekçi görünümlü 3D FPS
 
 ## Durum
 - [x] Aşama 1: Araştırma ve plan
-- [ ] Aşama 2: Prototip (tek harita, tek silah, telefon kontrolleri, çok oyunculu)
+- [x] Aşama 2: Prototip (tek harita, tek silah, telefon kontrolleri, çok oyunculu)
 - [ ] Aşama 3: 10 sunuculu liste, özel oda
 - [ ] Aşama 4: Gerçekçi asset'ler, animasyonlar, efektler, sesler
 - [ ] Aşama 5: Tüm silahlar, bombalar, modlar, haritalar
@@ -17,3 +17,30 @@ Telefon tarayıcısında oynanan, çok oyunculu, gerçekçi görünümlü 3D FPS
 
 ## Teknoloji
 Three.js (WebGL2) · TypeScript · Vite · Node.js 22 · Colyseus 0.18 · Render (Frankfurt)
+
+## Nasıl oynanır
+- **Telefon:** Sol başparmak = hareket (dokunduğun yerde joystick çıkar), sağ taraf = sürükleyerek bakış.
+  Kırmızı büyük buton ateş eder (basılıyken sürükleyerek nişan düzeltebilirsin), solda ikinci ateş butonu var.
+  Nişangah butonu = nişan alma (ADS), oklar = zıpla / eğil, dönen ok = şarjör.
+- **Bilgisayar:** WASD hareket, fare bakış (ekrana tıkla), sol tık ateş, sağ tık nişan, Boşluk zıpla,
+  C / Ctrl eğil, R şarjör, Tab skor tablosu, Esc menü.
+
+## Klasörler
+| Klasör | İçerik |
+|---|---|
+| `shared/` | Sunucu ve istemcinin ortak kodu: hareket/çarpışma simülasyonu, silah ayarları (`weapons.ts`), harita, ağ şemaları |
+| `server/` | Colyseus oyun sunucusu (hasar, isabet, ölüm kararlarını verir) + testler + test botları |
+| `client/` | Three.js istemcisi: 3D çizim, dokunmatik kontroller, HUD, menüler, PWA |
+| `tools/` | Doku indirme/küçültme betiği |
+
+## Geliştirme (bilgisayarda)
+```bash
+cd siper
+npm install
+npm run dev:server          # oyun sunucusu  → ws://localhost:2567
+npm run dev:client          # oyun sayfası   → http://localhost:5173 (telefondan aynı Wi-Fi ile de açılır)
+npm test                    # simülasyon ve sunucu testleri
+npm run bots -w server -- ws://localhost:2567 4 60   # 4 sahte oyuncu, 60 sn
+```
+Yayın: depo kökündeki `render.yaml` (Render Blueprint). Bu dala her push'ta Render otomatik yeniden yayınlar.
+Test için başka sunucuya bağlanma: oyun adresinin sonuna `?server=https://sunucu-adresi` eklenir.

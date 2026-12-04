@@ -29,7 +29,7 @@ const TEX: Record<string, TexDef> = {
 
 interface MatDef {
   tex: keyof typeof TEX;
-  color?: number;
+  color?: number | [number, number, number];
   roughness?: number;
   metalness?: number;
   /** Normal haritasının şiddeti. */
@@ -40,15 +40,15 @@ interface MatDef {
 const MAT_DEFS: Record<Mat, MatDef> = {
   [Mat.Asphalt]: { tex: "asphalt", normal: 0.8 },
   [Mat.ConcreteFloor]: { tex: "concreteFloor", normal: 0.7 },
-  [Mat.Corrugated]: { tex: "corrugated", color: 0xc9d0d6, metalness: 0.55, normal: 1 },
-  [Mat.ConcreteWall]: { tex: "concreteWall", color: 0xd8d2c8, normal: 1 },
+  [Mat.Corrugated]: { tex: "corrugated", color: [1.15, 1.18, 1.2], metalness: 0.3, normal: 1 },
+  [Mat.ConcreteWall]: { tex: "concreteWall", color: [1.45, 1.42, 1.38], normal: 1 },
   [Mat.Wood]: { tex: "planks", color: 0xc9a77a, normal: 1 },
   [Mat.ContainerRed]: { tex: "container", color: 0xa8382c, metalness: 0.45, roughness: 0.65 },
   [Mat.ContainerBlue]: { tex: "container", color: 0x2f5f8f, metalness: 0.45, roughness: 0.65 },
   [Mat.ContainerGreen]: { tex: "container", color: 0x4f7a3c, metalness: 0.45, roughness: 0.65 },
   [Mat.Barrier]: { tex: "barrier", color: 0xe6e1d6, normal: 0.8 },
-  [Mat.Metal]: { tex: "metal", color: 0x9aa3ab, metalness: 0.75, roughness: 0.55, normal: 1 },
-  [Mat.Roof]: { tex: "corrugated", color: 0x8d969e, metalness: 0.5, normal: 1 },
+  [Mat.Metal]: { tex: "metal", color: [1.7, 1.85, 2.2], metalness: 0.35, roughness: 0.7, normal: 1 },
+  [Mat.Roof]: { tex: "corrugated", color: 0x9aa2a8, metalness: 0.3, normal: 1 },
 };
 
 export interface MaterialSet {
@@ -96,8 +96,10 @@ export async function loadMaterials(
     const def = MAT_DEFS[mat];
     const td = TEX[def.tex];
     texSize.set(mat, td.size);
+    // Renk > 1 olabilir: koyu dokuları aydınlatmak için (doğrusal çarpan)
+    const color = Array.isArray(def.color) ? new THREE.Color(...def.color) : new THREE.Color(def.color ?? 0xffffff);
     const m = new THREE.MeshStandardMaterial({
-      color: def.color ?? 0xffffff,
+      color,
       roughness: def.roughness ?? 1,
       metalness: def.metalness ?? 0,
     });

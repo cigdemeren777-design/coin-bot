@@ -1,0 +1,682 @@
+/**
+ * OYUN (istemci tarafı ana döngü)
+ *
+ * Her karede:
+ *  1. Bakış girdisi (dokunmatik/fare) kameraya hemen uygulanır.
+ *  2. `predict.tick()` kaç sabit adım (1/30 sn) geldiğini söyler; o kadar girdi
+ *     sunucuya gönderilir. Her gönderim, sunucuyla AYNI `stepPlayer` ile yerelde
+ *     hemen simüle edilir (tahmin) → hareket gecikmesiz hissedilir.
+ *  3. Sunucunun yetkili durumu gelince Colyseus uzlaştırıcısı (reconciler)
+ *     farkı sessizce düzeltir.
+ *  4. Diğer oyuncular 100 ms geriden yumuşatılarak (interpolasyon) çizilir;
+ *     sunucu da atışları tam bu "görülen ana" geri sararak değerlendirir.
+ */
+import * as THREE from "three";
+import { Callbacks, Client, Predict, type InputHandle, type Reconciler, type Room } from "@colyseus/sdk";
+import { MatchState, PlayerInput, PREDICTED_FIELDS, type Player } from "@siper/shared/schema";
+import { CollisionWorld, HitPart, newRayHit, rayPlayer, type PlayerHit } from "@siper/shared/physics";
+import {
+  EV_DRY, EV_FIRE, EV_JUMP, EV_LAND, EV_RELOAD, currentSpread, eyeHeight, forwardFromAngles,
+  newStepOut, stepPlayer, type StepOut,
+} from "@siper/shared/sim";
+import { getMap, Surface, surfaceOf, type MapDef } from "@siper/shared/maps/index";
+import { recoilOffset, weaponById } from "@siper/shared/weapons";
+import { MSG, type HitConfirm, type Hurt, type KillFeed, type ShotFx } from "@siper/shared/messages";
+import { AXIS_MAX, INTERP_DELAY_MS, PITCH_LIMIT } from "@siper/shared/constants";
+import { loadMaterials } from "./materials.ts";
+import { buildWorld, type WorldView } from "./world.ts";
+import { Avatar } from "./players.ts";
+import { ViewModel } from "./viewmodel.ts";
+import { Effects } from "./effects.ts";
+import { GameAudio } from "./audio.ts";
+import { Controls, isTouchDevice } from "../input/controls.ts";
+import { Hud, type MinimapDot, type ScoreRow } from "../ui/hud.ts";
+import { getLang, t } from "../ui/i18n.ts";
+import { settings, type Quality } from "../settings.ts";
+
+/** Normal (nişansız) dikey görüş açısı (derece). */
+const BASE_FOV = 62;
+
+interface QualityLevel {
+  pixelRatio: number;
+  shadows: boolean;
+  shadowSize: number;
+}
+
+const QUALITY: Record<Exclude<Quality, "auto">, QualityLevel> = {
+  low: { pixelRatio: 0.75, shadows: false, shadowSize: 512 },
+  medium: { pixelRatio: 1.25, shadows: true, shadowSize: 1024 },
+  high: { pixelRatio: 2, shadows: true, shadowSize: 2048 },
+};
+
+function wrapAngle(a: number): number {
+  while (a > Math.PI) a -= Math.PI * 2;
+  while (a < -Math.PI) a += Math.PI * 2;
+  return a;
+}
+
+export interface GameEvents {
+  /** Oyundan çıkıldı (bağlantı koptu vb.); sebep metni ekranda gösterilir. */
+  onExit(reason: string): void;
+  /** Bağlantı durumu (yeniden bağlanıyor…). */
+  onStatus(text: string): void;
+}
+
+export class Game {
+  readonly renderer: THREE.WebGLRenderer;
+  readonly audio = new GameAudio();
+  readonly controls: Controls;
+  private scene = new THREE.Scene();
+  private camera = new THREE.PerspectiveCamera(BASE_FOV, 1, 0.05, 600);
+  private vm = new ViewModel();
+  private hud = new Hud();
+  private effects!: Effects;
+  private worldView!: WorldView;
+  private map: MapDef;
+  private world: CollisionWorld;
+  private loaded = false;
+
+  // --- ağ ---
+  private room: Room<any, MatchState> | null = null;
+  private predict: Predict | null = null;
+  private me: Reconciler<Player, any> | null = null;
+  private input: InputHandle<PlayerInput> | null = null;
+  private myPlayer: Player | null = null;
+  private mySid = "";
+  private leaving = false;
+  private unsubs: Array<() => void> = [];
+
+  // --- oyuncular ---
+  private avatars = new Map<string, Avatar>();
+  private stepDist = new Map<string, number>();
+  private lastSeenShot = new Map<string, number>();
+  private losCheck = 0;
+
+  // --- yerel durum ---
+  private lookYaw = 0;
+  private lookPitch = 0;
+  private jumpBuffer = 0;
+  private reloadBuffer = 0;
+  private stepOut: StepOut = newStepOut();
+  private deathBy = "";
+  private myStepDist = 0;
+  private shakeT = 0;
+  private fovNow = BASE_FOV;
+
+  // --- döngü ---
+  private running = false;
+  private lastFrame = 0;
+  private time = 0;
+  private fpsAcc = 0;
+  private fpsFrames = 0;
+  private fps = 60;
+  private quality: QualityLevel;
+  private pixelRatio = 1;
+  private prBlockUntil = 0;
+  private goodSeconds = 0;
+
+  // --- geçici nesneler (her kare yeni nesne oluşturmamak için) ---
+  private tmpV = new THREE.Vector3();
+  private tmpV2 = new THREE.Vector3();
+  private fwd = { x: 0, y: 0, z: 0 };
+  private recoil = { pitch: 0, yaw: 0 };
+  private ray = newRayHit();
+  private pHit: PlayerHit = { t: 0, part: HitPart.None };
+
+  constructor(private canvas: HTMLCanvasElement, private events: GameEvents) {
+    this.renderer = new THREE.WebGLRenderer({
+      canvas,
+      antialias: !isTouchDevice,
+      powerPreference: "high-performance",
+      stencil: false,
+    });
+    this.renderer.outputColorSpace = THREE.SRGBColorSpace;
+    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    this.renderer.toneMappingExposure = 1.0;
+    this.renderer.shadowMap.type = isTouchDevice ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap;
+    this.renderer.autoClear = false;
+
+    this.quality = this.resolveQuality();
+    this.map = getMap("depo");
+    this.world = new CollisionWorld(this.map);
+    this.controls = new Controls(canvas);
+
+    window.addEventListener("resize", () => this.resize());
+    this.resize();
+  }
+
+  /** Ayardaki kaliteyi (veya otomatik seçimi) çözer. */
+  private resolveQuality(): QualityLevel {
+    const q = settings.quality;
+    if (q !== "auto") return { ...QUALITY[q] };
+    // Otomatik: telefonda orta, bilgisayarda yüksek; sonra FPS'e göre çözünürlük ayarlanır
+    return { ...(isTouchDevice ? QUALITY.medium : QUALITY.high) };
+  }
+
+  /** Ayarlar değişince (kalite) uygula. */
+  applySettings(): void {
+    this.quality = this.resolveQuality();
+    this.pixelRatio = Math.min(window.devicePixelRatio || 1, this.quality.pixelRatio);
+    this.resize();
+    if (this.loaded) this.worldView.setShadows(this.quality.shadows, this.quality.shadowSize);
+    if (this.effects) this.effects.blood = settings.blood;
+  }
+
+  private resize(): void {
+    const w = window.innerWidth, h = window.innerHeight;
+    if (!this.pixelRatio) this.pixelRatio = Math.min(window.devicePixelRatio || 1, this.quality.pixelRatio);
+    this.renderer.setPixelRatio(this.pixelRatio);
+    this.renderer.setSize(w, h, false);
+    this.camera.aspect = w / h;
+    this.camera.updateProjectionMatrix();
+    this.vm.resize(w / h);
+    this.effects?.setScale(h * this.pixelRatio, this.camera.fov);
+  }
+
+  /** Dokuları yükler ve haritayı kurar (bir kez). */
+  async load(onProgress: (k: number) => void): Promise<void> {
+    if (this.loaded) { onProgress(1); return; }
+    const low = settings.quality === "low";
+    const mats = await loadMaterials(this.renderer, low, onProgress);
+    this.worldView = buildWorld(this.scene, this.renderer, this.map, mats, {
+      shadows: this.quality.shadows,
+      shadowSize: this.quality.shadowSize,
+      backdrop: !low,
+    });
+    this.vm.scene.environment = this.scene.environment;
+    this.effects = new Effects(this.scene, this.world);
+    this.effects.blood = settings.blood;
+    this.hud.buildMinimap(this.map);
+    this.resize();
+    // Gölge haritası ve shader'lar ilk karede derlensin (oyun başında takılmasın)
+    this.renderer.compile(this.scene, this.camera);
+    this.loaded = true;
+  }
+
+  /**
+   * Test/geliştirme: sunucuya bağlanmadan haritayı verilen kamera açısından çizer
+   * (adres çubuğunda ?cam=x,y,z,yaw,pitch).
+   */
+  debugView(x: number, y: number, z: number, yaw: number, pitch: number): void {
+    this.camera.position.set(x, y, z);
+    this.camera.rotation.order = "YXZ";
+    this.camera.rotation.set(pitch, yaw, 0);
+    this.effects.update(0);
+    this.render(false);
+  }
+
+  // -------------------------------------------------------------------------
+  // Bağlantı
+  // -------------------------------------------------------------------------
+
+  /** Sunucudaki odaya katılır. */
+  async join(serverUrl: string, name: string, serverId = 1): Promise<void> {
+    const client = new Client(serverUrl);
+    const room = await client.joinOrCreate("match", { serverId, name }, MatchState);
+    this.room = room;
+    this.mySid = room.sessionId;
+    this.leaving = false;
+
+    const predict = Predict.get(room, { mode: "lerp", delay: INTERP_DELAY_MS });
+    this.predict = predict;
+    // Diğer oyuncular: konum doğrusal, açılar en kısa yoldan yumuşatılır.
+    // snap: 4 m'den büyük sıçrama = yeniden doğma; kaydırmadan ışınlanır.
+    predict.attachAll("players", { mode: "lerp", fields: ["x", "y", "z", "crouch"], snap: 4 });
+    predict.attachAll("players", { mode: "lerp", fields: ["yaw", "pitch"], angle: true });
+
+    this.input = room.input({ type: PlayerInput, mode: "reliable" });
+    const cb = Callbacks.get(room);
+
+    this.unsubs.push(cb.onAdd("players", (p: unknown, key: unknown) => {
+      const sid = key as string;
+      if (sid === this.mySid) this.setupLocalPlayer(p as Player);
+      else this.addAvatar(sid, p as Player);
+    }));
+    this.unsubs.push(cb.onRemove("players", (_p: unknown, key: unknown) => {
+      const sid = key as string;
+      this.avatars.get(sid)?.dispose();
+      this.avatars.delete(sid);
+      this.stepDist.delete(sid);
+    }));
+
+    room.onMessage(MSG.shot, (m: ShotFx) => this.onRemoteShot(m));
+    room.onMessage(MSG.hit, (m: HitConfirm) => {
+      this.hud.hitMarker(m.h, m.k);
+      this.audio.hit(m.h, m.k);
+      this.controls.vibrate(m.k ? 45 : 12);
+    });
+    room.onMessage(MSG.hurt, (m: Hurt) => this.onHurt(m));
+    room.onMessage(MSG.kill, (m: KillFeed) => this.onKill(m));
+    room.onDrop(() => this.events.onStatus(t("reconnecting")));
+    room.onReconnect(() => this.events.onStatus(""));
+    room.onLeave((code) => {
+      if (!this.leaving) this.events.onExit(`${t("disconnected")} (${code})`);
+      this.cleanupRoom();
+    });
+  }
+
+  /** Kendi oyuncumuz: tahmin (reconciler) kurulumu. */
+  private setupLocalPlayer(p: Player): void {
+    this.myPlayer = p;
+    this.lookYaw = p.yaw;
+    this.lookPitch = 0;
+    this.me = this.predict!.reconciler(p, {
+      input: this.input!,
+      fields: [...PREDICTED_FIELDS],
+      // Ani büyük düzeltme (ışınlanma/yeniden doğma) kaydırılmadan atlanır
+      snap: 3,
+      step: (ctx, s, cmd) => {
+        stepPlayer(s, cmd, ctx.dt, this.world, this.stepOut);
+        // Efektler sadece ilk (canlı) adımda; geri sarıp yeniden oynatmada tekrar çalmaz
+        if (!ctx.isReplay && this.stepOut.events) this.onLocalEvents(this.stepOut, s);
+      },
+    });
+    const cb = Callbacks.get(this.room!);
+    this.unsubs.push(cb.listen(p, "alive", (alive: boolean, prev: boolean) => {
+      if (alive && prev === false) {
+        // Yeniden doğdu: doğuş noktasının yönüne bak
+        this.lookYaw = p.yaw;
+        this.lookPitch = 0;
+        this.controls.resetToggles();
+        this.deathBy = "";
+      }
+      if (!alive) this.controls.resetToggles();
+    }));
+  }
+
+  private addAvatar(sid: string, p: Player): void {
+    const a = new Avatar(p.name, p.color);
+    this.scene.add(a.root);
+    this.avatars.set(sid, a);
+    this.stepDist.set(sid, 0);
+  }
+
+  /** Maçtan çık. */
+  async leave(): Promise<void> {
+    this.leaving = true;
+    const r = this.room;
+    this.cleanupRoom();
+    try { await r?.leave(true); } catch { /* zaten kopmuş */ }
+  }
+
+  private cleanupRoom(): void {
+    for (const u of this.unsubs) u();
+    this.unsubs = [];
+    for (const a of this.avatars.values()) a.dispose();
+    this.avatars.clear();
+    this.me?.dispose();
+    this.predict?.dispose();
+    this.me = null;
+    this.predict = null;
+    this.input = null;
+    this.myPlayer = null;
+    this.room = null;
+    this.stop();
+  }
+
+  // -------------------------------------------------------------------------
+  // Olaylar
+  // -------------------------------------------------------------------------
+
+  /** Kendi adımımızın olayları: atış, zıplama, iniş, şarjör. */
+  private onLocalEvents(out: StepOut, s: Player): void {
+    const ev = out.events;
+    if (ev & EV_FIRE) {
+      const w = weaponById(out.weapon);
+      this.vm.fire(w.kick);
+      this.audio.gunshot(null);
+      this.shakeT = Math.min(0.12, this.shakeT + 0.04 * w.kick);
+      const cam = this.camera.position;
+      forwardFromAngles(this.lookYaw, this.lookPitch, this.fwd);
+      this.effects.muzzleLight(cam.x + this.fwd.x * 0.9, cam.y + this.fwd.y * 0.9 - 0.1, cam.z + this.fwd.z * 0.9);
+      // Kovan: kameranın sağından
+      const rx = Math.cos(this.lookYaw), rz = -Math.sin(this.lookYaw);
+      this.effects.shell(cam.x + rx * 0.18 + this.fwd.x * 0.35, cam.y - 0.12, cam.z + rz * 0.18 + this.fwd.z * 0.35, rx, rz, this.fwd.x, this.fwd.z);
+      // Görsel isabet: harita + diğer oyuncuların ekrandaki konumu (hasarı sunucu belirler)
+      this.vm.muzzleWorld(this.tmpV2);
+      const mx = cam.x + this.tmpV2.x, my = cam.y + this.tmpV2.y, mz = cam.z + this.tmpV2.z;
+      for (let i = 0; i < out.pellets; i++) {
+        const dx = out.dirs[i * 3], dy = out.dirs[i * 3 + 1], dz = out.dirs[i * 3 + 2];
+        let tMax = w.range;
+        let surface = -1, nAxis = 0;
+        if (this.world.raycast(out.ox, out.oy, out.oz, dx, dy, dz, w.range, this.ray)) {
+          tMax = this.ray.t;
+          surface = this.surfaceAt(this.ray.box);
+          nAxis = this.ray.nx !== 0 ? (this.ray.nx > 0 ? 1 : 2) : this.ray.ny !== 0 ? (this.ray.ny > 0 ? 3 : 4) : (this.ray.nz > 0 ? 5 : 6);
+        }
+        const victim = this.rayRemotePlayers(out.ox, out.oy, out.oz, dx, dy, dz, tMax);
+        if (victim >= 0) { tMax = victim; surface = Surface.Flesh; nAxis = 0; }
+        const ex = out.ox + dx * tMax, ey = out.oy + dy * tMax, ez = out.oz + dz * tMax;
+        if (i === 0 || out.pellets <= 3) this.effects.tracer(mx, my, mz, ex, ey, ez);
+        if (surface >= 0) {
+          this.effects.impact(ex, ey, ez, surface, nAxis);
+          if (i === 0) this.audio.impact({ x: ex, y: ey, z: ez }, surface, cam);
+        }
+      }
+    }
+    if (ev & EV_JUMP) this.audio.jump();
+    if (ev & EV_LAND) { this.audio.land(); this.vm.land(); }
+    if (ev & EV_RELOAD) this.audio.reload(weaponById(s.weapon).reloadTime);
+    if (ev & EV_DRY) this.audio.dryFire();
+  }
+
+  private surfaceAt(box: number): number {
+    const b = this.map.boxes[box];
+    return b ? surfaceOf(b.mat) : Surface.Concrete;
+  }
+
+  /** Diğer oyuncuların ekranda çizildiği konumlara ışın; en yakın isabet mesafesi (-1 = yok). */
+  private rayRemotePlayers(ox: number, oy: number, oz: number, dx: number, dy: number, dz: number, maxT: number): number {
+    const st = this.room?.state;
+    const pr = this.predict;
+    if (!st || !pr) return -1;
+    let best = -1, bestT = maxT;
+    st.players.forEach((p: Player, sid: string) => {
+      if (sid === this.mySid || !p.alive) return;
+      const x = pr.value(p, "x"), y = pr.value(p, "y"), z = pr.value(p, "z"), c = pr.value(p, "crouch");
+      if (rayPlayer(ox, oy, oz, dx, dy, dz, x, y, z, c, bestT, this.pHit)) { bestT = this.pHit.t; best = bestT; }
+    });
+    return best;
+  }
+
+  /** Başka oyuncunun atışı: ses, namlu ateşi, iz mermisi, isabet efekti. */
+  private onRemoteShot(m: ShotFx): void {
+    const cam = this.camera.position;
+    const av = this.avatars.get(m.s);
+    let sx = m.o[0], sy = m.o[1] - 0.2, sz = m.o[2];
+    if (av) {
+      av.muzzle.getWorldPosition(this.tmpV);
+      sx = this.tmpV.x; sy = this.tmpV.y; sz = this.tmpV.z;
+    }
+    this.lastSeenShot.set(m.s, this.time);
+    this.audio.gunshot({ x: sx, y: sy, z: sz }, cam);
+    this.effects.muzzleLight(sx, sy, sz);
+    const n = m.e.length / 5;
+    for (let i = 0; i < n; i++) {
+      const ex = m.e[i * 5], ey = m.e[i * 5 + 1], ez = m.e[i * 5 + 2], surf = m.e[i * 5 + 3], ax = m.e[i * 5 + 4];
+      if (i === 0 || n <= 3) this.effects.tracer(sx, sy, sz, ex, ey, ez);
+      if (surf >= 0) {
+        this.effects.impact(ex, ey, ez, surf, ax);
+        if (i === 0) this.audio.impact({ x: ex, y: ey, z: ez }, surf, cam);
+      }
+    }
+  }
+
+  private onHurt(m: Hurt): void {
+    const me = this.myPlayer;
+    if (!me) return;
+    const dx = m.x - me.x, dz = m.z - me.z;
+    const yawTo = Math.atan2(-dx, -dz);
+    const rel = wrapAngle(yawTo - this.lookYaw);
+    this.hud.hurt(m.d, -rel);
+    this.audio.hurt();
+    this.controls.vibrate(25);
+    this.shakeT = Math.min(0.2, this.shakeT + 0.08);
+  }
+
+  private onKill(m: KillFeed): void {
+    const st = this.room?.state;
+    if (!st) return;
+    const kName = m.k ? (m.k === this.mySid ? t("you") : st.players.get(m.k)?.name ?? "?") : "";
+    const vName = m.v === this.mySid ? t("you") : st.players.get(m.v)?.name ?? "?";
+    const wName = m.k ? weaponById(m.w).name[getLang()] : t("fell");
+    this.hud.killFeed(kName, vName, wName, m.h, m.k === this.mySid, m.v === this.mySid);
+    if (m.v === this.mySid) {
+      this.deathBy = m.k && m.k !== this.mySid ? t("killedBy", { name: st.players.get(m.k)?.name ?? "?" }) : t("fell");
+      this.controls.vibrate(80);
+    }
+    if (m.k === this.mySid && m.v !== this.mySid) {
+      const ann = m.st >= 10 ? t("streak10") : m.st >= 5 ? t("streak5") : m.st === 3 ? t("tripleKill") : m.st === 2 ? t("doubleKill") : m.h ? t("headshot") : "";
+      if (ann) this.hud.announce(ann);
+    }
+  }
+
+  // -------------------------------------------------------------------------
+  // Döngü
+  // -------------------------------------------------------------------------
+
+  start(): void {
+    if (this.running) return;
+    this.running = true;
+    this.controls.enabled = true;
+    this.hud.show(true);
+    this.lastFrame = performance.now();
+    requestAnimationFrame(this.frame);
+  }
+
+  stop(): void {
+    this.running = false;
+    this.controls.enabled = false;
+    this.hud.show(false);
+  }
+
+  /** Menü açıkken girdiyi durdur (oyun arkada çalışmaya devam eder). */
+  setPaused(p: boolean): void {
+    this.controls.enabled = !p;
+    if (p) this.controls.resetToggles();
+  }
+
+  private frame = (now: number): void => {
+    if (!this.running) return;
+    requestAnimationFrame(this.frame);
+    const dt = Math.min(0.1, Math.max(0, (now - this.lastFrame) / 1000));
+    this.lastFrame = now;
+    this.time += dt;
+    this.measureFps(dt, now);
+
+    const room = this.room, predict = this.predict, input = this.input;
+    if (!room || !predict || !input) { this.render(); return; }
+    const st = room.state;
+    const me = this.me;
+    const mp = this.myPlayer;
+    const cs = this.controls.state;
+    const alive = !!mp?.alive;
+    const playing = st.phase === 0;
+
+    // 1) Bakış (her kare, gecikmesiz)
+    if (this.controls.enabled && alive) {
+      this.lookYaw = wrapAngle(this.lookYaw - cs.lookDX);
+      this.lookPitch = Math.max(-PITCH_LIMIT, Math.min(PITCH_LIMIT, this.lookPitch - cs.lookDY));
+    }
+    const lookDX = cs.lookDX, lookDY = cs.lookDY;
+    cs.lookDX = 0; cs.lookDY = 0;
+
+    // 2) Sabit adımlı girdi gönderimi (gönderilen her girdi yerelde de simüle edilir)
+    if (cs.jumpTap) { this.jumpBuffer = 5; cs.jumpTap = false; }
+    if (cs.reloadTap) { this.reloadBuffer = 2; cs.reloadTap = false; }
+    const steps = predict.tick(now);
+    const active = this.controls.enabled;
+    for (let i = 0; i < steps; i++) {
+      const d = input.data;
+      d.mf = active ? Math.round(cs.moveF * AXIS_MAX) : 0;
+      d.mr = active ? Math.round(cs.moveR * AXIS_MAX) : 0;
+      d.yaw = this.lookYaw;
+      d.pitch = this.lookPitch;
+      d.fire = active && cs.fire && playing;
+      d.ads = active && cs.ads;
+      d.crouch = active && cs.crouch;
+      d.jump = active && this.jumpBuffer > 0;
+      d.reload = active && this.reloadBuffer > 0;
+      if (this.jumpBuffer > 0) this.jumpBuffer--;
+      if (this.reloadBuffer > 0) this.reloadBuffer--;
+      input.send();
+    }
+
+    // 3) Kamera: tahmin edilen konum + yerel bakış + geri tepme
+    let speed = 0, grounded = true, crouch = 0, ads = false, reloadK = 0, spray = 0;
+    const w = weaponById(me?.state.weapon ?? 0);
+    if (me && mp) {
+      const px = predict.value(mp, "x"), py = predict.value(mp, "y"), pz = predict.value(mp, "z");
+      crouch = predict.value(mp, "crouch");
+      const s = me.state;
+      speed = Math.hypot(s.vx, s.vz);
+      grounded = s.grounded;
+      ads = s.ads;
+      spray = predict.value(mp, "spray");
+      reloadK = s.reloadT > 0 ? 1 - s.reloadT / w.reloadTime : 0;
+      if (alive) {
+        this.camera.position.set(px, py + eyeHeight(crouch), pz);
+      } else {
+        // Ölüm kamerası: yere düşmüş bakış
+        this.camera.position.set(mp.x, mp.y + 0.35, mp.z);
+      }
+      // Yerel adım sesleri
+      if (alive && grounded && speed > 1.5) {
+        this.myStepDist += speed * dt;
+        if (this.myStepDist > (crouch > 0.5 ? 1.6 : 2.1)) { this.myStepDist = 0; if (crouch < 0.5) this.audio.footstep(null); }
+      }
+    }
+    recoilOffset(w, spray, this.recoil);
+    this.shakeT = Math.max(0, this.shakeT - dt);
+    const shake = this.shakeT * 0.06;
+    this.camera.rotation.order = "YXZ";
+    this.camera.rotation.set(
+      this.lookPitch + this.recoil.pitch + (Math.random() - 0.5) * shake,
+      this.lookYaw - this.recoil.yaw + (Math.random() - 0.5) * shake,
+      alive ? 0 : 0.35,
+    );
+    // Nişan alınca görüş daralır (yakınlaştırma)
+    const fovTarget = ads && alive ? w.adsFov : BASE_FOV;
+    this.fovNow += (fovTarget - this.fovNow) * Math.min(1, dt * 14);
+    if (Math.abs(this.camera.fov - this.fovNow) > 0.01) {
+      this.camera.fov = this.fovNow;
+      this.camera.updateProjectionMatrix();
+      this.effects.setScale(window.innerHeight * this.pixelRatio, this.fovNow);
+    }
+    this.controls.lookScale = Math.tan((this.fovNow * Math.PI) / 360) / Math.tan((BASE_FOV * Math.PI) / 360);
+
+    // 4) Diğer oyuncular
+    const serverNow = room.clock.serverNow();
+    this.losCheck = (this.losCheck + 1) % 6;
+    let idx = 0;
+    st.players.forEach((p: Player, sid: string) => {
+      if (sid === this.mySid) return;
+      const av = this.avatars.get(sid);
+      if (!av) return;
+      const x = predict.value(p, "x"), y = predict.value(p, "y"), z = predict.value(p, "z");
+      const c = predict.value(p, "crouch");
+      const prevX = av.root.position.x, prevZ = av.root.position.z;
+      av.setColor(p.color);
+      av.update(dt, x, y, z, predict.value(p, "yaw"), predict.value(p, "pitch"), c, p.alive, serverNow < p.protUntil, this.time);
+      // Adım sesi
+      if (p.alive && p.grounded) {
+        const dd = (this.stepDist.get(sid) ?? 0) + Math.hypot(x - prevX, z - prevZ);
+        if (dd > 2.2 && dd < 10) { this.audio.footstep({ x, y, z }, this.camera.position); this.stepDist.set(sid, 0); }
+        else this.stepDist.set(sid, dd > 10 ? 0 : dd);
+      }
+      // İsim etiketi: sadece görüş hattındaysa (duvar arkasından görünmesin)
+      if ((idx++ % 6) === this.losCheck) av.showName(p.alive && this.canSee(x, y + 1.6, z));
+    });
+
+    // 5) Silah görünümü, efektler, ses dinleyicisi
+    this.vm.camera.quaternion.copy(this.camera.quaternion);
+    this.vm.update(dt, lookDX, lookDY, speed, grounded, ads, reloadK, crouch);
+    this.effects.update(dt);
+    forwardFromAngles(this.lookYaw, this.lookPitch, this.fwd);
+    this.audio.setListener(this.camera.position, this.fwd);
+
+    // 6) HUD
+    this.updateHud(st, mp, me, w, ads, serverNow, alive, cs.scoreboard);
+    this.hud.update(dt);
+
+    this.render(alive);
+  };
+
+  /** Kameradan bir noktaya görüş hattı var mı? */
+  private canSee(x: number, y: number, z: number): boolean {
+    const c = this.camera.position;
+    const dx = x - c.x, dy = y - c.y, dz = z - c.z;
+    const d = Math.hypot(dx, dy, dz);
+    if (d > 70) return false;
+    if (d < 0.01) return true;
+    return !this.world.raycast(c.x, c.y, c.z, dx / d, dy / d, dz / d, d, this.ray);
+  }
+
+  private updateHud(st: MatchState, mp: Player | null, me: Reconciler<Player, any> | null, w: ReturnType<typeof weaponById>, ads: boolean, serverNow: number, alive: boolean, holdScore: boolean): void {
+    const hud = this.hud;
+    hud.setNet(this.room?.clock.rtt() ?? 0, this.fps);
+    hud.setTimer(st.phaseEndsAt - serverNow);
+    if (!mp || !me) return;
+    hud.setHealth(mp.hp);
+    hud.lowHealthPulse(mp.hp, this.time);
+    const s = me.state;
+    hud.setAmmo(s.ammo, s.reserve, w.name[getLang()], s.reloadT > 0);
+    hud.setProtected(alive && serverNow < mp.protUntil);
+
+    // Nişangah açıklığı: gerçek dağılım açısı → piksel
+    const spread = currentSpread(s, w);
+    const halfH = window.innerHeight / 2;
+    const gap = (Math.tan(spread) / Math.tan((this.camera.fov * Math.PI) / 360)) * halfH + 5;
+    forwardFromAngles(this.lookYaw - this.recoil.yaw, this.lookPitch + this.recoil.pitch, this.fwd);
+    const c = this.camera.position;
+    let onEnemy = false;
+    if (alive) {
+      const wallT = this.world.raycast(c.x, c.y, c.z, this.fwd.x, this.fwd.y, this.fwd.z, 120, this.ray) ? this.ray.t : 120;
+      onEnemy = this.rayRemotePlayers(c.x, c.y, c.z, this.fwd.x, this.fwd.y, this.fwd.z, wallT) >= 0;
+    }
+    hud.setCrosshair(gap, ads, onEnemy);
+
+    // Skor
+    let leader: Player | null = null;
+    const rows: ScoreRow[] = [];
+    st.players.forEach((p: Player, sid: string) => {
+      if (!leader || p.kills > leader.kills) leader = p;
+      rows.push({ name: p.name, kills: p.kills, deaths: p.deaths, me: sid === this.mySid });
+    });
+    const ld = leader as Player | null;
+    hud.setScore(mp.kills, st.killLimit, ld?.name ?? "", ld?.kills ?? 0, ld === mp || (ld?.kills ?? 0) === mp.kills);
+    rows.sort((a, b) => b.kills - a.kills || a.deaths - b.deaths);
+    const ended = st.phase === 1;
+    const sbTitle = ended ? `${t("matchOver")} — ${t("winner", { name: st.winner })}` : t("scoreboard");
+    const sbFooter = ended ? t("nextMatch", { s: Math.max(0, Math.ceil((st.phaseEndsAt - serverNow) / 1000)) }) : "";
+    hud.setScoreboard(ended || holdScore, rows, sbTitle, sbFooter);
+
+    // Ölüm ekranı
+    hud.setDeath(!alive && !ended, this.deathBy, (mp.respawnAt - serverNow) / 1000);
+
+    // Mini harita: ben + son 2 sn içinde ateş eden düşmanlar
+    const dots: MinimapDot[] = [];
+    st.players.forEach((p: Player, sid: string) => {
+      if (sid === this.mySid || !p.alive) return;
+      const shot = this.lastSeenShot.get(sid);
+      if (shot !== undefined && this.time - shot < 2) dots.push({ x: p.x, z: p.z, kind: "enemy" });
+    });
+    hud.drawMinimap(c.x, c.z, this.lookYaw, dots);
+  }
+
+  private render(showViewModel = true): void {
+    const r = this.renderer;
+    r.clear();
+    r.render(this.scene, this.camera);
+    if (showViewModel && this.me) {
+      r.clearDepth();
+      r.render(this.vm.scene, this.vm.camera);
+    }
+  }
+
+  /** FPS ölçümü + otomatik kalitede dinamik çözünürlük. */
+  private measureFps(dt: number, now: number): void {
+    this.fpsAcc += dt;
+    this.fpsFrames++;
+    if (this.fpsAcc < 1) return;
+    this.fps = this.fpsFrames / this.fpsAcc;
+    this.fpsAcc = 0;
+    this.fpsFrames = 0;
+    if (settings.quality !== "auto") return;
+    const maxPR = Math.min(window.devicePixelRatio || 1, this.quality.pixelRatio);
+    if (this.fps < 45 && this.pixelRatio > 0.6) {
+      this.pixelRatio = Math.max(0.6, this.pixelRatio - 0.15);
+      this.prBlockUntil = now + 10000;
+      this.goodSeconds = 0;
+      this.resize();
+    } else if (this.fps > 57 && this.pixelRatio < maxPR && now > this.prBlockUntil) {
+      if (++this.goodSeconds >= 3) {
+        this.pixelRatio = Math.min(maxPR, this.pixelRatio + 0.1);
+        this.goodSeconds = 0;
+        this.resize();
+      }
+    } else {
+      this.goodSeconds = 0;
+    }
+  }
+}

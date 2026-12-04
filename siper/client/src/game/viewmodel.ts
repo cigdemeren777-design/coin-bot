@@ -74,7 +74,7 @@ export class ViewModel {
 
   /** Hip (kalçadan) ve ADS konumları (kameraya göre). ADS'de nişangah noktası
    *  (silahta y = 0.062) tam ekran ortasına gelir. */
-  private readonly hipPos = new THREE.Vector3(0.13, -0.135, -0.3);
+  private readonly hipPos = new THREE.Vector3(0.14, -0.145, -0.34);
   private readonly adsPos = new THREE.Vector3(0, -0.062, -0.2);
 
   constructor() {

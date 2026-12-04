@@ -138,7 +138,7 @@ function buildBackdrop(map: MapDef, mats: MaterialSet): THREE.Mesh {
   }
   // Tek geometri
   const merged = mergeBoxes(geos);
-  const mat = new THREE.MeshStandardMaterial({ color: 0xb8b2a6, roughness: 1, map: mats.byMat.get(MatId.ConcreteWall)?.map ?? null });
+  const mat = new THREE.MeshStandardMaterial({ color: new THREE.Color(1.5, 1.47, 1.42), roughness: 1, map: mats.byMat.get(MatId.ConcreteWall)?.map ?? null });
   const mesh = new THREE.Mesh(merged, mat);
   mesh.matrixAutoUpdate = false;
   return mesh;
@@ -195,9 +195,9 @@ export function buildWorld(
   const env = pmrem.fromScene(envScene, 0.02).texture;
   pmrem.dispose();
   scene.environment = env;
-  scene.environmentIntensity = 0.55;
+  scene.environmentIntensity = 0.9;
   scene.add(sky);
-  scene.fog = new THREE.Fog(0xcfd9df, 60, 260);
+  scene.fog = new THREE.Fog(0xcfd9df, 50, 210);
 
   // Güneş
   const sun = new THREE.DirectionalLight(0xfff0d8, 2.7);
@@ -213,7 +213,7 @@ export function buildWorld(
   sun.shadow.normalBias = 0.03;
 
   // Gölgeden gelen yumuşak dolgu ışığı
-  scene.add(new THREE.HemisphereLight(0xcfe0ff, 0x6b6152, 0.55));
+  scene.add(new THREE.HemisphereLight(0xcfe0ff, 0x6b6152, 0.8));
 
   for (const m of buildMapMeshes(map, mats)) scene.add(m);
   if (q.backdrop) scene.add(buildBackdrop(map, mats));

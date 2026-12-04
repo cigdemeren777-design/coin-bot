@@ -1,0 +1,54 @@
+# =============================================================================
+# Render Blueprint — SİPER (telefondan oynanan çok oyunculu 3D atış oyunu)
+#
+# Bu dosya Render'a neyi nasıl kuracağını söyler. Render'da bir kez
+# "Blueprint" olarak bağlandıktan sonra bu daldaki her güncelleme (push)
+# otomatik olarak yeniden derlenip yayınlanır.
+#
+# Kurulan iki ücretsiz servis:
+#   1) siper-oyun-sunucu : Oyun sunucusu (Node.js + Colyseus, WebSocket),
+#                          Frankfurt (Türkiye'ye yakın, düşük ping).
+#                          Oyunun sayfasını da sunar (yedek tek adres).
+#   2) siper-oyun        : Oyun sayfası (statik site, dünya çapında CDN).
+#                          Sunucu uyurken "Sunucu uyanıyor…" ekranı gösterir.
+#
+# Gizli anahtar/şifre YOK; ileride gerekirse Render panelinden ortam
+# değişkeni olarak eklenecek (koda yazılmaz).
+# =============================================================================
+services:
+  # --- 1) Oyun sunucusu -------------------------------------------------------
+  - type: web
+    name: siper-oyun-sunucu
+    runtime: node
+    region: frankfurt
+    plan: free
+    branch: claude/multiplayer-3d-fps-game-ih74yn
+    buildCommand: cd siper && npm ci --include=dev && npm run build
+    startCommand: cd siper && npm run start -w server
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+
+  # --- 2) Oyun sayfası (statik) -----------------------------------------------
+  - type: web
+    name: siper-oyun
+    runtime: static
+    branch: claude/multiplayer-3d-fps-game-ih74yn
+    buildCommand: cd siper && npm ci --include=dev && npm run build -w client
+    staticPublishPath: siper/client/dist
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      # Oyun sayfasının bağlanacağı sunucu (yukarıdaki servisin adresi)
+      - key: VITE_SERVER_URL
+        value: https://siper-oyun-sunucu.onrender.com
+    headers:
+      # Adı içerik özetiyle değişen dosyalar uzun süre önbellekte kalabilir
+      - path: /assets/*
+        name: Cache-Control
+        value: public, max-age=31536000, immutable
+      # Servis çalışanı her açılışta güncel mi diye bakılsın
+      - path: /sw.js
+        name: Cache-Control
+        value: no-cache
