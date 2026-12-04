@@ -6,10 +6,11 @@ on:
 permissions:
   contents: write
 concurrency:
-  group: coin-izleme-botlari   # saatlik çalışmayla aynı anda veri dalına yazmasın
+  group: ${{ github.ref == 'refs/heads/main' && 'coin-izleme-botlari' || github.ref }}
   cancel-in-progress: false
 jobs:
   geritest:
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 120
     steps:
@@ -41,3 +42,19 @@ jobs:
           git add -A
           git commit -q -m "Geri test $(date -u +%Y-%m-%dT%H:%MZ)"
           git push -q -f "https://x-access-token:${TOKEN}@github.com/${GITHUB_REPOSITORY}.git" veri
+  validation-data:
+    if: github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/main'
+    permissions:
+      contents: read
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python scripts/binance_sample.py ${{ runner.temp }}/binance-spot.json.gz
+      - uses: actions/upload-artifact@v4
+        with:
+          name: binance-spot
+          path: ${{ runner.temp }}/binance-spot.json.gz
