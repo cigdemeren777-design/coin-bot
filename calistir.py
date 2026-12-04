@@ -15,6 +15,7 @@ Ayarlar (ortam değişkenleri):
   coin/<SEMBOL>.json  coin detayı: tüm botların sonucu ve botların sohbeti
   hafiza.json         çalışmalar arası durum (karne kayıtları, canlı bot karnesi, bot hafızaları)
 """
+from dataclasses import asdict as geritest_maliyet
 import datetime
 import json
 import os
@@ -25,8 +26,9 @@ import traceback
 import urllib.parse
 import urllib.request
 
-from botlar import tum_botlar, GENEL_BOTLAR, denetci, sohbet, karne, kesin, bot_karne
+from botlar import tum_botlar, GENEL_BOTLAR, denetci, sohbet, karne, kesin, bot_karne, icra
 from botlar.ortak import Genel, VeriYok, evren, on_yukle, atr_seri
+from geritest import GeriGenel, karar_gorusleri
 
 KOK = pathlib.Path(__file__).resolve().parent
 VERI = KOK / "veri"
@@ -119,7 +121,18 @@ def calistir(semboller=None, genel=None, simdi=None, izlenen=("BTCUSDT", "ETHUSD
     zaman_sn = datetime.datetime.fromisoformat(simdi).timestamp()
     hafiza = oku(VERI / "hafiza.json", {})
     geritest = oku(VERI / "geritest.json", {})
-    kural = geritest.get("kural")  # geri testin seçtiği karar kuralı ve bot ağırlıkları
+    kural = geritest.get("kural") or {}
+    if kural.get("model_surumu") != karne.MODEL_SURUMU:
+        kural = {"model_surumu": karne.MODEL_SURUMU, "al": {"secilen": "esit"},
+                 "kesin": {"secilen": "yok"}}
+    elif not geritest.get("bagimsiz", {}).get("kesin_kabul"):
+        kural = {**kural, "kesin": {**kural["kesin"], "secilen": "yok"}}
+    kimlik = karne.kimlik(kural)
+    kk = kural["kesin"]
+    model = {**kimlik, "hedef_atr": kk.get("hedef_atr", kesin.HEDEF_ATR),
+             "stop_atr": kk.get("stop_atr", kesin.STOP_ATR), "maliyet": kural.get("maliyet", {})}
+    maliyet = icra.Kosullar(**kural.get("maliyet", {}))
+    karar_sn = int(zaman_sn // 3600) * 3600
     onceki = hafiza.setdefault("ONCEKI", {})  # {etiket: {no: uyarının başladığı zaman}}
     kayitlar = hafiza.setdefault("KARNE", [])
     kesin_kayit = hafiza.setdefault("KESIN", [])
@@ -152,6 +165,16 @@ def calistir(semboller=None, genel=None, simdi=None, izlenen=("BTCUSDT", "ETHUSD
             if nesne:
                 nesneler[etiket][no] = nesne
 
+    saatlik = {}
+    for s in semboller:
+        try:
+            v = genel.veri(s)
+            saatlik[s] = {a: v.mumlar(a) for a in ("1h", "1d")}
+        except VeriYok:
+            continue
+    karar_verisi = GeriGenel(saatlik, [])
+    karar_verisi.an(karar_sn * 1000)
+
     # 3) Karneler: vadesi dolan kararları ve açık Kesin AL sinyallerini değerlendir
     fiyatlar = {}
     for s in semboller:
@@ -159,20 +182,25 @@ def calistir(semboller=None, genel=None, simdi=None, izlenen=("BTCUSDT", "ETHUSD
             fiyatlar[s] = genel.veri(s).fiyat()
         except VeriYok:
             pass
-    karne.degerlendir(kayitlar, fiyatlar, zaman_sn)
+    karne.degerlendir(kayitlar, fiyatlar, zaman_sn, genel)
     kayitlar[:] = [k for k in kayitlar if zaman_sn - k["zaman"] < 30 * 86400]
     al_kurali = ((kural or {}).get("al") or {}).get("secilen", "esit")
-    karne_ist = karne.istatistik(kayitlar, al_kurali)
+    karne_ist = karne.istatistik(kayitlar, al_kurali, model)
     kesin_biten = kesin.takip(kesin_kayit, genel, zaman_sn)
+    portfoy = hafiza.setdefault("KESIN_PORTFOY", {"net_kar": 0})
+    portfoy["net_kar"] += sum(k["tutar"] * k["net_getiri"] / 100
+                             for k in kesin_biten if "net_getiri" in k)
+    aciklar = [k for k in kesin_kayit if k["sonuc"] is None]
+    nakit = maliyet.sermaye + portfoy["net_kar"] - sum(k.get("tutar", maliyet.tutar) for k in aciklar)
     # Canlı bot karnesi: 24 saat önceki bot görüşlerini güncel fiyatla değerlendir
     bk = hafiza.setdefault("BOTKARNE", {})
-    bot_karne.degerlendir(bk, zaman_sn, fiyatlar)
+    bot_karne.degerlendir(bk, karar_sn, fiyatlar, genel)
     canli_ist = bot_karne.istatistik(bk)
 
     # 4) Denetçi
     durumlar = {e: {no: d[0] for no, d in x.items()} for e, x in ham.items()}
     rapor, arizali, denetci_notu = denetci.denetle(botlar, durumlar, nesneler, genel, sinav_sonuc, hafiza,
-                                                   karne_ist, kesin.istatistik(kesin_kayit), geritest, canli_ist)
+                                                   karne_ist, kesin.istatistik(kesin_kayit, model), geritest, canli_ist)
 
     # 5) Konsensüs, sohbet, karar, Kesin AL
     konsensus = next(b for b in botlar if b[0] == KONSENSUS)
@@ -190,21 +218,41 @@ def calistir(semboller=None, genel=None, simdi=None, izlenen=("BTCUSDT", "ETHUSD
             nesneler[etiket][KONSENSUS] = nesne
         sohbetler[etiket] = sohbet.sohbet(nesneler[etiket], piyasa, adlar, arizali,
                                           denetci_notu.get(etiket, ()), etiket, kural)
-        gecerli = {n: s for n, s in nesneler[etiket].items() if n not in arizali}
-        k = karne.karar(gecerli, kural, piyasa_gecerli)
+        saat_v = karar_verisi.veri(sembol)
+        try:
+            son_mum = saat_v.mumlar("1h")[-1]
+            if son_mum.t + icra.SAAT != karar_sn * 1000:
+                raise VeriYok("son saatlik mum eksik")
+            karar_fiyat = son_mum.c
+        except VeriYok:
+            karar_fiyat = None
+        gecerli = karar_gorusleri(saat_v, botlar) if karar_fiyat else {}
+        k = karne.karar(gecerli, kural)
+        if not karar_fiyat:
+            k = ("BEKLE", 0, 0, None)
         kararlar[etiket] = {"karar": k[0], "yukari": k[1], "asagi": k[2], "skor": k[3]}
-        if etiket in fiyatlar:
-            eski_k = karne.kaydet(kayitlar, etiket, k[0], fiyatlar[etiket], zaman_sn, simdi, al_kurali)
-            if eski_k and eski_k != k[0] and etiket in izlenen:
+        if karar_fiyat:
+            eski_k = karne.kaydet(kayitlar, etiket, k[0], karar_fiyat, karar_sn, simdi, al_kurali, model)
+            if eski_k and eski_k != k[0] and etiket in izlenen and etiket in fiyatlar:
                 karar_degisti.append((etiket, eski_k, k[0]))
-        sinyal, eksik = kesin.degerlendir(v, gecerli, k, adlar, kural, piyasa_gecerli)
+        sinyal, eksik = kesin.degerlendir(saat_v, gecerli, k, adlar, kural)
         if sinyal:
-            kesin_liste.append(sinyal)
-            if kesin.kaydet(kesin_kayit, sinyal, zaman_sn, simdi):
-                yeni_kesin.append(sinyal)
+            sinyal.update(model)
+            adaylar.append({"sembol": etiket, "sinyal": sinyal})
         elif k[0] == "AL":
             adaylar.append({"sembol": etiket, "yukari": k[1], "asagi": k[2], "skor": k[3],
                             "eksik": [e for e in eksik if e != "karar AL değil"]})
+    for aday in sorted((x for x in adaylar if "sinyal" in x), key=lambda x: x["sembol"]):
+        s = aday["sinyal"]
+        if not maliyet.yer_var(nakit, len(aciklar)):
+            continue
+        s.update(tutar=maliyet.tutar, maliyet=geritest_maliyet(maliyet))
+        if kesin.kaydet(kesin_kayit, s, karar_sn, simdi):
+            aciklar.append(kesin_kayit[-1])
+            nakit -= maliyet.tutar
+            yeni_kesin.append(s)
+    kesin_liste = [x["kart"] for x in aciklar if "kart" in x]
+    adaylar = [x for x in adaylar if "sinyal" not in x]
     if agirlikli_mi(kural, "kesin"):
         kesin_liste.sort(key=lambda x: -(x["skor"] or 0))
     else:
@@ -213,10 +261,10 @@ def calistir(semboller=None, genel=None, simdi=None, izlenen=("BTCUSDT", "ETHUSD
         adaylar.sort(key=lambda x: -(x["skor"] or 0))
     else:
         adaylar.sort(key=lambda x: (-x["yukari"] / max(1, x["yukari"] + x["asagi"]), -x["yukari"]))
-    karne_ist = karne.istatistik(kayitlar, al_kurali)
+    karne_ist = karne.istatistik(kayitlar, al_kurali, model)
 
     # Canlı bot karnesi: 4 saatte bir tüm botların görüşünü (denetçinin susturdukları dahil) fiyatla birlikte kaydet
-    if bot_karne.anlik_zamani(bk, zaman_sn):
+    if bot_karne.anlik_zamani(bk, karar_sn):
         nolar = [no for no, *_ in botlar]
         kodlar, atrlar = {}, {}
         for etiket, sembol, _ in hedefler:
@@ -227,7 +275,9 @@ def calistir(semboller=None, genel=None, simdi=None, izlenen=("BTCUSDT", "ETHUSD
                 atrlar[etiket] = (atr_seri(genel.veri(sembol).mumlar("1d"))[-1] or 0) / fiyatlar[etiket]
             except (VeriYok, IndexError, ZeroDivisionError):
                 pass
-        bot_karne.anlik_ekle(bk, zaman_sn, nolar, kodlar, fiyatlar, atrlar)
+        kapanislar = {s: d["1h"][-1].c for s, d in saatlik.items()
+                      if d["1h"] and d["1h"][-1].t + icra.SAAT == karar_sn * 1000}
+        bot_karne.anlik_ekle(bk, karar_sn, nolar, kodlar, kapanislar, atrlar)
         canli_ist["bekleyen"] = len(bk.get("anlik", []))
     btc_rejim = next((nesneler[e][karne.REJIM_BOTU].gorus for e in ("BTCUSDT", *nesneler)
                       if karne.REJIM_BOTU in nesneler.get(e, {})), None)
@@ -278,8 +328,11 @@ def calistir(semboller=None, genel=None, simdi=None, izlenen=("BTCUSDT", "ETHUSD
         olaylar.append({"zaman": simdi, "tur": "kesin", "sembol": x["sembol"],
                         "metin": f"KESİN AL — giriş {x['giris']:g}, hedef {x['hedef']:g} (%{x['hedef_yuzde']:+}), "
                                  f"stop {x['stop']:g} (%{x['stop_yuzde']:+})"})
-    sonuc_ad = {"HEDEF": "✅ hedefe ulaştı", "STOP": "❌ zarar-durdura düştü", "SURE": "⌛ süre doldu"}
+    sonuc_ad = {"VERI_YOK": "vade içinde doğrulanamadı", "HEDEF": "✅ hedefe ulaştı", "STOP": "❌ zarar-durdura düştü", "SURE": "⌛ süre doldu"}
     for k in kesin_biten:
+        if k["sonuc"] == "VERI_YOK":
+            olaylar.append({"zaman": simdi, "tur": "kesin_sonuc", "sembol": k["sembol"], "metin": sonuc_ad[k["sonuc"]]})
+            continue
         olaylar.append({"zaman": simdi, "tur": "kesin_sonuc", "sembol": k["sembol"],
                         "metin": f"Kesin AL {sonuc_ad[k['sonuc']]}: giriş {k['giris']:g} → çıkış {k['cikis']:g} "
                                  f"(%{k['getiri']:+})"})
@@ -305,6 +358,8 @@ def calistir(semboller=None, genel=None, simdi=None, izlenen=("BTCUSDT", "ETHUSD
                         f"  Zarar-durdur: {tl(x['stop'], usdt_try)} (%{x['stop_yuzde']:+})\n"
                         f"  {kesin_gerekce(x)}")
     for k in kesin_biten:
+        if k["sonuc"] == "VERI_YOK":
+            continue
         bildirim.append(f"{sonuc_ad[k['sonuc']]} — {k['sembol']} {tl(k['giris'], usdt_try)} → "
                         f"{tl(k['cikis'], usdt_try)} (%{k['getiri']:+})")
     simge = {"AL": "🟢", "SAT": "🔴", "BEKLE": "⏸️"}
@@ -335,7 +390,9 @@ def calistir(semboller=None, genel=None, simdi=None, izlenen=("BTCUSDT", "ETHUSD
         "kural": kural_ozeti(kural, geritest, btc_rejim),
         "piyasa": piyasa_sonuc,
         "karne": karne_ist,
-        "kesin_karne": kesin.istatistik(kesin_kayit),
+        "kesin_karne": kesin.istatistik(kesin_kayit, model),
+        "karne_gruplari": karne.grupla(kayitlar, karne.istatistik),
+        "kesin_karne_gruplari": karne.grupla(kesin_kayit, kesin.istatistik),
         "bot_karne": canli_ist,
         "denetim": rapor,
         "olaylar": gecmis,

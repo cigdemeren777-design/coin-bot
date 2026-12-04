@@ -478,7 +478,7 @@ class BotTestleri(unittest.TestCase):
                     def mumlar(self, a):
                         return g.m[s]
                 return V()
-        t0 = 1_000_000
+        t0 = 3600 * 300
 
         def mum(t, h, lo, c=100):
             return Mum([t * 1000, c, h, lo, c, 1, t * 1000 + 1, 1, 1, 0.5])
@@ -487,9 +487,9 @@ class BotTestleri(unittest.TestCase):
         kesin.kaydet(k, {"sembol": "B", "giris": 100, "hedef": 110, "stop": 95}, t0, "t")
         kesin.kaydet(k, {"sembol": "C", "giris": 100, "hedef": 110, "stop": 95}, t0, "t")
         self.assertFalse(kesin.kaydet(k, {"sembol": "A", "giris": 1, "hedef": 2, "stop": 0.5}, t0, "t"))
-        mumlar = {"A": [mum(t0 - 3600, 200, 1), mum(t0 + 3600, 111, 99)],   # sinyalden önceki mum sayılmaz
-                  "B": [mum(t0 + 3600, 104, 94)],                            # stop
-                  "C": [mum(t0 + 3600, 104, 96, 103)]}                       # henüz bir şey yok
+        mumlar = {"A": [mum(t0 - 3600, 200, 1), mum(t0, 111, 99)],   # sinyalden önceki mum sayılmaz
+                  "B": [mum(t0, 104, 94)],                            # stop
+                  "C": [mum(t0 + i * 3600, 104, 96, 103) for i in range(72)]}                       # henüz bir şey yok
         biten = kesin.takip(k, G(mumlar), t0 + 7200)
         self.assertEqual({x["sembol"]: x["sonuc"] for x in biten}, {"A": "HEDEF", "B": "STOP"})
         kesin.takip(k, G(mumlar), t0 + 73 * 3600)

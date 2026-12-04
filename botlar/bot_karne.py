@@ -63,7 +63,7 @@ def anlik_ekle(bk, simdi, nolar, kodlar, fiyatlar, atrlar):
         bk.setdefault("anlik", []).append({"t": round(simdi), "nolar": list(nolar), "c": c})
 
 
-def degerlendir(bk, simdi, fiyatlar):
+def degerlendir(bk, simdi, fiyatlar, genel=None):
     """Vadesi dolan anlık görüntüleri güncel fiyatla değerlendirip günlük toplamlara ekler. Dönüş: değerlendirilen sayısı."""
     kalan, sayi = [], 0
     gunler = bk.setdefault("gun", {})
@@ -77,7 +77,21 @@ def degerlendir(bk, simdi, fiyatlar):
         g = gunler.setdefault(_gun(a["t"]), {"t": [0, 0, 0.0, 0], "b": {}})
         t, b = g["t"], g["b"]
         for s, (f0, atr, kodstr) in a["c"].items():
+            vol = None
+            if genel is not None and a["t"] % 3600 == 0:
+                from .ortak import VeriYok
+                try:
+                    m = [x for x in genel.veri(s).mumlar("1h")
+                         if a["t"] * 1000 <= x.t < (a["t"] + VADE_SN) * 1000]
+                except VeriYok:
+                    m = []
+                if len(m) == 24 and all(x.t == (a["t"] + i * 3600) * 1000 for i, x in enumerate(m)):
+                    vol = volatilite(m, f0)
+                else:
+                    continue
             f1 = fiyatlar.get(s)
+            if vol is not None:
+                f1 = m[-1].c
             if not f1 or not f0:
                 continue
             r = (f1 / f0 - 1) * 100
@@ -88,6 +102,11 @@ def degerlendir(bk, simdi, fiyatlar):
             if h is not None:
                 t[2] = round(t[2] + h, 4)
                 t[3] += 1
+            if vol is not None:
+                vtaban = g.setdefault("v", [0, 0.0, 0.0])
+                vtaban[0] += 1
+                vtaban[1] += vol[0]
+                vtaban[2] += vol[1]
             for no, c in zip(a["nolar"], kodstr):
                 if c in YONLU:
                     d = b.setdefault(str(no), {}).setdefault(c, [0, 0])
@@ -97,6 +116,11 @@ def degerlendir(bk, simdi, fiyatlar):
                     d = b.setdefault(str(no), {}).setdefault("!", [0, 0.0])
                     d[0] += 1
                     d[1] = round(d[1] + h, 4)
+                    if vol is not None:
+                        vb = g.setdefault("vb", {}).setdefault(str(no), [0, 0.0, 0.0])
+                        vb[0] += 1
+                        vb[1] += vol[0]
+                        vb[2] += vol[1]
             sayi += 1
     bk["anlik"] = kalan
     for eski in sorted(gunler)[:-SAKLA_GUN]:
@@ -157,6 +181,8 @@ def istatistik(bk):
     hn = sum(g["t"][3] for g in gunler.values())
     m = sum(g["t"][2] for g in gunler.values()) / hn if hn else 0.0
     out["taban"] = round(p * 100, 2)
+    vtabanlar = [g["v"] for g in gunler.values() if "v" in g]
+    vtop = [sum(v[i] for v in vtabanlar) for i in range(3)]
     toplu = {}
     for g in gunler.values():
         for no, kd in g["b"].items():
@@ -177,5 +203,13 @@ def istatistik(bk):
                 z = z_degeri(ort - p, var, len(liste))
                 ist[k] = {"n": n, "kume": len(liste), "isabet": round(ort * 100, 1),
                           "fark": round((ort - p) * 100, 1), "z": round(z, 2)}
+        if "!" in ist and vtop[0]:
+            vb = [g["vb"][no] for g in gunler.values() if no in g.get("vb", {})]
+            nv = sum(v[0] for v in vb)
+            for i, ad in enumerate(("aralik", "rv"), 1):
+                taban = vtop[i] / vtop[0]
+                ort = sum(v[i] for v in vb) / nv if nv else None
+                ist["!"][ad] = {"n": nv, "ortalama": ort, "taban": taban,
+                                "oran": ort / taban if ort is not None and taban else None}
         out["botlar"][no] = {"hukum": hukum(ist, int(no), EN_AZ_N, EN_AZ_GUN), "kodlar": ist}
     return out

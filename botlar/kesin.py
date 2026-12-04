@@ -155,12 +155,13 @@ def degerlendir(v, gecerli, karar, adlar, kural=None, piyasa=None):
 
 def kaydet(kayitlar, sinyal, simdi, tarih):
     """Coin için açık kayıt yoksa yeni Kesin AL kaydı açar. Dönüş: yeni kayıt açıldı mı."""
-    if any(k["sembol"] == sinyal["sembol"] and k["sonuc"] is None for k in kayitlar):
+    if any(k["sembol"] == sinyal["sembol"] and (k["sonuc"] is None or k["zaman"] == simdi) for k in kayitlar):
         return False
     kayitlar.append({"sembol": sinyal["sembol"], "giris": sinyal["giris"], "hedef": sinyal["hedef"],
                      "stop": sinyal["stop"], "zaman": simdi, "tarih": tarih, "sonuc": None,
                      **{a: sinyal[a] for a in ("model_surumu", "kural_id", "hedef_atr", "stop_atr",
-                                               "tutar", "maliyet") if a in sinyal}})
+                                               "tutar", "maliyet") if a in sinyal},
+                     **({"kart": sinyal} if "destekleyen" in sinyal else {})})
     del kayitlar[:-5000]
     return True
 
@@ -190,6 +191,7 @@ def takip(kayitlar, genel, simdi):
         elif simdi_ms >= son:
             k.update(sonuc="VERI_YOK", bitis=son / 1000, cikis=None, getiri=None)
         if k["sonuc"]:
+            k.pop("kart", None)
             biten.append(k)
     return biten
 
@@ -200,7 +202,9 @@ def istatistik(kayitlar, model=None):
     biten = [k for k in kayitlar if k["sonuc"] in {"STOP", "HEDEF", "SURE"}]
     hedef = sum(1 for k in biten if k["sonuc"] == "HEDEF")
     stop = sum(1 for k in biten if k["sonuc"] == "STOP")
+    net = [k["net_getiri"] for k in biten if "net_getiri" in k]
     return {
+        "ort_net_getiri": round(sum(net) / len(net), 4) if net else None,
         "adet": len(biten), "hedef": hedef, "stop": stop,
         "veri_yok": sum(k["sonuc"] == "VERI_YOK" for k in kayitlar),
         "sure": sum(1 for k in biten if k["sonuc"] == "SURE"),

@@ -28,7 +28,9 @@ def main(args):
     cost = icra.Kosullar(args.capital, args.stake, args.max_open, args.fee, args.spread, args.slippage)
     new = geritest.analiz(points, numbers, cost)
     start, end = new["oos_bas"], points[-1]["T"]
-    development = geritest.olgun(points, start, geritest.KESIN_VADE)
+    development = [dict(x, kc=[out[:2] if x["T"] + geritest.KESIN_VADE * geritest.SAAT <= start
+                                else (None, None) for out in x["kc"]])
+                   for x in geritest.olgun(points, start, geritest.VADE)]
     with tempfile.TemporaryDirectory() as tmp:
         source = pathlib.Path(tmp) / "baseline.py"
         source.write_bytes(subprocess.check_output(["git", "show", f"{BASELINE}:geritest.py"], cwd=ROOT))

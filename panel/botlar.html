@@ -148,7 +148,7 @@ function kesinGeritest(){if(!GT)return "";const k=GT.karsilastirma.kesin,x=k[k.s
     return `<p class="msg">🧪 <b>Geri test</b> (hiç görmediği dönemler): ${sat("esit","Eşit kriterler")} · ${sat("agirlikli","Skor eşiği")}. Hiçbiri hem toplamda hem dönemlerin çoğunda kâr etmediği için Kesin AL kapalı.</p>`}
   if(!x||x.adet<10)return `<p class="msg">🧪 Geri test: kullanılan kural (${ad[k.secilen]}) geçmişte ölçülemedi — emir defteri botlarının geçmiş verisi olmadığından geçmişte neredeyse hiç sinyal üretmedi. Alternatifi (${ad[k.secilen==="esit"?"agirlikli":"esit"]}) ise geçmişte ${k[k.secilen==="esit"?"agirlikli":"esit"].isabet!=null?"%"+k[k.secilen==="esit"?"agirlikli":"esit"].isabet+" isabet ve "+yz(k[k.secilen==="esit"?"agirlikli":"esit"].ort_getiri)+" ortalama getiriyle başabaşın altında kaldı":"ölçülemedi"}. Bu yüzden Kesin AL sinyalleri <b>nadir</b> olacak ve ekstra temkin gerekir.</p>`;
   const kat=(GT.katlar||[]).filter(d=>d.kesin&&d.kesin[k.secilen]&&d.kesin[k.secilen].adet);
-  return `<p class="msg">🧪 <b>Geri test</b> (kural her dönemde yalnızca önceki veriyle öğrenildi, sonuçlar hiç görmediği dönemlerden): <b>${x.adet.toLocaleString("tr-TR")} sinyal</b>${x.gun?` (${x.gun} farklı günde)`:""}. 72 saat içinde <b class="g">${x.hedef} sinyal önce hedefe</b>, <b class="r">${x.stop} sinyal önce zarar-durdura</b> değdi; ${x.sure} sinyal ikisine de değmeden 72. saatte o anki fiyattan kapandı.${x.kazanan!=null?` Kârla kapanan: <b>%${String(x.kazanan).replace(".",",")}</b>.`:""} Sinyal başına ortalama <b>${yz(x.ort_getiri)}</b> (komisyon hariç).</p>
+  return `<p class="msg">🧪 <b>Geri test</b> (kural her dönemde yalnızca önceki veriyle öğrenildi, sonuçlar hiç görmediği dönemlerden): <b>${x.adet.toLocaleString("tr-TR")} sinyal</b>${x.gun?` (${x.gun} farklı günde)`:""}. 72 saat içinde <b class="g">${x.hedef} sinyal önce hedefe</b>, <b class="r">${x.stop} sinyal önce zarar-durdura</b> değdi; ${x.sure} sinyal ikisine de değmeden 72. saatte o anki fiyattan kapandı.${x.kazanan!=null?` Kârla kapanan: <b>%${String(x.kazanan).replace(".",",")}</b>.`:""} Sinyal başına ortalama <b>${yz(x.ort_getiri)}</b> (komisyon, spread ve kayma dahil).</p>
   ${kat.length?`<p class="msg">Dönem dönem ortalama: ${kat.map(d=>`${tarihK(d.bas)}–${tarihK(d.bit)}: <b class="${d.kesin[k.secilen].ort_getiri>=0?"g":"r"}">${yz(d.kesin[k.secilen].ort_getiri)}</b> (${d.kesin[k.secilen].adet})`).join(" · ")}</p>`:""}
   <p class="muted">Dikkat: sinyaller çoğunlukla piyasanın sert düştüğü günlerde birçok coinde birden çıkar ve aynı günün sinyalleri birlikte kazanır ya da kaybeder. Bu yüzden güven, sinyal sayısının düşündürdüğünden azdır. Geçmiş başarı geleceği garanti etmez.</p>`}
 
@@ -181,7 +181,7 @@ function coinlerSekme(){
 
 function karneSekme(){
   const kk=O.kesin_karne||{},k=O.karne||{toplam:{},kararlar:{}};const p=x=>x==null?"–":`%${x}`;
-  const sonuc={HEDEF:'<span class="g">✓ hedef</span>',STOP:'<span class="r">✗ stop</span>',SURE:'<span class="muted">⌛ süre doldu</span>'};
+  const sonuc={VERI_YOK:"Veri eksik",HEDEF:'<span class="g">✓ hedef</span>',STOP:'<span class="r">✗ stop</span>',SURE:'<span class="muted">⌛ süre doldu</span>'};
   let h=`<div class="card"><h2>🟢 Kesin AL karnesi</h2><p class="msg">Her Kesin AL sinyali 72 saat boyunca saatlik mumlarla izlenir: önce hedefe mi, önce zarar-durdura mı değdi?</p>
   <div class="sum"><div><b>${p(kk.isabet)}</b><span class="muted">hedef / (hedef+stop)</span></div><div><b>${kk.hedef||0} ✓ · ${kk.stop||0} ✗</b><span class="muted">${kk.sure||0} süre doldu</span></div><div><b>${yz(kk.ort_getiri)}</b><span class="muted">ort. getiri / sinyal</span></div><div><b>${kk.acik||0}</b><span class="muted">açık sinyal</span></div></div>
   ${(kk.adet||0)<20?`<p class="msg">⏳ Güvenilir bir oran için en az 20 sonuçlanmış Kesin AL sinyali gerekir. Şu anki hedef/stop mesafesiyle isabet %${Math.ceil(100*KH().s/(KH().h+KH().s))}'in üstündeyse sinyaller komisyon öncesi kârlı demektir.</p>`:""}
@@ -190,6 +190,10 @@ function karneSekme(){
   h+=`<div class="card"><h2>📊 AL / BEKLE karnesi</h2><p class="msg">Tüm coinlerdeki her karar 24 saat sonra kontrol edilir. AL doğru = fiyat yükseldi, BEKLE doğru = ±%2'den az oynadı. %50 yazı-tura seviyesidir.${k.kural?` Yalnızca şu anki kuralın (<b>${(KURALAD[k.kural]||k.kural).toLocaleLowerCase("tr-TR")}</b>) kararları sayılır.`:""}</p>
   <div class="sum"><div><b>${p(k.toplam.isabet)}</b><span class="muted">AL isabeti</span></div><div><b>${k.toplam.adet||0}</b><span class="muted">değerlendirilen</span></div><div><b>${k.bekleyen||0}</b><span class="muted">24 saati bekleyen</span></div></div>
   <table class="tbl"><tr><th>Karar</th><th class="r1">Adet</th><th class="r1">Doğru</th><th class="r1">İsabet</th><th class="r1">Ort. getiri*</th></tr>${["AL","BEKLE"].map(sat).join("")}</table><p class="muted">* Sinyal yönünde 24 saatlik ortalama değişim komisyon hariç.</p></div>`;
+  for(const [ad,gruplar] of [["AL",O.karne_gruplari],["Kesin AL",O.kesin_karne_gruplari]]){
+    if(!gruplar?.length)continue;
+    h+=`<div class="card"><h2>${ad} · Model ve kural geçmişi</h2><table class="tbl"><tr><th>Model</th><th>Kural</th><th>Hedef / Stop ATR</th><th>Sonuçlanan</th></tr>${gruplar.map(g=>`<tr><td>${esc(g.model_surumu)}</td><td>${esc(g.kural_id.slice(0,12))}</td><td>${g.hedef_atr??"–"} / ${g.stop_atr??"–"}</td><td>${g.adet??g.toplam?.adet??0}</td></tr>`).join("")}</table></div>`;
+  }
   return h+canliKarne();
 }
 

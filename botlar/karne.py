@@ -132,6 +132,20 @@ def grup(k):
             k.get("hedef_atr"), k.get("stop_atr"))
 
 
+def grupla(kayitlar, hesapla):
+    gruplar = {}
+    for k in kayitlar:
+        gruplar.setdefault(grup(k), []).append(k)
+    anahtarlar = ("model_surumu", "kural_id", "hedef_atr", "stop_atr")
+    sonuc = []
+    for anahtar, liste in sorted(gruplar.items(), key=lambda a: a[1][-1]["zaman"], reverse=True):
+        ozet = hesapla(liste)
+        ozet.pop("son", None)
+        ozet.pop("semboller", None)
+        sonuc.append({**dict(zip(anahtarlar, anahtar)), **ozet})
+    return sonuc
+
+
 def tekrar(son, karar, simdi, kimlik, vade=VADE_SN):
     return (son is not None and son["karar"] == karar and simdi - son["zaman"] < vade
             and grup(son) == grup(kimlik))
@@ -145,18 +159,29 @@ def _dogru_mu(k, degisim):
     return abs(degisim) <= BEKLE_BANDI
 
 
-def degerlendir(kayitlar, fiyatlar, simdi):
+def degerlendir(kayitlar, fiyatlar, simdi, genel=None):
     """Vadesi dolan kayıtları güncel fiyatla değerlendirir. fiyatlar: {sembol: fiyat}."""
     for k in kayitlar:
         if k.get("sonuc") is not None or simdi - k["zaman"] < VADE_SN:
             continue
-        f = fiyatlar.get(k["sembol"])
+        if genel is None or k.get("model_surumu") != MODEL_SURUMU:
+            f = fiyatlar.get(k["sembol"])
+        else:
+            from .ortak import VeriYok
+            hedef = int((k["zaman"] + VADE_SN - 3600) * 1000)
+            try:
+                f = next((m.c for m in genel.veri(k["sembol"]).mumlar("1h") if m.t == hedef), None)
+            except VeriYok:
+                f = None
         if not f:
             continue
         d = (f - k["fiyat"]) / k["fiyat"] * 100
         k["sonuc"] = _dogru_mu(k["karar"], d)
         k["degisim"] = round(d, 2)
         k["bitis_fiyat"] = f
+        if k.get("model_surumu") == MODEL_SURUMU and k["karar"] == "AL":
+            from .icra import Kosullar
+            k["net_getiri"] = Kosullar(**k.get("maliyet", {})).net(k["fiyat"], f)
 
 
 def kaydet(kayitlar, sembol, k, fiyat, simdi, zaman_yazi, kural_adi="esit", model=None):
@@ -190,6 +215,8 @@ def istatistik(kayitlar, kural_adi=None, model=None):
         if kr != "BEKLE" and liste:  # sinyal yönünde ortalama getiri
             yonlu = [k["degisim"] if kr == "AL" else -k["degisim"] for k in liste]
             o["ort_getiri"] = round(sum(yonlu) / len(yonlu), 2)
+            net = [x["net_getiri"] for x in liste if "net_getiri" in x]
+            o["ort_net_getiri"] = round(sum(net) / len(net), 4) if net else None
         out["kararlar"][kr] = o
     for s in sorted({k["sembol"] for k in biten}):
         out["semboller"][s] = ozet([k for k in biten if k["sembol"] == s and k["karar"] != "BEKLE"])

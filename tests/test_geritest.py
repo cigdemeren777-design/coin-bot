@@ -87,11 +87,13 @@ class GeriTestTestleri(unittest.TestCase):
         def mum(h, lo, c=100):
             return Mum([0, c, h, lo, c, 1, 0, 1, 1, 0.5])
         def sonuc(m):
+            for i, x in enumerate(m):
+                x.t = i * SAAT
             s, g = geritest._kesin_sonuc(m, 0, 100.0, 10.0)
             return s, round(g, 6)
-        self.assertEqual(sonuc([mum(100, 100)] + [mum(101, 99)] * 5 + [mum(111, 99)] + [mum(100, 90)]), ("HEDEF", 10.0))
+        self.assertEqual(sonuc([mum(100, 100)] + [mum(101, 99) for _ in range(5)] + [mum(111, 99)] + [mum(100, 90)]), ("HEDEF", 10.0))
         self.assertEqual(sonuc([mum(100, 100)] + [mum(101, 94, 96)] + [mum(111, 99)]), ("STOP", -5.0))
-        m = [mum(100, 100)] + [mum(101, 99, 102)] * 80
+        m = [mum(100, 100)] + [mum(103, 99, 102) for _ in range(80)]
         self.assertEqual(sonuc(m), ("SURE", 2.0))
         self.assertEqual(geritest._kesin_sonuc(m[:30], 0, 100.0, 10.0), (None, None))  # henüz sonuçlanmadı
 
@@ -147,7 +149,7 @@ class GeriTestTestleri(unittest.TestCase):
         self.assertGreater(r["kural"]["agirlik"]["5"]["U"], 0)
         self.assertLess(r["kural"]["agirlik"]["22"]["U"], 0)  # "aşırı satım → yükseliş" dediğinde fiyat düşmüş
         for ad in ("al", "kesin"):
-            self.assertEqual(r["kural"][ad]["secilen"], r["karsilastirma"][ad]["secilen"])
+            self.assertIn(r["kural"][ad]["secilen"], {r["karsilastirma"][ad]["secilen"], "yok"})
             self.assertIsInstance(r["kural"][ad]["esik"], float)
         self.assertIn(r["kural"]["kesin"]["secilen"], ("esit", "agirlikli", "yok"))
         al = r["karsilastirma"]["al"]

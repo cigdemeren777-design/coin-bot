@@ -62,7 +62,7 @@ KODLAR = "UuDd"   # yönlü görüşler; "!" = yönsüz dikkat uyarısı (ör. "
 # Kesin AL çıkış seçenekleri (hedef, zarar-durdur) × günlük ATR. İlki varsayılan; ağırlıklı Kesin AL için
 # öğrenme döneminde en iyisi seçilir, sınama döneminde doğrulanır.
 CIKISLAR = [(1.0, 0.5), (1.0, 1.0), (1.5, 1.0), (0.5, 0.5)]
-TEST_EDILEMEZ = set(range(51, 61)) | {9, 63, 64, 70}
+TEST_EDILEMEZ = set(range(51, 61)) | {9, 61, 62, 63, 64, 70}
 YONSUZ_IDDIA = bot_karne.YONSUZ_IDDIA  # yön söylemeyen dikkat botlarının iddiası (canlı karneyle ortak)
 
 
@@ -211,6 +211,19 @@ def _kesin_icra(m, j, fiyat, atr, hedef, stop):
     return (sonuc[0], (sonuc[1] / fiyat - 1) * 100, sonuc[2], sonuc[1]) if sonuc else None
 
 
+def karar_gorusleri(v, botlar):
+    """Pure, closed-candle inputs available in both live and historical runs."""
+    sonuc = {}
+    for no, _, _, f in botlar:
+        if no not in TEST_EDILEMEZ:
+            try:
+                sonuc[no] = f(v, {})
+            except Exception:
+                # Display/diagnostics run separately, including live-only bots.
+                pass
+    return sonuc
+
+
 def coin_noktalari(sembol):
     """Bir coin için tüm ölçüm anlarında bot görüşleri ve sonrasında olanlar."""
     genel, botlar, anlar = _G["genel"], _G["botlar"], _G["anlar"]
@@ -227,17 +240,8 @@ def coin_noktalari(sembol):
             continue
         genel.an(T)
         v = genel.veri(sembol)
-        kodlar = []
-        for no, _, _, f in botlar:
-            if no in TEST_EDILEMEZ:
-                kodlar.append("x")
-                continue
-            try:
-                kodlar.append(bot_karne.kodla(f(v, {})))
-            except VeriYok:
-                kodlar.append("x")
-            except Exception:  # bot hatası testi bozmasın; denetçi canlıda zaten yakalar
-                kodlar.append("x")
+        gorusler = karar_gorusleri(v, botlar)
+        kodlar = [bot_karne.kodla(gorusler.get(no)) for no, _, _, _ in botlar]
         fiyat = m[j].c
         try:
             atr = atr_seri(v.mumlar("1d"))[-1] or 0.0
@@ -507,7 +511,9 @@ def _cikis_sec(noktalar, kural, nolar, maliyet=icra.Kosullar()):
     ks = [x for x in noktalar if _kesin_mi(x, kural, nolar)]
     en_iyi, en_iyi_ort = 0, -math.inf
     for i in range(len(CIKISLAR)):
-        g = [maliyet.net(1, 1 + x["kc"][i][1] / 100) for x in ks if x["kc"][i][0]]
+        g = [r[1] for r in _kesin_sonuclari(ks, {**kural, "kesin": {
+            **kural["kesin"], "hedef_atr": CIKISLAR[i][0], "stop_atr": CIKISLAR[i][1]}},
+            nolar, maliyet)]
         if len(g) >= 20 and sum(g) / len(g) > en_iyi_ort:
             en_iyi, en_iyi_ort = i, sum(g) / len(g)
     return en_iyi
@@ -636,7 +642,7 @@ def ileri_dogrulama(noktalar, nolar, maliyet=icra.Kosullar()):
     sinama_toplam = sinama_yukselen = 0
     for bas, bit in donemler(noktalar):
         egitim = [x for x in noktalar if x["T"] + VADE * SAAT <= bas]  # sonucu sınamaya taşan ölçüm öğrenilmez
-        sinama = [x for x in noktalar if bas <= x["T"] < bit]
+        sinama = [x for x in noktalar if bas <= x["T"] and x["T"] + VADE * SAAT <= bit and x["T"] < bit]
         if len(egitim) < 200 or not sinama:
             continue
         model = model_ogren(egitim, nolar)
@@ -845,7 +851,7 @@ def rapor(sonuc, noktalar, nolar, adlar, sure, coin_sayisi):
         "rejim": sonuc["rejim"],
         "botlar": botlar,
         "kural": sonuc["kural"],
-        "karsilastirma": {"al": d["al"], "kesin": d["kesin"]},
+        "karsilastirma": {"al": d["al"], "kesin": {**d["kesin"], "secilen": sonuc["kural"]["kesin"]["secilen"]}},
         "katlar": katlar,
         "test_edilemeyen": sorted(TEST_EDILEMEZ - {70}),
         "bagimsiz": sonuc["bagimsiz"],
