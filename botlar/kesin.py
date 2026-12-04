@@ -11,6 +11,7 @@ Kriterler (hepsi sağlanmalı):
   6. Fiyat gerçekten oynuyor (günlük ATR fiyatın en az %0,5'i)
 Geri test ağırlıklı kuralı seçtiyse 1-3 yerine: ağırlıklı skor eşiği (geçmişte işe yarayan botların puanı);
 hedef ve zarar-durdur mesafesi de geri testte seçilir (ör. 1 ATR / 1 ATR).
+Geri testte hiçbir Kesin AL kuralı hiç görmediği dönemlerde kâr etmediyse ("yok") Kesin AL verilmez.
 
 Fiyatlar (günlük ATR = ortalama günlük fiyat aralığı):
   Giriş         = güncel fiyat
@@ -28,12 +29,16 @@ EN_AZ_HACIM_USD = 5_000_000
 HACIM_BOTLARI = (41, 43, 46, 50, 56)
 HEDEF_ATR, STOP_ATR = 1.0, 0.5
 VADE_SN = 72 * 3600
+KARLI_KURAL_YOK = "geri testte kârlı bir Kesin AL kuralı bulunamadı"
 EN_AZ_ATR_ORANI = 0.005
 
 
 def kriterler(kural=None):
     """Panelde gösterilen kriter listesi (seçili kurala göre)."""
     kk = (kural or {}).get("kesin") or {}
+    if kk.get("secilen") == "yok":
+        return ["Şu an Kesin AL verilmiyor: geri testte denenen Kesin AL kurallarının hiçbiri, hiç görmediği "
+                "dönemlerde kâr etmedi. Geri test her hafta yeniden çalışır; kârlı bir kural bulunursa Kesin AL geri gelir."]
     if kk.get("secilen") == "agirlikli":
         rejimli = ((kural or {}).get("al") or {}).get("secilen") == "rejimli"
         bas = [f"Karar AL ve {'BTC rejimine göre ' if rejimli else ''}ağırlıklı skor en az {kk['esik']:+.1f} "
@@ -61,6 +66,8 @@ def kosullar(kodlar, karar, hacim, atr_oran, kural=None):
     kk = (kural or {}).get("kesin") or {}
     if k != "AL":
         eksik.append("karar AL değil")
+    if kk.get("secilen") == "yok":
+        return eksik + [KARLI_KURAL_YOK]
     if sk is not None and kk.get("secilen") == "agirlikli":
         if sk < kk["esik"]:
             eksik.append(f"ağırlıklı skor {sk:+.1f} (gereken {kk['esik']:+.1f})")

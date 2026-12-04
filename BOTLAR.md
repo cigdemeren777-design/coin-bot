@@ -68,7 +68,7 @@ Sonuç her bot için **SAĞLAM / ŞÜPHELİ / ARIZALI** olarak verilir. **ARIZAL
 `geritest.py` haftada bir (pazar 03:23 UTC, `.github/workflows/geritest.yml`) ve istendiğinde elle çalışır:
 
 1. En hacimli 60 coinin son ~16 aylık saatlik ve ~3 yıllık günlük mumları çekilir (yükselen ve düşen piyasaların ikisi de içinde olsun diye).
-2. Geçmişte her 4 saatte bir, **o an şimdiymiş gibi** tüm botlar çalıştırılır. Botlar yalnızca o ana kadar kapanmış mumları görür, geleceği göremez (testlerde ayrıca doğrulanır).
+2. Geçmişte **her saat**, **o an şimdiymiş gibi** tüm botlar çalıştırılır. Botlar yalnızca o ana kadar kapanmış mumları görür, geleceği göremez (testlerde ayrıca doğrulanır). Eskiden ölçüm 4 saatte bir yapılıyordu; ölçüm saatleri 1 saat kayınca seçilen kural tersine dönebildiği için artık her saat ölçülür (`GERITEST_ADIM`).
 3. Her bot görüşünden sonra fiyatın **24 saatte** yükselip yükselmediği ölçülür. Botun isabeti genel yükselme oranından **anlamlı şekilde** farklıysa (aynı günlerin coinleri birlikte hareket ettiği için anlamlılık gün kümeleriyle hesaplanır) bot bir ağırlık alır:
    - **işe yarıyor:** dediği yönde isabet tabandan iyi → ağırlığı o yönde
    - **ters:** dediğinin tersi olmuş → ağırlığı ters yönde, denetçi ŞÜPHELİ der
@@ -79,7 +79,7 @@ Sonuç her bot için **SAĞLAM / ŞÜPHELİ / ARIZALI** olarak verilir. **ARIZAL
    - **Ağırlıklı** — geçmişte işe yarayan botların ağırlıkları
    - **Rejime göre** — BTC'nin boğa ve ayı rejimi (#73) için ayrı öğrenilmiş ağırlıklar; bir taktik (ör. "sert düşüşten sonra al") bir rejimde işe yarayıp ötekinde yaramayabilir
    
-   Bir kural ancak tüm sınama dönemlerinin birleşik sonucunda eşit oydan **hem daha isabetli hem en az onun kadar getirili** ise **ve** dönemlerin çoğunda (4'ün en az 3'ünde) daha isabetliyse canlıda kullanılır. Getiri tek bir ~2,5 aylık dönemde birkaç büyük hareketle belirlendiği için dönem bazında yalnızca isabet karşılaştırılır. Rejime göre kural, daha karmaşık olduğu için ağırlıklıyı da geçmelidir. Kesin AL için de ayrı yarış yapılır. Seçilen yöntem en sonunda tüm veriyle yeniden öğrenilir.
+   Bir kural ancak tüm sınama dönemlerinin birleşik sonucunda eşit oydan **daha isabetli** ve getirisi **istatistiksel hata payından fazla düşük değil** ise **ve** dönemlerin çoğunda (4'ün en az 3'ünde) daha isabetliyse canlıda kullanılır. Getiri tek bir ~2,5 aylık dönemde birkaç büyük hareketle belirlendiği için dönem bazında yalnızca isabet karşılaştırılır. Rejime göre kural, daha karmaşık olduğu için ağırlıklıyı da geçmelidir. Kesin AL için de ayrı yarış yapılır; iki Kesin AL kuralından hiçbiri hem toplamda hem dönemlerin çoğunda kâr etmediyse **Kesin AL kapatılır** (panelde "Şu an Kesin AL verilmiyor" yazar, haftalık geri test kârlı bir kural bulunca kendiliğinden açılır). Canlıdaki gibi bir coinde açık Kesin AL varken (72 saat) yeni sinyal sayılmaz. Seçilen yöntem en sonunda tüm veriyle yeniden öğrenilir.
 
 **Yön söylemeyen dikkat botları** (ör. #33 Bollinger sıkışması, #34 ATR patlaması, #40 volatilite rejimi, #47 işlem sayısı) karara katılmaz; kendi iddialarına göre ölçülürler: uyarıdan sonraki 24 saatte fiyat, coinin normal oynaklığına göre gerçekten daha fazla (ya da "durgun" diyenler için daha az) oynamış mı? İlk geri test #33'ün "sert hareket gelebilir" iddiasının yanlış olduğunu gösterdi (sonraki 24 saat %31 daha sakin geçti); mesajı buna göre düzeltildi.
 
