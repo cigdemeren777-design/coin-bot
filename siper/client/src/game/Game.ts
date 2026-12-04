@@ -614,7 +614,7 @@ export class Game {
       const wallT = this.world.raycast(c.x, c.y, c.z, this.fwd.x, this.fwd.y, this.fwd.z, 120, this.ray) ? this.ray.t : 120;
       onEnemy = this.rayRemotePlayers(c.x, c.y, c.z, this.fwd.x, this.fwd.y, this.fwd.z, wallT) >= 0;
     }
-    hud.setCrosshair(gap, ads, onEnemy);
+    hud.setCrosshair(gap, ads || !alive, onEnemy);
 
     // Skor
     let leader: Player | null = null;
