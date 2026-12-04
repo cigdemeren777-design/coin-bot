@@ -5,10 +5,17 @@
  * - Diğer dosyalar (adları içerik özetiyle değişen JS/CSS, dokular): önce önbellek.
  * Oyun sunucusuna giden istekler (WebSocket, /health) hiç önbelleğe alınmaz.
  */
-const CACHE = "siper-v1";
+const CACHE = "siper-v2";
 
 self.addEventListener("install", () => self.skipWaiting());
-self.addEventListener("activate", (e) => e.waitUntil(self.clients.claim()));
+// Eski sürümün önbelleğini sil, yeni sürüm hemen devreye girsin
+self.addEventListener("activate", (e) =>
+  e.waitUntil(
+    caches.keys()
+      .then((keys) => Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k))))
+      .then(() => self.clients.claim()),
+  ),
+);
 
 self.addEventListener("fetch", (e) => {
   const req = e.request;
