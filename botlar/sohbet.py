@@ -134,7 +134,9 @@ def ozet(gecerli, piyasa, susturulan, mesajlar, kural=None):
         esik = kural["al"]["esik"]
         ad = {"yukari": "boğa", "asagi": "ayı"}.get(rejim(gecerli), "kararsız")
         parcalar.append(f"Geçmişte işe yarayan botların ağırlıklı skoru {sk:+.1f} (AL eşiği {esik:+.1f})"
-                        + (f"; ağırlıklar BTC'nin {ad} rejimine göre." if rejimli else "."))
+                        + (f"; ağırlıklar BTC'nin {ad} rejimine göre." if rejimli else
+                           "; ağırlıklar tüm botlar birlikte öğrenilerek (aynı şeyi söyleyen botlar iki kez sayılmadan)."
+                           if kural["al"]["secilen"] == "ortak" else "."))
         if k == "AL":
             parcalar.append("Sonuç: geçmişte isabetli çıkan botlar yükseliş tarafında → KARAR: AL.")
         else:

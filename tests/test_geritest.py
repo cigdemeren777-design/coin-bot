@@ -95,6 +95,40 @@ class GeriTestTestleri(unittest.TestCase):
         self.assertEqual(sonuc(m), ("SURE", 2.0))
         self.assertEqual(geritest._kesin_sonuc(m[:30], 0, 100.0, 10.0), (None, None))  # henüz sonuçlanmadı
 
+    def test_ortak_model_tekrari_saymaz(self):
+        """Aynı bilgiyi taşıyan iki bot (hep birlikte görülür): ağırlıklı kural etkiyi iki kez sayar, ortak model
+        toplamda bir kez sayar. Etkisiz bot ağırlık almaz. Canlı karar geri testteki skorla aynıdır."""
+        rnd = random.Random(7)
+        nolar = [1, 2, 3]
+        noktalar = []
+        for i in range(20000):
+            dip = rnd.random() < 0.3
+            k = ("D" if dip else ".") + ("D" if dip else ".") + ("u" if rnd.random() < 0.5 else ".")
+            p = 0.62 if dip else 0.42
+            noktalar.append({"s": "A", "T": i * SAAT, "k": k, "r": 1.0 if rnd.random() < p else -1.0, "atr": 0.0, "h": 0.0,
+                             "kc": [(None, None)] * len(geritest.CIKISLAR)})
+        tek = geritest.agirlik_hesapla(noktalar, nolar)[2]
+        om = geritest.ortak_model(noktalar, nolar)
+        fark = (0.62 - 0.42) * 100
+        self.assertGreater(tek["1"]["D"] + tek["2"]["D"], 1.6 * fark * 0.7)  # ayrı ayrı: ~iki kat
+        toplam = om["agirlik"]["1"]["D"] + om["agirlik"]["2"]["D"]
+        self.assertAlmostEqual(toplam, fark * 0.7, delta=4.0)  # ortak: bir kez (taban kaymasıyla birlikte)
+        self.assertLess(abs(om["agirlik"].get("3", {}).get("u", 0.0)), 1.5)
+        x = noktalar[0]
+        model = {"agirlik": tek, "rejim": {"agirlik": {}, "taban": {}}, "ortak": om}
+        geritest._hazirla(noktalar, nolar, model)
+        kural = geritest.kurallari_ogren(noktalar, nolar, model, "ortak", "esit", hazirla=False)
+        self.assertEqual(geritest._anahtar(kural), "sko")
+        for x in noktalar[:50]:
+            yon = lambda c: "yukari" if c in "Uu" else "asagi"
+            g = {no: (Sonuc(True, "", yon(c)) if c in "UD" else Sonuc(False, "", egilim=yon(c)) if c in "ud"
+                      else Sonuc(False, "")) for no, c in zip(nolar, x["k"])}
+            k = karne.karar(g, kural)
+            self.assertEqual(k[3], x["sko"])
+            self.assertEqual(k[0], "AL" if x["sko"] >= kural["al"]["esik"] else "BEKLE")
+            t, kt = karne.katkilar(g, kural)
+            self.assertAlmostEqual(t + sum(c["agirlik"] for c in kt), x["sko"], delta=0.02)
+
     def test_secim_gurultuye_dayanikli(self):
         """Daha isabetli aday, getirisi eşit oydan yalnızca hata payı içinde düşükse yine seçilir; açıkça düşükse seçilmez."""
         e = {"adet": 1000, "isabet": 45.0, "taban": 47.0, "ort_getiri": 0.115, "ss": 0.2}

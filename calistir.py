@@ -193,6 +193,9 @@ def calistir(semboller=None, genel=None, simdi=None, izlenen=("BTCUSDT", "ETHUSD
         gecerli = {n: s for n, s in nesneler[etiket].items() if n not in arizali}
         k = karne.karar(gecerli, kural, piyasa_gecerli)
         kararlar[etiket] = {"karar": k[0], "yukari": k[1], "asagi": k[2], "skor": k[3]}
+        if karne.agirlikli_mi(kural):  # coin sayfasında "skor nereden geliyor?" için
+            kt_taban, kt = karne.katkilar(gecerli, kural, piyasa_gecerli)
+            kararlar[etiket].update(katki=[{**c, "ad": adlar.get(c["no"], "")} for c in kt], katki_taban=kt_taban)
         if etiket in fiyatlar:
             eski_k = karne.kaydet(kayitlar, etiket, k[0], fiyatlar[etiket], zaman_sn, simdi, al_kurali)
             if eski_k and eski_k != k[0] and etiket in izlenen:

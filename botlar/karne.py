@@ -1,7 +1,8 @@
 """AL / BEKLE kararı ve sinyal karnesi.
 
-Karar: botların görüşlerinden çıkarılır — eşit kural (uyarı 2, görüş 1 puan), geri testte ölçülen ağırlıklar ya da
-BTC rejimine (boğa / ayı) göre ayrı öğrenilmiş ağırlıklar (geritest.py dönem dönem sınayıp en iyisini seçer).
+Karar: botların görüşlerinden çıkarılır — eşit kural (uyarı 2, görüş 1 puan), geri testte ölçülen ağırlıklar,
+BTC rejimine (boğa / ayı) göre ayrı öğrenilmiş ağırlıklar ya da tüm botları birlikte öğrenen ortak model
+(geritest.py dönem dönem sınayıp en iyisini seçer).
 Karne: her yeni karar o anki fiyatla kaydedilir; 24 saat sonra fiyata bakılıp doğru/yanlış not edilir.
   AL    doğru: 24 saatte fiyat yükseldi
   SAT   doğru: 24 saatte fiyat düştü
@@ -82,6 +83,10 @@ def karar(gecerli, kural=None, piyasa=None):
     if al.get("secilen") == "rejimli" and kural.get("rejim"):
         sk = round(rejimli_skor(tum, kural, rejim(gecerli)), 2)
         return ("AL" if sk >= al["esik"] else "BEKLE"), y, a, sk
+    if al.get("secilen") == "ortak" and kural.get("ortak"):
+        o = kural["ortak"]
+        sk = round(o.get("taban", 0.0) + skor(tum, o.get("agirlik") or {}), 2)
+        return ("AL" if sk >= al["esik"] else "BEKLE"), y, a, sk
     agirlik = kural.get("agirlik")
     sk = round(skor(tum, agirlik), 2) if agirlik else None
     if sk is not None and al.get("secilen") == "agirlikli":
@@ -91,7 +96,7 @@ def karar(gecerli, kural=None, piyasa=None):
 
 def agirlikli_mi(kural):
     """AL kararı geri testte öğrenilmiş bir skorla mı veriliyor (ağırlıklı ya da rejime göre ağırlıklı)?"""
-    return ((kural or {}).get("al") or {}).get("secilen") in ("agirlikli", "rejimli")
+    return ((kural or {}).get("al") or {}).get("secilen") in ("agirlikli", "rejimli", "ortak")
 
 
 def katkilar(gecerli, kural=None, piyasa=None):
@@ -100,7 +105,10 @@ def katkilar(gecerli, kural=None, piyasa=None):
     kural = kural or {}
     tum = {**(piyasa or {}), **gecerli}
     taban, agirlik = 0.0, kural.get("agirlik") or {}
-    if (kural.get("al") or {}).get("secilen") == "rejimli" and kural.get("rejim"):
+    secilen = (kural.get("al") or {}).get("secilen")
+    if secilen == "ortak" and kural.get("ortak"):
+        taban, agirlik = kural["ortak"].get("taban", 0.0), kural["ortak"].get("agirlik") or {}
+    elif secilen == "rejimli" and kural.get("rejim"):
         r, rj = kural["rejim"], rejim(gecerli)
         if (r.get("agirlik") or {}).get(rj) is not None:
             taban, agirlik = (r.get("taban") or {}).get(rj, 0.0), r["agirlik"][rj]
