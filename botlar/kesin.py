@@ -35,8 +35,10 @@ def kriterler(kural=None):
     """Panelde gösterilen kriter listesi (seçili kurala göre)."""
     kk = (kural or {}).get("kesin") or {}
     if kk.get("secilen") == "agirlikli":
-        bas = [f"Karar AL ve ağırlıklı skor en az {kk['esik']:+.1f} (geri testte işe yaradığı ölçülen botların "
-               "ağırlıklı puanı; bu eşiği geçmişte sinyallerin en güçlü küçük bir kısmı geçiyordu)"]
+        rejimli = ((kural or {}).get("al") or {}).get("secilen") == "rejimli"
+        bas = [f"Karar AL ve {'BTC rejimine göre ' if rejimli else ''}ağırlıklı skor en az {kk['esik']:+.1f} "
+               "(geri testte işe yaradığı ölçülen botların ağırlıklı puanı; bu eşiği geçmişte sinyallerin en güçlü "
+               "küçük bir kısmı geçiyordu)"]
     else:
         bas = [f"Karar AL, yükseliş payı en az %{int(EN_AZ_ORAN * 100)} ve yükseliş puanı en az {EN_AZ_PUAN}",
                f"Yükseliş görüşü en az {EN_AZ_KATEGORI} farklı bot kategorisinden geliyor",

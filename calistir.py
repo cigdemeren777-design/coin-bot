@@ -13,7 +13,7 @@ Ayarlar (ortam değişkenleri):
 Çıktı (veri/ klasörü, GitHub Actions bunu 'veri' dalına yayınlar):
   ozet.json           panelin ana verisi: tüm coinlerin kararı, KESİN AL listesi, karneler, denetim
   coin/<SEMBOL>.json  coin detayı: tüm botların sonucu ve botların sohbeti
-  hafiza.json         çalışmalar arası durum (karne kayıtları, bot hafızaları)
+  hafiza.json         çalışmalar arası durum (karne kayıtları, canlı bot karnesi, bot hafızaları)
 """
 import datetime
 import json
@@ -25,8 +25,8 @@ import traceback
 import urllib.parse
 import urllib.request
 
-from botlar import tum_botlar, GENEL_BOTLAR, denetci, sohbet, karne, kesin
-from botlar.ortak import Genel, VeriYok, evren, on_yukle
+from botlar import tum_botlar, GENEL_BOTLAR, denetci, sohbet, karne, kesin, bot_karne
+from botlar.ortak import Genel, VeriYok, evren, on_yukle, atr_seri
 
 KOK = pathlib.Path(__file__).resolve().parent
 VERI = KOK / "veri"
@@ -71,19 +71,22 @@ def telegram(mesajlar):
 
 
 def agirlikli_mi(kural, ad):
+    """AL / Kesin AL geri testte öğrenilmiş skorla mı veriliyor?"""
+    if ad == "al":
+        return karne.agirlikli_mi(kural)
     return ((kural or {}).get(ad) or {}).get("secilen") == "agirlikli"
 
 
-def kural_ozeti(kural, geritest):
+def kural_ozeti(kural, geritest, btc_rejim=None):
     """Panel için: hangi karar kuralı kullanılıyor ve neden."""
     if not kural:
         return {"al": "esit", "kesin": "esit", "geritest": None, "hedef_atr": kesin.HEDEF_ATR,
-                "stop_atr": kesin.STOP_ATR}
+                "stop_atr": kesin.STOP_ATR, "btc_rejim": btc_rejim}
     return {"al": kural["al"]["secilen"], "al_esik": kural["al"].get("esik"),
             "kesin": kural["kesin"]["secilen"], "kesin_esik": kural["kesin"].get("esik"),
             "hedef_atr": kural["kesin"].get("hedef_atr", kesin.HEDEF_ATR),
             "stop_atr": kural["kesin"].get("stop_atr", kesin.STOP_ATR),
-            "geritest": geritest.get("guncelleme")}
+            "geritest": geritest.get("guncelleme"), "btc_rejim": btc_rejim}
 
 
 def _calistir_bot(fonk, v, h):
@@ -146,14 +149,18 @@ def calistir(semboller=None, genel=None, simdi=None, izlenen=("BTCUSDT", "ETHUSD
             pass
     karne.degerlendir(kayitlar, fiyatlar, zaman_sn)
     kayitlar[:] = [k for k in kayitlar if zaman_sn - k["zaman"] < 30 * 86400]
-    al_kurali = "agirlikli" if agirlikli_mi(kural, "al") else "esit"
+    al_kurali = ((kural or {}).get("al") or {}).get("secilen", "esit")
     karne_ist = karne.istatistik(kayitlar, al_kurali)
     kesin_biten = kesin.takip(kesin_kayit, genel, zaman_sn)
+    # Canlı bot karnesi: 24 saat önceki bot görüşlerini güncel fiyatla değerlendir
+    bk = hafiza.setdefault("BOTKARNE", {})
+    bot_karne.degerlendir(bk, zaman_sn, fiyatlar)
+    canli_ist = bot_karne.istatistik(bk)
 
     # 4) Denetçi
     durumlar = {e: {no: d[0] for no, d in x.items()} for e, x in ham.items()}
     rapor, arizali, denetci_notu = denetci.denetle(botlar, durumlar, nesneler, genel, sinav_sonuc, hafiza,
-                                                   karne_ist, kesin.istatistik(kesin_kayit), geritest)
+                                                   karne_ist, kesin.istatistik(kesin_kayit), geritest, canli_ist)
 
     # 5) Konsensüs, sohbet, karar, Kesin AL
     konsensus = next(b for b in botlar if b[0] == KONSENSUS)
@@ -195,6 +202,23 @@ def calistir(semboller=None, genel=None, simdi=None, izlenen=("BTCUSDT", "ETHUSD
     else:
         adaylar.sort(key=lambda x: (-x["yukari"] / max(1, x["yukari"] + x["asagi"]), -x["yukari"]))
     karne_ist = karne.istatistik(kayitlar, al_kurali)
+
+    # Canlı bot karnesi: 4 saatte bir tüm botların görüşünü (denetçinin susturdukları dahil) fiyatla birlikte kaydet
+    if bot_karne.anlik_zamani(bk, zaman_sn):
+        nolar = [no for no, *_ in botlar]
+        kodlar, atrlar = {}, {}
+        for etiket, sembol, _ in hedefler:
+            if etiket == GENEL_ETIKET or etiket not in fiyatlar:
+                continue
+            kodlar[etiket] = "".join(bot_karne.kodla(nesneler[etiket].get(no) or piyasa.get(no)) for no in nolar)
+            try:
+                atrlar[etiket] = (atr_seri(genel.veri(sembol).mumlar("1d"))[-1] or 0) / fiyatlar[etiket]
+            except (VeriYok, IndexError, ZeroDivisionError):
+                pass
+        bot_karne.anlik_ekle(bk, zaman_sn, nolar, kodlar, fiyatlar, atrlar)
+        canli_ist["bekleyen"] = len(bk.get("anlik", []))
+    btc_rejim = next((nesneler[e][karne.REJIM_BOTU].gorus for e in ("BTCUSDT", *nesneler)
+                      if karne.REJIM_BOTU in nesneler.get(e, {})), None)
 
     # 6) Uyarı başlangıç zamanları ve bot bazında yeni uyarılar (yalnızca izlenen coinler bildirilir)
     yeni_uyarilar, basarili, toplam, coinler, piyasa_sonuc = [], 0, 0, [], {}
@@ -296,10 +320,11 @@ def calistir(semboller=None, genel=None, simdi=None, izlenen=("BTCUSDT", "ETHUSD
         "kesin_al": kesin_liste,
         "kesin_adaylar": adaylar[:8],
         "kesin_kriterler": kesin.kriterler(kural),
-        "kural": kural_ozeti(kural, geritest),
+        "kural": kural_ozeti(kural, geritest, btc_rejim),
         "piyasa": piyasa_sonuc,
         "karne": karne_ist,
         "kesin_karne": kesin.istatistik(kesin_kayit),
+        "bot_karne": canli_ist,
         "denetim": rapor,
         "olaylar": gecmis,
     })

@@ -289,6 +289,12 @@ def geritest_notu(no, b, taban):
     oran = s["isabet"] if k in "Uu" else round(100 - s["isabet"], 1)
     beklenen = taban if k in "Uu" else round(100 - taban, 1)
     olcu = (f"{KOD_AD[k]} sonrası 24 saatte fiyat %{oran} {yon} (genel %{beklenen}, {s['n']} sinyal)")
+    t = b.get("tutarlilik")
+    if t and t[1] >= 3:
+        ek = {0: "ında", 1: "inde", 2: "sinde", 3: "ünde", 4: "ünde", 5: "inde", 6: "sında"}.get(t[0], "inde")
+        olcu += f"; {t[1]} dönemin {t[0]}'{ek} aynı yönde"
+        if h == "ise_yariyor" and t[0] * 2 <= t[1]:
+            return None, f"Geri test: işe yarıyor ama dönemlere göre tutarsız — {olcu}."
     if h == "ise_yariyor":
         return None, f"✓ Geri test: işe yarıyor — {olcu}."
     if h == "ters":
@@ -300,7 +306,34 @@ def geritest_notu(no, b, taban):
     return None, f"Geri test: anlamlı sonuç için yeterli sinyal yok — {olcu}."
 
 
-def denetle(botlar, durumlar, nesneler, genel, sinav_sonuc, hafiza, karne_ist=None, kesin_ist=None, geritest=None):
+def canli_notu(no, b, taban, gun):
+    """(seviye, not) — canlı bot karnesinden (görüş 4 saatte bir kaydedilip 24 saat sonra fiyatla karşılaştırılır)."""
+    from .bot_karne import EN_AZ_N, EN_AZ_GUN
+    kodlar = b.get("kodlar", {})
+    if not kodlar:
+        return None, None
+    h = b.get("hukum")
+    y = kodlar.get("!")
+    if y and y["n"] >= sum(s["n"] for k, s in kodlar.items() if k != "!"):
+        fark = round((y["oran"] - 1) * 100)
+        olcu = f"dikkat uyarısından sonra fiyat normalden %{abs(fark)} daha {'fazla' if fark >= 0 else 'az'} oynadı ({y['n']} ölçüm)"
+    else:
+        k, s = max(((k, s) for k, s in kodlar.items() if k != "!"), key=lambda x: (x[1]["n"] >= EN_AZ_N, abs(x[1]["z"])))
+        oran = s["isabet"] if k in "Uu" else round(100 - s["isabet"], 1)
+        beklenen = taban if k in "Uu" else round(100 - taban, 1)
+        olcu = (f"{KOD_AD[k]} sonrası 24 saatte fiyat %{oran} {'yükseldi' if k in 'Uu' else 'düştü'} "
+                f"(genel %{beklenen}, {s['n']} ölçüm, {s['kume']} gün)")
+    if h == "ise_yariyor":
+        return None, f"✓ Canlı karne: işe yarıyor — {olcu}."
+    if h == "ters":
+        return SUPHELI, f"Canlı karne: sinyali TERS çalışıyor — {olcu}."
+    if h in ("etkisiz", "karisik"):
+        return None, f"Canlı karne: {'etkisiz' if h == 'etkisiz' else 'karışık'} — {olcu}."
+    return None, f"Canlı karne: veri birikiyor ({gun}/{EN_AZ_GUN} gün, hüküm için en az {EN_AZ_N} ölçüm) — {olcu}."
+
+
+def denetle(botlar, durumlar, nesneler, genel, sinav_sonuc, hafiza, karne_ist=None, kesin_ist=None, geritest=None,
+            canli=None):
     """
     durumlar: {etiket: {no: durum_str}}, nesneler: {etiket: {no: Sonuc}}
     Dönüş: (rapor dict, arizali set, {etiket: [sohbet notu]})
@@ -411,6 +444,18 @@ def denetle(botlar, durumlar, nesneler, genel, sinav_sonuc, hafiza, karne_ist=No
         else:
             notlar[no].append(metin)
 
+    # 8. Canlı bot karnesi: geri testi olmayan botlar (emir defteri vb.) dahil her bot canlı piyasada ölçülür
+    canli = canli or {}
+    for no in seviye:
+        b = canli.get("botlar", {}).get(str(no))
+        if not b:
+            continue
+        sev, metin = canli_notu(no, b, canli.get("taban") or 50, canli.get("gun", 0))
+        if sev:
+            isaretle(no, sev, metin)
+        elif metin:
+            notlar[no].append(metin)
+
     arizali = {no for no, s in seviye.items() if s == ARIZALI}
     sayim = {s: sum(1 for x in seviye.values() if x == s) for s in (SAGLAM, SUPHELI, ARIZALI)}
     gecen = sum(1 for g, _ in sinav_sonuc.values() if g)
@@ -423,6 +468,15 @@ def denetle(botlar, durumlar, nesneler, genel, sinav_sonuc, hafiza, karne_ist=No
             say[b.get("hukum")] = say.get(b.get("hukum"), 0) + 1
         ozet += (f" Geri test: {say.get('ise_yariyor', 0)} bot işe yarıyor, {say.get('ters', 0)} ters, "
                  f"{say.get('etkisiz', 0)} etkisiz.")
+    if canli.get("botlar"):
+        say = {}
+        for b in canli["botlar"].values():
+            say[b["hukum"]] = say.get(b["hukum"], 0) + 1
+        if say.get("az_veri", 0) == len(canli["botlar"]):
+            ozet += f" Canlı karne: veri birikiyor ({canli.get('gun', 0)} gün)."
+        else:
+            ozet += (f" Canlı karne ({canli.get('gun', 0)} gün): {say.get('ise_yariyor', 0)} bot işe yarıyor, "
+                     f"{say.get('ters', 0)} ters.")
     for e in sohbet_notu:
         if arizali:
             sohbet_notu[e].insert(0, f"Arızalı bulunan botlar susturuldu: {', '.join('#' + str(n) for n in sorted(arizali))}.")

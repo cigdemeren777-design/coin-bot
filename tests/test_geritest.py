@@ -11,7 +11,7 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 
 import geritest  # noqa: E402
 from botlar import karne, kesin  # noqa: E402
-from botlar.ortak import Mum, VeriYok  # noqa: E402
+from botlar.ortak import Mum, Sonuc, VeriYok  # noqa: E402
 
 SAAT, GUN = geritest.SAAT, geritest.GUN
 
@@ -58,7 +58,7 @@ class GeriTestTestleri(unittest.TestCase):
     @classmethod
     def momentum_noktalari(cls):
         if cls._momentum is None:
-            veriler, korku = sahte_veri(12, 1300, tohum=1, momentum=0.6)
+            veriler, korku = sahte_veri(12, 2000, tohum=1, momentum=0.6)
             cls._momentum = (veriler, korku) + geritest.noktalari_hesapla(veriler, korku, is_parcacigi=2)
         return cls._momentum
 
@@ -101,7 +101,7 @@ class GeriTestTestleri(unittest.TestCase):
             geritest.calistir(veriler, korku, cikti=yol, hazir=([dict(x) for x in noktalar], nolar))
             r = json.loads(yol.read_text(encoding="utf-8"))
         b = r["botlar"]
-        self.assertGreater(r["donem"]["nokta"], 1500)
+        self.assertGreater(r["donem"]["nokta"], 4000)
         self.assertFalse(b["52"]["test"])  # emir defteri geçmişi yok
         self.assertIn(51, r["test_edilemeyen"])
         # Momentum piyasasında trend botları işe yarar, ortalamaya dönüş botları ters çıkar
@@ -111,11 +111,25 @@ class GeriTestTestleri(unittest.TestCase):
         self.assertGreater(r["kural"]["agirlik"]["5"]["U"], 0)
         self.assertLess(r["kural"]["agirlik"]["22"]["U"], 0)  # "aşırı satım → yükseliş" dediğinde fiyat düşmüş
         for ad in ("al", "kesin"):
-            self.assertIn(r["kural"][ad]["secilen"], ("esit", "agirlikli"))
-            self.assertIn(r["karsilastirma"][ad]["secilen"], ("esit", "agirlikli"))
+            self.assertEqual(r["kural"][ad]["secilen"], r["karsilastirma"][ad]["secilen"])
             self.assertIsInstance(r["kural"][ad]["esik"], float)
+        self.assertIn(r["kural"]["kesin"]["secilen"], ("esit", "agirlikli"))
         al = r["karsilastirma"]["al"]
         self.assertGreater(al["esit"]["isabet"], al["esit"]["taban"])  # gizli sinyal gerçekten kazandırıyor
+        # Dönem dönem sınav: geçmiş başarıya göre ağırlıklandırma her dönemde eşit oydan iyi çıkmalı ve seçilmeli
+        self.assertIn(al["secilen"], geritest.ADAYLAR)
+        self.assertGreaterEqual(al["kazanma"]["agirlikli"], 3)
+        self.assertEqual(r["donem"]["kat"], geritest.KAT)
+        self.assertEqual(sum(k["nokta"] for k in r["katlar"]), r["donem"]["sinama_nokta"])
+        for k1, k2 in zip(r["katlar"], r["katlar"][1:]):
+            self.assertLessEqual(k1["bit"], k2["bas"])        # dönemler sırayla, üst üste binmeden
+            self.assertGreater(k2["egitim"], k1["egitim"])    # her dönemde öğrenme verisi büyür
+        self.assertLess(r["katlar"][0]["egitim"] + sum(k["nokta"] for k in r["katlar"]), r["donem"]["nokta"] + 1)
+        # Trend botu dönemlerin çoğunda aynı yönde çalışmış olmalı (tutarlılık)
+        t = b["5"]["tutarlilik"]
+        self.assertGreaterEqual(t[0] * 4, t[1] * 3)
+        self.assertEqual(len(b["5"]["kodlar"]["U"]["donem"]), geritest.KAT)
+        self.assertTrue(set(r["rejim"]) <= {"yukari", "asagi", "yok"})
         # Yön söylemeyen dikkat botları kendi işlerine göre (sonrasında fiyat çok oynadı mı) ölçülür
         yonsuz = [no for no in ("33", "34", "35", "40", "47", "48") if "!" in b[no].get("kodlar", {})]
         self.assertTrue(yonsuz)
@@ -123,8 +137,53 @@ class GeriTestTestleri(unittest.TestCase):
             self.assertGreater(b[no]["kodlar"]["!"]["oran"], 0)
             self.assertIn(b[no]["hukum"], ("ise_yariyor", "ters", "etkisiz", "az_veri"))
         k = r["karsilastirma"]["kesin"]
-        self.assertIn((k["agirlikli"]["hedef_atr"], k["agirlikli"]["stop_atr"]), geritest.CIKISLAR)
-        self.assertIn("hedef_atr", r["kural"]["kesin"])
+        for c in k["agirlikli"]["cikislar"]:  # her dönemde çıkış o döneme kadarki veriyle seçildi
+            self.assertIn(tuple(c), geritest.CIKISLAR)
+        self.assertIn((r["kural"]["kesin"]["hedef_atr"], r["kural"]["kesin"]["stop_atr"]), geritest.CIKISLAR)
+
+    def test_donem_sinavi_gelecegi_kullanmaz(self):
+        """Bir dönemin kararları yalnızca ondan önceki veriyle öğrenilir: sonraki dönemlerin sonuçları değişse de
+        önceki dönemlerin kararları ve sonuçları aynı kalmalı."""
+        _, _, noktalar, nolar = self.momentum_noktalari()
+        d1 = geritest.ileri_dogrulama([dict(x) for x in noktalar], nolar)
+        bas, _ = geritest.donemler(noktalar)[1]
+        ters = [dict(x, r=-x["r"]) if x["T"] >= bas else dict(x) for x in noktalar]  # 2. dönemden sonrası tersine
+        d2 = geritest.ileri_dogrulama(ters, nolar)
+        self.assertEqual(d1["katlar"][0]["al"], d2["katlar"][0]["al"])
+        self.assertEqual(d1["katlar"][0]["egitim"], d2["katlar"][0]["egitim"])
+        self.assertEqual({c: x["adet"] for c, x in d1["katlar"][1]["al"].items()},  # kararlar aynı, sonuç farklı
+                         {c: x["adet"] for c, x in d2["katlar"][1]["al"].items()})
+        self.assertNotEqual(d1["katlar"][1]["al"]["esit"]["isabet"], d2["katlar"][1]["al"]["esit"]["isabet"])
+
+    def test_rejime_gore_agirlik(self):
+        """Bir bot boğa piyasasında doğru, ayıda ters çalışıyorsa: genel ağırlığı ~0 olur ama rejimli kural bunu
+        yakalar; canlı karar fonksiyonu geri testteki skorun aynısını hesaplar."""
+        rnd = random.Random(3)
+        nolar, noktalar = [5, 73], []
+        for g in range(80):
+            rejim = "u" if g < 40 else "d"  # bot 73'ün görüşü: ilk 40 gün boğa, sonra ayı
+            for c in range(20):
+                sinyal = rnd.random() < 0.3
+                p = (0.8 if rejim == "u" else 0.2) if sinyal else 0.5
+                noktalar.append({"s": f"C{c}", "T": g * GUN + c, "k": ("U" if sinyal else ".") + rejim,
+                                 "r": 1.0 if rnd.random() < p else -1.0, "kc": [(None, None)] * 4,
+                                 "h": 1e9, "atr": 0.05})
+        model = geritest.model_ogren(noktalar, nolar)
+        self.assertNotIn("5", model["agirlik"])  # tüm dönemde ortalamada etkisiz görünür
+        self.assertGreater(model["rejim"]["agirlik"]["yukari"]["5"]["U"], 10)
+        self.assertLess(model["rejim"]["agirlik"]["asagi"]["5"]["U"], -10)
+        self.assertGreater(model["rejim"]["taban"]["yukari"], 0)  # boğada genel olarak daha çok yükselmiş
+        kural = geritest.kurallari_ogren(noktalar, nolar, model, "rejimli", "esit")
+        boga = {5: Sonuc(True, "", "yukari"), 73: Sonuc(False, "", egilim="yukari")}
+        ayi = {5: Sonuc(True, "", "yukari"), 73: Sonuc(False, "", egilim="asagi")}
+        self.assertEqual(karne.karar(boga, kural)[0], "AL")
+        self.assertEqual(karne.karar(ayi, kural)[0], "BEKLE")
+        x = next(x for x in noktalar if x["k"] == "Uu")
+        self.assertEqual(karne.karar(boga, kural)[3], x["skr"])
+        x = next(x for x in noktalar if x["k"] == "Ud")
+        self.assertEqual(karne.karar(ayi, kural)[3], x["skr"])
+        self.assertEqual(karne.karar({5: boga[5]}, kural)[3], 0.0)  # rejim bilinmiyorsa genel ağırlıklar
+        self.assertTrue(karne.agirlikli_mi(kural))
 
     def test_sinyalsiz_piyasada_az_yanilir(self):
         """Saf rastgele piyasada bot 'işe yarıyor' sanılmamalı (yanlış pozitifler sınırlı)."""
@@ -137,24 +196,25 @@ class GeriTestTestleri(unittest.TestCase):
     def test_kurallar_ayni_sinyal_sikligi(self):
         """Ağırlıklı kuralın eşiği, eşit kuralla aynı sayıda AL üretecek şekilde seçilir (adil karşılaştırma)."""
         _, _, noktalar, nolar = self.momentum_noktalari()
-        _, _, agirlik = geritest.agirlik_hesapla(noktalar, nolar)
-        kural = geritest.kurallari_ogren(noktalar, nolar, agirlik)
+        model = geritest.model_ogren(noktalar, nolar)
+        agirlik = model["agirlik"]
+        kural = geritest.kurallari_ogren(noktalar, nolar, model)
         esit = sum(1 for x in noktalar if karne.esit_al(x["y"], x["a"]))
         agir = sum(1 for x in noktalar if x["sk"] >= kural["al"]["esik"])
         self.assertLess(abs(esit - agir), 0.1 * esit + 5)
         # Canlı karar fonksiyonu geri testteki skorla aynı sonucu verir
-        from botlar.ortak import Sonuc
         x = max(noktalar, key=lambda x: x["sk"])
         sonuclar = {}
         for no, c in zip(nolar, x["k"]):
             if c in "UuDd":
                 yon = "yukari" if c in "Uu" else "asagi"
                 sonuclar[no] = Sonuc(True, "", yon) if c.isupper() else Sonuc(False, "", egilim=yon)
-        self.assertAlmostEqual(karne.skor(sonuclar, agirlik), x["sk"], places=6)
+        self.assertEqual(round(karne.skor(sonuclar, agirlik), 2), x["sk"])
         self.assertEqual(karne.esit_puan({n: s for n, s in sonuclar.items() if n not in (61, 62, 63, 64)}),
                          (x["y"], x["a"]))
-        self.assertEqual(kesin.kosullar(x["kd"], ("BEKLE", 0, 0, None), 1e9, 0.05), ["karar AL değil",
-                         *kesin.kosullar(x["kd"], ("AL", 0, 0, None), 1e9, 0.05)])
+        kd = geritest.kodlar_sozlugu(x, nolar)
+        self.assertEqual(kesin.kosullar(kd, ("BEKLE", 0, 0, None), 1e9, 0.05), ["karar AL değil",
+                         *kesin.kosullar(kd, ("AL", 0, 0, None), 1e9, 0.05)])
 
 
 if __name__ == "__main__":

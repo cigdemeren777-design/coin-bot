@@ -115,10 +115,11 @@ def sohbet(sonuclar, piyasa, adlar, susturulan, denetci_notlari=(), sembol="", k
 
 def ozet(gecerli, piyasa, susturulan, mesajlar, kural=None):
     """Konsensüs botunun tartışma özeti. Uyarılar 2, sadece görüşler 1 puan sayılır."""
-    from .karne import karar
+    from .karne import karar, agirlikli_mi, rejim
     piyasa_gecerli = {n: s for n, s in piyasa.items() if n not in susturulan}
     k, y, a, sk = karar(gecerli, kural, piyasa_gecerli)
-    agirlikli = sk is not None and ((kural or {}).get("al") or {}).get("secilen") == "agirlikli"
+    agirlikli = sk is not None and agirlikli_mi(kural)
+    rejimli = agirlikli and kural["al"]["secilen"] == "rejimli"
     puan = {"yukari": y, "asagi": a}
     itiraz = sum(1 for m in mesajlar if m["tur"] == "itiraz")
     hacim = next((m for m in mesajlar if m["tur"] == "cevap" and m["no"] == 41), None)
@@ -131,7 +132,9 @@ def ozet(gecerli, piyasa, susturulan, mesajlar, kural=None):
     oran_d = puan["asagi"] / toplam if toplam else 0
     if agirlikli:
         esik = kural["al"]["esik"]
-        parcalar.append(f"Geçmişte işe yarayan botların ağırlıklı skoru {sk:+.1f} (AL eşiği {esik:+.1f}).")
+        ad = {"yukari": "boğa", "asagi": "ayı"}.get(rejim(gecerli), "kararsız")
+        parcalar.append(f"Geçmişte işe yarayan botların ağırlıklı skoru {sk:+.1f} (AL eşiği {esik:+.1f})"
+                        + (f"; ağırlıklar BTC'nin {ad} rejimine göre." if rejimli else "."))
         if k == "AL":
             parcalar.append("Sonuç: geçmişte isabetli çıkan botlar yükseliş tarafında → KARAR: AL.")
         else:

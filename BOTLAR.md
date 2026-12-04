@@ -21,7 +21,7 @@ Her bot **tek bir görev** yapar: piyasayı izler, koşulu oluşursa uyarı veri
 | `TELEGRAM_TOKEN` | Secret | (İsteğe bağlı) Yeni uyarıları Telegram'a göndermek için bot anahtarı |
 | `TELEGRAM_CHAT_ID` | Secret | (İsteğe bağlı) Mesajların gideceği sohbet numarası |
 | `GERITEST_COIN` | Variable | Geri testte kullanılan coin sayısı (varsayılan `60`, en hacimliler) |
-| `GERITEST_SAAT` | Variable | Geri testte coin başına saatlik mum sayısı (varsayılan `5000` ≈ 7 ay) |
+| `GERITEST_SAAT` | Variable | Geri testte coin başına saatlik mum sayısı (varsayılan `12000` ≈ 16 ay) |
 
 ## Elle çalıştırma ve test
 
@@ -58,7 +58,8 @@ Sohbet yapay zekâ kullanmaz, kurallara göre üretilir. Bu yüzden ücretsizdir
 | Mantık | Birbirini dışlayan uyarıları yakalar (ör. hem aşırı alım hem aşırı satım) ve "A varsa B de olmalı" kurallarını kontrol eder. |
 | Gürültü | Çalışmaların %70'inden fazlasında uyarı veren botu "çok gürültülü" sayar. |
 | İsabet | Kararların ve Kesin AL sinyallerinin gerçek sonuçları tesadüften anlamlı şekilde kötüyse uyarır. |
-| Geri test | Botun sinyalleri geçmişte işe yaramış mı? Söylediğinin tersi olmuşsa (ör. "düşüş" dediğinde fiyat çoğunlukla yükselmişse) **ŞÜPHELİ** işaretler. |
+| Geri test | Botun sinyalleri geçmişte işe yaramış mı? Söylediğinin tersi olmuşsa (ör. "düşüş" dediğinde fiyat çoğunlukla yükselmişse) **ŞÜPHELİ** işaretler. İşe yarıyor görünse de dönemlerin yarısında ters çalıştıysa "tutarsız" notu düşer. |
+| Canlı karne | Botun görüşleri canlı piyasada 24 saat sonra fiyatla karşılaştırılır. En az 14 gün ve 200 ölçümden sonra söylediğinin tersi oluyorsa **ŞÜPHELİ** işaretler (geri testi olmayan emir defteri botları dahil). |
 
 Sonuç her bot için **SAĞLAM / ŞÜPHELİ / ARIZALI** olarak verilir. **ARIZALI** botlar o çalışmada sohbetten, konsensüsten ve Telegram bildirimlerinden çıkarılır. Bir bot arızalı duruma düştüğünde Telegram'a ayrıca haber gider.
 
@@ -66,19 +67,29 @@ Sonuç her bot için **SAĞLAM / ŞÜPHELİ / ARIZALI** olarak verilir. **ARIZAL
 
 `geritest.py` haftada bir (pazar 03:23 UTC, `.github/workflows/geritest.yml`) ve istendiğinde elle çalışır:
 
-1. En hacimli 60 coinin son ~7 aylık saatlik ve ~3 yıllık günlük mumları çekilir.
+1. En hacimli 60 coinin son ~16 aylık saatlik ve ~3 yıllık günlük mumları çekilir (yükselen ve düşen piyasaların ikisi de içinde olsun diye).
 2. Geçmişte her 4 saatte bir, **o an şimdiymiş gibi** tüm botlar çalıştırılır. Botlar yalnızca o ana kadar kapanmış mumları görür, geleceği göremez (testlerde ayrıca doğrulanır).
 3. Her bot görüşünden sonra fiyatın **24 saatte** yükselip yükselmediği ölçülür. Botun isabeti genel yükselme oranından **anlamlı şekilde** farklıysa (aynı günlerin coinleri birlikte hareket ettiği için anlamlılık gün kümeleriyle hesaplanır) bot bir ağırlık alır:
    - **işe yarıyor:** dediği yönde isabet tabandan iyi → ağırlığı o yönde
    - **ters:** dediğinin tersi olmuş → ağırlığı ters yönde, denetçi ŞÜPHELİ der
    - **etkisiz / az veri:** ağırlığı 0
-4. **Adil yarış:** Ağırlıklar dönemin ilk %70'inde öğrenilir, hiç görmediği son %30'da eski eşit kuralla karşılaştırılır (aynı sayıda AL sinyaliyle hangisi daha isabetli?). Ağırlıklı kural yalnızca orada daha iyiyse canlıda kullanılır. Kesin AL için de ayrı yarış yapılır.
+4. **Tutarlılık:** Dönem 4 eşit parçaya bölünür; bir sinyalin tabandan farkı her parçada ayrı hesaplanır. Gerçekten işe yarayan bir sinyal dönemlerin çoğunda aynı yönde çalışmalıdır (panelde "4 dönemin 3'ünde aynı yönde").
+5. **Dönem dönem sınav (walk-forward):** Dönemin ilk %40'ı yalnızca öğrenmedir. Kalan süre 4 parçaya bölünür ve her parça, **yalnızca ondan önceki veriyle** öğrenilmiş kurallarla, hiç görülmeden sınanır. Üç kural yarışır (eşikler eşit kuralla aynı sayıda AL sinyali üretecek şekilde seçilir: aynı sayıda sinyalden hangisi daha isabetli?):
+   - **Eşit oy** — her bot aynı
+   - **Ağırlıklı** — geçmişte işe yarayan botların ağırlıkları
+   - **Rejime göre** — BTC'nin boğa ve ayı rejimi (#73) için ayrı öğrenilmiş ağırlıklar; bir taktik (ör. "sert düşüşten sonra al") bir rejimde işe yarayıp ötekinde yaramayabilir
+   
+   Bir kural ancak tüm sınama dönemlerinin birleşik sonucunda eşit oydan iyiyse **ve** dönemlerin çoğunda (4'ün en az 3'ünde) kazandıysa canlıda kullanılır; rejime göre kural, daha karmaşık olduğu için ağırlıklıyı da geçmelidir. Kesin AL için de ayrı yarış yapılır. Seçilen yöntem en sonunda tüm veriyle yeniden öğrenilir.
 
 **Yön söylemeyen dikkat botları** (ör. #33 Bollinger sıkışması, #34 ATR patlaması, #40 volatilite rejimi, #47 işlem sayısı) karara katılmaz; kendi iddialarına göre ölçülürler: uyarıdan sonraki 24 saatte fiyat, coinin normal oynaklığına göre gerçekten daha fazla (ya da "durgun" diyenler için daha az) oynamış mı? İlk geri test #33'ün "sert hareket gelebilir" iddiasının yanlış olduğunu gösterdi (sonraki 24 saat %31 daha sakin geçti); mesajı buna göre düzeltildi.
 
-**Kesin AL hedef/stop mesafesi** de geri testte seçilir: 1/½, 1/1, 1,5/1 ve ½/½ ATR seçenekleri öğrenme döneminde denenir, en iyisi sınama döneminde doğrulanır.
+**Kesin AL hedef/stop mesafesi** de geri testte seçilir: 1/½, 1/1, 1,5/1 ve ½/½ ATR seçenekleri her dönemde öğrenme verisinde denenir, seçim yöntemi sonraki dönemde doğrulanır.
 
-Emir defteri (51-60), 15 dakikalık mum (9) ve CoinGecko (63-64) botlarının geçmiş verisi olmadığı için test edilemez; ağırlıklı kuralda etkileri sıfırdır. Panelin **🧪 Geri test** sekmesi karşılaştırmayı ve her botun geçmiş karnesini gösterir; coin ayrıntısında her botun yanında geçmiş isabeti yazar.
+Emir defteri (51-60), 15 dakikalık mum (9) ve CoinGecko (63-64) botlarının geçmiş verisi olmadığı için test edilemez; ağırlıklı kuralda etkileri sıfırdır. Bunları **canlı bot karnesi** ölçer (aşağıda). Panelin **🧪 Geri test** sekmesi dönem dönem karşılaştırmayı ve her botun geçmiş karnesini gösterir; coin ayrıntısında her botun yanında geçmiş isabeti yazar.
+
+## 🤖 Canlı bot karnesi
+
+`botlar/bot_karne.py`: Her 4 saatte bir tüm botların her coindeki görüşü (denetçinin susturdukları dahil) fiyatla birlikte kaydedilir; 24 saat sonra gerçek fiyatla karşılaştırılır. Ölçüm geri testle aynıdır: yönlü görüşten sonra fiyat yükseldi mi (genel yükselme oranına göre, gün kümeli anlamlılık), yönsüz uyarıdan sonra fiyat normalden çok mu oynadı? Son 90 günün günlük toplamları `hafiza.json`'da saklanır. Bir bot hakkında hüküm için en az **14 gün ve 200 ölçüm** gerekir. Panelde **📊 Karne** sekmesinde ve coin ayrıntısında her botun yanında ("Canlı: …") görünür; denetçi ters çalışan botu ŞÜPHELİ işaretler. Şimdilik yalnızca gösterilir; karara katılmaz.
 
 ## AL / BEKLE kararı ve sinyal karnesi
 
@@ -86,6 +97,7 @@ Her saat, her coin için bir karar gösterilir (`botlar/karne.py`). Geri testin 
 
 - **Eşit oy:** Uyarı veren bot 2 puan, sadece görüş bildiren bot 1 puan. Yükseliş puanı toplamın **%70'i veya fazlasıysa ve toplam en az 6 puansa → AL**, değilse **BEKLE**.
 - **Ağırlıklı:** Her botun görüşü geri testte ölçülen etkisiyle toplanır (skor). Skor eşiği geçerse **AL**, değilse **BEKLE**. Eşik, eşit kuralla aynı sıklıkta sinyal üretecek şekilde seçilir.
+- **Rejime göre:** Ağırlıklı gibi, ama ağırlıklar BTC'nin o anki rejimine (#73: boğa / ayı) göre ayrı öğrenilmiştir; rejimin kendi etkisi de skora eklenir. Rejim için yeterli geçmiş yoksa genel ağırlıklar kullanılır.
 
 Denetçinin susturduğu botlar hiçbir kuralda sayılmaz. Yalnızca spot alım için kullanıldığından SAT kararı yoktur; düşüş görüşü BEKLE sayılır.
 
