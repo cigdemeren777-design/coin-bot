@@ -140,6 +140,10 @@ class GeriTestTestleri(unittest.TestCase):
         for c in k["agirlikli"]["cikislar"]:  # her dönemde çıkış o döneme kadarki veriyle seçildi
             self.assertIn(tuple(c), geritest.CIKISLAR)
         self.assertIn((r["kural"]["kesin"]["hedef_atr"], r["kural"]["kesin"]["stop_atr"]), geritest.CIKISLAR)
+        ka = k["agirlikli"]
+        if ka["adet"]:  # sinyal çıkan gün sayısı ve kârla kapananların oranı da raporlanır
+            self.assertTrue(1 <= ka["gun"] <= ka["adet"])
+            self.assertTrue(0 <= ka["kazanan"] <= 100)
 
     def test_donem_sinavi_gelecegi_kullanmaz(self):
         """Bir dönemin kararları yalnızca ondan önceki veriyle öğrenilir: sonraki dönemlerin sonuçları değişse de

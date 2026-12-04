@@ -83,7 +83,7 @@ Sonuç her bot için **SAĞLAM / ŞÜPHELİ / ARIZALI** olarak verilir. **ARIZAL
 
 **Yön söylemeyen dikkat botları** (ör. #33 Bollinger sıkışması, #34 ATR patlaması, #40 volatilite rejimi, #47 işlem sayısı) karara katılmaz; kendi iddialarına göre ölçülürler: uyarıdan sonraki 24 saatte fiyat, coinin normal oynaklığına göre gerçekten daha fazla (ya da "durgun" diyenler için daha az) oynamış mı? İlk geri test #33'ün "sert hareket gelebilir" iddiasının yanlış olduğunu gösterdi (sonraki 24 saat %31 daha sakin geçti); mesajı buna göre düzeltildi.
 
-**Kesin AL hedef/stop mesafesi** de geri testte seçilir: 1/½, 1/1, 1,5/1 ve ½/½ ATR seçenekleri her dönemde öğrenme verisinde denenir, seçim yöntemi sonraki dönemde doğrulanır.
+**Kesin AL hedef/stop mesafesi** de geri testte seçilir: 1/½, 1/1, 1,5/1 ve ½/½ ATR seçenekleri her dönemde öğrenme verisinde denenir, seçim yöntemi sonraki dönemde doğrulanır. Kesin AL sonuçlarında önce hedefe / önce zarar-durdura değen ve 72 saatte ikisine de değmeyen sinyal sayıları, kârla kapananların oranı ve sinyal çıkan **farklı gün sayısı** raporlanır. Sinyaller çoğunlukla sert düşüş günlerinde birçok coinde birden çıktığı için gün sayısı, bağımsız örnek sayısına sinyal sayısından daha yakındır.
 
 Emir defteri (51-60), 15 dakikalık mum (9) ve CoinGecko (63-64) botlarının geçmiş verisi olmadığı için test edilemez; ağırlıklı kuralda etkileri sıfırdır. Bunları **canlı bot karnesi** ölçer (aşağıda). Panelin **🧪 Geri test** sekmesi dönem dönem karşılaştırmayı ve her botun geçmiş karnesini gösterir; coin ayrıntısında her botun yanında geçmiş isabeti yazar.
 
@@ -133,7 +133,7 @@ Her Kesin AL için verilen fiyatlar (ATR = ortalama günlük fiyat aralığı):
 | **SAT (hedef)** | giriş + 1 × günlük ATR (geri test başka mesafe seçtiyse o) |
 | **Zarar-durdur** | giriş − ½ × günlük ATR (kazanç/risk oranı 2; geri test başka mesafe seçtiyse o) |
 
-Panelde yükseliş diyen tüm botlar mesajlarıyla birlikte, karşı görüşteki botlar da ayrıca gösterilir.
+**Skor nereden geliyor?** Ağırlıklı kuralda karar oy sayısıyla verilmez: "4 bot yükseliş, 21 bot düşüş" diyen bir coin Kesin AL olabilir. Her görüş, geri testte o görüşten sonra fiyatın gerçekte ne yaptığına göre puanlanır; geçmişte fiyatı tahmin edemediği ölçülen görüşler 0 sayılır. Bazı botların "düşüş" demesi geçmişte yükselişten önce gelmiştir (sert düşüşten sonra toparlanma); bu botlar skoru artırır. Panel her Kesin AL kartında skoru oluşturan botları, her birinin geçmişteki sonucunu (sonrasında fiyatın yükselme oranı, örnek sayısı, kaç dönemde tekrarladığı) ve skora katkısını gösterir; Telegram bildirimi de bu botları yazar. Yükseliş ve düşüş diyen tüm botlar mesajlarıyla ve skora etkileriyle ayrıca listelenir.
 
 **Kesin AL karnesi:** Her sinyal 72 saat boyunca saatlik mumlarla izlenir. Fiyat önce hedefe değerse ✓, önce zarar-durdura değerse ✗ sayılır. İkisi de olmazsa süre doldu sayılır. Kazanç/risk oranı 2 olduğu için başabaş isabeti %33'tür. Denetçi, en az 20 sonuçlanmış sinyalde isabet bu seviyenin istatistiksel olarak anlamlı şekilde altındaysa uyarı verir. Yeni Kesin AL sinyalleri ve sonuçları Telegram'a bildirilir.
 
