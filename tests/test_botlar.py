@@ -414,6 +414,42 @@ class BotTestleri(unittest.TestCase):
         v2.t["quoteVolume"] = "1e8"
         self.assertIn("stabil", " ".join(kesin.degerlendir(v2, g, karne.karar(g), adlar)[1]))
 
+    def test_kesin_al_skor_dokumu(self):
+        """Ağırlıklı kuralda Kesin AL kaydı skoru hangi botların oluşturduğunu gösterir; katkıların toplamı skordur.
+        Düşüş diyen bir bot geçmişte düşüşten sonra yükseliş geldiyse skoru artırır (görüş sayısı skoru belirlemez)."""
+        from botlar import kesin, karne
+        from botlar.denetci import SinavGenel
+        from botlar.ortak import Sonuc
+        adlar = {n: f"Bot {n}" for n in range(1, 75)}
+        v = SinavGenel().veri("SINAVUSDT")
+        v.t["quoteVolume"] = "1e8"
+        v.degistir("1d", slice(None), h=lambda x: x.h * 1.02, l=lambda x: x.l * 0.98)
+        g = {2: Sonuc(True, "24 saatte %-9", "asagi"), 74: Sonuc(False, "48 saatte %-14", egilim="asagi"),
+             11: Sonuc(False, "EMA20 altta", egilim="asagi"), 23: Sonuc(True, "RSI 18", "yukari")}
+        piyasa = {61: Sonuc(True, "aşırı korku", "yukari")}
+        kural = {"agirlik": {"2": {"D": 4.8}, "74": {"d": 5.2}, "61": {"U": 1.5}, "11": {"D": 9.0}},
+                 "al": {"secilen": "agirlikli", "esik": 0.5}, "kesin": {"secilen": "agirlikli", "esik": 10.0}}
+        k = karne.karar(g, kural, piyasa)
+        self.assertEqual(k[0], "AL")
+        sinyal, eksik = kesin.degerlendir(v, g, k, adlar, kural, piyasa)
+        self.assertEqual(eksik, [])
+        self.assertEqual([(x["no"], x["kod"], x["agirlik"]) for x in sinyal["katki"]],
+                         [(74, "d", 5.2), (2, "D", 4.8), (61, "U", 1.5)])  # 11'in görüşü 'd', ağırlığı 'D' için
+        self.assertEqual(sinyal["katki"][0]["ad"], "Bot 74")
+        self.assertAlmostEqual(sinyal["katki_taban"] + sum(x["agirlik"] for x in sinyal["katki"]), sinyal["skor"])
+        self.assertEqual(len(sinyal["karsi"]), 3)
+        # Rejime göre kuralda rejimin kendi etkisi de dökümde yer alır
+        g[73] = Sonuc(False, "BTC rejimi: ayı", egilim="asagi")
+        kr = {**kural, "al": {"secilen": "rejimli", "esik": 0.5},
+              "rejim": {"agirlik": {"asagi": {"2": {"D": 7.0}}}, "taban": {"asagi": 4.0}}}
+        k = karne.karar(g, kr, piyasa)
+        taban, kt = karne.katkilar(g, kr, piyasa)
+        self.assertEqual((taban, kt), (4.0, [{"no": 2, "kod": "D", "agirlik": 7.0}]))
+        self.assertAlmostEqual(k[3], 11.0)
+        # Eşit oy kuralında döküm yoktur
+        s3, _ = kesin.degerlendir(v, self._guclu_yukselis(), karne.karar(self._guclu_yukselis()), adlar)
+        self.assertNotIn("katki", s3)
+
     def test_kisa_gecmisli_coin_cokmez(self):
         from botlar.denetci import SinavGenel
         v = SinavGenel().veri("YENIUSDT")

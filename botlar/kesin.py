@@ -91,9 +91,10 @@ def yuvarla(x):
     return float(f"{x:.6g}")
 
 
-def degerlendir(v, gecerli, karar, adlar, kural=None):
-    """Coin kriterleri sağlıyorsa (Kesin AL kaydı, []) döndürür, yoksa (None, eksik kriter listesi)."""
-    from .karne import kod
+def degerlendir(v, gecerli, karar, adlar, kural=None, piyasa=None):
+    """Coin kriterleri sağlıyorsa (Kesin AL kaydı, []) döndürür, yoksa (None, eksik kriter listesi).
+    Kayıtta 'katki': ağırlıklı skoru hangi botların ne kadar oluşturduğu (görüş sayısı skoru belirlemez)."""
+    from .karne import agirlikli_mi, katkilar, kod
     k, y, a, sk = karar
     try:
         hacim = float(v.ticker().get("quoteVolume", 0))
@@ -109,6 +110,10 @@ def degerlendir(v, gecerli, karar, adlar, kural=None):
         return None, eksik
     yukari = {n: s for n, s in gecerli.items() if n != 70 and s.gorus == "yukari"}
     asagi = {n: s for n, s in gecerli.items() if n != 70 and s.gorus == "asagi"}
+
+    taban, katki = katkilar(gecerli, kural, piyasa)
+    for x in katki:
+        x["ad"] = adlar.get(x["no"], "")
 
     def liste(d):
         return [{"no": n, "ad": adlar[n], "mesaj": s.mesaj, "uyari": s.uyari} for n, s in sorted(d.items())]
@@ -128,6 +133,7 @@ def degerlendir(v, gecerli, karar, adlar, kural=None):
         "hacim": round(hacim),
         "destekleyen": liste(yukari),
         "karsi": liste(asagi),
+        **({"katki": katki, "katki_taban": taban} if agirlikli_mi(kural) else {}),
     }, []
 
 

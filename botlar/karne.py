@@ -94,6 +94,26 @@ def agirlikli_mi(kural):
     return ((kural or {}).get("al") or {}).get("secilen") in ("agirlikli", "rejimli")
 
 
+def katkilar(gecerli, kural=None, piyasa=None):
+    """Ağırlıklı skorun dökümü: (rejimin kendi etkisi, [{"no", "kod", "agirlik"}] — yalnız sıfırdan farklı katkılar,
+    etkisi büyükten küçüğe). Toplamları karar()'daki skora eşittir. Skor kullanılmıyorsa (0.0, [])."""
+    kural = kural or {}
+    tum = {**(piyasa or {}), **gecerli}
+    taban, agirlik = 0.0, kural.get("agirlik") or {}
+    if (kural.get("al") or {}).get("secilen") == "rejimli" and kural.get("rejim"):
+        r, rj = kural["rejim"], rejim(gecerli)
+        if (r.get("agirlik") or {}).get(rj) is not None:
+            taban, agirlik = (r.get("taban") or {}).get(rj, 0.0), r["agirlik"][rj]
+    out = []
+    for no, s in tum.items():
+        k = kod(s) if no != 70 else None
+        w = agirlik.get(str(no), {}).get(k, 0.0) if k else 0.0
+        if w:
+            out.append({"no": no, "kod": k, "agirlik": round(w, 2)})
+    out.sort(key=lambda x: (-abs(x["agirlik"]), x["no"]))
+    return round(taban, 2), out
+
+
 def _dogru_mu(k, degisim):
     if k == "AL":
         return degisim > 0

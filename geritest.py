@@ -508,17 +508,21 @@ def _al_ozeti(al, toplam, taban):
 
 
 def _kesin_ozeti(sonuclar):
-    """sonuclar: [(HEDEF/STOP/SURE, getiri %)]"""
-    h = sum(1 for s, _ in sonuclar if s == "HEDEF")
-    st = sum(1 for s, _ in sonuclar if s == "STOP")
+    """sonuclar: [(HEDEF/STOP/SURE, getiri %, zaman)]. isabet = önce hedefe değenlerin hedef+stop'a oranı;
+    kazanan = kârla kapananların oranı (süre dolunca kapananlar dahil); gun = sinyal çıkan farklı gün sayısı
+    (sinyaller sert düşüş günlerinde birçok coinde birden çıktığı için bağımsız örnek sayısına daha yakındır)."""
+    h = sum(1 for x in sonuclar if x[0] == "HEDEF")
+    st = sum(1 for x in sonuclar if x[0] == "STOP")
     return {"adet": len(sonuclar), "hedef": h, "stop": st, "sure": len(sonuclar) - h - st,
             "isabet": round(h / (h + st) * 100, 1) if h + st else None,
+            "kazanan": round(sum(1 for x in sonuclar if x[1] > 0) / len(sonuclar) * 100, 1) if sonuclar else None,
+            "gun": len({x[2] // GUN for x in sonuclar if len(x) > 2}),
             "ort_getiri": _ort(sonuclar, lambda x: x[1])}
 
 
 def _kesin_sonuclari(noktalar, kural, nolar):
     c = _cikis(kural)
-    return [x["kc"][c] for x in noktalar if x["kc"][c][0] and _kesin_mi(x, kural, nolar)]
+    return [(*x["kc"][c], x["T"]) for x in noktalar if x["kc"][c][0] and _kesin_mi(x, kural, nolar)]
 
 
 def basarim(noktalar, kural, nolar):

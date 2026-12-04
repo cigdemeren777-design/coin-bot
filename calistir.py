@@ -70,6 +70,18 @@ def telegram(mesajlar):
             print("Telegram gönderilemedi:", e, file=sys.stderr)
 
 
+def kesin_gerekce(x):
+    """Kesin AL bildiriminde sinyalin dayanağı: ağırlıklı kuralda skoru oluşturan botlar, değilse görüş sayısı."""
+    kt = x.get("katki")
+    if not kt:
+        return f"{len(x['destekleyen'])} bot yükseliş, {len(x['karsi'])} bot karşı."
+    yon = {"U": "▲ uyarı", "u": "▲ görüş", "D": "▼ uyarı", "d": "▼ görüş"}
+    satir = ", ".join(f"#{c['no']} {c.get('ad', '')} ({yon[c['kod']]}, {c['agirlik']:+.1f})" for c in kt[:5])
+    not_ = ("\n  Bu botlar düşüş diyor ama geçmişte bu sinyallerden sonra fiyat çoğunlukla toparlandı (düşüşte al)."
+            if any(c["kod"] in "Dd" and c["agirlik"] > 0 for c in kt) else "")
+    return f"Skor {x['skor']:+.1f}: {satir}.{not_}"
+
+
 def agirlikli_mi(kural, ad):
     """AL / Kesin AL geri testte öğrenilmiş skorla mı veriliyor?"""
     if ad == "al":
@@ -185,7 +197,7 @@ def calistir(semboller=None, genel=None, simdi=None, izlenen=("BTCUSDT", "ETHUSD
             eski_k = karne.kaydet(kayitlar, etiket, k[0], fiyatlar[etiket], zaman_sn, simdi, al_kurali)
             if eski_k and eski_k != k[0] and etiket in izlenen:
                 karar_degisti.append((etiket, eski_k, k[0]))
-        sinyal, eksik = kesin.degerlendir(v, gecerli, k, adlar, kural)
+        sinyal, eksik = kesin.degerlendir(v, gecerli, k, adlar, kural, piyasa_gecerli)
         if sinyal:
             kesin_liste.append(sinyal)
             if kesin.kaydet(kesin_kayit, sinyal, zaman_sn, simdi):
@@ -291,7 +303,7 @@ def calistir(semboller=None, genel=None, simdi=None, izlenen=("BTCUSDT", "ETHUSD
         bildirim.append(f"🟢 KESİN AL {x['sembol']}\n  AL (giriş): {tl(x['giris'], usdt_try)}\n"
                         f"  SAT (hedef): {tl(x['hedef'], usdt_try)} (%{x['hedef_yuzde']:+})\n"
                         f"  Zarar-durdur: {tl(x['stop'], usdt_try)} (%{x['stop_yuzde']:+})\n"
-                        f"  {len(x['destekleyen'])} bot yükseliş, {len(x['karsi'])} bot karşı.")
+                        f"  {kesin_gerekce(x)}")
     for k in kesin_biten:
         bildirim.append(f"{sonuc_ad[k['sonuc']]} — {k['sembol']} {tl(k['giris'], usdt_try)} → "
                         f"{tl(k['cikis'], usdt_try)} (%{k['getiri']:+})")
