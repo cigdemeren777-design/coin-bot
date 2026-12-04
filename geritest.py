@@ -105,12 +105,7 @@ def veri_cek(coin_sayisi, saat_sayisi):
             return s, None
     with ThreadPoolExecutor(6) as ex:
         veriler = {s: d for s, d in ex.map(cek, semboller) if d and len(d["1h"]) > ISINMA + VADE}
-    try:
-        korku = korku_cek()
-    except VeriYok as e:
-        print("Korku endeksi geçmişi alınamadı:", e, file=sys.stderr)
-        korku = []
-    return veriler, korku
+    return veriler, []
 
 
 # ------------------------------------------------------------------ geçmişteki bir an
@@ -660,6 +655,12 @@ def ileri_dogrulama(noktalar, nolar, maliyet=icra.Kosullar()):
             al = [x for x in sinama if _al_karari(x, kural)]
             havuz[c] += al
             kat["al"][c] = _al_ozeti(al, len(sinama), yukselen / len(sinama))
+        if "fiyat" in sinama[0]:
+            portfoy_noktalari = [x for x in noktalar if bas <= x["T"] <= bit]
+            _hazirla(portfoy_noktalari, nolar, model)
+            kat["al_portfoy"] = {ad: portfoy.simulasyon(
+                portfoy_noktalari, lambda x: _al_karari(x, kural), VADE, maliyet, bas, bit)
+                for ad, kural in kurallar.items()}
         katlar.append(kat)
         hazirlik.append((egitim, sinama, model))
     if not katlar:

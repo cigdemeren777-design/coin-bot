@@ -15,7 +15,7 @@ Ayarlar (ortam değişkenleri):
   coin/<SEMBOL>.json  coin detayı: tüm botların sonucu ve botların sohbeti
   hafiza.json         çalışmalar arası durum (karne kayıtları, canlı bot karnesi, bot hafızaları)
 """
-from dataclasses import asdict as geritest_maliyet
+from dataclasses import asdict
 import datetime
 import json
 import os
@@ -246,7 +246,7 @@ def calistir(semboller=None, genel=None, simdi=None, izlenen=("BTCUSDT", "ETHUSD
         s = aday["sinyal"]
         if not maliyet.yer_var(nakit, len(aciklar)):
             continue
-        s.update(tutar=maliyet.tutar, maliyet=geritest_maliyet(maliyet))
+        s.update(tutar=maliyet.tutar, maliyet=asdict(maliyet))
         if kesin.kaydet(kesin_kayit, s, karar_sn, simdi):
             aciklar.append(kesin_kayit[-1])
             nakit -= maliyet.tutar

@@ -54,7 +54,10 @@ def main(args):
     args.output.write_text(json.dumps(result, indent=2, allow_nan=False) + "\n")
     # Checks API annotations make compact evidence available from restricted networks.
     if args.annotations:
-        for k, v in result.items():
+        items = {"summary": {k: v for k, v in result.items() if k not in {"walk_forward", "attention"}},
+                 "attention": result["attention"],
+                 **{f"fold-{i}": x for i, x in enumerate(result["walk_forward"], 1)}}
+        for k, v in items.items():
             print(f"::notice title=results-{k}::{json.dumps(v, separators=(',', ':'))}")
 
 

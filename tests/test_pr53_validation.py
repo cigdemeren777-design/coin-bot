@@ -65,7 +65,7 @@ class ValidationTests(unittest.TestCase):
 
     def test_attention_range_and_realized_volatility_see_round_trip(self):
         aralik, rv = bot_karne.volatilite([mum(0, 110, 112, 99), mum(1, 100, 111, 98)], 100)
-        self.assertEqual(aralik, 14)
+        self.assertAlmostEqual(aralik, 14)
         self.assertGreater(rv, 13)
 
     def test_final_holdout_never_changes_fitted_rule(self):

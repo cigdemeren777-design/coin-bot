@@ -6,7 +6,7 @@ on:
 permissions:
   contents: write
 concurrency:
-  group: ${{ github.ref == 'refs/heads/main' && 'coin-izleme-botlari' || github.ref }}
+  group: ${{ github.ref == 'refs/heads/main' && 'coin-izleme-botlari' || github.run_id }}
   cancel-in-progress: false
 jobs:
   geritest:
