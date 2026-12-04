@@ -16,6 +16,7 @@ Nasıl çalışır?
        ağırlıklı — geçmişte işe yarayan botların ağırlıkları
        rejimli   — BTC boğa / ayı rejimi için ayrı öğrenilmiş ağırlıklar (bir taktik bir rejimde işe yarayıp
                    ötekinde yaramayabilir)
+       ortak     — tüm botların görüşleri birlikte öğrenilir (aynı şeyi söyleyen botlar iki kez sayılmaz)
      Bir aday ancak tüm sınama dönemlerinin birleşik sonucunda eşit kuraldan iyiyse (daha isabetli ve getirisi
      standart hata payından fazla düşük değil) VE dönemlerin çoğunda daha isabetliyse canlı kararda kullanılır.
      Kesin AL için ölçü getiridir: birleşik sonuçta kârlı ve eşit kriterlerden iyi olmalı, dönemlerin çoğunda da kârlı
@@ -51,7 +52,9 @@ ADIM = int(os.environ.get("GERITEST_ADIM", 1))  # kaç saatte bir ölçüm (1: h
 ISINMA = 500          # ilk ölçümden önce gereken saatlik mum (canlıda botlar 500 mum görür)
 ILK_EGITIM = 0.4      # dönem dönem sınavda ilk %40 yalnızca öğrenme
 KAT = 4               # sınama dönemi sayısı (her biri yalnızca kendinden önceki veriyle öğrenilen kuralla sınanır)
-ADAYLAR = ("agirlikli", "rejimli")  # eşit kurala karşı yarışan karar kuralları
+ADAYLAR = ("agirlikli", "rejimli", "ortak")  # eşit kurala karşı yarışan karar kuralları (basitten karmaşığa)
+ORTAK_SEYREK = 4      # ortak model her 4 saatte bir ölçümle öğrenilir (ardışık saatler neredeyse aynı bilgiyi taşır)
+ORTAK_LAMBDA = (30, 100, 300, 1000, 3000, 10000, 30000)  # denenen düzenlileştirme güçleri
 REJIM_EN_AZ_GUN = 30  # bir BTC rejimi için ayrı ağırlık öğrenmek için gereken en az gün
 DONEM_EN_AZ = 30      # tutarlılıkta bir dilimin sayılması için en az sinyal
 KUME = 2 * GUN        # anlamlılık testinde aynı kümeye giren süre (aynı günlerin coinleri birlikte hareket eder)
@@ -359,6 +362,108 @@ def nokta_rejimi(x, i73):
     return "yukari" if c in "Uu" else "asagi" if c in "Dd" else "yok"
 
 
+# ------------------------------------------------------------------ ortak model (tüm botlar birlikte)
+#
+# Ağırlıklı kural her botu ayrı ölçüp puanları toplar: aynı şeyi söyleyen botlar (ör. "48 saatte sert düştü" ve
+# "24 saatte %8 düştü") iki kez sayılır. Ortak model tüm görüşleri aynı anda öğrenir (düzenlileştirilmiş doğrusal
+# olasılık modeli, ridge): her görüşün ağırlığı, ötekiler hesaba katıldıktan sonra kalan katkısıdır. Birimi aynıdır
+# (yükseliş olasılığına katkı, yüzde puan), canlıda aynı şekilde toplanır. Düzenlileştirme gücü öğrenme verisinin
+# son çeyreğinde seçilir (sınama dönemine bakılmaz).
+
+def _ortak_ozellikler(noktalar, nolar):
+    """Yeterince sık görülen görüşler (bot, kod) → sütun numarası. Dönüş: (her bot için {kod: sütun} ya da None, sütunlar)."""
+    sayac, kume = {}, {}
+    for x in noktalar:
+        c = x["T"] // KUME
+        for i, k in enumerate(x["k"]):
+            if k in KODLAR:
+                sayac[(i, k)] = sayac.get((i, k), 0) + 1
+                kume.setdefault((i, k), set()).add(c)
+    sutunlar = sorted(key for key, n in sayac.items() if n >= EN_AZ_N and len(kume[key]) >= EN_AZ_KUME
+                      and nolar[key[0]] not in TEST_EDILEMEZ and nolar[key[0]] != 70)
+    haritalar = [None] * len(nolar)
+    for j, (i, k) in enumerate(sutunlar):
+        if haritalar[i] is None:
+            haritalar[i] = {}
+        haritalar[i][k] = j
+    return haritalar, sutunlar
+
+
+def _ortak_topla(noktalar, haritalar, F, taban):
+    """Yeterli istatistikler: XᵀX (eş görülme sayıları, son sütun sabit terim), Xᵀy, yᵀy, n. y = 100·(yükseldi) − taban."""
+    D = F + 1
+    M, v, yy = [0.0] * (D * D), [0.0] * D, 0.0
+    for x in noktalar:
+        idx = sorted(h[c] for h, c in zip(haritalar, x["k"]) if h is not None and c in h)
+        idx.append(F)
+        y = 100.0 * _yukseldi(x) - taban
+        yy += y * y
+        for p, a in enumerate(idx):
+            v[a] += y
+            b0 = a * D
+            for b in idx[p:]:
+                M[b0 + b] += 1.0
+    for a in range(D):
+        for b in range(a + 1, D):
+            M[b * D + a] = M[a * D + b]
+    return M, v, yy, len(noktalar)
+
+
+def _coz(M, v, D, lam):
+    """(M + λI) w = v (sabit terim düzenlileştirilmez), kısmi pivotlu Gauss eleme."""
+    A = [M[r * D:(r + 1) * D] + [v[r]] for r in range(D)]
+    for r in range(D - 1):
+        A[r][r] += lam
+    for c in range(D):
+        p = max(range(c, D), key=lambda r: abs(A[r][c]))
+        A[c], A[p] = A[p], A[c]
+        piv = A[c][c]
+        if abs(piv) < 1e-12:
+            continue
+        satir = A[c]
+        for r in range(c + 1, D):
+            f = A[r][c] / piv
+            if f:
+                ar = A[r]
+                for k in range(c, D + 1):
+                    ar[k] -= f * satir[k]
+    w = [0.0] * D
+    for r in range(D - 1, -1, -1):
+        if abs(A[r][r]) < 1e-12:
+            continue
+        w[r] = (A[r][D] - sum(A[r][k] * w[k] for k in range(r + 1, D))) / A[r][r]
+    return w
+
+
+def _hata(w, ist, D):
+    """Ağırlıklar w ile bir veri parçasındaki toplam kare hata (yalnızca yeterli istatistiklerden)."""
+    M, v, yy, _ = ist
+    q = sum(w[a] * sum(M[a * D + b] * w[b] for b in range(D)) for a in range(D))
+    return yy - 2 * sum(a * b for a, b in zip(w, v)) + q
+
+
+def ortak_model(noktalar, nolar, taban=None):
+    """Tüm görüşleri birlikte öğrenen model. Dönüş: {"agirlik": {no: {kod: w}}, "taban": sabit terim, "lambda"}."""
+    ornek = [x for x in noktalar if (x["T"] // SAAT) % ORTAK_SEYREK == 0] or noktalar
+    if len(ornek) < 200:
+        return {"agirlik": {}, "taban": 0.0, "lambda": None}
+    taban = 100.0 * (sum(map(_yukseldi, ornek)) / len(ornek) if taban is None else taban)
+    haritalar, sutunlar = _ortak_ozellikler(ornek, nolar)
+    F, D = len(sutunlar), len(sutunlar) + 1
+    sirali = sorted(ornek, key=lambda x: x["T"])
+    kes = sirali[int(len(sirali) * 0.75)]["T"]
+    A = _ortak_topla([x for x in sirali if x["T"] + VADE * SAAT <= kes], haritalar, F, taban)
+    B = _ortak_topla([x for x in sirali if x["T"] >= kes], haritalar, F, taban)
+    en_iyi = min(ORTAK_LAMBDA, key=lambda lam: _hata(_coz(A[0], A[1], D, lam), B, D)) if A[3] and B[3] else 1000
+    tum = _ortak_topla(sirali, haritalar, F, taban)
+    w = _coz(tum[0], tum[1], D, en_iyi)
+    agirlik = {}
+    for (i, k), wi in zip(sutunlar, w):
+        if abs(wi) >= 0.01:
+            agirlik.setdefault(str(nolar[i]), {})[k] = round(wi, 3)
+    return {"agirlik": agirlik, "taban": round(w[F], 3), "lambda": en_iyi}
+
+
 def model_ogren(noktalar, nolar):
     """Bir öğrenme döneminden ağırlıklar: tüm dönem için ve her BTC rejimi için ayrı.
     Rejim ağırlıkları rejimin kendi taban oranına göredir; rejimin kendi etkisi (ör. boğada her şey daha çok
@@ -378,7 +483,8 @@ def model_ogren(noktalar, nolar):
         r_taban[r] = round(_agirlik(s), 3)
         r_agirlik[r] = agirlik_hesapla(g, nolar)[2]
     return {"taban": taban, "ist": ist, "agirlik": agirlik,
-            "rejim": {"agirlik": r_agirlik, "taban": r_taban}, "rejim_bilgi": bilgi}
+            "rejim": {"agirlik": r_agirlik, "taban": r_taban}, "rejim_bilgi": bilgi,
+            "ortak": ortak_model(noktalar, nolar)}
 
 
 # ------------------------------------------------------------------ karar kuralları
@@ -434,16 +540,19 @@ def _hazirla(noktalar, nolar, model):
     genel = _skorlayici(nolar, model["agirlik"])
     rj = model["rejim"]
     rejimler = {r: (rj["taban"].get(r, 0.0), _skorlayici(nolar, a)) for r, a in rj["agirlik"].items()}
+    om = model.get("ortak") or {"agirlik": {}, "taban": 0.0}
+    ortak = (om["taban"], _skorlayici(nolar, om["agirlik"]))
     for x in noktalar:
         x["y"], x["a"] = esit_puani(x["k"], nolar)
         x["sk"] = round(genel(x["k"]), 2)
         r = rejimler.get(nokta_rejimi(x, i73))
         x["skr"] = round(r[0] + r[1](x["k"]), 2) if r else x["sk"]
+        x["sko"] = round(ortak[0] + ortak[1](x["k"]), 2)
 
 
 def _anahtar(kural):
-    """AL kuralının kullandığı skor: rejimli → skr, diğerleri → sk (canlıda karne.karar'ın 4. değeri)."""
-    return "skr" if kural["al"]["secilen"] == "rejimli" else "sk"
+    """AL kuralının kullandığı skor: rejimli → skr, ortak → sko, diğerleri → sk (canlıda karne.karar'ın 4. değeri)."""
+    return {"rejimli": "skr", "ortak": "sko"}.get(kural["al"]["secilen"], "sk")
 
 
 def _al_karari(x, kural):
@@ -467,6 +576,7 @@ def kurallari_ogren(noktalar, nolar, model, al_secilen="agirlikli", kesin_secile
         _hazirla(noktalar, nolar, model)
     esit = {"al": {"secilen": "esit"}, "kesin": {"secilen": "esit"}}
     kural = {"agirlik": model["agirlik"], "rejim": model["rejim"], "al": {"secilen": al_secilen},
+             "ortak": {k: model["ortak"][k] for k in ("agirlik", "taban")} if model.get("ortak") else None,
              "kesin": {"secilen": "esit"}}
     anahtar = _anahtar(kural)
     al_sikligi = sum(1 for x in noktalar if karne.esit_al(x["y"], x["a"])) / len(noktalar)
@@ -648,10 +758,10 @@ def ileri_dogrulama(noktalar, nolar):
     al = {c: _al_ozeti(liste, sinama_toplam, taban) for c, liste in havuz.items()}
     kazanma = {c: sum(1 for k in katlar if _donemde_daha_isabetli(k["al"][c], k["al"]["esit"])) for c in ADAYLAR}
     uygun = [c for c in ADAYLAR if _daha_iyi_al(al[c], al["esit"]) and kazanma[c] * 2 > len(katlar)]
-    if "rejimli" in uygun and ("agirlikli" not in uygun or _daha_iyi_al(al["rejimli"], al["agirlikli"])):
-        al_secilen = "rejimli"  # daha karmaşık kural, ancak ağırlıklıyı da geçerse
-    else:
-        al_secilen = "agirlikli" if "agirlikli" in uygun else "esit"
+    al_secilen = "esit"
+    for c in ADAYLAR:  # basitten karmaşığa: daha karmaşık kural ancak önce seçileni de geçerse seçilir
+        if c in uygun and (al_secilen == "esit" or _daha_iyi_al(al[c], al[al_secilen])):
+            al_secilen = c
 
     # Kesin AL: seçilen AL kuralı üzerinde (Kesin AL için önce karar AL olmalı) eşit kriterler mi, skor eşiği mi?
     havuz_k = {"esit": [], "agirlikli": []}

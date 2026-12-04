@@ -41,8 +41,9 @@ def kriterler(kural=None):
         return ["Şu an Kesin AL verilmiyor: geri testte denenen Kesin AL kurallarının hiçbiri, hiç görmediği "
                 "dönemlerde kâr etmedi. Geri test her hafta yeniden çalışır; kârlı bir kural bulunursa Kesin AL geri gelir."]
     if kk.get("secilen") == "agirlikli":
-        rejimli = ((kural or {}).get("al") or {}).get("secilen") == "rejimli"
-        bas = [f"Karar AL ve {'BTC rejimine göre ' if rejimli else ''}ağırlıklı skor en az {kk['esik']:+.1f} "
+        al_k = ((kural or {}).get("al") or {}).get("secilen")
+        on = {"rejimli": "BTC rejimine göre ", "ortak": "ortak modelin "}.get(al_k, "")
+        bas = [f"Karar AL ve {on}ağırlıklı skor en az {kk['esik']:+.1f} "
                "(geri testte işe yaradığı ölçülen botların ağırlıklı puanı; bu eşiği geçmişte sinyallerin en güçlü "
                "küçük bir kısmı geçiyordu)"]
     else:
