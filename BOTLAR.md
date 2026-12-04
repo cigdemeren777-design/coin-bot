@@ -79,7 +79,7 @@ Sonuç her bot için **SAĞLAM / ŞÜPHELİ / ARIZALI** olarak verilir. **ARIZAL
    - **Ağırlıklı** — geçmişte işe yarayan botların ağırlıkları
    - **Rejime göre** — BTC'nin boğa ve ayı rejimi (#73) için ayrı öğrenilmiş ağırlıklar; bir taktik (ör. "sert düşüşten sonra al") bir rejimde işe yarayıp ötekinde yaramayabilir
    
-   Bir kural ancak tüm sınama dönemlerinin birleşik sonucunda eşit oydan iyiyse **ve** dönemlerin çoğunda (4'ün en az 3'ünde) kazandıysa canlıda kullanılır; rejime göre kural, daha karmaşık olduğu için ağırlıklıyı da geçmelidir. Kesin AL için de ayrı yarış yapılır. Seçilen yöntem en sonunda tüm veriyle yeniden öğrenilir.
+   Bir kural ancak tüm sınama dönemlerinin birleşik sonucunda eşit oydan **hem daha isabetli hem en az onun kadar getirili** ise **ve** dönemlerin çoğunda (4'ün en az 3'ünde) daha isabetliyse canlıda kullanılır. Getiri tek bir ~2,5 aylık dönemde birkaç büyük hareketle belirlendiği için dönem bazında yalnızca isabet karşılaştırılır. Rejime göre kural, daha karmaşık olduğu için ağırlıklıyı da geçmelidir. Kesin AL için de ayrı yarış yapılır. Seçilen yöntem en sonunda tüm veriyle yeniden öğrenilir.
 
 **Yön söylemeyen dikkat botları** (ör. #33 Bollinger sıkışması, #34 ATR patlaması, #40 volatilite rejimi, #47 işlem sayısı) karara katılmaz; kendi iddialarına göre ölçülürler: uyarıdan sonraki 24 saatte fiyat, coinin normal oynaklığına göre gerçekten daha fazla (ya da "durgun" diyenler için daha az) oynamış mı? İlk geri test #33'ün "sert hareket gelebilir" iddiasının yanlış olduğunu gösterdi (sonraki 24 saat %31 daha sakin geçti); mesajı buna göre düzeltildi.
 
