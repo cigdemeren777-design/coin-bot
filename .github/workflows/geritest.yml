@@ -6,13 +6,15 @@ on:
   schedule:
     - cron: "23 3 * * 0"   # her pazar 03:23 UTC
 permissions:
-  contents: write
+  contents: read
 concurrency:
-  group: ${{ github.ref == 'refs/heads/main' && 'coin-izleme-botlari' || github.run_id }}
+  group: ${{ github.ref == 'refs/heads/main' && 'coin-geri-test' || github.run_id }}
   cancel-in-progress: false
 jobs:
   geritest:
     if: github.ref == 'refs/heads/main'
+    permissions:
+      contents: write
     runs-on: ubuntu-latest
     timeout-minutes: 120
     steps:
@@ -33,17 +35,25 @@ jobs:
           GERITEST_COIN: ${{ vars.GERITEST_COIN || '60' }}
           GERITEST_SAAT: ${{ vars.GERITEST_SAAT || '12000' }}
         run: python geritest.py
-      - name: Veriyi yayınla (veri dalı, geçmiş tutulmaz)
+      - name: Veriyi yayınla (yalnızca geritest.json; saatlik analizin son verisinin üstüne)
         env:
           TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          cd veri
-          git init -q -b veri
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add -A
-          git commit -q -m "Geri test $(date -u +%Y-%m-%dT%H:%MZ)"
-          git push -q -f "https://x-access-token:${TOKEN}@github.com/${GITHUB_REPOSITORY}.git" veri
+          cp veri/geritest.json /tmp/geritest.json
+          for i in 1 2 3 4 5; do
+            rm -rf yayin && mkdir yayin
+            git fetch -q --depth=1 origin veri && git archive FETCH_HEAD | tar -x -C yayin
+            cp /tmp/geritest.json yayin/geritest.json
+            cd yayin
+            git init -q -b veri
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add -A
+            git commit -q -m "Geri test $(date -u +%Y-%m-%dT%H:%MZ)"
+            git push -q -f "https://x-access-token:${TOKEN}@github.com/${GITHUB_REPOSITORY}.git" veri && exit 0
+            cd .. && sleep 10
+          done
+          exit 1
   regression:
     if: github.event_name == 'pull_request'
     permissions:
