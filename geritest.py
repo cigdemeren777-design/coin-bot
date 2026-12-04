@@ -16,8 +16,9 @@ Nasıl çalışır?
        ağırlıklı — geçmişte işe yarayan botların ağırlıkları
        rejimli   — BTC boğa / ayı rejimi için ayrı öğrenilmiş ağırlıklar (bir taktik bir rejimde işe yarayıp
                    ötekinde yaramayabilir)
-     Bir aday ancak tüm sınama dönemlerinin birleşik sonucunda eşit kuraldan iyiyse VE dönemlerin çoğunda
-     kazandıysa canlı kararda kullanılır. Kesin AL için de aynısı.
+     Bir aday ancak tüm sınama dönemlerinin birleşik sonucunda eşit kuraldan iyiyse (daha isabetli ve en az onun
+     kadar getirili) VE dönemlerin çoğunda daha isabetliyse canlı kararda kullanılır. Kesin AL için ölçü getiridir:
+     birleşik sonuçta kârlı ve eşit kriterlerden iyi olmalı, dönemlerin çoğunda da kârlı olmalı.
   5. Sonuç veri/geritest.json'a yazılır; calistir.py ve panel bunu okur.
 
 Emir defteri (51-60), 15 dakikalık mum (9) ve CoinGecko (63-64) botlarının geçmiş verisi olmadığından test
@@ -538,6 +539,16 @@ def _daha_iyi_al(a, e, en_az=30):
     return a["isabet"] > e["isabet"] and (a["ort_getiri"] or 0) >= (e["ort_getiri"] or 0)
 
 
+def _donemde_daha_isabetli(a, e, en_az=10):
+    """Tek bir sınama döneminde aday AL kuralı eşit oydan daha isabetli mi? Getiri burada aranmaz: ~2,5 aylık bir
+    dönemde ortalama getiri birkaç büyük hareketle belirlenir ve çok gürültülüdür; getiri şartı birleşik sonuçta aranır."""
+    if a["adet"] < en_az or a["isabet"] is None:
+        return False
+    if e["adet"] < en_az or e["isabet"] is None:
+        return a["isabet"] > a["taban"]
+    return a["isabet"] > e["isabet"]
+
+
 def _daha_iyi_kesin(a, e, en_az=20):
     if a["adet"] < en_az or a["ort_getiri"] is None or a["ort_getiri"] <= 0:
         return False
@@ -563,7 +574,8 @@ def donemler(noktalar):
 def ileri_dogrulama(noktalar, nolar):
     """Her dönem için: yalnızca o döneme kadarki veriyle öğren, hiç görmediği o dönemde sına.
     Adayların (eşit, ağırlıklı, rejimli) tüm sınama dönemlerindeki sinyalleri birleştirilip karşılaştırılır;
-    bir aday ancak birleşik sonuçta eşit kuraldan daha iyiyse VE dönemlerin çoğunda kazandıysa seçilir."""
+    bir aday ancak birleşik sonuçta eşit kuraldan daha iyiyse (daha isabetli ve en az onun kadar getirili) VE
+    dönemlerin çoğunda daha isabetliyse seçilir."""
     katlar, hazirlik = [], []
     havuz = {c: [] for c in ("esit",) + ADAYLAR}
     sinama_toplam = sinama_yukselen = 0
@@ -593,7 +605,7 @@ def ileri_dogrulama(noktalar, nolar):
         raise SystemExit("Dönem dönem sınav için yeterli geçmiş yok")
     taban = sinama_yukselen / sinama_toplam
     al = {c: _al_ozeti(liste, sinama_toplam, taban) for c, liste in havuz.items()}
-    kazanma = {c: sum(1 for k in katlar if _daha_iyi_al(k["al"][c], k["al"]["esit"], en_az=10)) for c in ADAYLAR}
+    kazanma = {c: sum(1 for k in katlar if _donemde_daha_isabetli(k["al"][c], k["al"]["esit"])) for c in ADAYLAR}
     uygun = [c for c in ADAYLAR if _daha_iyi_al(al[c], al["esit"]) and kazanma[c] * 2 > len(katlar)]
     if "rejimli" in uygun and ("agirlikli" not in uygun or _daha_iyi_al(al["rejimli"], al["agirlikli"])):
         al_secilen = "rejimli"  # daha karmaşık kural, ancak ağırlıklıyı da geçerse
