@@ -1,5 +1,6 @@
 """Geri test motorunun testleri (internetsiz, üretilmiş veriyle)."""
 import json
+import math
 import pathlib
 import random
 import sys
@@ -59,7 +60,7 @@ class GeriTestTestleri(unittest.TestCase):
     def momentum_noktalari(cls):
         if cls._momentum is None:
             veriler, korku = sahte_veri(12, 2000, tohum=1, momentum=0.6)
-            cls._momentum = (veriler, korku) + geritest.noktalari_hesapla(veriler, korku, is_parcacigi=2)
+            cls._momentum = (veriler, korku) + geritest.noktalari_hesapla(veriler, korku, adim=4, is_parcacigi=2)
         return cls._momentum
 
     def test_bot_gelecegi_goremez(self):
@@ -94,6 +95,41 @@ class GeriTestTestleri(unittest.TestCase):
         self.assertEqual(sonuc(m), ("SURE", 2.0))
         self.assertEqual(geritest._kesin_sonuc(m[:30], 0, 100.0, 10.0), (None, None))  # henüz sonuçlanmadı
 
+    def test_secim_gurultuye_dayanikli(self):
+        """Daha isabetli aday, getirisi eşit oydan yalnızca hata payı içinde düşükse yine seçilir; açıkça düşükse seçilmez."""
+        e = {"adet": 1000, "isabet": 45.0, "taban": 47.0, "ort_getiri": 0.115, "ss": 0.2}
+        a = {"adet": 900, "isabet": 51.0, "taban": 47.0, "ort_getiri": 0.106, "ss": 0.2}
+        self.assertTrue(geritest._daha_iyi_al(a, e))
+        self.assertFalse(geritest._daha_iyi_al({**a, "ort_getiri": -0.5}, e))
+        self.assertFalse(geritest._daha_iyi_al({**a, "isabet": 44.0}, e))
+        # standart hata: aynı 2 günün ölçümleri tek küme sayılır
+        liste = [{"T": 0, "r": 1.0}, {"T": 1, "r": 1.0}, {"T": geritest.KUME, "r": -1.0}, {"T": geritest.KUME + 1, "r": -1.0}]
+        self.assertAlmostEqual(geritest._standart_hata(liste, lambda x: x["r"]), round(math.sqrt(8) / 4, 3))
+
+    def test_karli_kesin_kurali_yoksa_kapali(self):
+        """Hiçbir Kesin AL kuralı hiç görmediği dönemlerde kâr etmediyse canlıda Kesin AL verilmez."""
+        d = lambda adet, g: {"adet": adet, "ort_getiri": g}
+        self.assertTrue(geritest._kesin_karli(d(100, 0.5), [d(30, 0.4), d(30, 0.9), d(30, -0.2), d(10, 0.1)]))
+        self.assertFalse(geritest._kesin_karli(d(100, -0.2), [d(30, 0.4), d(30, 0.9), d(30, -2.0), d(10, 0.1)]))
+        self.assertFalse(geritest._kesin_karli(d(100, 0.5), [d(30, 2.5), d(30, -0.1), d(30, -0.2), d(3, 0.1)]))
+        self.assertFalse(geritest._kesin_karli(d(10, 1.0), [d(10, 1.0)] * 4))  # çok az sinyal
+        kural = {"kesin": {"secilen": "yok"}}
+        self.assertEqual(kesin.kosullar({}, ("AL", 20, 0, 50.0), 1e9, 0.05, kural), [kesin.KARLI_KURAL_YOK])
+        self.assertIn("verilmiyor", kesin.kriterler(kural)[0])
+
+    def test_kesin_sinyali_tekrar_sayilmaz(self):
+        """Canlıdaki gibi: bir coinde açık Kesin AL varken (72 saat) her saat yeni sinyal sayılmaz."""
+        nk = len(geritest.CIKISLAR)
+        noktalar = [{"s": s, "T": t * SAAT, "kc": [("HEDEF", 1.0)] * nk} for t in range(0, 100) for s in ("A", "B")]
+        noktalar.sort(key=lambda x: (x["T"], x["s"]))
+        eski = geritest._kesin_mi
+        geritest._kesin_mi = lambda x, kural, nolar: x["s"] == "A" or x["T"] >= 50 * SAAT
+        try:
+            sonuc = geritest._kesin_sonuclari(noktalar, {"kesin": {}}, [])
+        finally:
+            geritest._kesin_mi = eski
+        self.assertEqual([t // SAAT for _, _, t in sonuc], [0, 50, 72])  # A: 0 ve 72. saat, B: 50. saat
+
     def test_gizli_sinyali_bulur(self):
         veriler, korku, noktalar, nolar = self.momentum_noktalari()
         with tempfile.TemporaryDirectory() as d:
@@ -113,7 +149,7 @@ class GeriTestTestleri(unittest.TestCase):
         for ad in ("al", "kesin"):
             self.assertEqual(r["kural"][ad]["secilen"], r["karsilastirma"][ad]["secilen"])
             self.assertIsInstance(r["kural"][ad]["esik"], float)
-        self.assertIn(r["kural"]["kesin"]["secilen"], ("esit", "agirlikli"))
+        self.assertIn(r["kural"]["kesin"]["secilen"], ("esit", "agirlikli", "yok"))
         al = r["karsilastirma"]["al"]
         self.assertGreater(al["esit"]["isabet"], al["esit"]["taban"])  # gizli sinyal gerçekten kazandırıyor
         # Dönem dönem sınav: geçmiş başarıya göre ağırlıklandırma her dönemde eşit oydan iyi çıkmalı ve seçilmeli
@@ -192,7 +228,7 @@ class GeriTestTestleri(unittest.TestCase):
     def test_sinyalsiz_piyasada_az_yanilir(self):
         """Saf rastgele piyasada bot 'işe yarıyor' sanılmamalı (yanlış pozitifler sınırlı)."""
         veriler, korku = sahte_veri(12, 1300, tohum=5, momentum=0.0)
-        noktalar, nolar = geritest.noktalari_hesapla(veriler, korku, is_parcacigi=2)
+        noktalar, nolar = geritest.noktalari_hesapla(veriler, korku, adim=4, is_parcacigi=2)
         _, ist, agirlik = geritest.agirlik_hesapla(noktalar, nolar)
         test_edilen = sum(1 for d in ist.values() for s in d.values() if s["n"] >= geritest.EN_AZ_N)
         self.assertLessEqual(sum(len(x) for x in agirlik.values()), max(3, test_edilen // 10))

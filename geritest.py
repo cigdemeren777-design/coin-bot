@@ -16,15 +16,19 @@ Nasıl çalışır?
        ağırlıklı — geçmişte işe yarayan botların ağırlıkları
        rejimli   — BTC boğa / ayı rejimi için ayrı öğrenilmiş ağırlıklar (bir taktik bir rejimde işe yarayıp
                    ötekinde yaramayabilir)
-     Bir aday ancak tüm sınama dönemlerinin birleşik sonucunda eşit kuraldan iyiyse (daha isabetli ve en az onun
-     kadar getirili) VE dönemlerin çoğunda daha isabetliyse canlı kararda kullanılır. Kesin AL için ölçü getiridir:
-     birleşik sonuçta kârlı ve eşit kriterlerden iyi olmalı, dönemlerin çoğunda da kârlı olmalı.
+     Bir aday ancak tüm sınama dönemlerinin birleşik sonucunda eşit kuraldan iyiyse (daha isabetli ve getirisi
+     standart hata payından fazla düşük değil) VE dönemlerin çoğunda daha isabetliyse canlı kararda kullanılır.
+     Kesin AL için ölçü getiridir: birleşik sonuçta kârlı ve eşit kriterlerden iyi olmalı, dönemlerin çoğunda da kârlı
+     olmalı. Seçilen Kesin AL kuralı bile kârlı değilse ("yok") canlıda Kesin AL verilmez. Bir coinde açık Kesin AL
+     varken (72 saat) yeni sinyal sayılmaz, canlıdaki gibi.
   5. Sonuç veri/geritest.json'a yazılır; calistir.py ve panel bunu okur.
 
 Emir defteri (51-60), 15 dakikalık mum (9) ve CoinGecko (63-64) botlarının geçmiş verisi olmadığından test
 edilemez; ağırlıklı kuralda etkileri sıfırdır. Bunları canlı bot karnesi (botlar/bot_karne.py) ölçer.
 
-Ayarlar: GERITEST_COIN (varsayılan 60), GERITEST_SAAT (saatlik mum sayısı, varsayılan 12000 ≈ 16 ay).
+Ayarlar: GERITEST_COIN (varsayılan 60), GERITEST_SAAT (saatlik mum sayısı, varsayılan 12000 ≈ 16 ay),
+GERITEST_ADIM (kaç saatte bir ölçüm, varsayılan 1: her saat; böylece sonuç ölçümlerin hangi saatlere denk
+geldiğine bağlı kalmaz — 4 saatte bir ölçümle saat 1 kayınca seçilen kural değişebiliyordu).
 """
 import bisect
 import datetime
@@ -43,7 +47,7 @@ VERI = KOK / "veri"
 SAAT, GUN = 3_600_000, 86_400_000
 VADE = 24             # saat: AL kararının değerlendirildiği süre (karne ile aynı)
 KESIN_VADE = 72       # saat: Kesin AL hedef/stop takibi (kesin.py ile aynı)
-ADIM = 4              # kaç saatte bir ölçüm yapılır
+ADIM = int(os.environ.get("GERITEST_ADIM", 1))  # kaç saatte bir ölçüm (1: her saat — sonuç ölçüm saatine bağlı kalmaz)
 ISINMA = 500          # ilk ölçümden önce gereken saatlik mum (canlıda botlar 500 mum görür)
 ILK_EGITIM = 0.4      # dönem dönem sınavda ilk %40 yalnızca öğrenme
 KAT = 4               # sınama dönemi sayısı (her biri yalnızca kendinden önceki veriyle öğrenilen kuralla sınanır)
@@ -500,11 +504,27 @@ def _ort(liste, f):
     return round(sum(f(x) for x in liste) / len(liste), 3) if liste else None
 
 
+def _getiri(x):
+    return max(-30.0, min(30.0, x["r"]))
+
+
+def _standart_hata(liste, f):
+    """Ortalamanın kümelenmiş standart hatası (aynı 2 günün ölçümleri birlikte hareket ettiği için küme küme)."""
+    n = len(liste)
+    if n < 2:
+        return None
+    ort = sum(map(f, liste)) / n
+    kumeler = {}
+    for x in liste:
+        kumeler[x["T"] // KUME] = kumeler.get(x["T"] // KUME, 0.0) + f(x) - ort
+    return round(math.sqrt(sum(v * v for v in kumeler.values())) / n, 3)
+
+
 def _al_ozeti(al, toplam, taban):
-    """AL sinyallerinin sonucu: adet, sıklık, isabet (%), taban (%), ortalama 24 saatlik getiri."""
+    """AL sinyallerinin sonucu: adet, sıklık, isabet (%), taban (%), ortalama 24 saatlik getiri ve standart hatası."""
     return {"adet": len(al), "siklik": round(len(al) / toplam * 100, 2) if toplam else 0,
             "isabet": _ort(al, lambda x: _yukseldi(x) * 100), "taban": round(taban * 100, 2),
-            "ort_getiri": _ort(al, lambda x: max(-30.0, min(30.0, x["r"])))}
+            "ort_getiri": _ort(al, _getiri), "ss": _standart_hata(al, _getiri)}
 
 
 def _kesin_ozeti(sonuclar):
@@ -521,8 +541,14 @@ def _kesin_ozeti(sonuclar):
 
 
 def _kesin_sonuclari(noktalar, kural, nolar):
-    c = _cikis(kural)
-    return [(*x["kc"][c], x["T"]) for x in noktalar if x["kc"][c][0] and _kesin_mi(x, kural, nolar)]
+    """Kesin AL sinyallerinin sonuçları. Canlıdaki gibi bir coinde açık sinyal varken (72 saat) yenisi sayılmaz;
+    yoksa her saat aynı coin için tekrar tekrar sayılan, sonuçları neredeyse aynı sinyaller güveni şişirirdi."""
+    c, son, out = _cikis(kural), {}, []
+    for x in noktalar:  # zaman sırasıyla
+        if x["kc"][c][0] and x["T"] >= son.get(x["s"], -math.inf) and _kesin_mi(x, kural, nolar):
+            out.append((*x["kc"][c], x["T"]))
+            son[x["s"]] = x["T"] + KESIN_VADE * SAAT
+    return out
 
 
 def basarim(noktalar, kural, nolar):
@@ -535,12 +561,15 @@ def basarim(noktalar, kural, nolar):
 
 
 def _daha_iyi_al(a, e, en_az=30):
-    """a kuralının AL sinyalleri e kuralınınkinden daha iyi mi? (daha isabetli ve en az onun kadar getirili)"""
+    """a kuralının AL sinyalleri e kuralınınkinden daha iyi mi? Daha isabetli ve getirisi anlamlı şekilde düşük değil:
+    fark, iki ortalamanın birleşik standart hatasından büyük bir kayıp değilse. (Yalnızca "getiri ≥" aransaydı
+    yüzde 0,01'lik gürültü farkı seçimi tersine çevirebiliyordu.)"""
     if a["adet"] < en_az or a["isabet"] is None:
         return False
     if e["adet"] < en_az or e["isabet"] is None:
         return a["isabet"] > a["taban"]
-    return a["isabet"] > e["isabet"] and (a["ort_getiri"] or 0) >= (e["ort_getiri"] or 0)
+    pay = math.hypot(a.get("ss") or 0.0, e.get("ss") or 0.0)
+    return a["isabet"] > e["isabet"] and (a["ort_getiri"] or 0) >= (e["ort_getiri"] or 0) - pay
 
 
 def _donemde_daha_isabetli(a, e, en_az=10):
@@ -557,6 +586,14 @@ def _daha_iyi_kesin(a, e, en_az=20):
     if a["adet"] < en_az or a["ort_getiri"] is None or a["ort_getiri"] <= 0:
         return False
     return e["adet"] < en_az // 2 or e["ort_getiri"] is None or a["ort_getiri"] > e["ort_getiri"]
+
+
+def _kesin_karli(toplam, donemler, en_az=20):
+    """Kesin AL kuralı canlıda kullanılabilir mi: toplamda en az 20 sinyal ve ortalama kâr, dönemlerin çoğunda kâr."""
+    if toplam["adet"] < en_az or not toplam["ort_getiri"] or toplam["ort_getiri"] <= 0:
+        return False
+    karli = sum(1 for d in donemler if d["adet"] >= 5 and (d["ort_getiri"] or 0) > 0)
+    return karli * 2 > len(donemler)
 
 
 def bot_karari(ist_bot, no=None):
@@ -637,6 +674,8 @@ def ileri_dogrulama(noktalar, nolar):
     k_kazanma = sum(1 for k in katlar if _daha_iyi_kesin(k["kesin"]["agirlikli"], k["kesin"]["esit"], en_az=5))
     kesin_secilen = ("agirlikli" if _daha_iyi_kesin(kesin_ist["agirlikli"], kesin_ist["esit"])
                      and k_kazanma * 2 > len(katlar) else "esit")
+    if not _kesin_karli(kesin_ist[kesin_secilen], [k["kesin"][kesin_secilen] for k in katlar]):
+        kesin_secilen = "yok"  # hiçbir Kesin AL kuralı hiç görmediği dönemlerde kâr etmedi: Kesin AL verilmez
     return {
         "katlar": katlar, "sinama_nokta": sinama_toplam,
         "al": {**al, "secilen": al_secilen, "kazanma": kazanma},
