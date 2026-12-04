@@ -413,6 +413,8 @@ class BotTestleri(unittest.TestCase):
         v2 = SinavGenel().veri("RWUSDUSDT")
         v2.t["quoteVolume"] = "1e8"
         self.assertIn("stabil", " ".join(kesin.degerlendir(v2, g, karne.karar(g), adlar)[1]))
+        # Aşırı oynak coin (zarar-durdur −%10'dan derin) kesin değil
+        self.assertIn("aşırı oynak", " ".join(kesin.kosullar({}, ("AL", 20, 0, None), 1e8, 0.3)))
 
     def test_kesin_al_skor_dokumu(self):
         """Ağırlıklı kuralda Kesin AL kaydı skoru hangi botların oluşturduğunu gösterir; katkıların toplamı skordur.
