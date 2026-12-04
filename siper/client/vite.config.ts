@@ -5,8 +5,8 @@
  */
 import { defineConfig } from "vite";
 
-// Sürüm etiketi: Render derlerken RENDER_GIT_COMMIT verir; yerelde tarih/saat kullanılır.
-const BUILD = (process.env.RENDER_GIT_COMMIT ?? "").slice(0, 7) || new Date().toISOString().slice(5, 16).replace("T", " ");
+// Sürüm etiketi: Render (RENDER_GIT_COMMIT) veya GitHub Actions (GITHUB_SHA) commit kodu; yerelde tarih/saat kullanılır.
+const BUILD = (process.env.RENDER_GIT_COMMIT || process.env.GITHUB_SHA || "").slice(0, 7) || new Date().toISOString().slice(5, 16).replace("T", " ");
 
 export default defineConfig({
   base: "./",

@@ -1,0 +1,64 @@
+# =============================================================================
+# SİPER oyun sayfasını GitHub Pages'te yayınlar.
+#
+# Oyun dalına (claude/multiplayer-3d-fps-game-ih74yn) her push'ta:
+#   1) Testleri çalıştırır, oyun sayfasını derler.
+#   2) Derlenen dosyaları main dalındaki "siper-oyun/" klasörüne koyar.
+#   3) GitHub Pages bunu otomatik yayınlar:
+#      https://cigdemeren777-design.github.io/coin-bot/siper-oyun/
+#
+# main dalındaki diğer dosyalara (coin botları, panel vb.) DOKUNULMAZ;
+# yalnızca siper-oyun/ klasörü değiştirilir.
+# Oyun sunucusu (WebSocket) GitHub'da çalışamaz; Render'da kalır.
+# Gizli anahtar kullanılmaz (yalnız GitHub'ın verdiği geçici GITHUB_TOKEN).
+# =============================================================================
+name: Siper oyununu yayınla
+on:
+  push:
+    branches: [claude/multiplayer-3d-fps-game-ih74yn]
+    paths: ["siper/**", ".github/workflows/siper-yayin.yml"]
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: siper-yayin
+  cancel-in-progress: true
+jobs:
+  yayinla:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: siper/package-lock.json
+      - name: Kur, test et, derle
+        working-directory: siper
+        env:
+          VITE_SERVER_URL: https://siper-oyun-sunucu.onrender.com
+        run: |
+          npm ci
+          npm test
+          npm run build -w client
+      - name: main dalındaki siper-oyun/ klasörüne koy ve gönder
+        env:
+          SHA: ${{ github.sha }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          cp -r siper/client/dist "$RUNNER_TEMP/dist"
+          # Başka iş akışları da main'e yazdığı için çakışmada birkaç kez yeniden dene
+          for i in 1 2 3 4 5; do
+            git fetch --depth=1 origin main
+            git checkout -B yayin FETCH_HEAD
+            rm -rf siper-oyun
+            cp -r "$RUNNER_TEMP/dist" siper-oyun
+            git add -A siper-oyun
+            if git diff --cached --quiet; then echo "Değişiklik yok"; exit 0; fi
+            git commit -q -m "Siper oyun sayfası güncellendi (${SHA::7})"
+            if git push origin yayin:main; then exit 0; fi
+            echo "Push reddedildi, yeniden deneniyor ($i)"; sleep $((i * 5))
+          done
+          exit 1
