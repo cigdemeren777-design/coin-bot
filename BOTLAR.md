@@ -16,8 +16,8 @@ Her bot **tek bir görev** yapar: piyasayı izler, koşulu oluşursa uyarı veri
 | Ad | Tür | Ne işe yarar |
 |---|---|---|
 | `COIN_SEMBOLLER` | Variable | Bot bazında tek tek uyarıları Telegram'a gelen coinler (varsayılan `BTCUSDT,ETHUSDT`). Tüm coinler her durumda analiz edilir. |
-| `COIN_MIN_HACIM` | Variable | Analize girmek için gereken en az 24 saatlik hacim, $ (varsayılan `500000`) |
-| `COIN_EN_FAZLA` | Variable | En fazla kaç coin analiz edilir (varsayılan `400`) |
+| `COIN_MIN_HACIM` | Variable | Analize girmek için gereken en az 24 saatlik hacim, $ (varsayılan `5000000`, geri testle aynı) |
+| `COIN_EN_FAZLA` | Variable | En fazla kaç coin analiz edilir (varsayılan `60`: geri testte sınanan en hacimli coinlerle aynı kapsam; botların ağırlıkları ve Kesin AL kuralı bu coinlerde ölçüldüğü için sınanmamış küçük ve aşırı oynak coinlere karar verilmez) |
 | `TELEGRAM_TOKEN` | Secret | (İsteğe bağlı) Yeni uyarıları Telegram'a göndermek için bot anahtarı |
 | `TELEGRAM_CHAT_ID` | Secret | (İsteğe bağlı) Mesajların gideceği sohbet numarası |
 | `GERITEST_COIN` | Variable | Geri testte kullanılan coin sayısı (varsayılan `60`, en hacimliler) |
