@@ -26,3 +26,39 @@ python scripts/compare_pr53.py /tmp/binance-spot.json.gz /tmp/pr53-results.json 
 ```
 
 `geritest.py` için eşdeğer ortam değişkenleri: `GERITEST_SERMAYE`, `GERITEST_TUTAR`, `GERITEST_AZAMI_ACIK`, `GERITEST_KOMISYON_BPS`, `GERITEST_SPREAD_BPS`, `GERITEST_SLIPPAGE_BPS`.
+
+## Gerçek Binance sonuçları
+
+[Arşiv ve geri test çalışması](https://github.com/cigdemeren777-design/coin-bot/actions/runs/47329123214) tamamlandı. [Tam sonuç JSON'u](reports/pr53-binance-spot.json), testteki metrikleri, katsayıları ve örnek sayılarını içerir. BTC, ETH, SOL, BNB, XRP, DOGE, ADA ve LINK için 224 Binance dosyasının SHA-256 arşiv sağlama toplamı doğrulandı. Ocak–Ağustos 2025 saatlik verisinden 42.472 ölçüm çıkarıldı. Bağımsız dönem UTC 17 Temmuz 2025 19:00–31 Ağustos 2025 00:00. USD değerler USDT cinsindedir.
+
+| Bağımsız dönem | İşlem | Tepe açık | Son değer | Net getiri | Profit factor | Sharpe | Sortino | Azami düşüş |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| Eski AL | 62 | 5 | 10.303,51 | +%3,04 | 1,49 | 1,82 | 2,83 | %3,57 |
+| Yeni AL | 62 | 5 | 10.303,51 | +%3,04 | 1,49 | 1,82 | 2,83 | %3,57 |
+| Eski ve yeni Kesin AL (seçim çıkışı kapalı) | 0 | 0 | 10.000,00 | %0,00 | — | — | — | %0,00 |
+| Kesin AL eşit aday (gözlem) | 0 | 0 | 10.000,00 | %0,00 | — | — | — | %0,00 |
+| Kesin AL ağırlıklı aday (gözlem) | 35 | 5 | 10.159,00 | +%1,59 | 1,23 | 0,75 | 1,31 | %6,31 |
+
+AL için 122 giriş olayı oluştu, 60 olay sermaye/simüle pozisyon kapasitesi veya açık sembol nedeniyle işleme dönüşmedi. Kesin AL ağırlıklı aday, bağımsız dönemde kârlı olsa da walk-forward dönemlerinin yalnız ikisinde kârlıydı. Sonradan gözlenen pozitif sonuç seçim kararını değiştirmedi.
+
+| Walk-forward dönem | AL eğitim noktası | Kesin AL eğitim noktası | Ağırlıklı Kesin AL hedef / stop ATR | İşlem | Net portföy |
+|---|---:|---:|---:|---:|---:|
+| 1 | 13.328 | 12.944 | 1 / 0,5 | 32 | −%1,23 |
+| 2 | 18.400 | 18.016 | 1,5 / 1 | 3 | +%2,74 |
+| 3 | 23.464 | 23.080 | 1 / 0,5 | 39 | −%2,48 |
+| 4 | 28.536 | 28.152 | 1,5 / 1 | 11 | +%2,38 |
+
+Eşit Kesin AL adayı dört dönemde de işlem üretmedi. Ağırlıklı adayın ikinci döneminde yalnız üç işlem vardı. Bu örnekte Kesin AL devreye girmedi.
+
+| Dikkat botu | Geliştirme örneği | Sonraki 24 s aralık / taban | Gerçekleşen volatilite / taban |
+|---|---:|---:|---:|
+| #33 Bollinger Sıkışması | 1.165 | 0,85× | 0,82× |
+| #34 ATR Patlaması | 350 | 2,41× | 2,36× |
+| #35 Sessizlik Alarmı | 4.436 | 0,88× | 0,83× |
+| #40 Volatilite Rejim Değişimi | 556 | 1,86× | 1,88× |
+| #47 İşlem Sayısı Patlaması | 866 | 1,41× | 1,38× |
+| #48 Hacim Kuruması | 3.745 | 0,96× | 0,95× |
+
+Bu oranlar model geliştirme verisindeki betimleyici ölçülerdir. Bir sinyalin fiyat yönünü tahmin ettiğini ya da net kârlı olduğunu göstermez. Saatlik gözlemler birbirine bağımlıdır.
+
+Regresyon paketi: `python -m unittest discover -b -s tests`, 37 test geçti. Üretim ortamında işlem açılarak doğrulama yapılmadı.

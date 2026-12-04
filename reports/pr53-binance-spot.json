@@ -1,0 +1,519 @@
+{
+  "dataset_sha256": "333a8b9ebdb1e734d980e43c1238945a5945569478ee3d7f7e07e5b85fcaf34f",
+  "source": "https://data.binance.vision/data/spot/monthly/klines",
+  "archive_count": 224,
+  "symbols": [
+    "ADAUSDT",
+    "BNBUSDT",
+    "BTCUSDT",
+    "DOGEUSDT",
+    "ETHUSDT",
+    "LINKUSDT",
+    "SOLUSDT",
+    "XRPUSDT"
+  ],
+  "points": 42472,
+  "baseline_commit": "7901461",
+  "cost": {
+    "sermaye": 10000,
+    "tutar": 1000,
+    "azami_acik": 5,
+    "komisyon_bps": 10,
+    "spread_bps": 5,
+    "slippage_bps": 5
+  },
+  "start": 1752778800000,
+  "end": 1756598400000,
+  "old_rules": {
+    "al": {
+      "secilen": "agirlikli",
+      "esik": 0.5
+    },
+    "kesin": {
+      "secilen": "yok",
+      "esik": 2.53,
+      "hedef_atr": 1.0,
+      "stop_atr": 0.5
+    }
+  },
+  "new_rules": {
+    "al": {
+      "secilen": "agirlikli",
+      "esik": 0.5
+    },
+    "kesin": {
+      "secilen": "yok",
+      "esik": 2.53,
+      "hedef_atr": 1.0,
+      "stop_atr": 0.5
+    }
+  },
+  "old": {
+    "al": {
+      "sermaye": 10000,
+      "son_sermaye": 10303.507143643636,
+      "net_getiri": 3.035071436436354,
+      "profit_factor": 1.4917034145497883,
+      "sharpe": 1.81728158844261,
+      "sortino": 2.834933607060715,
+      "max_drawdown": 3.5670618265361886,
+      "islem": 62,
+      "sinyal": 122,
+      "kapasite_reddi": 60,
+      "azami_acik": 5,
+      "acik": 0,
+      "veri_yok": 0
+    },
+    "kesin": {
+      "sermaye": 10000,
+      "son_sermaye": 10000,
+      "net_getiri": 0.0,
+      "profit_factor": null,
+      "sharpe": null,
+      "sortino": null,
+      "max_drawdown": 0.0,
+      "islem": 0,
+      "sinyal": 0,
+      "kapasite_reddi": 0,
+      "azami_acik": 0,
+      "acik": 0,
+      "veri_yok": 0
+    }
+  },
+  "new": {
+    "al": {
+      "sermaye": 10000,
+      "son_sermaye": 10303.507143643636,
+      "net_getiri": 3.035071436436354,
+      "profit_factor": 1.4917034145497883,
+      "sharpe": 1.81728158844261,
+      "sortino": 2.834933607060715,
+      "max_drawdown": 3.5670618265361886,
+      "islem": 62,
+      "sinyal": 122,
+      "kapasite_reddi": 60,
+      "azami_acik": 5,
+      "acik": 0,
+      "veri_yok": 0
+    },
+    "kesin": {
+      "sermaye": 10000,
+      "son_sermaye": 10000,
+      "net_getiri": 0.0,
+      "profit_factor": null,
+      "sharpe": null,
+      "sortino": null,
+      "max_drawdown": 0.0,
+      "islem": 0,
+      "sinyal": 0,
+      "kapasite_reddi": 0,
+      "azami_acik": 0,
+      "acik": 0,
+      "veri_yok": 0
+    }
+  },
+  "new_oos_candidates": {
+    "esit": {
+      "sermaye": 10000,
+      "son_sermaye": 10000,
+      "net_getiri": 0.0,
+      "profit_factor": null,
+      "sharpe": null,
+      "sortino": null,
+      "max_drawdown": 0.0,
+      "islem": 0,
+      "sinyal": 0,
+      "kapasite_reddi": 0,
+      "azami_acik": 0,
+      "acik": 0,
+      "veri_yok": 0,
+      "hedef_atr": 1.0,
+      "stop_atr": 0.5
+    },
+    "agirlikli": {
+      "sermaye": 10000,
+      "son_sermaye": 10158.999405954659,
+      "net_getiri": 1.5899940595465845,
+      "profit_factor": 1.2348467750855872,
+      "sharpe": 0.7454831953865257,
+      "sortino": 1.3145084744054552,
+      "max_drawdown": 6.307239168234158,
+      "islem": 35,
+      "sinyal": 383,
+      "kapasite_reddi": 348,
+      "azami_acik": 5,
+      "acik": 0,
+      "veri_yok": 0,
+      "hedef_atr": 1.5,
+      "stop_atr": 1.0
+    }
+  },
+  "walk_forward": [
+    {
+      "start": 1743570000000,
+      "end": 1745852400000,
+      "al_train": 13328,
+      "kesin_train": 12944,
+      "kesin": {
+        "esit": {
+          "adet": 0,
+          "hedef": 0,
+          "stop": 0,
+          "sure": 0,
+          "isabet": null,
+          "kazanan": null,
+          "gun": 0,
+          "ort_getiri": null,
+          "hedef_atr": 1.0,
+          "stop_atr": 0.5,
+          "portfoy": {
+            "sermaye": 10000,
+            "son_sermaye": 10000,
+            "net_getiri": 0.0,
+            "profit_factor": null,
+            "sharpe": null,
+            "sortino": null,
+            "max_drawdown": 0.0,
+            "islem": 0,
+            "sinyal": 0,
+            "kapasite_reddi": 0,
+            "azami_acik": 0,
+            "acik": 0,
+            "veri_yok": 0
+          }
+        },
+        "agirlikli": {
+          "adet": 38,
+          "hedef": 10,
+          "stop": 25,
+          "sure": 3,
+          "isabet": 28.6,
+          "kazanan": 31.6,
+          "gun": 6,
+          "ort_getiri": -0.698,
+          "hedef_atr": 1.0,
+          "stop_atr": 0.5,
+          "portfoy": {
+            "sermaye": 10000,
+            "son_sermaye": 9876.87718016846,
+            "net_getiri": -1.2312281983154039,
+            "profit_factor": 0.8543147163150768,
+            "sharpe": -0.8941683405171238,
+            "sortino": -1.0798417885915148,
+            "max_drawdown": 6.689046514742458,
+            "islem": 32,
+            "sinyal": 169,
+            "kapasite_reddi": 137,
+            "azami_acik": 5,
+            "acik": 0,
+            "veri_yok": 0
+          }
+        }
+      }
+    },
+    {
+      "start": 1745852400000,
+      "end": 1748131200000,
+      "al_train": 18400,
+      "kesin_train": 18016,
+      "kesin": {
+        "esit": {
+          "adet": 0,
+          "hedef": 0,
+          "stop": 0,
+          "sure": 0,
+          "isabet": null,
+          "kazanan": null,
+          "gun": 0,
+          "ort_getiri": null,
+          "hedef_atr": 1.0,
+          "stop_atr": 0.5,
+          "portfoy": {
+            "sermaye": 10000,
+            "son_sermaye": 10000,
+            "net_getiri": 0.0,
+            "profit_factor": null,
+            "sharpe": null,
+            "sortino": null,
+            "max_drawdown": 0.0,
+            "islem": 0,
+            "sinyal": 0,
+            "kapasite_reddi": 0,
+            "azami_acik": 0,
+            "acik": 0,
+            "veri_yok": 0
+          }
+        },
+        "agirlikli": {
+          "adet": 3,
+          "hedef": 2,
+          "stop": 0,
+          "sure": 1,
+          "isabet": 100.0,
+          "kazanan": 100.0,
+          "gun": 2,
+          "ort_getiri": 9.129,
+          "hedef_atr": 1.5,
+          "stop_atr": 1.0,
+          "portfoy": {
+            "sermaye": 10000,
+            "son_sermaye": 10273.884236793487,
+            "net_getiri": 2.7388423679348683,
+            "profit_factor": null,
+            "sharpe": 8.252912165748217,
+            "sortino": null,
+            "max_drawdown": 0.8202670010824531,
+            "islem": 3,
+            "sinyal": 11,
+            "kapasite_reddi": 8,
+            "azami_acik": 2,
+            "acik": 0,
+            "veri_yok": 0
+          }
+        }
+      }
+    },
+    {
+      "start": 1748131200000,
+      "end": 1750413600000,
+      "al_train": 23464,
+      "kesin_train": 23080,
+      "kesin": {
+        "esit": {
+          "adet": 0,
+          "hedef": 0,
+          "stop": 0,
+          "sure": 0,
+          "isabet": null,
+          "kazanan": null,
+          "gun": 0,
+          "ort_getiri": null,
+          "hedef_atr": 1.0,
+          "stop_atr": 0.5,
+          "portfoy": {
+            "sermaye": 10000,
+            "son_sermaye": 10000,
+            "net_getiri": 0.0,
+            "profit_factor": null,
+            "sharpe": null,
+            "sortino": null,
+            "max_drawdown": 0.0,
+            "islem": 0,
+            "sinyal": 0,
+            "kapasite_reddi": 0,
+            "azami_acik": 0,
+            "acik": 0,
+            "veri_yok": 0
+          }
+        },
+        "agirlikli": {
+          "adet": 46,
+          "hedef": 10,
+          "stop": 26,
+          "sure": 10,
+          "isabet": 27.8,
+          "kazanan": 41.3,
+          "gun": 7,
+          "ort_getiri": -0.126,
+          "hedef_atr": 1.0,
+          "stop_atr": 0.5,
+          "portfoy": {
+            "sermaye": 10000,
+            "son_sermaye": 9752.138497873126,
+            "net_getiri": -2.4786150212687375,
+            "profit_factor": 0.6831989207207138,
+            "sharpe": -2.1709608240464955,
+            "sortino": -2.5915260757583973,
+            "max_drawdown": 4.910679530015704,
+            "islem": 39,
+            "sinyal": 169,
+            "kapasite_reddi": 130,
+            "azami_acik": 5,
+            "acik": 0,
+            "veri_yok": 0
+          }
+        }
+      }
+    },
+    {
+      "start": 1750413600000,
+      "end": 1752692400001,
+      "al_train": 28536,
+      "kesin_train": 28152,
+      "kesin": {
+        "esit": {
+          "adet": 0,
+          "hedef": 0,
+          "stop": 0,
+          "sure": 0,
+          "isabet": null,
+          "kazanan": null,
+          "gun": 0,
+          "ort_getiri": null,
+          "hedef_atr": 1.0,
+          "stop_atr": 0.5,
+          "portfoy": {
+            "sermaye": 10000,
+            "son_sermaye": 10000,
+            "net_getiri": 0.0,
+            "profit_factor": null,
+            "sharpe": null,
+            "sortino": null,
+            "max_drawdown": 0.0,
+            "islem": 0,
+            "sinyal": 0,
+            "kapasite_reddi": 0,
+            "azami_acik": 0,
+            "acik": 0,
+            "veri_yok": 0
+          }
+        },
+        "agirlikli": {
+          "adet": 12,
+          "hedef": 7,
+          "stop": 5,
+          "sure": 0,
+          "isabet": 58.3,
+          "kazanan": 58.3,
+          "gun": 5,
+          "ort_getiri": 2.336,
+          "hedef_atr": 1.5,
+          "stop_atr": 1.0,
+          "portfoy": {
+            "sermaye": 10000,
+            "son_sermaye": 10237.624856550228,
+            "net_getiri": 2.3762485655022925,
+            "profit_factor": 1.6904779423998173,
+            "sharpe": 1.8355448100810554,
+            "sortino": 4.483532046040127,
+            "max_drawdown": 4.348191664254131,
+            "islem": 11,
+            "sinyal": 75,
+            "kapasite_reddi": 64,
+            "azami_acik": 5,
+            "acik": 0,
+            "veri_yok": 0
+          }
+        }
+      }
+    }
+  ],
+  "attention": {
+    "33": {
+      "n": 1165,
+      "kume": 66,
+      "oran": 0.834004149143421,
+      "z": -1.461924325248735,
+      "agirlik": 0.0,
+      "aralik": {
+        "n": 1165,
+        "ortalama": 5.288153365358432,
+        "taban": 6.26,
+        "oran": 0.8447529337633278
+      },
+      "rv": {
+        "n": 1165,
+        "ortalama": 3.07120946376845,
+        "taban": 3.765,
+        "oran": 0.8157262851974635
+      }
+    },
+    "34": {
+      "n": 350,
+      "kume": 12,
+      "oran": 1.8856281233078833,
+      "z": 3.208250019067107,
+      "agirlik": 0.0,
+      "aralik": {
+        "n": 350,
+        "ortalama": 15.09528966244189,
+        "taban": 6.26,
+        "oran": 2.4113881249907174
+      },
+      "rv": {
+        "n": 350,
+        "ortalama": 8.872577302891258,
+        "taban": 3.765,
+        "oran": 2.3565942371557127
+      }
+    },
+    "35": {
+      "n": 4436,
+      "kume": 36,
+      "oran": 1.258760909385316,
+      "z": 1.2779807199837478,
+      "agirlik": 0.0,
+      "aralik": {
+        "n": 4436,
+        "ortalama": 5.489017108325243,
+        "taban": 6.26,
+        "oran": 0.8768397936621793
+      },
+      "rv": {
+        "n": 4436,
+        "ortalama": 3.1175337799761995,
+        "taban": 3.765,
+        "oran": 0.8280302204452057
+      }
+    },
+    "40": {
+      "n": 556,
+      "kume": 19,
+      "oran": 1.5087082232991456,
+      "z": 2.0466468346881257,
+      "agirlik": 0.0,
+      "aralik": {
+        "n": 556,
+        "ortalama": 11.669717574960947,
+        "taban": 6.26,
+        "oran": 1.864172136575231
+      },
+      "rv": {
+        "n": 556,
+        "ortalama": 7.0923141559227005,
+        "taban": 3.765,
+        "oran": 1.883748779793546
+      }
+    },
+    "47": {
+      "n": 866,
+      "kume": 78,
+      "oran": 1.1858369793298256,
+      "z": 1.9364552864431859,
+      "agirlik": 0.0,
+      "aralik": {
+        "n": 866,
+        "ortalama": 8.793790971561604,
+        "taban": 6.26,
+        "oran": 1.4047589411440262
+      },
+      "rv": {
+        "n": 866,
+        "ortalama": 5.209263049527482,
+        "taban": 3.765,
+        "oran": 1.3836024035929566
+      }
+    },
+    "48": {
+      "n": 3745,
+      "kume": 71,
+      "oran": 0.9115047282762699,
+      "z": -0.6564255189109801,
+      "agirlik": 0.0,
+      "aralik": {
+        "n": 3745,
+        "ortalama": 6.017487008996059,
+        "taban": 6.26,
+        "oran": 0.9612599055904248
+      },
+      "rv": {
+        "n": 3745,
+        "ortalama": 3.575442371570995,
+        "taban": 3.765,
+        "oran": 0.9496526883322696
+      }
+    }
+  },
+  "github_run_id": 47329123214,
+  "run_commit": "3598ea3"
+}
