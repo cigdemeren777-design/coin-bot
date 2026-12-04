@@ -8,21 +8,22 @@
 .kay{overflow-x:auto;margin:0 -6px}@media(max-width:480px){.tbl{font-size:12.5px}.tbl td,.tbl th{padding:8px 4px}}
 .serit{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px}.chip{font-size:12px;background:#141f31;border:1px solid #2a3951;border-radius:20px;padding:5px 10px;color:#c3cfe0}.chip.UYARI{border-color:#e3b04c}.chip.yukari{border-color:#1f7a57;color:#7ff0bf}.chip.asagi{border-color:#7a2a33;color:#ffa3ab}
 .rozet{font-size:11px;font-weight:700;margin-left:6px;display:inline-block}.NORMAL.yukarig{color:#7ff0bf}.NORMAL.asagig{color:#ffa3ab}.kural{display:inline-block;background:#1b2940;border-radius:10px;padding:2px 8px;font-size:12px;margin-left:4px}
+.yukseldi{animation:yk .9s ease-out}.dustu{animation:dk .9s ease-out}@keyframes yk{from{background:#1f7a5780}to{background:transparent}}@keyframes dk{from{background:#7a2a3380}to{background:transparent}}.canli-satir{background:#0b1220aa;border-radius:10px;padding:8px 10px;margin-top:8px}
 button.geri{background:none;border:0;color:#a5c6ff;font-size:15px;cursor:pointer;padding:0}a{color:#a5c6ff}footer{margin-top:24px;color:#95a4ba;font-size:12px;line-height:1.6}</style></head>
 <body><main>
 <div class="muted">YALNIZCA İZLEME • GERÇEK EMİR YOK</div>
 <h1>Coin Botları</h1>
-<div id="zaman" class="muted">Yükleniyor…</div><div id="kur" class="muted"></div><div id="piyasa" class="serit"></div>
+<div id="zaman" class="muted">Yükleniyor…</div><div id="canli" class="muted">🟡 Canlı fiyata bağlanıyor…</div><div id="kur" class="muted"></div><div id="piyasa" class="serit"></div>
 <div class="card"><div class="sum" id="ozet"></div></div>
 <div class="tabs" id="sekmeler"></div>
 <div id="icerik"></div>
-<footer><span id="botsay">Botlar</span> her saat tüm coinleri analiz eder, kurallara göre sohbet eder; denetçi botları sınava sokar, geri test geçmişte hangilerinin işe yaradığını ölçer. Veriler: Binance herkese açık piyasa verisi, alternative.me, CoinGecko. <b>Finansal tavsiye değildir.</b> <a href="./">Ana panel</a></footer>
+<footer>Fiyatlar tarayıcınıza doğrudan Binance'in canlı akışından gelir (ekrandaki coinler saniyede bir, açık coin her işlemde güncellenir); kararlar saatlik analizdendir. <span id="botsay">Botlar</span> her saat tüm coinleri analiz eder, kurallara göre sohbet eder; denetçi botları sınava sokar, geri test geçmişte hangilerinin işe yaradığını ölçer. Veriler: Binance herkese açık piyasa verisi, alternative.me, CoinGecko. <b>Finansal tavsiye değildir.</b> <a href="./">Ana panel</a></footer>
 </main>
 <script>
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 const fd=x=>x==null?"–":Number(x).toLocaleString("tr-TR",{maximumFractionDigits:Number(x)>=100?2:Number(x)>=1?4:8});
-const KUR=()=>O&&O.usdt_try;
+const KUR=()=>CANLI.f.USDTTRY||(O&&O.usdt_try);
 const fy=x=>x==null?"–":KUR()?"₺"+Number(x*KUR()).toLocaleString("tr-TR",{maximumFractionDigits:x*KUR()>=1000?0:x*KUR()>=100?2:x*KUR()>=1?4:6}):fd(x)+" $";
 const iki=x=>x==null?"–":KUR()?`${fy(x)}<div class="muted" style="font-size:11px;font-weight:500">${fd(x)} $</div>`:fy(x);
 const yz=x=>x==null?"–":`${x>0?"+":""}${Number(x).toFixed(2)}%`;
@@ -52,6 +53,54 @@ function canliOlcu(kod,s){const BK=O.bot_karne||{};if(kod==="!"){const f=Math.ro
   return `${KODAD[kod]} sonrası 24 saatte fiyat %${oran} ${yuk?"yükseldi":"düştü"} (genel %${taban}, ${s.n} ölçüm, ${s.kume} gün)`}
 function canliRozet(no){const b=O.bot_karne&&O.bot_karne.botlar&&O.bot_karne.botlar[no];if(!b||b.hukum==="az_veri")return "";const h=HUKUM[b.hukum]||["?","muted"];return `<span class="rozet ${h[1]}">${h[0].replace("geçmişte","canlıda")}</span>`}
 function kodOf(x){if(!x.gorus)return x.durum==="UYARI"?"!":null;const k=x.gorus==="yukari"?"U":"D";return x.durum==="UYARI"?k:k.toLowerCase()}
+// ---- Canlı fiyat: tarayıcı doğrudan Binance'in herkese açık canlı akışına bağlanır (anahtar yok, emir yok).
+// Ekranda görünen coinler saniyede bir (Binance miniTicker hızı), açık coin her işlemde (aggTrade) güncellenir.
+// Akışa bağlanılamazsa saniyede bir REST sorgusu yapılır. Sayfa arka plandayken bağlantı kapanır (veri harcamaz).
+const CANLI={f:{},o:{},t:0,durum:"baglaniyor",abone:new Set(),istek:new Set()};
+const WS_ADRES=["wss://data-stream.binance.vision/stream","wss://stream.binance.com:9443/stream"],REST_ADRES="https://data-api.binance.vision/api/v3/ticker/price";
+let ws=null,wsDeneme=0,wsId=1,yoklama=null,boyaSirada=false,aboneZaman=null,gozcu=null;const gorunen=new Set();
+const fc=x=>CANLI.f[x.s]??x.f,dc=x=>CANLI.o[x.s]&&CANLI.f[x.s]?(CANLI.f[x.s]/CANLI.o[x.s]-1)*100:x.d;
+function istenen(){const l=new Set(["usdttry@miniTicker"]);if(!O)return l;
+  const coinler=coinDetay?[coinDetay.sembol]:[...gorunen,...(sekme==="KESIN"?(O.kesin_al||[]).map(x=>x.sembol):[])];
+  coinler.forEach(c=>l.add(c.toLowerCase()+"@miniTicker"));if(coinDetay)l.add(coinDetay.sembol.toLowerCase()+"@aggTrade");return l}
+function wsGonder(method,params){for(let i=0;i<params.length;i+=200)ws.send(JSON.stringify({method,params:params.slice(i,i+200),id:wsId++}))}
+function aboneUygula(){const yeni=istenen();CANLI.istek=yeni;if(!ws||ws.readyState!==1)return;
+  const cikar=[...CANLI.abone].filter(x=>!yeni.has(x)),ekle=[...yeni].filter(x=>!CANLI.abone.has(x));
+  if(cikar.length)wsGonder("UNSUBSCRIBE",cikar);if(ekle.length)wsGonder("SUBSCRIBE",ekle);CANLI.abone=yeni}
+function canliAbone(){clearTimeout(aboneZaman);aboneZaman=setTimeout(aboneUygula,300)}
+function canliBaglan(){if(document.hidden||ws)return;let bu;
+  try{bu=ws=new WebSocket(WS_ADRES[wsDeneme%WS_ADRES.length])}catch(_){ws=null;return yoklamaBaslat()}
+  ws.onopen=()=>{CANLI.abone=new Set();aboneUygula()};
+  ws.onmessage=e=>{let m;try{m=JSON.parse(e.data)}catch(_){return}const x=m&&m.data;if(!x||!x.s)return;
+    if(x.e==="aggTrade")CANLI.f[x.s]=+x.p;else if(x.e==="24hrMiniTicker"){CANLI.f[x.s]=+x.c;CANLI.o[x.s]=+x.o}else return;
+    CANLI.t=Date.now();CANLI.durum="canli";wsDeneme=0;if(yoklama){clearInterval(yoklama);yoklama=null}boyaIste()};
+  ws.onclose=()=>{if(ws!==bu)return;ws=null;if(document.hidden)return;wsDeneme++;if(CANLI.durum==="canli")CANLI.durum="baglaniyor";durumBoya();
+    if(wsDeneme>=2)yoklamaBaslat();setTimeout(canliBaglan,Math.min(15000,1000*wsDeneme))};
+  ws.onerror=()=>{try{bu.close()}catch(_){}}}
+function yoklamaBaslat(){if(yoklama)return;const tur=()=>{if(document.hidden)return;
+    const l=[...(CANLI.istek.size?CANLI.istek:istenen())].filter(x=>x.endsWith("@miniTicker")).map(x=>x.split("@")[0].toUpperCase());
+    fetch(REST_ADRES+"?symbols="+encodeURIComponent(JSON.stringify(l))).then(r=>r.ok?r.json():Promise.reject(r.status))
+      .then(d=>{for(const x of d)CANLI.f[x.symbol]=+x.price;CANLI.t=Date.now();if(CANLI.durum!=="canli")CANLI.durum="yoklama";boyaIste()})
+      .catch(()=>{if(CANLI.durum!=="canli"){CANLI.durum="yok";durumBoya()}})};
+  tur();yoklama=setInterval(tur,1000)}
+document.addEventListener("visibilitychange",()=>{if(document.hidden){const w=ws;ws=null;if(w)w.close();clearInterval(yoklama);yoklama=null}else{canliBaglan();boyaIste()}});
+function boyaIste(){if(!boyaSirada){boyaSirada=true;requestAnimationFrame(canliBoya)}}
+function kesinCanli(f,g,h,st){if(f==null)return "";const ust=f>=h,alt=f<=st;
+  return `⚡ Şu an <b>${fy(f)}</b> · girişe göre <b class="${f>=g?"g":"r"}">${yz((f/g-1)*100)}</b> · ${ust?'<b class="g">🎯 hedef fiyatına ulaştı</b>':`hedefe %${((h/f-1)*100).toFixed(2)}`} · ${alt?'<b class="r">⛔ zarar-durdurun altında</b>':`zarar-durdura %${((1-st/f)*100).toFixed(2)}`}`}
+function canliBoya(){boyaSirada=false;
+  document.querySelectorAll("[data-cf]").forEach(el=>{const f=CANLI.f[el.dataset.cf];if(f==null)return;const yazi=el.dataset.iki?iki(f):fy(f);if(el.dataset.yazi===yazi)return;
+    const son=+el.dataset.son;el.innerHTML=yazi;el.dataset.yazi=yazi;el.dataset.son=f;if(son&&son!==f){el.classList.remove("yukseldi","dustu");void el.offsetWidth;el.classList.add(f>son?"yukseldi":"dustu")}});
+  document.querySelectorAll("[data-cd]").forEach(el=>{const s=el.dataset.cd,f=CANLI.f[s],o=CANLI.o[s];if(!f||!o)return;const d=(f/o-1)*100;el.textContent=yz(d);el.classList.toggle("g",d>=0);el.classList.toggle("r",d<0)});
+  document.querySelectorAll("[data-ck]").forEach(el=>{const d=el.dataset,h=kesinCanli(CANLI.f[d.ck],+d.giris,+d.hedef,+d.stop);if(h&&el.innerHTML!==h)el.innerHTML=h});
+  const k=$("kurv");if(k&&KUR())k.textContent=Number(KUR()).toLocaleString("tr-TR",{maximumFractionDigits:2});
+  durumBoya()}
+function durumBoya(){const el=$("canli");if(!el)return;const saat=CANLI.t?new Date(CANLI.t).toLocaleTimeString("tr-TR"):"";
+  el.innerHTML={canli:`🟢 <b>Canlı fiyat</b> · Binance akışı · ${saat}`,yoklama:`🟢 <b>Canlı fiyat</b> · saniyede bir sorgu · ${saat}`,
+    baglaniyor:"🟡 Canlı fiyata bağlanıyor…",yok:"🔴 Canlı fiyat alınamıyor — son analizdeki fiyatlar gösteriliyor"}[CANLI.durum]}
+function gozle(){if(gozcu)gozcu.disconnect();gorunen.clear();const satirlar=document.querySelectorAll("tr.fiyatli");
+  if(!("IntersectionObserver" in window)){satirlar.forEach(r=>gorunen.add(r.dataset.coin));return}
+  gozcu=new IntersectionObserver(es=>{for(const e of es){if(e.isIntersecting)gorunen.add(e.target.dataset.coin);else gorunen.delete(e.target.dataset.coin)}canliAbone()},{rootMargin:"300px 0px"});
+  satirlar.forEach(r=>gozcu.observe(r))}
 // Veri 'veri' dalında; GitHub Pages'te raw.githubusercontent.com üzerinden okunur
 const VERI=(()=>{const q=new URLSearchParams(location.search).get("veri");if(q)return q;
   const h=location.hostname;if(h.endsWith(".github.io")){const sahip=h.split(".")[0],repo=location.pathname.split("/")[1];return `https://raw.githubusercontent.com/${sahip}/${repo}/veri/`}
@@ -63,9 +112,10 @@ const botAd=n=>n==="D"?"🛡️ Denetçi":`#${n} ${(O.botlar.find(b=>b.no==n)||{
 function kesinKart(x,detayda){
   const bot=b=>`<div class="bot"><div class="no">#${b.no}</div><div><div class="ad2">${esc(b.ad)}${gtRozet(b.no)}</div><div class="msg">${esc(b.mesaj)}</div></div><span class="tag ${b.uyari?"UYARI":"NORMAL"}">${b.uyari?"uyarı":"görüş"}</span></div>`;
   return `<div class="kesin"><div class="bas"><div><div class="ad">${esc(kisa(x.sembol))}</div><div class="muted"><b class="g">${x.destekleyen.length} bot yükseliş</b> · <b class="r">${x.karsi.length} bot karşı</b> · ${x.kategoriler} kategori · hacim ${(x.hacim/1e6).toFixed(0)}M $<br>${AGK()?`ağırlıklı skor <b class="g">${sk(x.skor)}</b> (geçmişte işe yarayan botların toplam etkisi, eşik ${sk(O.kural.kesin_esik)})`:`yükseliş payı %${x.oran} (puanla: uyarı veren bot 2, görüş bildiren 1 puan → ${x.yukari} / ${x.asagi})`}</div></div><span class="tag AL" style="font-size:14px;padding:7px 12px">KESİN AL</span></div>
-  <div class="fiyatlar"><div><div class="e">AL (GİRİŞ)</div><div class="v">${iki(x.giris)}</div><div class="y muted">şu anki fiyat</div></div>
+  <div class="fiyatlar"><div><div class="e">AL (GİRİŞ)</div><div class="v">${iki(x.giris)}</div><div class="y muted">sinyal anındaki fiyat</div></div>
   <div><div class="e">SAT (HEDEF)</div><div class="v g">${iki(x.hedef)}</div><div class="y g">${yz(x.hedef_yuzde)}</div></div>
   <div><div class="e">ZARAR-DURDUR</div><div class="v r">${iki(x.stop)}</div><div class="y r">${yz(x.stop_yuzde)}</div></div></div>
+  <div class="msg canli-satir" data-ck="${esc(x.sembol)}" data-giris="${x.giris}" data-hedef="${x.hedef}" data-stop="${x.stop}">${kesinCanli(CANLI.f[x.sembol],x.giris,x.hedef,x.stop)||"⚡ Canlı fiyat bekleniyor…"}</div>
   <details ${detayda?"open":""}><summary>🟢 Yükseliş diyen ${x.destekleyen.length} bot</summary>${x.destekleyen.map(bot).join("")}</details>
   ${x.karsi.length?`<details><summary>🔴 Karşı görüşte ${x.karsi.length} bot</summary>${x.karsi.map(bot).join("")}</details>`:'<div class="msg">Karşı görüşte bot yok.</div>'}
   ${detayda?"":`<div style="margin-top:10px"><a href="#" data-coin="${esc(x.sembol)}">💬 Botların sohbetini ve tüm ${N()} botu gör →</a></div>`}</div>`;
@@ -93,12 +143,12 @@ function coinlerSekme(){
   if(filtre==="KESIN")c=c.filter(x=>x.ks);else if(filtre!=="HEPSI")c=c.filter(x=>x.k===filtre);
   if(arama)c=c.filter(x=>x.s.includes(arama.toUpperCase()));
   const oran=x=>AG()?(x.sk??-99):x.y+x.a?x.y/(x.y+x.a):.5;
-  c.sort({h:(a,b)=>b.h-a.h,d:(a,b)=>b.d-a.d,dd:(a,b)=>a.d-b.d,y:(a,b)=>oran(b)-oran(a)||b.y-a.y,a:(a,b)=>oran(a)-oran(b)||b.a-a.a}[sira]);
+  c.sort({h:(a,b)=>b.h-a.h,d:(a,b)=>dc(b)-dc(a),dd:(a,b)=>dc(a)-dc(b),y:(a,b)=>oran(b)-oran(a)||b.y-a.y,a:(a,b)=>oran(a)-oran(b)||b.a-a.a}[sira]);
   const btn=(v,t)=>`<button class="tab ${filtre===v?"on":""}" data-f="${v}">${t}</button>`;
   return `<div class="card"><div class="ara"><input id="ara" placeholder="Coin ara (ör. SOL)" value="${esc(arama)}"><select id="sira">${[["h","Hacme göre"],["d","En çok yükselen"],["dd","En çok düşen"],["y","Yükseliş görüşü"],["a","Düşüş görüşü"]].map(([v,t])=>`<option value="${v}" ${sira===v?"selected":""}>${t}</option>`).join("")}</select></div>
   <div class="ara">${btn("HEPSI","Hepsi")}${btn("KESIN","🟢 Kesin AL")}${btn("AL","AL")}${btn("BEKLE","BEKLE")}</div>
-  <div class="muted" style="margin-bottom:6px">${c.length} coin · ayrıntı için coine dokunun</div>
-  <table class="tbl"><tr><th>Coin</th><th class="r1">Fiyat (₺)</th><th class="r1">24s</th><th>Karar</th><th class="r1">${AG()?"Skor":"Puan"}</th></tr>${c.map(x=>`<tr class="tik" data-coin="${esc(x.s)}"><td><b>${esc(kisa(x.s))}</b>${x.ks?" 🟢":""}</td><td class="r1">${fy(x.f)}</td><td class="r1 ${x.d>=0?"g":"r"}">${yz(x.d)}</td><td><span class="tag ${x.k}">${x.k}</span></td><td class="r1 muted">${AG()?sk(x.sk):x.y+"/"+x.a}</td></tr>`).join("")}</table>
+  <div class="muted" style="margin-bottom:6px">${c.length} coin · fiyatlar canlı (ekrandaki coinler saniyede bir) · ayrıntı için coine dokunun</div>
+  <table class="tbl"><tr><th>Coin</th><th class="r1">Fiyat (₺)</th><th class="r1">24s</th><th>Karar</th><th class="r1">${AG()?"Skor":"Puan"}</th></tr>${c.map(x=>`<tr class="tik fiyatli" data-coin="${esc(x.s)}"><td><b>${esc(kisa(x.s))}</b>${x.ks?" 🟢":""}</td><td class="r1" data-cf="${esc(x.s)}">${fy(fc(x))}</td><td class="r1 ${dc(x)>=0?"g":"r"}" data-cd="${esc(x.s)}">${yz(dc(x))}</td><td><span class="tag ${x.k}">${x.k}</span></td><td class="r1 muted">${AG()?sk(x.sk):x.y+"/"+x.a}</td></tr>`).join("")}</table>
   <p class="muted">${AG()?`Skor: geçmişte işe yaradığı ölçülen botların görüşlerinin toplam etkisi${REJ()}. ${sk(O.kural.al_esik)} ve üstü → AL.`:"Puan: yükseliş / düşüş. Uyarı veren bot 2, yalnızca görüş bildiren bot 1 puan. Yükseliş payı %70 ve en az 6 puan → AL."}</p></div>`;
 }
 
@@ -176,7 +226,7 @@ function olaylarSekme(){const ik={kesin:"🟢",kesin_sonuc:"🏁",karar:"🔄",u
 function detay(){
   const d=coinDetay,c=O.coinler.find(x=>x.s===d.sembol)||{},ks=(O.kesin_al||[]).find(x=>x.sembol===d.sembol);
   const tab=(v,t)=>`<button class="tab ${detaySekme===v?"on":""}" data-d="${v}">${t}</button>`;
-  let h=`<div class="card"><button class="geri" id="geri">← Geri</button><h2 style="margin-top:10px">${esc(kisa(d.sembol))} <span class="tag ${d.karar.karar}" style="font-size:13px">${d.karar.karar}</span></h2><div class="muted">Fiyat ${fy(c.f)} · 24s ${yz(c.d)} · yükseliş ${d.karar.yukari} / düşüş ${d.karar.asagi} puan${d.karar.skor!=null&&AG()?` · ağırlıklı skor <b>${sk(d.karar.skor)}</b>${REJ()} (AL eşiği ${sk(O.kural.al_esik)})`:""} · ${c.u||0} aktif uyarı</div></div>`;
+  let h=`<div class="card"><button class="geri" id="geri">← Geri</button><h2 style="margin-top:10px">${esc(kisa(d.sembol))} <span class="tag ${d.karar.karar}" style="font-size:13px">${d.karar.karar}</span></h2><div class="muted">Fiyat <b data-cf="${esc(d.sembol)}" style="font-size:16px;color:#e7eefb">${fy(fc(c))}</b> ⚡ · 24s <span data-cd="${esc(d.sembol)}" class="${dc(c)>=0?"g":"r"}">${yz(dc(c))}</span> · yükseliş ${d.karar.yukari} / düşüş ${d.karar.asagi} puan${d.karar.skor!=null&&AG()?` · ağırlıklı skor <b>${sk(d.karar.skor)}</b>${REJ()} (AL eşiği ${sk(O.kural.al_esik)})`:""} · ${c.u||0} aktif uyarı</div></div>`;
   if(ks)h+=kesinKart(ks,true);
   h+=`<div class="tabs">${tab("BOTLAR",N()+" bot")}${tab("SOHBET","💬 Sohbet")}</div><div class="card">`;
   if(detaySekme==="SOHBET"){const tur={gozlem:"gözlem",katiliyorum:"katılıyor",itiraz:"itiraz ediyor",soru:"soruyor",cevap:"cevaplıyor",denetim:"",ozet:"özet"};
@@ -199,9 +249,10 @@ function ciz(){
   const a=$("ara");if(a){a.oninput=()=>{arama=a.value;const p=a.selectionStart;ciz();const y=$("ara");y.focus();y.setSelectionRange(p,p)}}
   const s=$("sira");if(s)s.onchange=()=>{sira=s.value;ciz()};
   const g=$("geri");if(g)g.onclick=()=>{coinDetay=null;ciz()};
+  gozle();canliAbone();
 }
 function ac(s){al("coin/"+s+".json").then(d=>{coinDetay=d;detaySekme="BOTLAR";ciz();scrollTo(0,0)}).catch(e=>alert("Coin verisi yüklenemedi: "+e.message))}
-Promise.all([al("ozet.json"),al("geritest.json").catch(()=>null)]).then(([o,g])=>{O=o;GT=g;$("botsay").textContent=`${o.botlar.length} bot`;$("piyasa").innerHTML=piyasaSerit();$("kur").innerHTML=o.usdt_try?`Fiyatlar <b>Türk lirası</b> (₺). Kur: 1 USDT = ₺${Number(o.usdt_try).toLocaleString("tr-TR",{maximumFractionDigits:2})} (Binance). Borsanda <b>COIN/TL</b> paritesine bakın; küçük farklar borsalar arası fiyat farkıdır.`:"Fiyatlar dolar (USDT) cinsinden.";$("zaman").textContent=`Son çalışma: ${zamanYaz(o.guncelleme)} · ${o.coinler.length} coin · ${o.sure_sn??"?"} sn`;ciz()})
+Promise.all([al("ozet.json"),al("geritest.json").catch(()=>null)]).then(([o,g])=>{O=o;GT=g;$("botsay").textContent=`${o.botlar.length} bot`;$("piyasa").innerHTML=piyasaSerit();$("kur").innerHTML=o.usdt_try?`Fiyatlar <b>Türk lirası</b> (₺). Kur: 1 USDT = ₺<span id="kurv">${Number(KUR()).toLocaleString("tr-TR",{maximumFractionDigits:2})}</span> (Binance, canlı). Borsanda <b>COIN/TL</b> paritesine bakın; küçük farklar borsalar arası fiyat farkıdır.`:"Fiyatlar dolar (USDT) cinsinden.";$("zaman").textContent=`Son analiz (saatlik): ${zamanYaz(o.guncelleme)} · ${o.coinler.length} coin · ${o.sure_sn??"?"} sn`;ciz();canliBaglan()})
   .catch(e=>{$("zaman").textContent="Bot verisi henüz yok — botlar yeni yapıyla ilk kez çalıştığında burada görünecek. ("+e.message+")"});
 </script>
 </body></html>
