@@ -23,6 +23,10 @@ export const PlayerInput = schema({
   crouch: t.boolean().default(false),
   ads: t.boolean().default(false),
   reload: t.boolean().default(false),
+  /** Silah seçimi (tek adımlık): 0 = yok, 1 = sıradaki, 2..4 = yuva 0..2. */
+  sel: t.int8().default(0),
+  /** Fırlatma (tek adımlık): 0 = yok, 1 = el bombası, 2 = bıçak fırlat. */
+  thr: t.uint8().default(0),
 }, "PlayerInput");
 export type PlayerInput = SchemaType<typeof PlayerInput>;
 
@@ -50,9 +54,22 @@ export const Player = schema({
   pitch: t.float32().default(0),
 
   // --- silah (tahmin edilen alanlar) ---
+  /** Elde tutulan silahın kimliği (yuvadan türetilir). */
   weapon: t.uint8().default(0),
-  ammo: t.uint8().default(0),
-  reserve: t.uint16().default(0),
+  /** Elde tutulan yuva: 0 = ana silah, 1 = tabanca, 2 = bıçak. */
+  slot: t.uint8().default(0),
+  /** Ana silahın kimliği (doğarken oyuncunun seçimi). */
+  primary: t.uint8().default(0),
+  /** Ana silah: şarjördeki ve yedek mermi. */
+  ammoP: t.uint8().default(0),
+  resP: t.uint16().default(0),
+  /** Tabanca: şarjördeki ve yedek mermi. */
+  ammoS: t.uint8().default(0),
+  resS: t.uint16().default(0),
+  /** Kalan el bombası. */
+  gren: t.uint8().default(0),
+  /** Fırlatılabilir bıçağın yenilenmesine kalan süre (sn). */
+  knifeCd: t.float32().default(0),
   /** Şarjör değiştirmenin kalan süresi (sn). 0 = değiştirmiyor. */
   reloadT: t.float32().default(0),
   /** Bir sonraki atışa kalan süre (sn). */
@@ -68,6 +85,10 @@ export const Player = schema({
   // --- yaşam (sunucu belirler) ---
   alive: t.boolean().default(false),
   hp: t.uint8().default(0),
+  /** Zırh (yelek): hasar önce zırhtan düşer. */
+  armor: t.uint8().default(0),
+  /** Radar (5'li seri ödülü) bitiş anı (oda saati, ms). */
+  radarUntil: t.float64().default(0),
   /** Yeniden doğma anı (oda saati, ms). */
   respawnAt: t.float64().default(0),
   /** Doğuş korumasının bittiği an (oda saati, ms). */
@@ -81,8 +102,21 @@ export const Player = schema({
 }, "Player");
 export type Player = SchemaType<typeof Player>;
 
+/** Haritadaki toplanabilir eşya (şimdilik zırh yeleği). */
+export const Pickup = schema({
+  x: t.float32().default(0),
+  y: t.float32().default(0),
+  z: t.float32().default(0),
+  /** 1 = zırh yeleği. */
+  kind: t.uint8().default(1),
+  /** Yerde mi (alınınca bir süre kaybolur). */
+  active: t.boolean().default(true),
+}, "Pickup");
+export type Pickup = SchemaType<typeof Pickup>;
+
 export const MatchState = schema({
   players: t.map(Player),
+  pickups: t.array(Pickup),
   serverName: t.string().default(""),
   /** Açık sunucu numarası (1..10); özel odada 0. */
   serverId: t.uint8().default(0),
@@ -107,7 +141,7 @@ export type MatchState = SchemaType<typeof MatchState>;
  */
 export const PREDICTED_FIELDS = [
   "x", "y", "z", "vx", "vy", "vz", "grounded", "crouch", "yaw", "pitch",
-  "weapon", "ammo", "reserve", "reloadT", "fireCd", "spray", "shots", "trig", "ads",
+  "weapon", "slot", "primary", "ammoP", "resP", "ammoS", "resS", "gren", "knifeCd", "reloadT", "fireCd", "spray", "shots", "trig", "ads",
   "alive", "seed",
 ] as const;
 

@@ -15,7 +15,10 @@ import {
   PLAYER_HALF_WIDTH, PLAYER_HEIGHT, RUN_SPEED, STEP_HEIGHT, STOP_SPEED,
 } from "./constants.ts";
 import { bodyHeight, type CollisionWorld } from "./physics.ts";
-import { fireInterval, recoilOffset, weaponById, type WeaponDef } from "./weapons.ts";
+import {
+  fireInterval, KNIFE_THROW_COOLDOWN, recoilOffset, SLOT_KNIFE, SLOT_PISTOL, slotWeapon, SWITCH_TIME, THROW_TIME,
+  weaponById, type WeaponDef,
+} from "./weapons.ts";
 
 /** Simülasyonun okuduğu/yazdığı oyuncu alanları (Player şemasının alt kümesi). */
 export interface SimPlayer {
@@ -25,7 +28,9 @@ export interface SimPlayer {
   crouch: number;
   yaw: number; pitch: number;
   weapon: number;
-  ammo: number; reserve: number;
+  slot: number; primary: number;
+  ammoP: number; resP: number; ammoS: number; resS: number;
+  gren: number; knifeCd: number;
   reloadT: number; fireCd: number; spray: number; shots: number;
   trig: boolean; ads: boolean;
   alive: boolean;
@@ -37,6 +42,10 @@ export interface SimInput {
   mf: number; mr: number;
   yaw: number; pitch: number;
   fire: boolean; jump: boolean; crouch: boolean; ads: boolean; reload: boolean;
+  /** Silah seçimi: 0 = yok, 1 = sıradaki, 2..4 = yuva 0..2. */
+  sel: number;
+  /** Fırlatma: 0 = yok, 1 = el bombası, 2 = bıçak. */
+  thr: number;
 }
 
 // Adımın ürettiği olaylar (bit maskesi): ses/efekt ve sunucu atış işlemi için.
@@ -46,6 +55,15 @@ export const EV_LAND = 4;
 export const EV_RELOAD = 8;
 export const EV_RELOAD_DONE = 16;
 export const EV_DRY = 32;
+export const EV_THROW = 64;
+export const EV_SWITCH = 128;
+
+/** Fırlatma türleri (StepOut.throwKind ve mermi/eşya türü). */
+export const THROW_GRENADE = 1;
+export const THROW_KNIFE = 2;
+/** Fırlatma hızları (m/sn). */
+const GRENADE_SPEED = 17;
+const KNIFE_SPEED = 30;
 
 /** En fazla saçma sayısı (pompalı). */
 export const MAX_PELLETS = 12;
@@ -60,10 +78,35 @@ export interface StepOut {
   dirs: Float64Array;
   /** Atışta kullanılan silah. */
   weapon: number;
+  /** Fırlatma olduysa türü (THROW_*), başlangıç konumu ve hızı. */
+  throwKind: number;
+  tx: number; ty: number; tz: number;
+  tvx: number; tvy: number; tvz: number;
+  /** Fırlatmanın sayaç değeri (oyuncunun `shots` sayacı): mermi kimliği için. */
+  throwId: number;
 }
 
 export function newStepOut(): StepOut {
-  return { events: 0, ox: 0, oy: 0, oz: 0, pellets: 0, dirs: new Float64Array(MAX_PELLETS * 3), weapon: 0 };
+  return {
+    events: 0, ox: 0, oy: 0, oz: 0, pellets: 0, dirs: new Float64Array(MAX_PELLETS * 3), weapon: 0,
+    throwKind: 0, tx: 0, ty: 0, tz: 0, tvx: 0, tvy: 0, tvz: 0, throwId: 0,
+  };
+}
+
+/** Elde tutulan silahın şarjöründeki mermi (bıçakta 0). */
+export function curAmmo(p: SimPlayer): number {
+  return p.slot === SLOT_KNIFE ? 0 : p.slot === SLOT_PISTOL ? p.ammoS : p.ammoP;
+}
+
+/** Elde tutulan silahın yedek mermisi (bıçakta 0). */
+export function curReserve(p: SimPlayer): number {
+  return p.slot === SLOT_KNIFE ? 0 : p.slot === SLOT_PISTOL ? p.resS : p.resP;
+}
+
+/** Elde tutulan silahın mermi sayılarını yazar (bıçakta bir şey yapmaz). */
+function setCur(p: SimPlayer, ammo: number, reserve: number): void {
+  if (p.slot === SLOT_PISTOL) { p.ammoS = ammo; p.resS = reserve; }
+  else if (p.slot !== SLOT_KNIFE) { p.ammoP = ammo; p.resP = reserve; }
 }
 
 /** Eğilme oranına göre göz yüksekliği. */
@@ -233,12 +276,12 @@ function weaponStep(p: SimPlayer, w: WeaponDef, cmd: SimInput, dt: number, out: 
     p.reloadT -= dt;
     if (p.reloadT <= 1e-5) {
       p.reloadT = 0;
-      const take = Math.min(w.mag - p.ammo, p.reserve);
-      p.ammo += take;
-      p.reserve -= take;
+      const ammo = curAmmo(p), reserve = curReserve(p);
+      const take = Math.min(w.mag - ammo, reserve);
+      setCur(p, ammo + take, reserve - take);
       out.events |= EV_RELOAD_DONE;
     }
-  } else if (cmd.reload && !w.melee && p.ammo < w.mag && p.reserve > 0) {
+  } else if (cmd.reload && !w.melee && curAmmo(p) < w.mag && curReserve(p) > 0) {
     p.reloadT = w.reloadTime;
     out.events |= EV_RELOAD;
   }
@@ -246,15 +289,15 @@ function weaponStep(p: SimPlayer, w: WeaponDef, cmd: SimInput, dt: number, out: 
   const wantFire = cmd.fire && (w.auto || !p.trig);
   let shot = false;
   if (wantFire && p.reloadT <= 0 && p.fireCd <= 1e-5) {
-    if (w.melee || p.ammo > 0) {
+    if (w.melee || curAmmo(p) > 0) {
       computeShot(p, w, out);
-      if (!w.melee) p.ammo -= 1;
+      if (!w.melee) setCur(p, curAmmo(p) - 1, curReserve(p));
       p.shots = (p.shots + 1) & 0xffff;
       p.spray = Math.min(p.spray + 1, w.recoil.length);
       p.fireCd += fireInterval(w);
       out.events |= EV_FIRE;
       shot = true;
-    } else if (p.reserve > 0) {
+    } else if (curReserve(p) > 0) {
       // boş şarjörle tetik: otomatik şarjör değiştir
       p.reloadT = w.reloadTime;
       out.events |= EV_RELOAD;
@@ -273,6 +316,50 @@ function weaponStep(p: SimPlayer, w: WeaponDef, cmd: SimInput, dt: number, out: 
   p.trig = cmd.fire;
 }
 
+/**
+ * Silah değiştirme: istenen yuvaya geçer, şarjör değiştirme iptal olur,
+ * çekme süresi boyunca ateş edilemez.
+ */
+function switchStep(p: SimPlayer, cmd: SimInput, out: StepOut): void {
+  if (cmd.sel <= 0) return;
+  const target = cmd.sel === 1 ? (p.slot + 1) % 3 : cmd.sel - 2;
+  if (target < 0 || target > 2 || target === p.slot) return;
+  p.slot = target;
+  p.weapon = slotWeapon(target, p.primary);
+  p.reloadT = 0;
+  p.spray = 0;
+  p.ads = false;
+  p.fireCd = Math.max(p.fireCd, SWITCH_TIME);
+  out.events |= EV_SWITCH;
+}
+
+/** Fırlatma: el bombası (sayılı) veya bıçak (bıçak elindeyken, bekleme süreli). */
+function throwStep(p: SimPlayer, cmd: SimInput, dt: number, out: StepOut): void {
+  if (p.knifeCd > 0) p.knifeCd = Math.max(0, p.knifeCd - dt);
+  if (cmd.thr === 0 || p.fireCd > 1e-5) return;
+  let kind = 0, speed = 0;
+  if (cmd.thr === THROW_GRENADE && p.gren > 0) {
+    kind = THROW_GRENADE; speed = GRENADE_SPEED;
+    p.gren -= 1;
+  } else if (cmd.thr === THROW_KNIFE && p.slot === SLOT_KNIFE && p.knifeCd <= 0) {
+    kind = THROW_KNIFE; speed = KNIFE_SPEED;
+    p.knifeCd = KNIFE_THROW_COOLDOWN;
+  }
+  if (!kind) return;
+  p.reloadT = 0;
+  p.fireCd = THROW_TIME;
+  // El bombası biraz yukarı atılır (kavisli), bıçak düz gider
+  forwardFromAngles(p.yaw, p.pitch + (kind === THROW_GRENADE ? 0.12 : 0.01), fwdTmp);
+  out.throwKind = kind;
+  out.tx = p.x; out.ty = p.y + eyeHeight(p.crouch); out.tz = p.z;
+  out.tvx = fwdTmp.x * speed + p.vx * 0.5;
+  out.tvy = fwdTmp.y * speed + (kind === THROW_GRENADE ? 2 : 0);
+  out.tvz = fwdTmp.z * speed + p.vz * 0.5;
+  p.shots = (p.shots + 1) & 0xffff;
+  out.throwId = p.shots;
+  out.events |= EV_THROW;
+}
+
 const f32 = Math.fround;
 
 /**
@@ -281,10 +368,9 @@ const f32 = Math.fround;
 export function stepPlayer(p: SimPlayer, cmd: SimInput, dt: number, world: CollisionWorld, out: StepOut): void {
   out.events = 0;
   out.pellets = 0;
+  out.throwKind = 0;
   p.yaw = cmd.yaw;
   p.pitch = cmd.pitch > PITCH_LIMIT ? PITCH_LIMIT : cmd.pitch < -PITCH_LIMIT ? -PITCH_LIMIT : cmd.pitch;
-  const w = weaponById(p.weapon);
-
   if (!p.alive) {
     // Ölüyken kıpırdamaz; sadece tetik durumu takip edilir.
     p.vx = 0; p.vz = 0; p.ads = false;
@@ -293,7 +379,9 @@ export function stepPlayer(p: SimPlayer, cmd: SimInput, dt: number, world: Colli
     return;
   }
 
-  p.ads = cmd.ads && p.reloadT <= 0;
+  switchStep(p, cmd, out);
+  const w = weaponById(p.weapon);
+  p.ads = cmd.ads && p.reloadT <= 0 && !w.melee;
 
   // --- Eğilme (kalkarken tavan kontrolü) ---
   const wantCrouch = cmd.crouch ? 1 : 0;
@@ -339,6 +427,7 @@ export function stepPlayer(p: SimPlayer, cmd: SimInput, dt: number, world: Colli
 
   // --- Silah ---
   weaponStep(p, w, cmd, dt, out);
+  throwStep(p, cmd, dt, out);
 
   quantize(p);
 }
@@ -352,6 +441,7 @@ function quantize(p: SimPlayer): void {
   p.vx = f32(p.vx); p.vy = f32(p.vy); p.vz = f32(p.vz);
   p.crouch = f32(p.crouch);
   p.yaw = f32(p.yaw); p.pitch = f32(p.pitch);
+  p.knifeCd = f32(p.knifeCd);
   p.reloadT = f32(p.reloadT); p.fireCd = f32(p.fireCd); p.spray = f32(p.spray);
 }
 

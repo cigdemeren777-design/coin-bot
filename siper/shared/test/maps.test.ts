@@ -17,12 +17,12 @@ function player(x: number, y: number, z: number, yaw = 0): SimPlayer {
   const w = WEAPONS[0];
   return {
     x, y, z, vx: 0, vy: 0, vz: 0, grounded: true, crouch: 0, yaw, pitch: 0,
-    weapon: 0, ammo: w.mag, reserve: w.reserve, reloadT: 0, fireCd: 0, spray: 0, shots: 0,
+    weapon: 0, slot: 0, primary: 0, ammoP: w.mag, resP: w.reserve, ammoS: 12, resS: 48, gren: 2, knifeCd: 0, reloadT: 0, fireCd: 0, spray: 0, shots: 0,
     trig: false, ads: false, alive: true, seed: 99,
   };
 }
 
-const idle: SimInput = { mf: 0, mr: 0, yaw: 0, pitch: 0, fire: false, jump: false, crouch: false, ads: false, reload: false };
+const idle: SimInput = { mf: 0, mr: 0, yaw: 0, pitch: 0, fire: false, jump: false, crouch: false, ads: false, reload: false, sel: 0, thr: 0 };
 
 for (const map of Object.values(MAPS)) {
   const world = new CollisionWorld(map);
@@ -65,6 +65,17 @@ for (const map of Object.values(MAPS)) {
         assert.ok(p.x >= minX - 0.1 && p.x <= maxX + 0.1 && p.z >= minZ - 0.1 && p.z <= maxZ + 0.1, `kaçtı: (${p.x.toFixed(1)}, ${p.z.toFixed(1)})`);
         assert.ok(p.y > -0.2, "zeminden düştü");
       }
+    }
+  });
+
+  test(`${map.id}: zırh yelekleri boşta ve zemine oturuyor`, () => {
+    assert.ok(map.pickups.length >= 2);
+    for (const pk of map.pickups) {
+      const p = player(pk.x, pk.y, pk.z);
+      assert.ok(!world.overlaps(pk.x - 0.4, pk.y + 0.02, pk.z - 0.4, pk.x + 0.4, pk.y + 1.8, pk.z + 0.4), `(${pk.x}, ${pk.z}) bir kutunun içinde`);
+      const out = newStepOut();
+      for (let k = 0; k < 30; k++) stepPlayer(p, idle, DT, world, out);
+      assert.ok(Math.abs(p.y - pk.y) < 0.05, `(${pk.x}, ${pk.z}) zemine oturmuyor`);
     }
   });
 

@@ -26,11 +26,15 @@ export interface InputState {
   /** Tek seferlik basışlar: oyun tüketince false yapar. */
   jumpTap: boolean;
   reloadTap: boolean;
+  /** Silah seçimi: 0 = yok, 1 = sıradaki, 2..4 = yuva (masaüstü 1/2/3 tuşları). */
+  switchTap: number;
+  /** Fırlatma: 0 = yok, 1 = el bombası, 2 = bıçak. */
+  throwTap: number;
   scoreboard: boolean;
 }
 
 export function newInputState(): InputState {
-  return { moveF: 0, moveR: 0, lookDX: 0, lookDY: 0, fire: false, ads: false, crouch: false, jumpTap: false, reloadTap: false, scoreboard: false };
+  return { moveF: 0, moveR: 0, lookDX: 0, lookDY: 0, fire: false, ads: false, crouch: false, jumpTap: false, reloadTap: false, switchTap: 0, throwTap: 0, scoreboard: false };
 }
 
 /** Dokunmatik ekran mı? (Bazı dizüstüler ikisini de destekler; dokunuş gelince geçilir.) */
@@ -46,6 +50,8 @@ export class Controls {
   lookScale = 1;
   /** Oyun aktif değilken (menü/ölü) girdiler yok sayılır. */
   enabled = false;
+  /** Bıçak elde mi? Öyleyse nişan düğmesi/sağ tık bıçak fırlatır. Oyun ayarlar. */
+  knifeMode = false;
   /** Menü butonuna basılınca. */
   onMenu: () => void = () => {};
   /** Titreşim (Android). iPhone desteklemez. */
@@ -186,6 +192,8 @@ export class Controls {
     };
     tap("btn-jump", () => { this.state.jumpTap = true; });
     tap("btn-reload", () => { this.state.reloadTap = true; });
+    tap("btn-switch", () => { this.state.switchTap = 1; });
+    tap("btn-grenade", () => { this.state.throwTap = 1; });
     tap("btn-crouch", () => {
       this.state.crouch = !this.state.crouch;
       document.getElementById("btn-crouch")!.classList.toggle("on", this.state.crouch);
@@ -193,6 +201,8 @@ export class Controls {
     const adsBtn = document.getElementById("btn-ads")!;
     adsBtn.addEventListener("touchstart", (e) => {
       e.preventDefault();
+      // Bıçaktayken nişan yok: düğme bıçağı fırlatır
+      if (this.knifeMode) { this.state.throwTap = 2; this.state.ads = false; return; }
       this.state.ads = settings.adsHold ? true : !this.state.ads;
       adsBtn.classList.toggle("on", this.state.ads);
     }, { passive: false });
@@ -240,6 +250,9 @@ export class Controls {
       this.keys.add(e.code);
       if (e.code === "Space") this.state.jumpTap = true;
       if (e.code === "KeyR") this.state.reloadTap = true;
+      if (e.code === "KeyQ") this.state.switchTap = 1;
+      if (e.code === "Digit1" || e.code === "Digit2" || e.code === "Digit3") this.state.switchTap = 2 + Number(e.code.slice(5)) - 1;
+      if (e.code === "KeyG") this.state.throwTap = 1;
       if (e.code === "Escape") this.onMenu();
       update();
     });
@@ -253,7 +266,10 @@ export class Controls {
         return;
       }
       if (e.button === 0) { this.mouseFire = true; this.state.fire = true; }
-      if (e.button === 2) { this.mouseAds = true; this.state.ads = true; }
+      if (e.button === 2) {
+        if (this.knifeMode) this.state.throwTap = 2;
+        else { this.mouseAds = true; this.state.ads = true; }
+      }
     });
     window.addEventListener("mouseup", (e) => {
       if (e.button === 0 && this.mouseFire) { this.mouseFire = false; this.state.fire = false; }

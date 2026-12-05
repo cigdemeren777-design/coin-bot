@@ -23,6 +23,8 @@
   <div id="hud" class="hidden">
     <canvas id="minimap" width="160" height="160"></canvas>
     <div id="roomlabel"></div>
+    <div id="radar" class="hidden"></div>
+    <div id="scope" class="hidden"><i class="h"></i><i class="v"></i></div>
     <div id="topbar">
       <div id="timer">6:00</div>
       <div id="score"><span id="score-me">0</span><small id="score-limit">/ 30</small></div>
@@ -36,6 +38,7 @@
     <div id="damage-vignette"></div>
     <div id="damage-dirs"></div>
     <div id="protect" class="hidden" data-i18n="protected">Doğuş koruması</div>
+    <div id="armor" class="hidden"><div id="armor-fill"></div><span id="armor-num">0</span></div>
     <div id="health"><div id="health-fill"></div><span id="health-num">100</span></div>
     <div id="ammo"><span id="ammo-mag">30</span><small id="ammo-res">/ 90</small><div id="ammo-name"></div></div>
     <div id="reloading" class="hidden" data-i18n="reloading">Şarjör değişiyor…</div>
@@ -51,16 +54,24 @@
     </div>
   </div>
 
+  <!-- Ölünce: bir sonraki doğuş için ana silah seçimi -->
+  <div id="loadout" class="hidden">
+    <div class="lo-title" data-i18n="nextWeapon">Sonraki doğuşta silah</div>
+    <div class="seg lo-pick"></div>
+  </div>
+
   <!-- Dokunmatik kontroller -->
   <div id="touch" class="hidden">
     <div id="stick-zone"></div>
     <div id="stick"><div id="stick-knob"></div></div>
     <button class="tbtn" id="btn-fire" aria-label="Ateş"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="7" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="12" r="2" fill="currentColor"/><path d="M12 1v5M12 18v5M1 12h5M18 12h5" stroke="currentColor" stroke-width="2"/></svg></button>
     <button class="tbtn" id="btn-fire2" aria-label="Ateş"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="7" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="12" r="2" fill="currentColor"/></svg></button>
-    <button class="tbtn" id="btn-ads" aria-label="Nişan"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 5v4M12 15v4M5 12h4M15 12h4" stroke="currentColor" stroke-width="2"/></svg></button>
+    <button class="tbtn" id="btn-ads" aria-label="Nişan"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 5v4M12 15v4M5 12h4M15 12h4" stroke="currentColor" stroke-width="2"/></svg><svg class="ico-knife" viewBox="0 0 24 24"><path d="M4 20l5-5M8.5 15.5l2 2M10 14L20 4l-2 7-6 5z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg></button>
     <button class="tbtn" id="btn-jump" aria-label="Zıpla"><svg viewBox="0 0 24 24"><path d="M5 15l7-7 7 7" fill="none" stroke="currentColor" stroke-width="2.5"/></svg></button>
     <button class="tbtn" id="btn-crouch" aria-label="Eğil"><svg viewBox="0 0 24 24"><path d="M5 9l7 7 7-7" fill="none" stroke="currentColor" stroke-width="2.5"/></svg></button>
     <button class="tbtn" id="btn-reload" aria-label="Şarjör"><svg viewBox="0 0 24 24"><path d="M19 12a7 7 0 1 1-2.05-4.95M19 4v4h-4" fill="none" stroke="currentColor" stroke-width="2.2"/></svg></button>
+    <button class="tbtn" id="btn-switch" aria-label="Silah değiştir"><svg viewBox="0 0 24 24"><path d="M4 8h13l-3-3M20 16H7l3 3" fill="none" stroke="currentColor" stroke-width="2.2"/></svg><span id="switch-name"></span></button>
+    <button class="tbtn" id="btn-grenade" aria-label="El bombası"><svg viewBox="0 0 24 24"><circle cx="11" cy="14" r="6" fill="none" stroke="currentColor" stroke-width="2"/><path d="M11 8V5h4M15 5l3 3" fill="none" stroke="currentColor" stroke-width="2"/></svg><span id="gren-count">2</span></button>
     <button class="tbtn" id="btn-score" aria-label="Skor"><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16" stroke="currentColor" stroke-width="2"/></svg></button>
     <button class="tbtn" id="btn-menu" aria-label="Menü"><svg viewBox="0 0 24 24"><path d="M9 4h6v6H9zM9 14h6v6H9z" fill="none" stroke="currentColor" stroke-width="2"/></svg></button>
   </div>
@@ -74,6 +85,9 @@
         <span data-i18n="yourName">Adın</span>
         <input id="name-input" maxlength="16" autocomplete="off" spellcheck="false" />
       </label>
+      <div class="field"><span data-i18n="weapon">Silah</span>
+        <div id="menu-weapon" class="seg"></div>
+      </div>
       <button id="play-btn" class="primary" data-i18n="play">OYNA</button>
       <div class="menu-row">
         <button id="servers-btn" data-i18n="servers">Sunucular</button>

@@ -147,19 +147,86 @@ export class GameAudio {
     o.stop(t + decay + 0.02);
   }
 
-  /** Silah sesi. pos = null → kendi silahımız. */
-  gunshot(pos: Vec3 | null, listener?: Vec3): void {
+  /**
+   * Silah sesi. pos = null → kendi silahımız. `weapon`: silah kimliği; her silahın
+   * kendi tınısı var (tabanca keskin, pompalı tok ve uzun, keskin nişancı çok güçlü
+   * ve yankılı, hafif makineli kısa ve hızlı). Bıçakta savurma sesi.
+   */
+  gunshot(pos: Vec3 | null, listener?: Vec3, weapon = 0): void {
     if (!this.ready) return;
     const ctx = this.ctx!;
     const t = ctx.currentTime;
     const dest = this.out(pos, listener);
     const v = pos ? 1 : 0.75;
-    this.burst(dest, t, "highpass", 2500, 0.7, 0.5 * v, 0.03);       // mekanik çatırtı
-    this.burst(dest, t, "bandpass", 1100, 0.9, 1.1 * v, 0.11);      // patlama
-    this.burst(dest, t, "lowpass", 420, 0.7, 1.0 * v, 0.24);        // gövde
-    this.tone(dest, t, "sine", 140, 42, 0.9 * v, 0.13);             // göğüs vuruşu
-    // Yankı
-    this.burst(this.reverbIn, t, "bandpass", 900, 0.6, 0.45 * v * (pos ? 0.8 : 1), 0.12);
+    if (weapon === 5) {
+      // Bıçak: havayı yaran "vuş"
+      this.burst(dest, t, "bandpass", 1800, 1.5, 0.35 * v, 0.12, 0.03);
+      this.burst(dest, t + 0.03, "bandpass", 3200, 2, 0.2 * v, 0.08, 0.02);
+      return;
+    }
+    // [çatırtı frek., patlama frek., gövde frek., gövde süresi, göğüs vuruşu, yankı, ses düzeyi]
+    const prof: Record<number, [number, number, number, number, number, number, number]> = {
+      0: [2500, 1100, 420, 0.24, 140, 0.45, 1],
+      1: [3200, 1500, 520, 0.16, 180, 0.35, 0.8],
+      2: [2900, 1300, 480, 0.15, 160, 0.3, 0.75],
+      3: [1800, 800, 300, 0.38, 100, 0.6, 1.25],
+      4: [2200, 900, 260, 0.45, 80, 0.9, 1.4],
+    };
+    const [crack, blast, bodyF, bodyD, thump, rev, vol] = prof[weapon] ?? prof[0];
+    const k = v * vol;
+    this.burst(dest, t, "highpass", crack, 0.7, 0.5 * k, 0.03);      // mekanik çatırtı
+    this.burst(dest, t, "bandpass", blast, 0.9, 1.1 * k, 0.11);      // patlama
+    this.burst(dest, t, "lowpass", bodyF, 0.7, 1.0 * k, bodyD);      // gövde
+    this.tone(dest, t, "sine", thump, 42, 0.9 * k, 0.13);            // göğüs vuruşu
+    this.burst(this.reverbIn, t, "bandpass", 900, 0.6, rev * k * (pos ? 0.8 : 1), 0.12 + rev * 0.2);
+    // Pompalı/keskin nişancı: atıştan sonra pompa/sürgü sesi (kendi silahımızda)
+    if (!pos && (weapon === 3 || weapon === 4)) {
+      this.burst(this.master, t + 0.22, "bandpass", 1600, 3, 0.35, 0.05);
+      this.burst(this.master, t + 0.42, "bandpass", 2200, 3, 0.4, 0.05);
+    }
+  }
+
+  /** El bombası patlaması: derin gümbürtü + uzun yankı. */
+  explosion(pos: Vec3, listener: Vec3): void {
+    if (!this.ready) return;
+    const t = this.ctx!.currentTime;
+    const dest = this.out(pos, listener);
+    this.burst(dest, t, "lowpass", 180, 0.7, 2.2, 0.9, 0.004);
+    this.burst(dest, t, "bandpass", 700, 0.6, 1.4, 0.35);
+    this.tone(dest, t, "sine", 70, 28, 1.6, 0.7);
+    this.burst(this.reverbIn, t + 0.02, "lowpass", 500, 0.5, 1.2, 0.9);
+  }
+
+  /** Metal "tık": el bombası sekmesi, bıçak saplanması. */
+  clink(pos: Vec3, listener: Vec3, high = false): void {
+    if (!this.ready) return;
+    const t = this.ctx!.currentTime;
+    const dest = this.out(pos, listener);
+    this.tone(dest, t, "triangle", high ? 2600 : 1500, high ? 2400 : 1300, 0.25, 0.08);
+    this.burst(dest, t, "bandpass", high ? 4000 : 2500, 4, 0.25, 0.04);
+  }
+
+  /** El bombası/bıçak atma: kısa savrulma. */
+  throwSound(): void {
+    if (!this.ready) return;
+    const t = this.ctx!.currentTime;
+    this.burst(this.master, t, "bandpass", 1200, 1.2, 0.3, 0.15, 0.04);
+  }
+
+  /** Silah değiştirme: metal sürtünmesi. */
+  draw(): void {
+    if (!this.ready) return;
+    const t = this.ctx!.currentTime;
+    this.burst(this.master, t, "bandpass", 2600, 3, 0.25, 0.06);
+    this.burst(this.master, t + 0.12, "bandpass", 1900, 3, 0.3, 0.05);
+  }
+
+  /** Zırh alındı / radar açıldı: kısa yükselen ton. */
+  pickup(): void {
+    if (!this.ready) return;
+    const t = this.ctx!.currentTime;
+    this.tone(this.master, t, "triangle", 600, 900, 0.3, 0.12);
+    this.tone(this.master, t + 0.1, "triangle", 900, 1300, 0.3, 0.15);
   }
 
   /** Adım sesi (kısa aralıklarla sınırlandırılır). */

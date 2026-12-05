@@ -10,6 +10,7 @@ Telefon tarayıcısında oynanan, çok oyunculu, gerçekçi görünümlü 3D FPS
 - [x] Aşama 2: Prototip (tek harita, tek silah, telefon kontrolleri, çok oyunculu)
 - [x] Aşama 3: 10 sunuculu liste, özel oda
 - [x] Paket A: 3 arena (Depo, Şehir, Çöl), Sunucu 1–10, can yenilenmesi, keskinlik ayarı, kalıcı ad
+- [x] Paket C: 5 silah + bıçak, el bombası, bıçak fırlatma, arkadan bıçak, zırh yeleği, 5'li seri radarı
 - [ ] Aşama 4: Gerçekçi asset'ler, animasyonlar, efektler, sesler
 - [ ] Aşama 5: Tüm silahlar, bombalar, modlar, haritalar
 - [ ] Aşama 6: İlerleme sistemi, hesaplar, görevler
@@ -29,10 +30,16 @@ Three.js (WebGL2) · TypeScript · Vite · Node.js 22 · Colyseus 0.18 · Render
 - **Telefon:** Sol başparmak = hareket (dokunduğun yerde joystick çıkar), sağ taraf = sürükleyerek bakış.
   Kırmızı büyük buton ateş eder (basılıyken sürükleyerek nişan düzeltebilirsin), solda ikinci ateş butonu var.
   Nişangah butonu = nişan alma (ADS), oklar = zıpla / eğil, dönen ok = şarjör.
+- **Silahlar:** Menüde (veya ölünce) ana silahını seç: Taarruz Tüfeği, Hafif Makineli, Pompalı, Keskin Nişancı.
+  Herkeste ayrıca tabanca, bıçak ve 2 el bombası var. Değiştir düğmesi (⇄) sırayla ana silah → tabanca → bıçak.
+  Bıçaktayken: ateş = bıçakla vur (arkadan tek vuruş), nişan düğmesi = bıçak fırlat (6 sn'de bir),
+  şarjör düğmesi = bıçak gösterisi. Keskin nişancıda nişan = dürbün.
+- **Zırh yeleği:** Haritadaki mavi halkalı yeleklerin üstünden geç: +50 zırh (hasar önce zırhtan düşer). 25 sn sonra yeniden çıkar.
+- **Seri ödülü:** Ölmeden 5 kişiyi vurursan 20 sn radar: tüm rakipler mini haritada görünür.
 - **Can:** 5 saniye hasar almazsan can saniyede 12 dolmaya başlar.
 - **Ayarlar:** Keskinlik (görüntü netliği) "Otomatik" ya da %50–100; yüksek değer daha net ama telefonu daha çok yorar. Adın telefonda saklanır (Safari'nin "Özel" modunda saklanamaz).
-- **Bilgisayar:** WASD hareket, fare bakış (ekrana tıkla), sol tık ateş, sağ tık nişan, Boşluk zıpla,
-  C / Ctrl eğil, R şarjör, Tab skor tablosu, Esc menü.
+- **Bilgisayar:** WASD hareket, fare bakış (ekrana tıkla), sol tık ateş, sağ tık nişan (bıçakta fırlat), Boşluk zıpla,
+  C / Ctrl eğil, R şarjör, Q sıradaki silah, 1/2/3 silah seç, G el bombası, Tab skor tablosu, Esc menü.
 
 ## Klasörler
 | Klasör | İçerik |

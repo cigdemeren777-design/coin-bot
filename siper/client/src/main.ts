@@ -10,6 +10,7 @@ import { MAX_PLAYERS, MODES, normalizeCode, PUBLIC_SERVERS, type ServerListEntry
 import { getMap } from "@siper/shared/maps/index";
 import { isTouchDevice } from "./input/controls.ts";
 import { applyI18n, getLang, setLang, t } from "./ui/i18n.ts";
+import { mountWeaponPick, renderAll as renderWeaponPicks } from "./ui/weaponPick.ts";
 import { saveSettings, settings, type Quality } from "./settings.ts";
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -80,7 +81,11 @@ $("lang-btn").addEventListener("click", () => {
   setLang(getLang() === "tr" ? "en" : "tr");
   $("lang-btn").textContent = getLang() === "tr" ? "English" : "Türkçe";
   showPickedMap();
+  renderWeaponPicks();
 });
+
+// Ana silah seçimi (menüde; ölüm ekranında da değiştirilebilir)
+mountWeaponPick($("menu-weapon"));
 
 $("play-btn").addEventListener("click", () => void enter({ kind: "quick" }, status));
 nameInput.addEventListener("keydown", (e) => { if (e.key === "Enter") void enter({ kind: "quick" }, status); });

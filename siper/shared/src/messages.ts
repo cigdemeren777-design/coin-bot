@@ -43,6 +43,32 @@ export interface KillFeed {
   h: boolean;
   /** Öldürenin güncel serisi (2 = çifte öldürme vb. bildirim için). */
   st: number;
+  /** Bıçakla arkadan mı? */
+  b?: boolean;
+}
+
+/** Başka oyuncunun fırlattığı cisim (el bombası/bıçak). Atana gönderilmez; o zaten tahmin ediyor. */
+export interface ThrowFx {
+  /** Cisim kimliği ("<oturum>:<sayaç>"). */
+  i: string;
+  /** Tür: 1 = el bombası, 2 = bıçak. */
+  k: number;
+  /** Atan oturum kimliği. */
+  s: string;
+  o: [number, number, number];
+  v: [number, number, number];
+}
+
+/** Herkese: cismin sonu. El bombasında patlama, bıçakta oyuncuya saplanma. */
+export interface ProjEnd {
+  i: string;
+  k: number;
+  x: number; y: number; z: number;
+}
+
+/** İstemci → sunucu: bir sonraki doğuşta kullanılacak ana silah. */
+export interface Loadout {
+  p: number;
 }
 
 export const MSG = {
@@ -50,6 +76,9 @@ export const MSG = {
   hit: "hit",
   hurt: "hurt",
   kill: "kill",
+  throw: "throw",
+  projEnd: "projEnd",
+  loadout: "loadout",
   /** İstemci → sunucu: hızlı sohbet (ileride). */
   chat: "chat",
 } as const;

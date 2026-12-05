@@ -158,6 +158,7 @@ export const COL: MapDef = {
   bounds: [-W, -D, W, D],
   boxes: b.boxes,
   spawns,
+  pickups: [{ x: -6, y: 0, z: 0 }, { x: -20, y: 0, z: 8 }, { x: 20, y: 0, z: -8 }],
   sunDir: [0.35, 0.85, -0.3],
   theme: {
     zenith: 0x4a86c8, horizon: 0xf0dcc0, ground: 0xc8a878,

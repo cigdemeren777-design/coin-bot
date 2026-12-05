@@ -116,6 +116,8 @@ export interface MapDef {
   bounds: [number, number, number, number];
   boxes: Box[];
   spawns: SpawnPoint[];
+  /** Zırh yeleği noktaları (ayak tabanı konumu). */
+  pickups: Array<{ x: number; y: number; z: number }>;
   /** Güneş yönü (ışığın geldiği yöne doğru birim vektör). */
   sunDir: [number, number, number];
   theme: MapTheme;

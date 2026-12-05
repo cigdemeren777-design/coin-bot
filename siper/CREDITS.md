@@ -18,7 +18,7 @@ Kural: Sadece lisansı açık olanlar (tercihen **CC0**) kullanılır. Gerçek m
 | Aerial Sand (doku) | `client/public/tex/sand_*.jpg` | [polyhaven.com/a/aerial_sand](https://polyhaven.com/a/aerial_sand) | Rob Tuytel | CC0 1.0 | 1k JPG indirildi, telefona göre küçültüldü |
 | Sandstone Blocks 08 (doku) | `client/public/tex/sandstone_*.jpg` | [polyhaven.com/a/sandstone_blocks_08](https://polyhaven.com/a/sandstone_blocks_08) | Rob Tuytel | CC0 1.0 | 1k JPG indirildi, telefona göre küçültüldü |
 | Sandstone Cracks (doku) | `client/public/tex/rock_*.jpg` | [polyhaven.com/a/sandstone_cracks](https://polyhaven.com/a/sandstone_cracks) | Rob Tuytel | CC0 1.0 | 1k JPG indirildi, telefona göre küçültüldü; oyunda kaya rengine boyanıyor |
-| Silah, karakter, efekt ve sesler | (kodla üretiliyor) | Bu projede yazıldı | SİPER | Proje kodu | Prototip: Aşama 4'te CC0 modellerle değişecek |
+| Silahlar (tüfek, tabanca, hafif makineli, pompalı, keskin nişancı, bıçak, el bombası), zırh yeleği, karakter, efekt ve sesler | (kodla üretiliyor) | Bu projede yazıldı (orijinal tasarım, gerçek marka/model kopyası değil) | SİPER | Proje kodu | Paket D'de CC0 modellerle değişebilir |
 | Uygulama simgesi | `client/public/icons/*` | Bu projede çizildi (`PIL` ile) | SİPER | Proje kodu | – |
 
 ## Yazılım kütüphaneleri

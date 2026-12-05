@@ -29,13 +29,17 @@ class Shared {
   head = new THREE.SphereGeometry(0.12, 16, 12);
   helmet = new THREE.SphereGeometry(0.145, 16, 10, 0, Math.PI * 2, 0, Math.PI * 0.55);
   goggles = new THREE.BoxGeometry(0.17, 0.045, 0.05);
-  gunBody = new THREE.BoxGeometry(0.06, 0.09, 0.62);
-  gunMag = new THREE.BoxGeometry(0.04, 0.16, 0.07);
+  /** Birim kutu: silah parçaları ölçeklenerek bundan yapılır. */
+  unit = new THREE.BoxGeometry(1, 1, 1);
+  scopeGeo = new THREE.CylinderGeometry(0.03, 0.03, 0.26, 10).rotateX(Math.PI / 2);
   skin = new THREE.MeshStandardMaterial({ color: SKIN, roughness: 0.75 });
   dark = new THREE.MeshStandardMaterial({ color: 0x23262a, roughness: 0.6, metalness: 0.3 });
   boots = new THREE.MeshStandardMaterial({ color: 0x2a2520, roughness: 0.9 });
   gun = new THREE.MeshStandardMaterial({ color: 0x1b1d20, roughness: 0.45, metalness: 0.6 });
   lens = new THREE.MeshStandardMaterial({ color: 0x111111, roughness: 0.15, metalness: 0.8 });
+  wood = new THREE.MeshStandardMaterial({ color: 0x6b4126, roughness: 0.6 });
+  tan = new THREE.MeshStandardMaterial({ color: 0x8a7a5a, roughness: 0.8 });
+  steel = new THREE.MeshStandardMaterial({ color: 0xc8ccd2, roughness: 0.2, metalness: 1 });
   uniforms = PLAYER_COLORS.map((c) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.85 }));
   vests = PLAYER_COLORS.map((c) => new THREE.MeshStandardMaterial({ color: new THREE.Color(c).multiplyScalar(0.55), roughness: 0.8 }));
 }
@@ -119,14 +123,10 @@ export class Avatar {
     const faL = part(s.foreArm, s.uniforms[0], this.armL, 0.12, -0.2, -0.32);
     faL.rotation.set(1.5, 0, -0.9);
 
-    // Tüfek (göğüs hizasında, ileri bakar = -Z)
-    const gun = new THREE.Group();
-    gun.position.set(0.1, 0.36, -0.3);
-    this.chest.add(gun);
-    part(s.gunBody, s.gun, gun);
-    part(s.gunMag, s.gun, gun, 0, -0.1, -0.08);
-    this.muzzle.position.set(0, 0.02, -0.34);
-    gun.add(this.muzzle);
+    // Silah (göğüs hizasında, ileri bakar = -Z); silah değişince model değişir
+    this.gunHolder.position.set(0.1, 0.36, -0.3);
+    this.chest.add(this.gunHolder);
+    this.setWeapon(0);
 
     // İsim etiketi
     this.nameSprite = makeNameSprite(name, false);
@@ -155,6 +155,36 @@ export class Avatar {
 
   private name = "";
   private friend = false;
+  private gunHolder = new THREE.Group();
+  private weaponId = -1;
+
+  /**
+   * Elindeki silahın modelini değiştirir (uzaktan görünen basit modeller).
+   * Namlu ucu noktası da silaha göre taşınır.
+   */
+  setWeapon(id: number): void {
+    if (id === this.weaponId || !shared) return;
+    this.weaponId = id;
+    const s = shared;
+    this.gunHolder.clear();
+    // [genişlik, yükseklik, uzunluk, x, y, z, malzeme] parçaları
+    const P: Record<number, Array<[number, number, number, number, number, number, THREE.Material]>> = {
+      0: [[0.06, 0.09, 0.62, 0, 0, 0, s.gun], [0.04, 0.16, 0.07, 0, -0.1, -0.08, s.gun]],
+      1: [[0.04, 0.05, 0.2, 0, 0.02, -0.12, s.gun], [0.035, 0.12, 0.05, 0, -0.05, -0.04, s.gun]],
+      2: [[0.06, 0.09, 0.42, 0, 0, -0.04, s.gun], [0.035, 0.18, 0.05, 0, -0.12, -0.1, s.gun]],
+      3: [[0.05, 0.05, 0.75, 0, 0.02, -0.06, s.gun], [0.06, 0.06, 0.2, 0, -0.03, -0.18, s.wood], [0.05, 0.09, 0.26, 0, -0.02, 0.24, s.wood]],
+      4: [[0.06, 0.08, 0.95, 0, 0, -0.1, s.tan], [0.03, 0.03, 0.3, 0, 0, -0.68, s.gun]],
+      5: [[0.01, 0.04, 0.17, 0, 0.05, -0.18, s.steel], [0.03, 0.035, 0.11, 0, 0.0, -0.06, s.gun]],
+    };
+    for (const [w, h, d, x, y, z, mat] of P[id] ?? P[0]) {
+      const m = part(s.unit, mat, this.gunHolder, x, y, z);
+      m.scale.set(w, h, d);
+    }
+    if (id === 4) part(s.scopeGeo, s.gun, this.gunHolder, 0, 0.08, -0.05);
+    const tip: Record<number, number> = { 0: -0.34, 1: -0.24, 2: -0.27, 3: -0.45, 4: -0.85, 5: -0.27 };
+    this.muzzle.position.set(0, 0.02, tip[id] ?? -0.34);
+    this.gunHolder.add(this.muzzle);
+  }
 
   /** Özel odada arkadaşlar: isim etiketi yeşil. */
   setFriend(friend: boolean): void {

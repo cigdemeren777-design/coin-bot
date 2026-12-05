@@ -19,8 +19,8 @@ export interface ScoreRow {
 export interface MinimapDot {
   x: number;
   z: number;
-  /** "me" | "enemy" */
-  kind: "me" | "enemy";
+  /** "me" | "enemy" (ateş eden) | "radar" (seri ödülüyle görünen) */
+  kind: "me" | "enemy" | "radar";
 }
 
 export class Hud {
@@ -67,11 +67,45 @@ export class Hud {
     this.toggle("health", "low", hp <= 30);
   }
 
-  setAmmo(mag: number, reserve: number, weaponName: string, reloading: boolean): void {
-    this.text("ammo-mag", String(mag));
-    this.text("ammo-res", `/ ${reserve}`);
+  /** Zırh çubuğu (0 ise gizli). */
+  setArmor(armor: number): void {
+    this.toggle("armor", "hidden", armor <= 0);
+    if (armor <= 0) return;
+    this.text("armor-num", String(armor));
+    const w = `${Math.min(100, armor * 2)}%`;
+    if (this.cache.get("arw") !== w) { this.cache.set("arw", w); $("armor-fill").style.width = w; }
+  }
+
+  /**
+   * Silah düğmeleri: sıradaki silahın adı, el bombası sayısı,
+   * bıçaktayken nişan düğmesinin fırlatmaya dönüşmesi (bekleme süresinde soluk).
+   */
+  setWeaponButtons(nextName: string, grenades: number, knife: boolean, knifeReady: boolean): void {
+    this.text("switch-name", nextName);
+    this.text("gren-count", String(grenades));
+    this.toggle("btn-grenade", "empty", grenades <= 0);
+    this.toggle("btn-ads", "throw", knife);
+    this.toggle("btn-ads", "cooldown", knife && !knifeReady);
+  }
+
+  /** Keskin nişancı dürbünü. */
+  setScope(on: boolean): void {
+    this.toggle("scope", "hidden", !on);
+  }
+
+  /** Radar (seri ödülü) kalan süresi; 0 = kapalı. */
+  setRadar(secondsLeft: number): void {
+    const on = secondsLeft > 0;
+    this.toggle("radar", "hidden", !on);
+    if (on) this.text("radar", t("radarLeft", { s: Math.ceil(secondsLeft) }));
+  }
+
+  /** Mermi göstergesi. `melee`: bıçakta mermi yok, sayı yerine çizgi. */
+  setAmmo(mag: number, reserve: number, weaponName: string, reloading: boolean, melee = false): void {
+    this.text("ammo-mag", melee ? "—" : String(mag));
+    this.text("ammo-res", melee ? "" : `/ ${reserve}`);
     this.text("ammo-name", weaponName);
-    this.toggle("ammo", "empty", mag === 0);
+    this.toggle("ammo", "empty", mag === 0 && !melee);
     this.toggle("reloading", "hidden", !reloading);
   }
 
@@ -159,9 +193,10 @@ export class Hud {
     this.announceTimer = 1.8;
   }
 
-  /** Ölüm ekranı. */
+  /** Ölüm ekranı (ve sonraki doğuş için silah seçimi). */
   setDeath(visible: boolean, by = "", secondsLeft = 0): void {
     this.toggle("death", "hidden", !visible);
+    this.toggle("loadout", "hidden", !visible);
     if (visible) {
       this.text("death-by", by);
       this.text("death-timer", t("respawnIn", { s: Math.max(0, Math.ceil(secondsLeft)) }));
@@ -236,7 +271,7 @@ export class Hud {
     }
     for (const d of dots) {
       if (d.kind === "me") continue;
-      g.fillStyle = "#ff4b4b";
+      g.fillStyle = d.kind === "radar" ? "#ff8a3d" : "#ff4b4b";
       g.beginPath();
       g.arc((d.x - meX) * k, (d.z - meZ) * k, 4, 0, Math.PI * 2);
       g.fill();

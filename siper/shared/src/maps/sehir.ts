@@ -182,6 +182,7 @@ export const SEHIR: MapDef = {
   bounds: [-W, -D, W, D],
   boxes: b.boxes,
   spawns,
+  pickups: [{ x: 0, y: 0, z: 6 }, { x: -28, y: 0, z: 0 }, { x: 28, y: 0, z: 0 }],
   sunDir: [-0.4, 0.78, 0.48],
   theme: {
     zenith: 0x5a86b8, horizon: 0xd8dee2, ground: 0x8a8a86,

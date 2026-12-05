@@ -131,8 +131,53 @@ export const WEAPONS: readonly WeaponDef[] = [
   },
 ];
 
-/** İlk aşamada (prototip) oyuncunun taşıdığı silah. */
+/** Varsayılan ana silah (taarruz tüfeği). */
 export const DEFAULT_WEAPON = 0;
+
+// --- Taşıma düzeni (loadout) ---
+// Her oyuncu 3 yuva taşır: 0 = ana silah (seçilebilir), 1 = tabanca, 2 = bıçak.
+// Ayrıca el bombası (ayrı düğme) ve fırlatılabilir bıçak (bıçaktayken nişan düğmesi).
+export const SLOT_PRIMARY = 0;
+export const SLOT_PISTOL = 1;
+export const SLOT_KNIFE = 2;
+export const PISTOL_ID = 1;
+export const KNIFE_ID = 5;
+/** Ana silah olarak seçilebilenler. */
+export const PRIMARY_IDS = [0, 2, 3, 4] as const;
+/** Silah değiştirme (çekme) süresi (sn): bu sürede ateş edilemez. */
+export const SWITCH_TIME = 0.45;
+
+/** El bombası ve fırlatılan bıçak: öldürme akışında görünen kimlikler. */
+export const GRENADE_ID = 6;
+export const THROWN_KNIFE_ID = 7;
+/** Her canda verilen el bombası sayısı. */
+export const GRENADES_PER_LIFE = 2;
+/** El bombası atınca bir sonraki atışa/atmaya kadar bekleme (sn). */
+export const THROW_TIME = 0.6;
+/** Fırlatılan bıçağın yenilenme süresi (sn). */
+export const KNIFE_THROW_COOLDOWN = 6;
+/** Bıçakla arkadan vuruş hasarı (tek vuruş). */
+export const BACKSTAB_DAMAGE = 200;
+/** Fırlatılan bıçağın hasarı. */
+export const THROWN_KNIFE_DAMAGE = 100;
+
+/** Ana silah seçimi geçerli mi? Değilse varsayılan. */
+export function validPrimary(id: unknown): number {
+  const n = Number(id);
+  return (PRIMARY_IDS as readonly number[]).includes(n) ? n : DEFAULT_WEAPON;
+}
+
+/** Yuvadaki silahın kimliği. */
+export function slotWeapon(slot: number, primary: number): number {
+  return slot === SLOT_PISTOL ? PISTOL_ID : slot === SLOT_KNIFE ? KNIFE_ID : primary;
+}
+
+/** Öldürme akışı / arayüz için ad (el bombası ve fırlatılan bıçak dahil). */
+export function weaponName(id: number, lang: "tr" | "en"): string {
+  if (id === GRENADE_ID) return lang === "tr" ? "El Bombası" : "Grenade";
+  if (id === THROWN_KNIFE_ID) return lang === "tr" ? "Fırlatılan Bıçak" : "Thrown Knife";
+  return weaponById(id).name[lang];
+}
 
 export function weaponById(id: number): WeaponDef {
   return WEAPONS[id] ?? WEAPONS[DEFAULT_WEAPON];

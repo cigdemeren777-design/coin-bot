@@ -13,7 +13,8 @@ import { MatchState, PlayerInput, type Player } from "@siper/shared/schema";
 import { CollisionWorld, newRayHit } from "@siper/shared/physics";
 import { getMap } from "@siper/shared/maps/index";
 import { serverById } from "@siper/shared/servers";
-import { eyeHeight } from "@siper/shared/sim";
+import { curAmmo, eyeHeight } from "@siper/shared/sim";
+import { PRIMARY_IDS } from "@siper/shared/weapons";
 import { TICK_RATE } from "@siper/shared/constants";
 import { MSG, type HitConfirm, type KillFeed } from "@siper/shared/messages";
 
@@ -46,7 +47,7 @@ function canSee(a: Player, b: Player): boolean {
 
 async function runBot(i: number, stats: Stats): Promise<Room<any>> {
   const client = new Client(url);
-  const room = await client.joinOrCreate("match", { serverId, name: `${NAMES[i % NAMES.length]}🤖` }, MatchState);
+  const room = await client.joinOrCreate("match", { serverId, name: `${NAMES[i % NAMES.length]}🤖`, primary: PRIMARY_IDS[i % PRIMARY_IDS.length] }, MatchState);
   room.onMessage(MSG.hit, (_m: HitConfirm) => { stats.hits++; });
   room.onMessage(MSG.kill, (m: KillFeed) => {
     if (m.k === room.sessionId) stats.kills++;
@@ -54,6 +55,8 @@ async function runBot(i: number, stats: Stats): Promise<Room<any>> {
   });
   room.onMessage(MSG.shot, () => {});
   room.onMessage(MSG.hurt, () => {});
+  room.onMessage(MSG.throw, () => {});
+  room.onMessage(MSG.projEnd, () => {});
 
   const input = room.input({ type: PlayerInput, mode: "reliable" });
   let wanderYaw = Math.random() * Math.PI * 2 - Math.PI;
@@ -101,7 +104,10 @@ async function runBot(i: number, stats: Stats): Promise<Room<any>> {
     d.jump = Math.random() < 0.01;
     d.crouch = false;
     d.ads = !!target && best > 15;
-    d.reload = me.ammo === 0;
+    d.reload = curAmmo(me) === 0;
+    // Ara sıra el bombası (hedef orta mesafedeyse)
+    d.thr = target && best > 8 && best < 22 && Math.random() < 0.004 ? 1 : 0;
+    d.sel = 0;
     input.send();
   }, 1000 / TICK_RATE);
 

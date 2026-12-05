@@ -220,6 +220,7 @@ export const DEPO: MapDef = {
   bounds: [-W, -D, W, D],
   boxes: b.boxes,
   spawns,
+  pickups: [{ x: 0, y: 0, z: 6 }, { x: -20, y: 0, z: 8 }, { x: 20, y: 0, z: -8 }],
   sunDir: [0.45, 0.8, 0.35],
   theme: {
     zenith: 0x3f78c4, horizon: 0xdbe5ea, ground: 0x9a9a92,

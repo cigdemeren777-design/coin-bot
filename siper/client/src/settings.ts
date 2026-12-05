@@ -17,6 +17,8 @@ export interface Settings {
    * 0 = otomatik (FPS düşerse kendiliğinden azaltılır).
    */
   sharp: number;
+  /** Ana silah seçimi (0 tüfek, 2 hafif makineli, 3 pompalı, 4 keskin nişancı). */
+  primary: number;
 }
 
 const KEY = "siper.settings";
@@ -29,6 +31,7 @@ const DEFAULTS: Settings = {
   blood: true,
   adsHold: false,
   sharp: 0,
+  primary: 0,
 };
 
 function load(): Settings {

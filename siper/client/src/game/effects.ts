@@ -192,6 +192,8 @@ export class Effects {
   private shellNext = 0;
   private flashLight: THREE.PointLight;
   private flashT = 0;
+  /** Son parlama patlamadan mı (daha güçlü ışık)? */
+  private bigFlash = false;
   private m4 = new THREE.Matrix4();
   private q = new THREE.Quaternion();
   private v = new THREE.Vector3();
@@ -264,8 +266,10 @@ export class Effects {
 
   /** Namlu ağzı ışığı (kısa parlama). */
   muzzleLight(x: number, y: number, z: number): void {
+    if (this.bigFlash && this.flashT > 0) return;
     this.flashLight.position.set(x, y, z);
     this.flashT = 0.05;
+    this.bigFlash = false;
   }
 
   /** İz mermisi: (sx,sy,sz) → (ex,ey,ez). */
@@ -341,6 +345,41 @@ export class Effects {
     if (nAxis > 0) this.decal(x, y, z, nx, ny, nz);
   }
 
+  /** El bombası patlaması: parlama, ateş topu, duman, kıvılcım ve toprak parçaları. */
+  explosion(x: number, y: number, z: number): void {
+    const P = this.additive, N = this.normal;
+    const rnd = (k: number) => (Math.random() - 0.5) * k;
+    this.flashLight.position.set(x, y + 0.5, z);
+    this.flashT = 0.16;
+    this.bigFlash = true;
+    // Ateş topu
+    for (let i = 0; i < 26; i++) {
+      P.emit(x + rnd(0.6), y + 0.3 + Math.random() * 0.6, z + rnd(0.6), rnd(7), Math.random() * 6, rnd(7),
+        1.0, 0.55 + Math.random() * 0.25, 0.15, 1, 0.5 + Math.random() * 0.5, 0.25 + Math.random() * 0.2, 2.5, -1, 4);
+    }
+    // Kıvılcımlar
+    for (let i = 0; i < 24; i++) {
+      P.emit(x, y + 0.3, z, rnd(22), Math.random() * 12, rnd(22), 1, 0.75, 0.35, 1, 0.04, 0.4 + Math.random() * 0.4, 0, 14, 0.8);
+    }
+    // Duman: koyu, büyüyerek yükselir
+    for (let i = 0; i < 18; i++) {
+      const gray = 0.12 + Math.random() * 0.1;
+      N.emit(x + rnd(1.5), y + 0.4 + Math.random() * 1.2, z + rnd(1.5), rnd(2.5), 0.8 + Math.random() * 1.6, rnd(2.5),
+        gray, gray * 0.95, gray * 0.9, 0.75, 0.8 + Math.random() * 0.6, 2.2 + Math.random() * 1.5, 1.6, -0.25, 1.2);
+    }
+    // Toprak/taş parçaları
+    for (let i = 0; i < 16; i++) {
+      N.emit(x, y + 0.2, z, rnd(12), 3 + Math.random() * 8, rnd(12), 0.18, 0.16, 0.13, 1, 0.05 + Math.random() * 0.04, 0.9 + Math.random() * 0.5, 0, 16, 0.4);
+    }
+  }
+
+  /** Bıçağın duvara saplanma/el bombasının sekme kıvılcımı (küçük). */
+  spark(x: number, y: number, z: number): void {
+    for (let i = 0; i < 5; i++) {
+      this.additive.emit(x, y, z, (Math.random() - 0.5) * 4, Math.random() * 3, (Math.random() - 0.5) * 4, 1, 0.8, 0.45, 1, 0.025, 0.15, 0, 10, 1);
+    }
+  }
+
   /** Mermi deliği (en eski delik yeniden kullanılır). */
   private decal(x: number, y: number, z: number, nx: number, ny: number, nz: number): void {
     this.v.set(nx, ny, nz);
@@ -414,6 +453,7 @@ export class Effects {
     this.shells.instanceMatrix.needsUpdate = true;
 
     this.flashT -= dt;
-    this.flashLight.intensity = this.flashT > 0 ? 14 : 0;
+    this.flashLight.intensity = this.flashT > 0 ? (this.bigFlash ? 70 * (this.flashT / 0.16) : 14) : 0;
+    this.flashLight.distance = this.bigFlash ? 22 : 9;
   }
 }

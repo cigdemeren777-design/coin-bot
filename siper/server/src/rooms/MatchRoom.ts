@@ -8,16 +8,26 @@
  *   yalnızca sunucu verir.
  * - Prototip modu: Herkes Tek (FFA). 6 dakika veya 30 öldürme; sonra 10 sn skor
  *   tablosu ve yeni maç.
+ * - Fırlatılan cisimler (el bombası, bıçak) paylaşılan `stepProjectile` ile
+ *   sunucuda simüle edilir; patlama ve isabet kararını sunucu verir.
+ * - Zırh yelekleri haritada belirli noktalarda durur, alınınca 25 sn sonra geri gelir.
+ * - 5'li öldürme serisi: 20 sn radar (tüm rakipler mini haritada).
  */
 import { matchMaker, Room, type Client, type CloseCode, type StepContext } from "colyseus";
-import { MatchState, Player, PlayerInput, REWIND_FIELDS } from "@siper/shared/schema";
+import { MatchState, Pickup, Player, PlayerInput, REWIND_FIELDS } from "@siper/shared/schema";
 import { CollisionWorld, HitPart, newRayHit, rayPlayer, type PlayerHit } from "@siper/shared/physics";
-import { EV_FIRE, newStepOut, stepPlayer } from "@siper/shared/sim";
+import { EV_FIRE, EV_THROW, eyeHeight, newStepOut, stepPlayer, THROW_GRENADE } from "@siper/shared/sim";
+import {
+  GRENADE_FUSE, GRENADE_RADIUS, grenadeDamage, KNIFE_LIFETIME, newProjectile, stepProjectile, type Projectile,
+} from "@siper/shared/projectile";
 import { getMap, MAPS, Surface, surfaceOf } from "@siper/shared/maps/index";
-import { DEFAULT_WEAPON, weaponById } from "@siper/shared/weapons";
+import {
+  BACKSTAB_DAMAGE, GRENADE_ID, GRENADES_PER_LIFE, PISTOL_ID, SLOT_PRIMARY, THROWN_KNIFE_DAMAGE, THROWN_KNIFE_ID,
+  validPrimary, weaponById,
+} from "@siper/shared/weapons";
 import { computeDamage, pickSpawn } from "@siper/shared/combat";
 import { MAX_PLAYERS, randomCode, serverById } from "@siper/shared/servers";
-import { MSG, type HitConfirm, type Hurt, type KillFeed, type ShotFx } from "@siper/shared/messages";
+import { MSG, type HitConfirm, type Hurt, type KillFeed, type Loadout, type ProjEnd, type ShotFx, type ThrowFx } from "@siper/shared/messages";
 import {
   AXIS_MAX, MAX_HP, MAX_REWIND_MS, PATCH_INTERVAL_MS, PITCH_LIMIT, REGEN_DELAY_SECONDS, REGEN_PER_SECOND, RESPAWN_SECONDS,
   SPAWN_PROTECTION_SECONDS, TICK_RATE,
@@ -44,7 +54,18 @@ export const ROOM_PRIVATE = "private";
 
 export interface JoinOptions {
   name?: string;
+  /** Ana silah seçimi (PRIMARY_IDS). */
+  primary?: number;
 }
+
+/** Zırh yeleğinin verdiği zırh. */
+export const ARMOR_AMOUNT = 50;
+/** Alınan yeleğin geri gelme süresi (ms). */
+const PICKUP_RESPAWN_MS = 25 * 1000;
+/** Radar (seri ödülü) süresi (ms). */
+const RADAR_MS = 20 * 1000;
+/** Kaç öldürmelik seride radar verilir (5, 10, 15...). */
+const RADAR_STREAK = 5;
 
 /** Maç süresi (ms). */
 const MATCH_MS = 6 * 60 * 1000;
@@ -87,6 +108,12 @@ export class MatchRoom extends Room<{ state: MatchState; input: PlayerInput }> {
   private lastHurt = new Map<Player, number>();
   /** Can yenilenmesinin kesirli birikimi (can tam sayı). */
   private regenAcc = new Map<Player, number>();
+  /** Oyuncunun bir sonraki doğuşta alacağı ana silah. */
+  private wantPrimary = new Map<string, number>();
+  /** Havadaki cisimler (el bombası, bıçak). */
+  private projectiles: Projectile[] = [];
+  /** Alınmış yeleklerin geri geleceği an (indeks → ms). */
+  private pickupBack = new Map<number, number>();
 
   async onCreate(options: MatchOptions = {}) {
     const isPrivate = this.roomName === ROOM_PRIVATE;
@@ -125,6 +152,17 @@ export class MatchRoom extends Room<{ state: MatchState; input: PlayerInput }> {
     this.state.code = code;
     this.state.killLimit = 30;
 
+    for (const pt of map.pickups) {
+      const pk = new Pickup();
+      pk.x = pt.x; pk.y = pt.y; pk.z = pt.z; pk.kind = 1; pk.active = true;
+      this.state.pickups.push(pk);
+    }
+
+    // Oyuncu ana silah seçimini değiştirir (bir sonraki doğuşta geçerli)
+    this.onMessage(MSG.loadout, (client, m: Loadout) => {
+      this.wantPrimary.set(client.sessionId, validPrimary(m?.p));
+    });
+
     this.rewind.attachAll(this.state.players, { fields: [...REWIND_FIELDS] });
     this.setFixedTimestep((ctx) => this.step(ctx), TICK_RATE);
     this.startMatch();
@@ -140,6 +178,8 @@ export class MatchRoom extends Room<{ state: MatchState; input: PlayerInput }> {
     p.color = this.colorCounter++ % 8;
     p.team = 0;
     p.seed = Math.floor(Math.random() * 65536);
+    this.wantPrimary.set(client.sessionId, validPrimary(options.primary));
+    p.primary = validPrimary(options.primary);
     this.state.players.set(client.sessionId, p);
     this.spawn(p);
     console.log(`[${this.roomId}] ${p.name} katıldı (${this.clients.length} oyuncu)`);
@@ -161,6 +201,7 @@ export class MatchRoom extends Room<{ state: MatchState; input: PlayerInput }> {
       this.lastHurt.delete(p);
       this.regenAcc.delete(p);
     }
+    this.wantPrimary.delete(client.sessionId);
     this.state.players.delete(client.sessionId);
   }
 
@@ -180,8 +221,12 @@ export class MatchRoom extends Room<{ state: MatchState; input: PlayerInput }> {
       p.kills = 0;
       p.deaths = 0;
       p.streak = 0;
+      p.radarUntil = 0;
       this.spawn(p);
     }
+    this.projectiles = [];
+    this.pickupBack.clear();
+    for (const pk of this.state.pickups) pk.active = true;
   }
 
   private endMatch() {
@@ -199,15 +244,22 @@ export class MatchRoom extends Room<{ state: MatchState; input: PlayerInput }> {
     const others: Array<{ x: number; z: number }> = [];
     for (const [, o] of this.state.players) if (o !== p && o.alive) others.push({ x: o.x, z: o.z });
     const sp = pickSpawn(this.world.map, others, p.team, Math.random);
-    const w = weaponById(DEFAULT_WEAPON);
+    const sid = [...this.state.players.entries()].find(([, o]) => o === p)?.[0] ?? "";
+    p.primary = this.wantPrimary.get(sid) ?? p.primary;
+    const w = weaponById(p.primary);
+    const pistol = weaponById(PISTOL_ID);
     p.x = sp.x; p.y = sp.y; p.z = sp.z;
     p.vx = 0; p.vy = 0; p.vz = 0;
     p.yaw = sp.yaw; p.pitch = 0;
     p.grounded = true;
     p.crouch = 0;
+    p.slot = SLOT_PRIMARY;
     p.weapon = w.id;
-    p.ammo = w.mag;
-    p.reserve = w.reserve;
+    p.ammoP = w.mag; p.resP = w.reserve;
+    p.ammoS = pistol.mag; p.resS = pistol.reserve;
+    p.gren = GRENADES_PER_LIFE;
+    p.knifeCd = 0;
+    p.armor = 0;
     p.reloadT = 0; p.fireCd = 0; p.spray = 0; p.trig = false; p.ads = false;
     p.hp = MAX_HP;
     p.alive = true;
@@ -230,6 +282,7 @@ export class MatchRoom extends Room<{ state: MatchState; input: PlayerInput }> {
           if (!playing) { cmd.fire = false; }
           stepPlayer(p, cmd, ctx.dt, this.world, this.stepOut);
           if (this.stepOut.events & EV_FIRE) this.handleShot(sid, p, now);
+          if (this.stepOut.events & EV_THROW) this.handleThrow(sid);
         }
       }
       // Haritadan düşme
@@ -244,6 +297,9 @@ export class MatchRoom extends Room<{ state: MatchState; input: PlayerInput }> {
         this.regenAcc.set(p, acc - whole);
       }
     }
+
+    this.stepProjectiles(ctx.dt, now);
+    if (playing) this.stepPickups(now);
 
     // Maç zamanlayıcısı
     if (now >= this.state.phaseEndsAt) {
@@ -264,6 +320,7 @@ export class MatchRoom extends Room<{ state: MatchState; input: PlayerInput }> {
 
     const ends: number[] = [];
     const damageTo = new Map<string, { dmg: number; head: boolean }>();
+    const backstab = new Set<string>();
 
     for (let i = 0; i < out.pellets; i++) {
       const dx = out.dirs[i * 3], dy = out.dirs[i * 3 + 1], dz = out.dirs[i * 3 + 2];
@@ -286,8 +343,17 @@ export class MatchRoom extends Room<{ state: MatchState; input: PlayerInput }> {
           part = this.playerHit.part;
         }
       }
+      // Bıçak: ışın ıskaladıysa önündeki koniye bak (telefonda tam nişan zor)
+      if (!victimId && w.melee) {
+        const near = this.meleeAssist(shooterId, shooter, seen);
+        if (near) { victimId = near.id; part = HitPart.Body; bestT = near.dist; }
+      }
       if (victimId) {
-        const dmg = computeDamage(w, part, bestT);
+        let dmg = computeDamage(w, part, bestT);
+        if (w.melee) {
+          const v = this.state.players.get(victimId)!;
+          if (isBehind(v.yaw, v.x, v.z, shooter.x, shooter.z)) { dmg = BACKSTAB_DAMAGE; backstab.add(victimId); }
+        }
         const acc = damageTo.get(victimId) ?? { dmg: 0, head: false };
         acc.dmg += dmg;
         acc.head ||= part === HitPart.Head;
@@ -308,23 +374,154 @@ export class MatchRoom extends Room<{ state: MatchState; input: PlayerInput }> {
 
     // Hasar uygula
     for (const [vid, { dmg, head }] of damageTo) {
-      const v = this.state.players.get(vid);
-      if (!v || !v.alive) continue;
-      if (now < v.protUntil) continue; // doğuş koruması
-      const killed = dmg >= v.hp;
-      v.hp = killed ? 0 : v.hp - dmg;
-      this.lastHurt.set(v, now);
-      this.regenAcc.set(v, 0);
-      const confirm: HitConfirm = { d: dmg, h: head, k: killed };
-      shooterClient?.send(MSG.hit, confirm);
-      const hurt: Hurt = { d: dmg, x: round2(shooter.x), z: round2(shooter.z) };
-      this.clients.get(vid)?.send(MSG.hurt, hurt);
-      if (killed) this.kill(v, vid, shooterId, w.id, head, now);
+      this.damage(vid, dmg, shooterId, w.id, head, shooter.x, shooter.z, now, backstab.has(vid));
     }
   }
 
+  /**
+   * Hasar verir: önce zırhtan düşer, kalan candan. Doğuş korumasında etkisiz.
+   * Atana isabet onayı, vurulana yön bilgisi gider; ölürse öldürme işlenir.
+   */
+  private damage(vid: string, dmg: number, attackerId: string, weapon: number, head: boolean, fromX: number, fromZ: number, now: number, backstab = false) {
+    const v = this.state.players.get(vid);
+    if (!v || !v.alive || dmg <= 0) return;
+    if (now < v.protUntil) return; // doğuş koruması
+    const absorbed = Math.min(v.armor, dmg);
+    v.armor -= absorbed;
+    const rest = dmg - absorbed;
+    const killed = rest >= v.hp;
+    v.hp = killed ? 0 : v.hp - rest;
+    this.lastHurt.set(v, now);
+    this.regenAcc.set(v, 0);
+    if (attackerId && attackerId !== vid) {
+      const confirm: HitConfirm = { d: dmg, h: head, k: killed };
+      this.clients.get(attackerId)?.send(MSG.hit, confirm);
+    }
+    const hurt: Hurt = { d: dmg, x: round2(fromX), z: round2(fromZ) };
+    this.clients.get(vid)?.send(MSG.hurt, hurt);
+    if (killed) this.kill(v, vid, attackerId, weapon, head, now, backstab);
+  }
+
+  /** Bıçak yardımı: 2 m içinde, nişanın ±35° konisinde, görüş hattındaki en yakın rakip. */
+  private meleeAssist(shooterId: string, shooter: Player, seen: { value(p: Player, f: "x" | "y" | "z" | "crouch"): number }): { id: string; dist: number } | null {
+    const out = this.stepOut;
+    const fx = out.dirs[0], fz = out.dirs[2];
+    const fl = Math.hypot(fx, fz) || 1;
+    let best: { id: string; dist: number } | null = null;
+    for (const [vid, v] of this.state.players) {
+      if (vid === shooterId || !v.alive) continue;
+      const vx = seen.value(v, "x"), vy = seen.value(v, "y"), vz = seen.value(v, "z");
+      const dx = vx - shooter.x, dz = vz - shooter.z;
+      const d = Math.hypot(dx, dz);
+      if (d > 2.0 || d < 1e-3 || Math.abs(vy - shooter.y) > 1.4) continue;
+      if ((dx * fx + dz * fz) / (d * fl) < Math.cos(35 * Math.PI / 180)) continue;
+      const cy = vy + 1.0;
+      const ddy = cy - out.oy;
+      const len = Math.hypot(dx, ddy, dz);
+      if (this.world.raycast(out.ox, out.oy, out.oz, dx / len, ddy / len, dz / len, len, this.rayHit)) continue;
+      if (!best || d < best.dist) best = { id: vid, dist: d };
+    }
+    return best;
+  }
+
+  /** Fırlatma: cismi oluştur, diğer oyunculara bildir. */
+  private handleThrow(ownerId: string) {
+    const o = this.stepOut;
+    const id = `${ownerId}:${o.throwId}`;
+    this.projectiles.push(newProjectile(id, ownerId, o.throwKind, o.tx, o.ty, o.tz, o.tvx, o.tvy, o.tvz));
+    const fx: ThrowFx = { i: id, k: o.throwKind, s: ownerId, o: [o.tx, o.ty, o.tz], v: [o.tvx, o.tvy, o.tvz] };
+    const owner = this.clients.get(ownerId);
+    this.broadcast(MSG.throw, fx, owner ? { except: owner } : undefined);
+  }
+
+  /** Cisimleri ilerletir: bıçak isabeti, el bombası patlaması. */
+  private stepProjectiles(dt: number, now: number) {
+    if (this.projectiles.length === 0) return;
+    const keep: Projectile[] = [];
+    for (const pr of this.projectiles) {
+      const px = pr.x, py = pr.y, pz = pr.z;
+      stepProjectile(pr, dt, this.world);
+      if (pr.kind === THROW_GRENADE) {
+        if (pr.age >= GRENADE_FUSE) { this.explode(pr, now); continue; }
+      } else {
+        // Bıçak: bu adımda kat ettiği yol bir oyuncuya değdi mi?
+        if (pr.x !== px || pr.y !== py || pr.z !== pz) {
+          const hit = this.knifeHit(pr, px, py, pz);
+          if (hit) {
+            this.damage(hit, THROWN_KNIFE_DAMAGE, pr.owner, THROWN_KNIFE_ID, false, px, pz, now);
+            const end: ProjEnd = { i: pr.id, k: pr.kind, x: round2(pr.x), y: round2(pr.y), z: round2(pr.z) };
+            this.broadcast(MSG.projEnd, end);
+            continue;
+          }
+        }
+        if (pr.age >= KNIFE_LIFETIME) continue;
+      }
+      keep.push(pr);
+    }
+    this.projectiles = keep;
+  }
+
+  /** Bıçağın son adımdaki yolu (önceki konum → şimdiki) bir oyuncuyu kesiyor mu? */
+  private knifeHit(pr: Projectile, px: number, py: number, pz: number): string {
+    const dx = pr.x - px, dy = pr.y - py, dz = pr.z - pz;
+    const len = Math.hypot(dx, dy, dz);
+    if (len < 1e-4) return "";
+    let best = "", bestT = len;
+    for (const [vid, v] of this.state.players) {
+      // Atıştan hemen sonra atanın kendi gövdesine çarpmasın
+      if (!v.alive || (vid === pr.owner && pr.age < 0.3)) continue;
+      if (rayPlayer(px, py, pz, dx / len, dy / len, dz / len, v.x, v.y, v.z, v.crouch, bestT, this.playerHit)) {
+        bestT = this.playerHit.t;
+        best = vid;
+      }
+    }
+    return best;
+  }
+
+  /** El bombası patlaması: yarıçap içindeki ve duvar arkasında olmayan herkese hasar. */
+  private explode(pr: Projectile, now: number) {
+    const end: ProjEnd = { i: pr.id, k: pr.kind, x: round2(pr.x), y: round2(pr.y), z: round2(pr.z) };
+    this.broadcast(MSG.projEnd, end);
+    const ex = pr.x, ey = pr.y + 0.15, ez = pr.z;
+    for (const [vid, v] of this.state.players) {
+      if (!v.alive) continue;
+      // Gövde ortası ve kafa: biri görünüyorsa hasar alır
+      let best = Infinity;
+      for (const hy of [0.9, eyeHeight(v.crouch)]) {
+        const dx = v.x - ex, dy = v.y + hy - ey, dz = v.z - ez;
+        const d = Math.hypot(dx, dy, dz);
+        if (d >= GRENADE_RADIUS) continue;
+        if (d > 0.05 && this.world.raycast(ex, ey, ez, dx / d, dy / d, dz / d, d, this.rayHit)) continue;
+        best = Math.min(best, d);
+      }
+      if (best === Infinity) continue;
+      let dmg = grenadeDamage(best);
+      if (vid === pr.owner) dmg = Math.round(dmg * 0.5); // kendine yarı hasar
+      this.damage(vid, dmg, pr.owner, GRENADE_ID, false, ex, ez, now);
+    }
+  }
+
+  /** Zırh yelekleri: üstünden geçen (zırhı dolu olmayan) oyuncu alır. */
+  private stepPickups(now: number) {
+    this.state.pickups.forEach((pk, i) => {
+      if (!pk.active) {
+        if (now >= (this.pickupBack.get(i) ?? 0)) pk.active = true;
+        return;
+      }
+      for (const [, p] of this.state.players) {
+        if (!p.alive || p.armor >= ARMOR_AMOUNT) continue;
+        if (Math.hypot(p.x - pk.x, p.z - pk.z) < 1.1 && Math.abs(p.y - pk.y) < 1.2) {
+          p.armor = ARMOR_AMOUNT;
+          pk.active = false;
+          this.pickupBack.set(i, now + PICKUP_RESPAWN_MS);
+          break;
+        }
+      }
+    });
+  }
+
   /** Ölüm: skor, seri, öldürme akışı, yeniden doğma zamanı. */
-  private kill(victim: Player, victimId: string, killerId: string, weapon: number, head: boolean, now: number) {
+  private kill(victim: Player, victimId: string, killerId: string, weapon: number, head: boolean, now: number, backstab = false) {
     victim.alive = false;
     victim.hp = 0;
     victim.deaths += 1;
@@ -336,11 +533,21 @@ export class MatchRoom extends Room<{ state: MatchState; input: PlayerInput }> {
       killer.kills += 1;
       killer.streak = Math.min(255, killer.streak + 1);
       streak = killer.streak;
+      if (streak % RADAR_STREAK === 0) killer.radarUntil = now + RADAR_MS;
       if (this.state.phase === 0 && killer.kills >= this.state.killLimit) this.endMatch();
     }
-    const feed: KillFeed = { k: killerId, v: victimId, w: weapon, h: head, st: streak };
+    const feed: KillFeed = { k: killerId, v: victimId, w: weapon, h: head, st: streak, b: backstab };
     this.broadcast(MSG.kill, feed);
   }
+}
+
+/** Saldıran kurbanın arkasında mı? (kurbanın baktığı yönün ters yarısında, ~±60°) */
+function isBehind(victimYaw: number, vx: number, vz: number, ax: number, az: number): boolean {
+  const fx = -Math.sin(victimYaw), fz = -Math.cos(victimYaw);
+  const dx = ax - vx, dz = az - vz;
+  const d = Math.hypot(dx, dz);
+  if (d < 1e-3) return false;
+  return (fx * dx + fz * dz) / d < -0.5;
 }
 
 function round2(v: number): number {

@@ -17,13 +17,13 @@ function makePlayer(x: number, z: number, y = 0): SimPlayer {
   const w = WEAPONS[0];
   return {
     x, y, z, vx: 0, vy: 0, vz: 0, grounded: true, crouch: 0, yaw: 0, pitch: 0,
-    weapon: 0, ammo: w.mag, reserve: w.reserve, reloadT: 0, fireCd: 0, spray: 0, shots: 0,
+    weapon: 0, slot: 0, primary: 0, ammoP: w.mag, resP: w.reserve, ammoS: 12, resS: 48, gren: 2, knifeCd: 0, reloadT: 0, fireCd: 0, spray: 0, shots: 0,
     trig: false, ads: false, alive: true, seed: 1234,
   };
 }
 
 function input(over: Partial<SimInput> = {}): SimInput {
-  return { mf: 0, mr: 0, yaw: 0, pitch: 0, fire: false, jump: false, crouch: false, ads: false, reload: false, ...over };
+  return { mf: 0, mr: 0, yaw: 0, pitch: 0, fire: false, jump: false, crouch: false, ads: false, reload: false, sel: 0, thr: 0, ...over };
 }
 
 function run(p: SimPlayer, cmd: SimInput, steps: number): number {
@@ -87,14 +87,14 @@ test("taarruz tüfeği dakikada 600 atar, şarjör biter ve değişir", () => {
     if (out.events & EV_FIRE) shots++;
   }
   assert.equal(shots, 10, "1 saniyede 10 atış bekleniyordu");
-  assert.equal(p.ammo, 20);
+  assert.equal(p.ammoP, 20);
   // Şarjör değiştir
   let ev = run(p, input({ reload: true }), 1);
   assert.ok(ev & EV_RELOAD);
   ev = run(p, input(), Math.ceil(WEAPONS[0].reloadTime / DT) + 1);
   assert.ok(ev & EV_RELOAD_DONE);
-  assert.equal(p.ammo, 30);
-  assert.equal(p.reserve, 80);
+  assert.equal(p.ammoP, 30);
+  assert.equal(p.resP, 80);
 });
 
 test("seri atışta geri tepme birikir, bırakınca toparlanır", () => {
