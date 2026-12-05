@@ -59,6 +59,32 @@ class EngineTests(unittest.TestCase):
         self.assertEqual(t["reason"], "stop")
         self.assertAlmostEqual(t["exit"], 90 * (1 - self.cfg.slippage))
 
+    def test_exit_audit_preserves_plan_and_only_observed_fresh_bids(self):
+        self.buy()
+        p = self.store.snapshot()["positions"]["BTCUSDT"]
+        self.engine.update_quotes({"BTCUSDT": dict(bid=101, ask=101.1, observed=NOW + 2)}, NOW + 2)
+        self.engine.update_quotes({"BTCUSDT": dict(bid=20, ask=21, observed=NOW + 1)}, NOW + 3)
+        # Current bid exceeds the stop's loss, so the quote gap must be visible.
+        self.engine.update_quotes({"BTCUSDT": dict(bid=97, ask=97.1, observed=NOW + 4)}, NOW + 5)
+        trade = Store(self.path).snapshot()["trades"][0]
+        a = trade["exit_audit"]
+        self.assertEqual((a["low_bid"], a["high_bid"]), (97, 101))
+        self.assertEqual((a["entry_bid"], a["entry_ask"], a["exit_bid"]), (99.9, 100, 97))
+        self.assertEqual((a["planned_stop"], a["planned_target"]), (p["stop"], p["target"]))
+        self.assertEqual((a["entry_kind"], a["signal_score"], a["signal_price"]), ("automatic", 90, 100))
+        self.assertEqual(a["exit_quote_age_seconds"], 1)
+        self.assertAlmostEqual(trade["proceeds"], p["qty"] * 97 * (1-self.cfg.slippage) * (1-self.cfg.fee))
+
+    def test_legacy_position_close_does_not_invent_entry_quotes(self):
+        self.buy()
+        with self.store.transaction() as (s, event):
+            s["positions"]["BTCUSDT"].pop("exit_audit")
+        self.engine.update_quotes({"BTCUSDT": dict(bid=97, ask=97.1, observed=NOW+1)}, NOW+1)
+        a = self.store.snapshot()["trades"][0]["exit_audit"]
+        self.assertEqual(a["exit_bid"], 97)
+        self.assertNotIn("entry_bid", a)
+        self.assertNotIn("high_bid", a)
+
     def test_stale_quote_cannot_open_or_close(self):
         old = {s: dict(bid=99.9, ask=100, observed=NOW - 20) for s in self.cfg.symbols}
         self.buy(quotes=old)
