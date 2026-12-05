@@ -104,6 +104,7 @@ class SinavGenel(Genel):
         self.g = {"market_cap_percentage": {"btc": 55.0}, "market_cap_change_percentage_24h_usd": 0.0}
         self.gr = {f"C{i}USDT": (i - 10.0, 0.0) for i in range(20)}  # 20 coinlik kıyas evreni
         self.gr["SINAVUSDT"] = (0.5, 0.0)  # ortalarda
+        self.fl = {f"C{i}USDT": 0.01 for i in range(20)}  # diğer coinlerin 24 saatlik fonlaması: normal
 
     def veri(self, sembol):
         if sembol not in self._veriler:
@@ -118,6 +119,11 @@ class SinavGenel(Genel):
 
     def goreli(self):
         return self.gr
+
+    def fonlamalar(self):
+        fon = self.veri("SINAVUSDT").fon
+        son = [r for t, r in fon if t > fon[-1][0] - 24 * 3_600_000]
+        return {**self.fl, "SINAVUSDT": sum(son) / len(son)}
 
 
 def _kayan(v, aralik, fark):
@@ -195,6 +201,10 @@ SINAVLAR = [
      lambda v, g: (v.trend("1h", 72, -0.18), v.fon.__setitem__(slice(None), [(t, -0.02) for t, _ in v.fon])), "yukari"),
     (78, "24 saatte −%5 düşüş, açık pozisyon −%20",
      lambda v, g: (v.trend("1h", 24, -0.22), v.oi.__setitem__(-1, (v.oi[-1][0], 0.8e9))), "yukari"),
+    (79, "Bu coinin fonlaması −%0,03, diğerleri %0,01",
+     lambda v, g: v.fon.__setitem__(slice(None), [(t, -0.03) for t, _ in v.fon]), "yukari"),
+    (80, "Tüm coinlerde fonlama %0,05",
+     lambda v, g: g.fl.update({k: 0.05 for k in g.fl}), "asagi"),
 ]
 
 

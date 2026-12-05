@@ -120,8 +120,8 @@ class BotTestleri(unittest.TestCase):
 
     def test_benzersiz_botlar(self):
         nolar = [b[0] for b in tum_botlar()]
-        self.assertEqual(nolar, list(range(1, 79)))
-        self.assertEqual(len({b[1] for b in tum_botlar()}), 78)
+        self.assertEqual(nolar, list(range(1, 81)))
+        self.assertEqual(len({b[1] for b in tum_botlar()}), 80)
         from botlar.sohbet import KATEGORI, kategori
         self.assertEqual({kategori(n) for n in nolar}, set(range(len(KATEGORI))))
 
@@ -135,6 +135,8 @@ class BotTestleri(unittest.TestCase):
                 for etiket, s in sonuclar.items():
                     for no, x in s.items():
                         self.assertNotEqual(x["durum"], "HATA", f"{etiket} #{no}: {x['mesaj']}")
+                        if no in ("79", "80") and x["durum"] == "VERI_YOK":
+                            continue  # piyasa kıyası en az 10 coin ister; sahte evrende 2 coin var
                         self.assertIn(x["durum"], ("UYARI", "NORMAL"), f"{etiket} #{no}: {x['mesaj']}")
                         if x["durum"] == "UYARI":
                             uyari_goren.add(int(no))

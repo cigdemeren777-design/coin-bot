@@ -1,4 +1,4 @@
-# Coin İzleme Botları (78 bot)
+# Coin İzleme Botları (80 bot)
 
 Her bot **tek bir görev** yapar: piyasayı izler, koşulu oluşursa uyarı verir. Botlar aralarında sohbet eder ve bir **denetçi** hepsini kontrol eder.
 **Gerçek alım-satım yok, API anahtarı yok, yapay zekâ kullanılmaz** (çalışırken token harcamaz).
@@ -256,6 +256,8 @@ Her Kesin AL için verilen fiyatlar (ATR = ortalama günlük fiyat aralığı):
 | 76 | Fonlama Oranı Uç Değer | Vadeli işlemlerde fonlama oranı aşırı yüksekse (kaldıraçlı alıcılar çok kalabalık → düşüş riski) ya da negatifse (kısa pozisyonlar kalabalık → ani yükseliş riski) uyarır. |
 | 77 | Hareket ve Fonlama | Son 72 saatte sert düşüş ya da yükseliş varken fonlama ne diyor: düşüşte negatifse toparlanma, düşüşe rağmen pozitifse devam riski, yükseliş kaldıraçla şiştiyse düşüş riski. |
 | 78 | Açık Pozisyon ve Fiyat | Son 24 saatte fiyat düşerken açık pozisyon belirgin azaldıysa (kaldıraç temizlendi) ya da arttıysa (yeni kısa pozisyonlar) uyarır. Geçmiş verisi 30 günle sınırlı olduğu için yalnızca canlı karnede ölçülür. |
+| 79 | Göreli Fonlama | Coinin 24 saatlik fonlamasını piyasa ortancasıyla kıyaslar: belirgin düşükse (bu coinde kısalar kalabalık) yükseliş, belirgin yüksekse (kaldıraçlı alım yığılmış) düşüş riski der. |
+| 80 | Piyasa Fonlaması | Piyasa geneli bot: tüm coinlerin ortanca fonlaması aşırı yüksekse düşüş, sıfırın altındaysa toparlanma ihtimali der. |
 
 > 71-75 kripto araştırmalarında incelenmiş etkilere dayanır (kesitsel momentum, zaman serisi momentumu, piyasa rejimi, trend verimliliği, "piyango" etkisi). Hepsi diğer botlar gibi geri testten geçer.
 
