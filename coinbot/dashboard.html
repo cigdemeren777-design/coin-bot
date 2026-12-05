@@ -16,7 +16,7 @@
 <div class="stats" id="stats"></div>
 <p class="note">Tüm tutarlar USDT. Günlük sonuç UTC gününe göre, kapanan işlemlerden hesaplanır.</p>
 <h2>İşlem durumu</h2><div class="card explain" id="market">İlk veri bekleniyor…</div>
-<h2>Alım sinyalleri</h2><div class="cards" id="signals"><div class="empty">İlk tarama bekleniyor…</div></div>
+<h2>Alım sinyalleri</h2><div class="note" id="signalWhy" role="status"></div><div class="cards" id="signals"><div class="empty">İlk tarama bekleniyor…</div></div>
 <h2>Açık işlemler <span id="positionCount"></span></h2><div class="cards" id="positions"><div class="empty">Açık işlemler yükleniyor…</div></div>
 <details id="scanDetails"><summary class="scan-title"><h2>Canlı tarama <small id="scanInfo"></small></h2><span class="switch" aria-hidden="true"></span></summary>
 <p class="note">Kapanmış 5 dakikalık mumların puanları. Listeyi gizlemek sunucudaki taramayı durdurmaz.</p>
@@ -38,12 +38,48 @@
 <script src="/static/lightweight-charts.js"></script>
 <script>
 const $=id=>document.getElementById(id),num=(v,d=2)=>v==null||!Number.isFinite(Number(v))?'—':Number(v).toLocaleString('tr-TR',{maximumFractionDigits:d,minimumFractionDigits:Math.min(d,2)}),signed=(v,d=2)=>v==null?'—':(v>0?'+':'')+num(v,d),color=v=>v==null||v===0?'mut':v>0?'up':'dn',date=t=>t?new Date(t*1000).toLocaleString('tr-TR',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}):'—',price=v=>num(v,v>=100?2:v>=1?4:6),esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])),coin=s=>`<span>${esc(s.endsWith('USDT')?s.slice(0,-4):s)}</span><span class="quote">USDT</span>`;
-const decisions={PAPER_BUY:'Sanal alım açıldı',automatic_buy_disabled:'Alım duraklatıldı',stale_quote:'Fiyat güncel değil',spread_too_wide:'Fiyat farkı yüksek',price_moved:'Fiyat uzaklaştı',position_limit:'İşlem sınırı dolu',insufficient_cash:'Bakiye yetersiz',daily_loss_limit:'Günlük zarar sınırı',cooldown:'Bekleme süresi'},reasons={manual:'Manuel satış',stop:'Zarar durdur',target:'Kâr al',timeout:'Süre doldu'};
+const decisions={PAPER_BUY:'Sanal alım açıldı',automatic_buy_disabled:'Alım duraklatıldı',stale_quote:'Fiyat güncel değil',spread_too_wide:'Fiyat farkı yüksek',price_moved:'Fiyat uzaklaştı',position_limit:'İşlem sınırı dolu',insufficient_cash:'Bakiye yetersiz',daily_loss_limit:'Günlük zarar sınırı',cooldown:'Bekleme süresi',duplicate_decision:'Bu mumun kararı daha önce işlendi'},reasons={manual:'Manuel satış',stop:'Zarar durdur',target:'Kâr al',timeout:'Süre doldu'};
 let audio=null,soundOn=false,seen=new Set(),boot=true,lastState=null;
 function toast(text){$('toast').textContent=text;$('toast').classList.remove('hidden');clearTimeout(toast.timer);toast.timer=setTimeout(()=>$('toast').classList.add('hidden'),3500)}
 $('sound').onclick=async()=>{try{audio=audio||new(window.AudioContext||window.webkitAudioContext)();await audio.resume();soundOn=!soundOn;$('sound').textContent=soundOn?'Sesli uyarı açık ✓':'Sesli sinyal uyarısını aç';$('sound').classList.toggle('active',soundOn);toast(soundOn?'Bu sekme açıkken yeni sinyallerde ses çalar.':'Sesli uyarı kapatıldı.')}catch{toast('Bu tarayıcıda ses açılamadı.')}};
 function beep(){try{if(!soundOn||!audio)return;const o=audio.createOscillator(),g=audio.createGain();o.connect(g);g.connect(audio.destination);o.frequency.value=880;g.gain.value=.08;o.start();o.stop(audio.currentTime+.2)}catch{}}
 $('share').onclick=async()=>{const url=location.href.split('#')[0];try{if(navigator.share){await navigator.share({title:'Coin Tarayıcı · Sanal Para',url});return}await navigator.clipboard.writeText(url);toast('Panel bağlantısı kopyalandı.')}catch(e){if(e.name!=='AbortError')toast('Bağlantıyı adres çubuğundan kopyalayabilirsin.')}};
+const blockLabels={
+  insufficient_history:()=>'Kapanmış mum geçmişi yetersiz (en az 211 mum gerekir).',
+  score_below_threshold:(g,d)=>`Puan eşik altında: ${g.score} / ${d.threshold}.`,
+  atr_out_of_range:(g,d)=>`Oynaklık (ATR): %${num(d.atr_pct,4)}; izin verilen aralık %0,15–%5.`,
+  btc_filter:()=>'BTC kapanışı 50 mumluk ortalamasının üstünde değil veya BTC verisi yetersiz.'
+};
+function checkSignal(g,now){
+  const age=now-g.candle/1000;
+  return Number.isFinite(age)&&age>=0&&age<300;
+}
+function scanReason(g,now,place="scan"){
+  if(!checkSignal(g,now))return '<span class="warn">Eski karar · '+esc(date(g.candle/1000))+'</span>';
+  const d=g.diagnosis;
+  if(!d||!Array.isArray(d.blockers)){
+    return '<span class="mut">Bu karar için neden kaydı yok.</span>';
+  }
+  const blocked=d.blockers.map(x=>Object.hasOwn(blockLabels,x)?blockLabels[x](g,d):'Koşul ayrıntısı kayıtta yok.');
+  const label=g.signal?(decisions[g.action]||'Sinyal oluştu'):'Sinyal yok';
+  const why=blocked.length?blocked:[`Puan ${g.score} / eşik ${d.threshold} · BTC ve oynaklık koşulları uygun.`];
+  if(g.signal&&g.action&&g.action!=='PAPER_BUY')why.push('Sanal alım: '+(decisions[g.action]||'Nedeni kayıtta yok')+'.');
+  if(Array.isArray(g.reasons)&&g.reasons.length)why.push('Puana etki edenler: '+g.reasons.join(' · '));
+  return '<details class="signal-reason" data-symbol="'+esc(place+":"+g.symbol)+'"><summary>'+esc(place==="signal"?"Sinyal neden oluştu?":label)+'</summary><ul>'+why.map(x=>'<li>'+esc(x)+'</li>').join('')+'</ul></details>';
+}
+function signalSummary(s,allSignals,active){
+  if(!s.ready)return 'Veri bağlantısı güncel değil. Son tarama, bugünkü koşullar olarak yorumlanmamalı.';
+  const fresh=allSignals.filter(g=>checkSignal(g,s.server_time));
+  if(!fresh.length)return 'Bu kapanış için henüz güncel tarama kararı yok.';
+  const signals=fresh.filter(g=>g.signal), blocked=fresh.length-signals.length;
+  const missing=Math.max(0,s.config.symbols.length-fresh.length);
+  const count=signals.filter(g=>g.action==='PAPER_BUY').length;
+  const summary=[fresh.length+' güncel karar',blocked+' koşulları karşılamadı',signals.length+' sinyal'];
+  if(count)summary.push(count+' sanal alım açıldı');
+  if(missing)summary.push(missing+' paritenin güncel kararı yok');
+  if(!active.length&&signals.length>count)summary.push('Alım durumunu Canlı tarama bölümünde gör');
+  return summary.join(' · ')+'.';
+}
 const empty=text=>`<div class="empty">${text}</div>`;
 function rows(id,list,cols,text){$(id).innerHTML=list.length?list.join(''):`<tr><td colspan="${cols}" class="mut" style="text-align:center;padding:22px">${text}</td></tr>`}
 const selling=new Set(), buying=new Set();
@@ -57,10 +93,14 @@ const openDetails=new Set([...document.querySelectorAll('.position details[open]
 $('positionCount').textContent=positions.length?'· '+positions.length:'';
 $('positions').innerHTML=positions.length?positions.map(p=>{const q=s.quotes[p.symbol],valid=fresh(q),bid=valid?q.bid:null,value=valid?p.qty*bid*(1-cfg.slippage)*(1-cfg.fee):null,pnl=value==null?null:value-p.cost,pct=pnl==null?null:pnl/p.cost*100,progress=valid&&p.target>p.stop?Math.max(0,Math.min(100,(bid-p.stop)/(p.target-p.stop)*100)):0;
 return `<article class="card position" data-symbol="${esc(p.symbol)}"><div class="row"><div class="coin">${coin(p.symbol)}</div><div class="pnl ${color(pnl)}">${signed(pnl)} <span style="font-size:12px">USDT</span> <span class="pct">(${signed(pct)}%)</span></div></div><div class="meta"><span>Giriş $${price(p.entry)}</span><span>Şimdi ${valid?'$'+price(bid):'—'}</span><span>${num(p.cost)} USDT</span></div><div class="progress" aria-hidden="true"><i style="width:${progress}%;background:var(${pnl!=null&&pnl<0?'--dn':'--up'})"></i></div><div class="targets"><span class="dn">Stop ${price(p.stop)}</span><span class="up">Hedef ${price(p.target)}</span></div>${!valid?'<p class="note warn">Güncel fiyat bekleniyor; kâr/zarar hesaplanamıyor.</p>':''}<button class="chip" style="margin-top:14px;float:right" data-chart="${esc(p.symbol)}">📈 Grafik bilgisi ▾</button><button class="chip" style="margin:14px 0;background:#a92e4b;color:white" data-sell="${esc(p.symbol)}" ${!valid||selling.has(p.symbol)?'disabled':''}>${selling.has(p.symbol)?'Satılıyor…':'Şimdi sat'}</button><details data-symbol="${esc(p.symbol)}" ${openDetails.has(p.symbol)?'open':''}><summary class="chip">İşlem ayrıntısı ▾</summary><div class="detail">Açılış: ${date(p.opened)} · Miktar: ${num(p.qty,8)}<br>Çıkış: stop, hedef veya ${p.max_minutes??cfg.max_minutes} dakika süre sınırı.<br>Tahmini net çıkış değeri: ${num(value)} USDT</div></details></article>`}).join(''):empty('Açık işlem yok. Uygun sinyal geldiğinde sanal işlemler burada görünür.');
-const active=allSignals.filter(g=>g.signal&&now-g.candle/1000>=0&&now-g.candle/1000<300&&!s.positions[g.symbol]&&g.action!=='PAPER_BUY');
-$('signals').innerHTML=active.length?active.map(g=>`<article class="card signal"><div class="row"><div class="coin">${coin(g.symbol)}</div><span class="badge">Puan ${g.score}</span></div><p class="note">${esc(decisions[g.action]||'Sinyal oluştu')} · ${date(g.candle/1000)}</p><div class="targets"><span class="dn">Stop ${price(g.price-g.stop_dist)}</span><span class="up">Hedef ${price(g.price+g.stop_dist*cfg.reward_ratio)}</span></div><ul>${g.reasons.map(r=>`<li>${esc(r)}</li>`).join('')}</ul><button class="chip" data-buy="${esc(g.symbol)}" data-candle="${g.candle}" ${buying.has(g.symbol)?'disabled':''}>Şimdi al · ${num(cfg.stake)} USDT</button></article>`).join(''):empty('Şu an bekleyen alım sinyali yok. Her 5 dakikalık mum kapanışında seçili pariteler kontrol edilir; uygun sinyaller sunucu tarafından işlenir.');
+const openReasons=new Set([...document.querySelectorAll('.signal-reason[open]')].map(e=>e.dataset.symbol));
+const active=allSignals.filter(g=>g.signal&&checkSignal(g,now)&&!s.positions[g.symbol]&&g.action!=='PAPER_BUY');
+const whySummary=signalSummary(s,allSignals,active);
+if($('signalWhy').textContent!==whySummary)$('signalWhy').textContent=whySummary;
+$('signals').innerHTML=active.length?active.map(g=>`<article class="card signal"><div class="row"><div class="coin">${coin(g.symbol)}</div><span class="badge">Puan ${g.score}</span></div><p class="note">${esc(decisions[g.action]||'Sinyal oluştu')} · ${date(g.candle/1000)}</p><div class="targets"><span class="dn">Stop ${price(g.price-g.stop_dist)}</span><span class="up">Hedef ${price(g.price+g.stop_dist*cfg.reward_ratio)}</span></div>${scanReason(g,now,"signal")}<button class="chip" data-buy="${esc(g.symbol)}" data-candle="${g.candle}" ${buying.has(g.symbol)?'disabled':''}>Şimdi al · ${num(cfg.stake)} USDT</button></article>`).join(''):empty('Şu an bekleyen alım sinyali yok. Her 5 dakikalık mum kapanışında seçili pariteler kontrol edilir; uygun sinyaller sunucu tarafından işlenir.');
 $('scanInfo').textContent='· '+cfg.symbols.length+' parite'+(s.scan_progress?' · '+s.scan_progress.done+'/'+s.scan_progress.total+' kontrol edildi · '+s.scan_progress.errors+' veri eksiği':' arka planda taranıyor');
-rows('scan',allSignals.map(g=>`<tr><td><strong>${coin(g.symbol)}</strong></td><td><span class="score">${g.score}<span class="bar"><i style="width:${g.score}%;background:var(${g.score>=cfg.threshold?'--up':'--acc'})"></i></span></span></td><td>${fresh(s.quotes[g.symbol])?'$'+price(s.quotes[g.symbol].bid):'—'}</td><td>${esc(decisions[g.action]||(g.signal?'Sinyal':'Bekle'))}</td><td><button class="chip" data-chart="${esc(g.symbol)}">📈 Grafik</button></td></tr>`),5,'İlk tarama bekleniyor.');
+rows('scan',allSignals.map(g=>`<tr><td><strong>${coin(g.symbol)}</strong></td><td><span class="score">${g.score}<span class="bar"><i style="width:${g.score}%;background:var(${g.signal?'--up':'--acc'})"></i></span></span></td><td>${fresh(s.quotes[g.symbol])?'$'+price(s.quotes[g.symbol].bid):'—'}</td><td>${scanReason(g,now)}</td><td><button class="chip" data-chart="${esc(g.symbol)}">📈 Grafik</button></td></tr>`),5,'İlk tarama bekleniyor.');
+for(const detail of document.querySelectorAll('.signal-reason'))detail.open=openReasons.has(detail.dataset.symbol);
 rows('trades',s.trades.slice(-50).reverse().map(t=>`<tr><td><strong>${coin(t.symbol)}</strong></td><td class="${color(t.pnl)}">${signed(t.pnl)}</td><td class="${color(t.pnl)}">${signed(t.pnl/t.cost*100)}%</td><td>${price(t.entry)}</td><td>${price(t.exit)}</td><td>${esc(reasons[t.reason]||t.reason)}</td><td>${date(t.closed)}</td></tr>`),7,'Henüz kapanan işlem yok.');
 if(!$('settings').children.length){$('settings').innerHTML=[['stake','İşlem başına tutar (USDT)',5,100000],['max_positions','En fazla açık işlem',1,20],['threshold','Sinyal eşiği',50,100],['daily_loss','Günlük zarar sınırı (0=kapalı)',0,100000],['max_minutes','En uzun işlem süresi (dk)',5,10080],['cooldown_minutes','Satış sonrası bekleme (dk)',0,1440]].map(([key,label,min,max])=>`<label class="setting"><small>${label}</small><input type="number" id="cfg_${key}" min="${min}" max="${max}" step="${['stake','daily_loss'].includes(key)?'0.01':'1'}" value="${cfg[key]}"></label>`).join('');$('autoBuy').checked=cfg.auto_buy;}
 $('events').textContent=s.events.map(e=>date(e.time)+'  '+e.kind+'  '+JSON.stringify(e.body)).join('\n')||'Kayıt yok.';

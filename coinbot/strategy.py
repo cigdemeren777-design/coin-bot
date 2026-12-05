@@ -23,6 +23,7 @@ class Signal:
     price: float = 0
     stop_dist: float = 0
     reasons: list = field(default_factory=list)
+    diagnosis: dict = field(default_factory=dict)
 
 
 def ema(values, n):
@@ -62,7 +63,7 @@ def btc_ok(bars):
 
 def evaluate(bars, cfg, btc=True):
     if len(bars) < 211:
-        return Signal()
+        return Signal(diagnosis={"blockers": ["insufficient_history"]})
     c = [b.close for b in bars]
     last = bars[-1]
     e20, e50, e200 = (ema(c, n)[-1] for n in (20, 50, 200))
@@ -104,5 +105,13 @@ def evaluate(bars, cfg, btc=True):
         s = min(s, 60); why.append("BTC filtresi alımı engelliyor")
     s = max(0, min(100, s))
     dist = max(cfg.stop_atr * a, last.close * cfg.min_stop_pct / 100)
-    return Signal(s, s >= cfg.threshold and .15 <= a / last.close * 100 <= 5 and btc,
-                  last.close, dist, why)
+    atr_pct = a / last.close * 100
+    blockers = []
+    if s < cfg.threshold:
+        blockers.append("score_below_threshold")
+    if not .15 <= atr_pct <= 5:
+        blockers.append("atr_out_of_range")
+    if not btc:
+        blockers.append("btc_filter")
+    return Signal(s, not blockers, last.close, dist, why,
+                  {"threshold": cfg.threshold, "atr_pct": atr_pct, "blockers": blockers})
