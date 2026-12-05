@@ -7,4 +7,4 @@
  * uymazsa bozuk ekran yerine açık bir uyarı gösterir (ör. sunucu henüz
  * yeni sürüme güncellenmemişse).
  */
-export const PROTOCOL = 4;
+export const PROTOCOL = 5;

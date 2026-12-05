@@ -15,7 +15,7 @@ import { applyI18n, getLang, setLang, t } from "./ui/i18n.ts";
 import { mountWeaponPick, renderAll as renderWeaponPicks } from "./ui/weaponPick.ts";
 import { mountLookPick } from "./ui/lookPick.ts";
 import { applyLayout, openLayoutEditor } from "./input/layout.ts";
-import { saveSettings, settings, type Quality } from "./settings.ts";
+import { saveSettings, settings, type Quality, type VoiceMode } from "./settings.ts";
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 
@@ -558,7 +558,7 @@ const sharpVal = $<HTMLOutputElement>("set-sharp-val");
 const autoFire = $<HTMLInputElement>("set-autofire");
 const leftHand = $<HTMLInputElement>("set-lefthand");
 /** Kaydırıcı + değer etiketi (yüzde veya ondalık) bağlar. */
-function rangeSetting(id: string, key: "adsSens" | "sfxVol" | "musicVol", fmt: (v: number) => string): () => void {
+function rangeSetting(id: string, key: "adsSens" | "sfxVol" | "musicVol" | "voiceVol", fmt: (v: number) => string): () => void {
   const input = $<HTMLInputElement>(id);
   const out = $<HTMLOutputElement>(`${id}-val`);
   const show = () => { input.value = String(settings[key]); out.textContent = fmt(settings[key]); };
@@ -575,7 +575,9 @@ const rangeShows = [
   rangeSetting("set-adssens", "adsSens", (v) => v.toFixed(2)),
   rangeSetting("set-sfx", "sfxVol", pct),
   rangeSetting("set-music", "musicVol", pct),
+  rangeSetting("set-voicevol", "voiceVol", pct),
 ];
+const voiceSel = $<HTMLSelectElement>("set-voice");
 /** Keskinlik kaydırıcısı: en sol (45) = otomatik, 50..100 = gerçek çözünürlüğün yüzdesi. */
 function showSharp(): void {
   sharpVal.textContent = settings.sharp >= 50 ? `%${settings.sharp}` : t("qAuto");
@@ -590,6 +592,7 @@ function fillSettings(): void {
   adsHold.checked = settings.adsHold;
   autoFire.checked = settings.autoFire;
   leftHand.checked = settings.leftHand;
+  voiceSel.value = settings.voiceMode;
   for (const f of rangeShows) f();
   sharp.value = String(settings.sharp >= 50 ? settings.sharp : 45);
   showSharp();
@@ -666,6 +669,11 @@ for (const [el, key] of [[vibrate, "vibrate"], [blood, "blood"], [adsHold, "adsH
     if (key === "leftHand" && !touch.classList.contains("hidden")) applyLayout();
   });
 }
+voiceSel.addEventListener("change", () => {
+  settings.voiceMode = voiceSel.value as VoiceMode;
+  saveSettings();
+  game?.applyVoiceMode();
+});
 // Düğme düzeni: ayarlar kapanır, düzenleyici açılır; bitince ayarlara dönülür
 $("layout-btn").addEventListener("click", () => {
   settingsEl.classList.add("hidden");

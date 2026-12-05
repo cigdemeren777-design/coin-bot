@@ -14,6 +14,7 @@ Telefon tarayıcısında oynanan, çok oyunculu, gerçekçi görünümlü 3D FPS
 - [x] Paket B: özel oda ayarları (arena önizlemesi, gündüz/gece, 5/10/15 dk, 20/30/50 öldürme, 2–12 kişi, şifre), oda sahibi oyuncu atar, rövanş, maç sonu madalyaları
 - [x] Paket D: animasyonlu karakter (CC0), forma/ten rengi, yağmur ve kum fırtınası, kırılan cam, patlayan varil, otomatik kapı, el merdiveni ve rampalar, yeni efekt/sesler
 - [x] Paket E: düğme düzeni düzenleyici, nişan hassasiyeti, otomatik ateş, sol el modu, ayrı efekt/müzik sesi, menü müziği, oyunda "Davet et" düğmesi, sunucu sürüm kontrolü
+- [x] Paket F: hazır mesajlar (8 mesaj, iki dilde), sesli konuşma (bas-konuş varsayılan, açık mikrofon seçeneği)
 - [ ] Aşama 4: Gerçekçi asset'ler, animasyonlar, efektler, sesler
 - [ ] Aşama 5: Tüm silahlar, bombalar, modlar, haritalar
 - [ ] Aşama 6: İlerleme sistemi, hesaplar, görevler
@@ -58,10 +59,19 @@ Three.js (WebGL2) · TypeScript · Vite · Node.js 22 · Colyseus 0.18 · Render
   "Kaydet" (Sıfırla = varsayılan yerler). "Sol el modu" joystick'i sağa alır, düğmeleri aynalar. "Nişan alırken hassasiyet"
   nişan modundaki bakış hızını ayrıca ayarlar. "Otomatik ateş" açıksa nişangah görünen bir rakibin üstündeyken silah kendiliğinden ateş eder.
   Efekt sesi ve müzik sesi ayrı ayarlanır (müzik menüde çalar).
+- **Hazır mesajlar:** Üstteki balon düğmesi 8 hazır mesajlık menüyü açar ("Düşman burada!", "Yardım et!", "Güzel atış!"...).
+  Mesaj herkesin ekranında gönderenin adıyla, herkesin kendi dilinde görünür. Art arda en fazla 1,5 sn'de bir mesaj.
+- **Sesli konuşma:** Varsayılan "Bas-konuş": ateş düğmesinin üstündeki mikrofon düğmesini basılı tuttuğun sürece arkadaşların
+  seni duyar. Ayarlar → "Sesli konuşma": Açık mikrofon (sürekli açık; düğmeye dokununca susturur) veya Kapalı.
+  "Arkadaşların sesi" kaydırıcısı gelen sesin düzeyini ayarlar. Kim konuşuyorsa adı mini haritanın yanında yeşil ışıkla görünür.
+  Mikrofon izni ilk konuşmak istediğinde sorulur; izin vermezsen arkadaşlarını yine duyarsın.
+  Ses sunucudan geçmez, telefonlar arasında doğrudan gider (WebRTC). Bazı mobil ağlarda (özellikle 4G/5G) doğrudan bağlantı
+  kurulamayabilir; o zaman bir TURN aktarıcısı gerekir (aşağıya bakın).
 - **Davet:** Özel odada sağ üstteki menü (ayarlar) düğmesi → "Davet linkini paylaş": linki telefonun paylaş menüsüyle gönderir (yoksa panoya kopyalar).
 - **Ayarlar:** Keskinlik (görüntü netliği) "Otomatik" ya da %50–100; yüksek değer daha net ama telefonu daha çok yorar. Adın telefonda saklanır (Safari'nin "Özel" modunda saklanamaz).
 - **Bilgisayar:** WASD hareket, fare bakış (ekrana tıkla), sol tık ateş, sağ tık nişan (bıçakta fırlat), Boşluk zıpla,
-  C / Ctrl eğil, R şarjör, Q sıradaki silah, 1/2/3 silah seç, G el bombası, Tab skor tablosu, Esc menü.
+  C / Ctrl eğil, R şarjör, Q sıradaki silah, 1/2/3 silah seç, G el bombası, Tab skor tablosu, Esc menü,
+  T hazır mesajlar (açıkken 1–8 seçer), V bas-konuş.
 
 ## Klasörler
 | Klasör | İçerik |
@@ -86,3 +96,13 @@ Test için başka sunucuya bağlanma: oyun adresinin sonuna `?server=https://sun
 Sunucusuz görüntü testi (kamera modu): `?map=depo&cam=x,y,z,yön,eğim` haritayı o noktadan çizer. Ek parametreler:
 `night=1` gece, `weather=1|2` yağmur/kum, `props=0110…` eşya durumları (1 = kapı açık / cam kırık / varil patlamış),
 `dolls=1` kameranın önüne farklı duruşlarda test karakterleri koyar, `view=x,y,z,yön,eğim` kamerayı ayrıca konumlar.
+
+## Sesli konuşma için TURN aktarıcısı (isteğe bağlı)
+Sesli konuşma önce doğrudan bağlantı dener (Google'ın herkese açık STUN sunucusuyla). Mobil veride bu bazen başarısız olur;
+çözüm bir TURN aktarıcısıdır (ücretsiz katmanı olan servisler: ör. Metered "Open Relay", Cloudflare Calls TURN; ya da kendi coturn sunucunuz).
+TURN bilgileri **koda yazılmaz**; Render'da `siper-oyun-sunucu` → Environment bölümüne ortam değişkeni olarak eklenir:
+- `TURN_URL` — bir veya virgülle ayrılmış birkaç adres, ör. `turn:turn.ornek.com:3478,turns:turn.ornek.com:5349`
+- `TURN_USERNAME` — kullanıcı adı
+- `TURN_CREDENTIAL` — şifre
+
+Sunucu bunları oyunculara bağlantı sırasında iletir. Değişkenleri ekledikten sonra sunucuyu yeniden yayınlayın (Manual Deploy).

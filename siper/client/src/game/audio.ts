@@ -40,6 +40,8 @@ export class GameAudio {
   private ambientNodes: { src: AudioScheduledSourceNode[]; gain: GainNode } | null = null;
   /** Müzik çıkışı (efektlerden ayrı ses düzeyi) ve zamanlayıcı. */
   private musicOut!: GainNode;
+  /** Sesli konuşma çıkışı (arkadaşların sesi; ayrı ses düzeyi). */
+  private voiceOut!: GainNode;
   private musicOn = false;
   private musicTimer = 0;
   private musicNext = 0;
@@ -61,6 +63,9 @@ export class GameAudio {
     this.musicOut = ctx.createGain();
     this.musicOut.gain.value = settings.musicVol * 0.5;
     this.musicOut.connect(ctx.destination);
+    this.voiceOut = ctx.createGain();
+    this.voiceOut.gain.value = settings.voiceVol;
+    this.voiceOut.connect(ctx.destination);
 
     // 1 sn beyaz gürültü (tüm patlama/adım seslerinin hammaddesi)
     const len = ctx.sampleRate;
@@ -277,11 +282,17 @@ export class GameAudio {
   }
 
   /** Ayarlardan gelen ses düzeyleri (0..1). */
-  setVolumes(sfx: number, music: number): void {
+  setVolumes(sfx: number, music: number, voice = settings.voiceVol): void {
     if (!this.ctx) return;
     const t = this.ctx.currentTime;
     this.master.gain.setTargetAtTime(sfx, t, 0.05);
     this.musicOut.gain.setTargetAtTime(music * 0.5, t, 0.05);
+    this.voiceOut.gain.setTargetAtTime(voice, t, 0.05);
+  }
+
+  /** Sesli konuşma için ses bağlamı ve çıkış düğümü (ses henüz açılmadıysa null). */
+  voiceOutput(): { ctx: AudioContext; dest: AudioNode } | null {
+    return this.ctx ? { ctx: this.ctx, dest: this.voiceOut } : null;
   }
 
   /** Menü müziği aç/kapa (maça girince kapanır). Ses açılmadan istenirse sonra başlar. */
@@ -370,6 +381,14 @@ export class GameAudio {
     if (opening) this.tone(dest, t, "sawtooth", 420, 560, 0.05, 0.3);
     this.burst(dest, t + (opening ? 0.05 : 0.25), "lowpass", 300, 1, 0.5, 0.12);
     this.tone(dest, t + (opening ? 0.05 : 0.25), "sine", 110, 70, 0.4, 0.1);
+  }
+
+  /** Hazır mesaj geldi: kısa, yumuşak iki notalı bildirim. */
+  chatPing(): void {
+    if (!this.ready) return;
+    const t = this.ctx!.currentTime;
+    this.tone(this.master, t, "sine", 880, 880, 0.12, 0.08);
+    this.tone(this.master, t + 0.08, "sine", 1320, 1320, 0.1, 0.1);
   }
 
   /** Metal "tık": el bombası sekmesi, bıçak saplanması. */

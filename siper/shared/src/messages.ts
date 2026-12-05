@@ -85,8 +85,18 @@ export const MSG = {
   rematch: "rematch",
   /** Sunucu → herkes: varil patladı { x, y, z }. */
   blast: "blast",
-  /** İstemci → sunucu: hızlı sohbet (ileride). */
+  /** Hızlı sohbet. İstemci → sunucu { i }; sunucu → herkes { s, i } (i: QUICK_CHAT sırası). */
   chat: "chat",
+  /** Sesli konuşmaya katıl/ayrıl. İstemci → sunucu { on }; sunucu → herkes { s, on }. */
+  voice: "voice",
+  /** Sunucu → katılan: sesli konuşmadaki diğer oyuncular { list: oturum kimlikleri, ice: STUN/TURN sunucuları }. */
+  voiceList: "voiceList",
+  /** WebRTC bağlantı mesajı. İstemci → sunucu { to, d }; sunucu → hedef { from, d }. */
+  rtc: "rtc",
+  /** Konuşuyor göstergesi. İstemci → sunucu { on }; sunucu → diğerleri { s, on }. */
+  talk: "talk",
+  /** Sunucu → katılan: ses için ağ sunucuları (STUN/TURN) { servers }. */
+  iceCfg: "iceCfg",
 } as const;
 
 /** Varil patlaması (efekt ve ses için). */

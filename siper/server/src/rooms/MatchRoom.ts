@@ -75,6 +75,20 @@ export interface JoinOptions {
 export { KICK_CODE } from "@siper/shared/messages";
 import { KICK_CODE } from "@siper/shared/messages";
 import { packLook, SHIRT_COUNT, validLook } from "@siper/shared/look";
+import { CHAT_COOLDOWN_MS, DEFAULT_ICE, RTC_MAX_LEN, validChat } from "@siper/shared/chat";
+
+/**
+ * Ses için ağ sunucuları: varsayılan herkese açık STUN; ortam değişkenleriyle
+ * TURN (aktarıcı) eklenebilir. TURN, mobil veride/katı ağlarda doğrudan
+ * bağlantı kurulamadığında sesi aktarır. Şifre koda yazılmaz:
+ * TURN_URL (virgülle birden çok), TURN_USERNAME, TURN_CREDENTIAL.
+ */
+function iceServers() {
+  const list = [...DEFAULT_ICE];
+  const url = process.env.TURN_URL?.trim();
+  if (url) list.push({ urls: url.split(",").map((u) => u.trim()), username: process.env.TURN_USERNAME, credential: process.env.TURN_CREDENTIAL });
+  return list;
+}
 
 /** Patlayıcı varilin canı (bir şarjörün birkaç mermisi). */
 const BARREL_HP = 40;
@@ -223,6 +237,38 @@ export class MatchRoom extends Room<{ state: MatchState; input: PlayerInput }> {
       if (client.sessionId === this.state.host && this.state.phase === 1) this.startMatch();
     });
 
+    // Hızlı sohbet: hazır mesajın numarası herkese gider (oyuncu başına bekleme süresiyle)
+    this.onMessage(MSG.chat, (client, m: { i?: unknown }) => {
+      const i = validChat(m?.i);
+      const now = this.now();
+      if (i < 0 || !this.state.players.has(client.sessionId)) return;
+      if (now - (this.lastChat.get(client.sessionId) ?? -Infinity) < CHAT_COOLDOWN_MS) return;
+      this.lastChat.set(client.sessionId, now);
+      this.broadcast(MSG.chat, { s: client.sessionId, i });
+    });
+
+    // Sesli konuşma: katılanları duyur; bağlantı mesajlarını yalnız hedefe ilet
+    this.onMessage(MSG.voice, (client, m: { on?: unknown }) => {
+      const on = m?.on === true;
+      if (on === this.voice.has(client.sessionId)) return;
+      if (on) {
+        client.send(MSG.voiceList, { list: [...this.voice], ice: iceServers() });
+        this.voice.add(client.sessionId);
+      } else {
+        this.voice.delete(client.sessionId);
+      }
+      this.broadcast(MSG.voice, { s: client.sessionId, on }, { except: client });
+    });
+    this.onMessage(MSG.rtc, (client, m: { to?: unknown; d?: unknown }) => {
+      if (typeof m?.to !== "string" || !this.voice.has(client.sessionId) || !this.voice.has(m.to)) return;
+      if (JSON.stringify(m.d ?? null).length > RTC_MAX_LEN) return;
+      this.clients.getById(m.to)?.send(MSG.rtc, { from: client.sessionId, d: m.d });
+    });
+    this.onMessage(MSG.talk, (client, m: { on?: unknown }) => {
+      if (!this.voice.has(client.sessionId)) return;
+      this.broadcast(MSG.talk, { s: client.sessionId, on: m?.on === true }, { except: client });
+    });
+
     this.rewind.attachAll(this.state.players, { fields: [...REWIND_FIELDS] });
     this.setFixedTimestep((ctx) => this.step(ctx), TICK_RATE);
     this.startMatch();
@@ -252,8 +298,14 @@ export class MatchRoom extends Room<{ state: MatchState; input: PlayerInput }> {
     // Özel odada ilk giren oda sahibi olur
     if (this.state.code && !this.state.host) this.state.host = client.sessionId;
     this.spawn(p);
+    client.send(MSG.iceCfg, { servers: iceServers() });
     console.log(`[${this.roomId}] ${p.name} katıldı (${this.clients.length} oyuncu)`);
   }
+
+  /** Son hızlı sohbet anı (oyuncu başına). */
+  private lastChat = new Map<string, number>();
+  /** Sesli konuşmadaki oyuncular. */
+  private voice = new Set<string>();
 
   /** Oda sahibinin attığı oyuncular (yeniden bağlanma hakkı yok). */
   private kicked = new Set<string>();
@@ -282,6 +334,8 @@ export class MatchRoom extends Room<{ state: MatchState; input: PlayerInput }> {
     }
     this.wantPrimary.delete(client.sessionId);
     this.stats.delete(client.sessionId);
+    this.lastChat.delete(client.sessionId);
+    if (this.voice.delete(client.sessionId)) this.broadcast(MSG.voice, { s: client.sessionId, on: false });
     this.state.players.delete(client.sessionId);
     // Oda sahibi çıktıysa sahiplik odadaki bir sonraki oyuncuya geçer
     if (this.state.host === client.sessionId) {

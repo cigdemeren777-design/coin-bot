@@ -135,6 +135,20 @@ button.small-primary { font-size: 16px; letter-spacing: 0; }
 .kf .w { color: var(--muted); margin: 0 6px; font-size: 11px; }
 .kf .me { color: var(--accent); }
 .kf .hs { color: #ff6b6b; margin-left: 4px; }
+/* Hazır mesajlar: akış (üst orta), menü (ortada ızgara), konuşanlar (solda) */
+#chatfeed { position: absolute; top: calc(56px + var(--sa-t)); left: 50%; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 3px; pointer-events: none; }
+.cf { background: rgba(0,0,0,0.5); padding: 3px 10px; border-radius: 6px; font-size: 13px; white-space: nowrap; animation: kfIn 0.2s ease-out; }
+.cf b { color: #9fd0ff; font-weight: 700; }
+.cf b.me { color: var(--accent); }
+#chat-panel { position: absolute; top: calc(54px + var(--sa-t)); left: 50%; transform: translateX(-50%); display: grid; grid-template-columns: repeat(4, auto); gap: 6px; padding: 8px; background: rgba(10, 13, 18, 0.82); border-radius: 12px; z-index: 30; pointer-events: auto; }
+#chat-panel.hidden { display: none; }
+.qc { min-height: 0; padding: 9px 10px; font-size: 13px; white-space: nowrap; text-align: left; }
+.qc small { color: var(--muted); margin-right: 6px; font-size: 10px; }
+body:not(.desktop) .qc small { display: none; }
+#talkers { position: absolute; left: calc(140px + var(--sa-l)); top: calc(12px + var(--sa-t)); display: flex; flex-direction: column; gap: 3px; pointer-events: none; }
+.tk { background: rgba(30, 90, 50, 0.6); padding: 2px 8px 2px 22px; border-radius: 10px; font-size: 12px; position: relative; max-width: 130px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tk::before { content: ""; position: absolute; left: 8px; top: 50%; width: 8px; height: 8px; margin-top: -4px; border-radius: 50%; background: #5fd38a; animation: tkPulse 0.8s ease-in-out infinite alternate; }
+@keyframes tkPulse { from { opacity: 0.4; } }
 @keyframes kfIn { from { opacity: 0; transform: translateX(20px); } }
 #announce {
   position: absolute; top: 26%; left: 50%; transform: translateX(-50%); font-size: 26px; font-weight: 900;
@@ -280,6 +294,13 @@ button.small-primary { font-size: 16px; letter-spacing: 0; }
 #btn-ads.throw .ico-knife { display: block; }
 #btn-ads.cooldown { opacity: 0.4; }
 #btn-score { width: 40px; height: 40px; top: calc(8px + var(--sa-t)); left: calc(50% + 70px); }
+#btn-chat { width: 40px; height: 40px; top: calc(8px + var(--sa-t)); left: calc(50% + 116px); }
+#btn-talk { right: calc(128px + var(--sa-r)); bottom: calc(222px + var(--sa-b)); width: 54px; height: 54px; }
+#btn-talk .slash { display: none; }
+#btn-talk.on { background: rgba(80, 200, 120, 0.5); border-color: #5fd38a; }
+#btn-talk.open-mic { background: rgba(80, 200, 120, 0.3); border-color: #5fd38a; }
+#btn-talk.muted, #btn-talk.denied { background: rgba(20, 24, 30, 0.42); border-color: rgba(255,255,255,0.32); opacity: 0.7; }
+#btn-talk.muted .slash, #btn-talk.denied .slash { display: inline; }
 #btn-menu { width: 40px; height: 40px; top: calc(6px + var(--sa-t)); right: calc(10px + var(--sa-r)); }
 
 /* Kısa ekranlarda (küçük telefonlar yatay) biraz küçült */
@@ -287,6 +308,8 @@ button.small-primary { font-size: 16px; letter-spacing: 0; }
   .tbtn { transform: scale(0.88); }
   #minimap { width: 96px; height: 96px; }
   #roomlabel { top: calc(110px + var(--sa-t)); width: 96px; }
+  #talkers { left: calc(114px + var(--sa-l)); }
+  #btn-talk { right: calc(118px + var(--sa-r)); bottom: calc(200px + var(--sa-b)); }
   #btn-fire { right: calc(104px + var(--sa-r)); bottom: calc(86px + var(--sa-b)); }
   #radar { top: calc(126px + var(--sa-t)); width: 96px; }
   #loadout { top: calc(32% + 104px); }
@@ -365,7 +388,7 @@ button.close-x {
 .room-box { flex-wrap: wrap; }
 #host-box { flex-basis: 100%; }
 /* Maç bitince oyun düğmeleri gizlenir (skor tablosu ve madalyalar görünsün); menü kalır */
-body.match-ended #touch > *:not(#btn-menu) { display: none; }
+body.match-ended #touch > *:not(#btn-menu):not(#btn-chat):not(#btn-talk) { display: none; }
 /* Yatay telefonda özel oda ekranı tek ekrana sığsın */
 @media (max-height: 500px) {
   .private-card .hint { display: none; }
@@ -396,7 +419,8 @@ body.left-hand #stick-zone { left: auto; right: 0; }
 #layout-bar input[type=range] { width: 110px; }
 #layout-bar button { min-height: 34px; padding: 4px 10px; font-size: 13px; }
 body.editing-layout #touch { background: rgba(0, 0, 0, 0.45); z-index: 25; }
-body.editing-layout #stick-zone, body.editing-layout #btn-score, body.editing-layout #btn-menu { display: none; }
+body.editing-layout #stick-zone, body.editing-layout #btn-score, body.editing-layout #btn-menu, body.editing-layout #btn-chat { display: none; }
+body.editing-layout #btn-talk.hidden { display: flex !important; }
 body.editing-layout .tbtn { outline: 2px dashed rgba(255,255,255,0.35); outline-offset: 3px; }
 body.editing-layout .tbtn.selected { outline: 3px solid var(--accent); }
 body.desktop .touch-only { display: none; }

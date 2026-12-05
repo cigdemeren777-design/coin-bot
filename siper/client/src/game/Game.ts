@@ -33,6 +33,8 @@ import { WeatherView } from "./weather.ts";
 import { PickupView, ProjectileView } from "./projectiles.ts";
 import { mountWeaponPick, shortWeaponName } from "../ui/weaponPick.ts";
 import { GameAudio } from "./audio.ts";
+import { VoiceChat } from "./voice.ts";
+import { ChatUI } from "../ui/chat.ts";
 import { Controls, isTouchDevice } from "../input/controls.ts";
 import { Hud, type MinimapDot, type ScoreRow } from "../ui/hud.ts";
 import { getLang, t } from "../ui/i18n.ts";
@@ -91,6 +93,12 @@ export class Game {
   private camera = new THREE.PerspectiveCamera(BASE_FOV, 1, 0.05, 600);
   private vm = new ViewModel();
   private hud = new Hud();
+  /** Hazır mesajlar ve bas-konuş arayüzü. */
+  private chat: ChatUI;
+  /** Sesli konuşma (maç boyunca; mod "kapalı" ise null). */
+  private voice: VoiceChat | null = null;
+  /** Sunucudan gelen ICE (STUN/TURN) sunucuları. */
+  private iceServers: RTCIceServer[] | null = null;
   private effects!: Effects;
   /** Yağmur / kum fırtınası parçacıkları (açık havada boş). */
   private weatherView: WeatherView | null = null;
@@ -159,6 +167,15 @@ export class Game {
   private pHit: PlayerHit = { t: 0, part: HitPart.None };
 
   constructor(private canvas: HTMLCanvasElement, private events: GameEvents) {
+    this.chat = new ChatUI({
+      send: (i) => this.room?.send(MSG.chat, { i }),
+      talk: (on) => { void this.voice?.setTalking(on).then(() => this.noteMicDenied()); },
+      toggleMute: () => {
+        const on = this.voice?.toggleMute() ?? false;
+        setTimeout(() => this.noteMicDenied(), 1500);
+        return on;
+      },
+    });
     this.renderer = new THREE.WebGLRenderer({
       canvas,
       antialias: !isTouchDevice,
@@ -406,6 +423,33 @@ export class Game {
       this.audio.explosion({ x: m.x, y: m.y, z: m.z }, this.camera.position);
       this.blastShake(m.x, m.y, m.z);
     });
+    // Hazır mesajlar ve sesli konuşma
+    room.onMessage(MSG.chat, (m: { s: string; i: number }) => {
+      const name = m.s === this.mySid ? t("you") : room.state.players.get(m.s)?.name ?? "?";
+      this.chat.message(name, m.i, m.s === this.mySid);
+      this.audio.chatPing();
+    });
+    room.onMessage(MSG.iceCfg, (m: { servers: RTCIceServer[] }) => {
+      this.iceServers = m.servers;
+      this.voice?.setIce(m.servers);
+    });
+    // Katılınca diğerleri + ICE sunucuları (iceCfg, oyun dinlemeye başlamadan gelmiş olabilir)
+    room.onMessage(MSG.voiceList, (m: { list: string[]; ice?: RTCIceServer[] }) => {
+      if (m.ice) { this.iceServers = m.ice; this.voice?.setIce(m.ice); }
+      this.voice?.onList(m.list);
+    });
+    room.onMessage(MSG.voice, (m: { s: string; on: boolean }) => {
+      this.voice?.onVoice(m.s, m.on);
+      if (!m.on) this.chat.setTalking(m.s, "", false);
+    });
+    room.onMessage(MSG.rtc, (m: { from: string; d: never }) => { void this.voice?.onRtc(m.from, m.d); });
+    room.onMessage(MSG.talk, (m: { s: string; on: boolean }) => {
+      this.chat.setTalking(m.s, room.state.players.get(m.s)?.name ?? "?", m.on);
+    });
+    this.chat.reset();
+    this.chat.fillPanel();
+    this.applyVoiceMode();
+
     room.onDrop(() => this.events.onStatus(t("reconnecting")));
     room.onReconnect(() => this.events.onStatus(""));
     room.onLeave((code) => {
@@ -506,7 +550,44 @@ export class Game {
     try { await r?.leave(true); } catch { /* zaten kopmuş */ }
   }
 
+  /** Sesli konuşma modunu uygula (maça girince ve ayar değişince). */
+  applyVoiceMode(): void {
+    const mode = settings.voiceMode;
+    this.voice?.stop();
+    this.voice = null;
+    this.chat.setMode(mode);
+    this.chat.setDenied(false);
+    const room = this.room;
+    if (!room || mode === "off" || typeof RTCPeerConnection === "undefined") {
+      if (mode !== "off" && typeof RTCPeerConnection === "undefined") this.chat.setMode("off");
+      return;
+    }
+    const v = new VoiceChat((type, msg) => this.room?.send(type, msg), this.mySid, () => this.audio.voiceOutput(), mode);
+    if (this.iceServers) v.setIce(this.iceServers);
+    v.onTalk = (_sid, on) => this.chat.setTalking(this.mySid, t("you"), on);
+    this.voice = v;
+    v.start();
+    if (mode === "open") setTimeout(() => this.noteMicDenied(), 2500);
+  }
+
+  /** Mikrofon izni alınamadıysa düğmede ve bir kez duyuruyla göster. */
+  private micWarned = false;
+  private noteMicDenied(): void {
+    if (!this.voice?.micDenied) return;
+    this.chat.setDenied(true);
+    if (!this.micWarned) { this.micWarned = true; this.hud.announce(t("micDenied")); }
+  }
+
+  /** Test/teşhis: sesli konuşma bağlantı durumları. */
+  debugVoice(): { active: boolean; peers: Record<string, string>; mic: boolean } {
+    return { active: !!this.voice?.isActive, peers: this.voice?.states() ?? {}, mic: !!this.voice?.micOn };
+  }
+
   private cleanupRoom(): void {
+    this.voice?.stop();
+    this.voice = null;
+    this.iceServers = null;
+    this.chat.reset();
     document.body.classList.remove("match-ended");
     this.propsSeen = "";
     this.audio.ambient(0);

@@ -9,7 +9,7 @@
 import { saveSettings, settings, type ButtonPos } from "../settings.ts";
 
 /** Yeri/boyutu değiştirilebilen düğmeler. (Skor ve menü sabit kalır.) */
-export const EDITABLE = ["btn-fire", "btn-fire2", "btn-ads", "btn-jump", "btn-crouch", "btn-reload", "btn-switch", "btn-grenade"] as const;
+export const EDITABLE = ["btn-fire", "btn-fire2", "btn-ads", "btn-jump", "btn-crouch", "btn-reload", "btn-switch", "btn-grenade", "btn-talk"] as const;
 
 export const MIN_SCALE = 0.6;
 export const MAX_SCALE = 1.6;

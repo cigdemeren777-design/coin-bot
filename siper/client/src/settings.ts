@@ -33,7 +33,13 @@ export interface Settings {
   musicVol: number;
   /** Düğme düzeni: düğme kimliği → merkez (ekranın oranı, 0..1) ve boyut çarpanı. Boş = varsayılan. */
   layout: Record<string, ButtonPos>;
+  /** Sesli konuşma: kapalı, bas-konuş (varsayılan) veya açık mikrofon. */
+  voiceMode: VoiceMode;
+  /** Arkadaşların sesinin düzeyi (0..1). */
+  voiceVol: number;
 }
+
+export type VoiceMode = "off" | "ptt" | "open";
 
 export interface ButtonPos {
   x: number;
@@ -60,6 +66,8 @@ const DEFAULTS: Settings = {
   sfxVol: 0.8,
   musicVol: 0.5,
   layout: {},
+  voiceMode: "ptt",
+  voiceVol: 0.9,
 };
 
 function load(): Settings {
