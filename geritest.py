@@ -138,6 +138,7 @@ class GeriGenel(Genel):
         self.ham = veriler
         self.zamanlar = {s: {a: [m.t for m in d[a]] for a in ("1h", "1d")} for s, d in veriler.items()}
         self.fon_t = {s: [t for t, _ in d.get("fonlama") or []] for s, d in veriler.items()}
+        self.semboller = sorted(veriler)
         self.korku_ham = korku
         self.korku_t = [t for t, _ in korku]
         self.T = 0

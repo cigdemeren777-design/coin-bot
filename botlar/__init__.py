@@ -2,7 +2,7 @@ from . import b_fiyat, b_trend, b_momentum, b_volatilite, b_hacim, b_defter, b_p
 from .ortak import KAYIT
 
 # Sembolden bağımsız botlar: her çalıştırmada yalnızca bir kez çalışır
-GENEL_BOTLAR = {61, 62, 63, 64}
+GENEL_BOTLAR = {61, 62, 63, 64, 80}
 
 
 def tum_botlar():

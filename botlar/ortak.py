@@ -312,6 +312,21 @@ class Genel:
             return {u["name"]: c for u, c in zip(meta["universe"], ctx)}
         return self._al("hl", uret)
 
+    def fonlamalar(self):
+        """{sembol: son 24 saatin ortalama fonlaması (8 saatlik eşdeğer %)} — evrendeki fonlama verisi olan coinler."""
+        def uret():
+            out = {}
+            for s in self.semboller:
+                try:
+                    fon = self.veri(s).fonlama()
+                except VeriYok:
+                    continue
+                son = [r for t, r in fon if t > fon[-1][0] - 24 * 3_600_000]
+                if son:
+                    out[s] = sum(son) / len(son)
+            return out
+        return self._al("fonlamalar", uret)
+
     def kuresel(self):
         return self._al("kuresel", lambda: json_getir("https://api.coingecko.com/api/v3/global")["data"])
 
