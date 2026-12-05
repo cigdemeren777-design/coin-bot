@@ -39,11 +39,11 @@ function run(p: SimPlayer, cmd: SimInput, steps: number): number {
 // Doğuş noktası testleri: maps.test.ts (tüm haritalar için)
 
 test("koşarak duvarın içinden geçilemez", () => {
-  // Kuzey çevre duvarı z = -32. Kuzeye (yaw 0) 5 saniye koş.
-  const p = makePlayer(-36, -29);
+  // Kuzey çevre duvarı z = -40. Kuzeye (yaw 0) 5 saniye koş.
+  const p = makePlayer(-36, -37);
   run(p, input({ mf: 100 }), 150);
-  assert.ok(p.z >= -32 + PLAYER_HALF_WIDTH - 1e-3, `duvarı geçti: z=${p.z}`);
-  assert.ok(p.z < -31, `duvara ulaşmadı: z=${p.z}`);
+  assert.ok(p.z >= -40 + PLAYER_HALF_WIDTH - 1e-3, `duvarı geçti: z=${p.z}`);
+  assert.ok(p.z < -39, `duvara ulaşmadı: z=${p.z}`);
 });
 
 test("tam hıza yaklaşık 0.1-0.2 saniyede çıkılır", () => {
@@ -58,6 +58,16 @@ test("merdivenden asma kata çıkılır", () => {
   const p = makePlayer(-3.8, -3.4);
   run(p, input({ mf: 100, yaw: Math.PI / 2 }), 90);
   assert.ok(p.y > 2.6, `asma kata çıkamadı: y=${p.y}, x=${p.x}`);
+});
+
+test("asma kattan ikinci kata çıkılır, ikinci katta yürünür", () => {
+  // Asma kattaki ikinci merdivenin dibi x ≈ -10.9, z ≈ 1; kuzeye (yaw 0) yürü.
+  const p = makePlayer(-10.9, 1.2, 2.7);
+  run(p, input({ mf: 100 }), 39);
+  assert.ok(p.y > 5.5, `ikinci kata çıkamadı: y=${p.y}, z=${p.z}`);
+  // Üst katta doğuya (yaw -π/2) koş: zeminde kalmalı, düşmemeli
+  run(p, input({ mf: 100, yaw: -Math.PI / 2 }), 30);
+  assert.ok(p.y > 5.5 && p.x > -6, `ikinci katta yürünemedi: x=${p.x}, y=${p.y}, z=${p.z}`);
 });
 
 test("1 m'lik sandığa zıplanır, 1.8 m'liğe zıplanamaz", () => {
@@ -122,8 +132,8 @@ test("aynı girdiler aynı sonucu verir (determinizm)", () => {
 
 test("ışın duvara doğru mesafede çarpar", () => {
   const hit = newRayHit();
-  // (−36, 1, −28)'den kuzeye: duvar z = −32 → mesafe 4
-  assert.ok(world.raycast(-36, 1, -28, 0, 0, -1, 100, hit));
+  // (−36, 1, −36)'dan kuzeye: duvar z = −40 → mesafe 4
+  assert.ok(world.raycast(-36, 1, -36, 0, 0, -1, 100, hit));
   assert.ok(Math.abs(hit.t - 4) < 1e-6, `t=${hit.t}`);
   assert.equal(hit.nz, 1);
 });

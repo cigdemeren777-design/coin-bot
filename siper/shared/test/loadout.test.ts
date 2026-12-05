@@ -114,12 +114,12 @@ test("el bombası yere düşer, seker, durur ve harita içinde kalır", () => {
 });
 
 test("bıçak duvara saplanır", () => {
-  // Batı avlusundan kuzeye, z=-32 dış duvarına doğru
-  const k = newProjectile("a:2", "a", THROW_KNIFE, -36, 1.6, -26, 0, 0, -30);
+  // Batı avlusundan kuzeye, z=-40 dış duvarına doğru
+  const k = newProjectile("a:2", "a", THROW_KNIFE, -36, 1.6, -34, 0, 0, -30);
   let stuck = false;
   for (let i = 0; i < 30 && !stuck; i++) { stepProjectile(k, DT, world); stuck = k.stuck; }
   assert.ok(stuck, "saplanmadı");
-  assert.ok(k.z > -32.5 && k.z < -28, `duvarın dışına geçti: z=${k.z}`);
+  assert.ok(k.z > -40.5 && k.z < -36, `duvarın dışına geçti: z=${k.z}`);
 });
 
 test("patlama hasarı mesafeyle azalır, yarıçap dışında yok", () => {

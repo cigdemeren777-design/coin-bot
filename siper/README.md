@@ -21,6 +21,7 @@ Telefon tarayıcısında oynanan, çok oyunculu, gerçekçi görünümlü 3D FPS
 - [x] Paket J: gerçekçi ölüm (vurulduğu yönden uzağa düşme, savrulma, kafadan vuruşta anında yığılma, elden düşen silah, ölüm kamerası)
 - [x] Paket K: bomba kurma/imha modu (rauntlu, A/B noktaları, kurma 3,2 sn, imha 5 sn, 40 sn sayaç, ölünce arkadaşı izleme)
 - [x] Paket L: gerçekçi silah modelleri (profilden kesilmiş parçalar, dokular, eldivenli eller; uzaktaki oyuncularda da)
+- [x] Paket M: İstanbul Depo büyüdü (54×40 → 108×80 m alan): ambara 2. kat (asma kattan merdivenle, korkuluklu, pencereli), tren hattı ve vagonlar, el merdivenli su kulesi, iki katlı ofis, yakıt tankları ve jeneratör odası, güney yükleme sundurması
 - [ ] Aşama 4: Gerçekçi asset'ler, animasyonlar, efektler, sesler
 - [ ] Aşama 5: Tüm silahlar, bombalar, modlar, haritalar
 - [ ] Aşama 6: İlerleme sistemi, hesaplar, görevler
