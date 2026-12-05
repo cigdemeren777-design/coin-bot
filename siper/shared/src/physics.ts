@@ -6,7 +6,7 @@
  * satır, telefonda ve 0.1 CPU'luk sunucuda çok hızlı ve en önemlisi istemci
  * ile sunucuda BİREBİR aynı sonucu verir (tahmin titremez).
  */
-import type { MapDef } from "./maps/types.ts";
+import type { Box, MapDef } from "./maps/types.ts";
 import { CROUCH_HEIGHT, PLAYER_HEIGHT } from "./constants.ts";
 
 /** Kenar toleransı: yüzeye tam değen kutular "çarpışıyor" sayılmaz. */
@@ -35,6 +35,7 @@ export interface BodyPos {
 }
 
 export class CollisionWorld {
+  /** Toplam kutu sayısı: haritanın kutuları + eşya kutuları (sonda). */
   readonly count: number;
   /** Kutu sınırları düz dizilerde (hızlı erişim). */
   readonly minX: Float64Array;
@@ -43,13 +44,31 @@ export class CollisionWorld {
   readonly maxX: Float64Array;
   readonly maxY: Float64Array;
   readonly maxZ: Float64Array;
-  /** Hareket çarpışmasına katılır mı (görsel kutular katılmaz). */
+  /** Hareket çarpışmasına katılır mı (görsel kutular ve kırık/açık eşyalar katılmaz). */
   readonly solid: Uint8Array;
+  /** Var mı (kırılan cam, patlayan varil, açılan kapının kapalı hali: 0). Işın testine katılır. */
+  readonly active: Uint8Array;
+  /** Kutunun malzemesi (yüzey sesi/efekti için). */
+  readonly mats: Uint8Array;
+  /** Kutu hangi eşyaya ait (-1 = harita). */
+  readonly propOf: Int16Array;
+  /** Eşyanın [kapalı kutu, açık kutu (-1)] indisleri. */
+  private propBoxes: Array<[number, number]> = [];
+  /** Eşyanın durumu (0 sağlam/kapalı, 1 kırık/açık). */
+  readonly propState: Uint8Array;
   readonly map: MapDef;
 
   constructor(map: MapDef) {
     this.map = map;
-    const n = map.boxes.length;
+    const all: Array<{ b: Box; prop: number; solid: boolean; active: boolean }> = map.boxes.map((b) => ({ b, prop: -1, solid: !b.noCollide, active: true }));
+    map.props.forEach((pd, i) => {
+      const closed = all.length;
+      all.push({ b: pd.box, prop: i, solid: true, active: true });
+      let open = -1;
+      if (pd.open) { open = all.length; all.push({ b: pd.open, prop: i, solid: false, active: false }); }
+      this.propBoxes.push([closed, open]);
+    });
+    const n = all.length;
     this.count = n;
     this.minX = new Float64Array(n);
     this.minY = new Float64Array(n);
@@ -58,15 +77,56 @@ export class CollisionWorld {
     this.maxY = new Float64Array(n);
     this.maxZ = new Float64Array(n);
     this.solid = new Uint8Array(n);
-    map.boxes.forEach((b, i) => {
+    this.active = new Uint8Array(n);
+    this.mats = new Uint8Array(n);
+    this.propOf = new Int16Array(n);
+    this.propState = new Uint8Array(map.props.length);
+    all.forEach(({ b, prop, solid, active }, i) => {
       this.minX[i] = b.min[0];
       this.minY[i] = b.min[1];
       this.minZ[i] = b.min[2];
       this.maxX[i] = b.max[0];
       this.maxY[i] = b.max[1];
       this.maxZ[i] = b.max[2];
-      this.solid[i] = b.noCollide ? 0 : 1;
+      this.solid[i] = solid ? 1 : 0;
+      this.active[i] = active ? 1 : 0;
+      this.mats[i] = b.mat;
+      this.propOf[i] = prop;
     });
+  }
+
+  /**
+   * Eşyanın durumunu uygular: cam/varil 1 = yok olur; kapı 1 = açık kutu
+   * devreye girer, kapalı kutu kalkar.
+   */
+  setProp(i: number, state: number): void {
+    const pb = this.propBoxes[i];
+    if (!pb || this.propState[i] === state) return;
+    this.propState[i] = state;
+    const [closed, open] = pb;
+    const on = state === 0;
+    this.solid[closed] = on ? 1 : 0;
+    this.active[closed] = on ? 1 : 0;
+    if (open >= 0) {
+      this.solid[open] = on ? 0 : 1;
+      this.active[open] = on ? 0 : 1;
+    }
+  }
+
+  /** Eşyanın kapalı/sağlam kutusunun indisi. */
+  propBox(i: number): number {
+    return this.propBoxes[i]?.[0] ?? -1;
+  }
+
+  /** Gövde (taban y, boy h) bir el merdiveninin hacmine giriyor mu? */
+  onLadder(x: number, y: number, z: number, hw: number, h: number): boolean {
+    for (const l of this.map.ladders) {
+      if (x + hw <= l.min[0] || x - hw >= l.max[0]) continue;
+      if (z + hw <= l.min[2] || z - hw >= l.max[2]) continue;
+      if (y + h <= l.min[1] || y >= l.max[1]) continue;
+      return true;
+    }
+    return false;
   }
 
   /** Verilen kutu herhangi bir katı kutuyla çakışıyor mu? */
@@ -158,6 +218,7 @@ export class CollisionWorld {
     let bestSign = 0;
     const ix = 1 / dx, iy = 1 / dy, iz = 1 / dz;
     for (let i = 0; i < this.count; i++) {
+      if (!this.active[i]) continue;
       let tmin = 0, tmax = best, axis = -1, sign = 0;
       // X slab
       let t1 = (this.minX[i] - ox) * ix, t2 = (this.maxX[i] - ox) * ix;

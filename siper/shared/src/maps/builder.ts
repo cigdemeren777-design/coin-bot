@@ -7,7 +7,7 @@
  *
  * Koordinatlar: X doğu, Z güney (kuzey = -Z), Y yukarı. Zemin y = 0.
  */
-import { Mat, type Box } from "./types.ts";
+import { Mat, PropKind, type Box, type Ladder, type PropDef, type Slope } from "./types.ts";
 
 /** Bina duvarındaki açıklık (kapı/pencere): duvar boyunca [from, to], yükseklikte [y0, y1]. */
 export interface Opening {
@@ -23,6 +23,92 @@ export interface Opening {
 
 export class MapBuilder {
   readonly boxes: Box[] = [];
+  readonly props: PropDef[] = [];
+  readonly ladders: Ladder[] = [];
+  readonly slopes: Slope[] = [];
+
+  // -------------------------------------------------------------------------
+  // Etkileşimli eşyalar, merdiven, rampa
+  // -------------------------------------------------------------------------
+
+  /** Kırılabilir cam (köşe koordinatları; ince kutu). */
+  glass(x0: number, y0: number, z0: number, x1: number, y1: number, z1: number): void {
+    this.props.push({ kind: PropKind.Glass, box: box(x0, y0, z0, x1, y1, z1, Mat.Window) });
+  }
+
+  /** Patlayıcı kırmızı varil (zeminde, y tabanı). */
+  explosiveBarrel(cx: number, cz: number, y = 0): void {
+    this.props.push({ kind: PropKind.Barrel, box: box(cx - 0.31, y, cz - 0.31, cx + 0.31, y + 0.92, cz + 0.31, Mat.CarRed) });
+  }
+
+  /**
+   * Kapı: duvardaki açıklığa (bkz. Opening) oturur.
+   * side: duvar yönü; [from, to]: duvar boyunca açıklık; c: duvarın orta çizgisi
+   * (n/s için z, w/e için x); h: kapı yüksekliği; inward: açılınca hangi yöne
+   * (+1 = koordinatın arttığı yöne). Menteşe `from` kenarındadır.
+   */
+  door(side: "n" | "s" | "w" | "e", from: number, to: number, c: number, h: number, inward: 1 | -1, y = 0): void {
+    const t = 0.07, w = Math.abs(to - from);
+    const s = Math.sign(to - from);
+    // Menteşe açıklığın içinde (duvar parçasına girmesin diye kapı kalınlığı kadar içeride)
+    const hingeU = from + s * t;
+    // Açık kapı: açıklığın kenarında, duvar kalınlığının ötesinde (WALL_CLEAR) içeriye doğru uzanır
+    const WALL_CLEAR = 0.22;
+    const u0 = Math.min(from, from + s * 2 * t), u1 = Math.max(from, from + s * 2 * t);
+    const n0 = Math.min(c + inward * WALL_CLEAR, c + inward * w), n1 = Math.max(c + inward * WALL_CLEAR, c + inward * w);
+    const dir = s * inward;
+    if (side === "n" || side === "s") {
+      const closed = box(Math.min(from, to), y, c - t, Math.max(from, to), y + h, c + t, Mat.Wood);
+      const open = box(u0, y, n0, u1, y + h, n1, Mat.Wood);
+      // Kapı +X yönünde uzanıyorsa (from < to): +Z'ye açılmak için saat yönünde (-) döner
+      this.props.push({ kind: PropKind.Door, box: closed, open, hinge: [hingeU, c], openAngle: -dir * Math.PI / 2 });
+    } else {
+      const closed = box(c - t, y, Math.min(from, to), c + t, y + h, Math.max(from, to), Mat.Wood);
+      const open = box(n0, y, u0, n1, y + h, u1, Mat.Wood);
+      this.props.push({ kind: PropKind.Door, box: closed, open, hinge: [c, hingeU], openAngle: dir * Math.PI / 2 });
+    }
+  }
+
+  /**
+   * El merdiveni: duvarın önünde, (x0..x1 veya z0..z1) genişliğinde, zeminden
+   * `top` yüksekliğine. side: merdivenin yaslandığı duvar hangi tarafta.
+   * Örn. side "n": duvar kuzeyde, oyuncu güneyden kuzeye bakarak tırmanır;
+   * `c` duvar yüzünün koordinatıdır (n için duvarın güney yüzü z'si).
+   */
+  ladder(side: "n" | "s" | "w" | "e", u0: number, u1: number, c: number, top: number, y = 0): void {
+    const d = 0.55; // tırmanma hacminin duvardan derinliği
+    const yTop = top + 0.6;
+    const a = Math.min(u0, u1), b = Math.max(u0, u1);
+    let min: [number, number, number], max: [number, number, number];
+    switch (side) {
+      case "n": min = [a, y, c]; max = [b, yTop, c + d]; break;
+      case "s": min = [a, y, c - d]; max = [b, yTop, c]; break;
+      case "w": min = [c, y, a]; max = [c + d, yTop, b]; break;
+      case "e": min = [c - d, y, a]; max = [c, yTop, b]; break;
+    }
+    this.ladders.push({ min, max, side });
+  }
+
+  /**
+   * Rampa: görünmez basamaklar (çarpışma) + üstünde düz eğik yüzey (görüntü).
+   * [x0..x1] x [z0..z1] dikdörtgeninde, `dir` yönünde `rise` kadar yükselir.
+   */
+  ramp(x0: number, z0: number, x1: number, z1: number, dir: "+x" | "-x" | "+z" | "-z", rise: number, mat: Mat, y = 0): void {
+    const first = this.boxes.length;
+    this.stairs(x0, z0, x1, z1, dir, rise, mat, y);
+    for (let i = first; i < this.boxes.length; i++) this.boxes[i].hidden = true;
+    const sx = Math.min(x0, x1), ex = Math.max(x0, x1), sz = Math.min(z0, z1), ez = Math.max(z0, z1);
+    const cx = (sx + ex) / 2, cz = (sz + ez) / 2;
+    const width = dir[1] === "x" ? ez - sz : ex - sx;
+    const ends: Record<string, [[number, number, number], [number, number, number]]> = {
+      "+x": [[sx, y, cz], [ex, y + rise, cz]],
+      "-x": [[ex, y, cz], [sx, y + rise, cz]],
+      "+z": [[cx, y, sz], [cx, y + rise, ez]],
+      "-z": [[cx, y, ez], [cx, y + rise, sz]],
+    };
+    const [from, to] = ends[dir];
+    this.slopes.push({ from, to, width, mat });
+  }
 
   /** Köşe koordinatlarıyla kutu. */
   raw(x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, mat: Mat, noCollide = false): void {
@@ -219,6 +305,14 @@ export class MapBuilder {
     if (side === "n" || side === "s") this.raw(a, y0, c0, b, y1, c1, mat);
     else this.raw(c0, y0, a, c1, y1, b, mat);
   }
+}
+
+function box(x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, mat: Mat): Box {
+  return {
+    min: [Math.min(x0, x1), Math.min(y0, y1), Math.min(z0, z1)],
+    max: [Math.max(x0, x1), Math.max(y0, y1), Math.max(z0, z1)],
+    mat,
+  };
 }
 
 /** Yaw sabitleri: 0 kuzeye (-Z), π güneye, -π/2 doğuya, π/2 batıya bakar. */

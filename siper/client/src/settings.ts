@@ -19,6 +19,9 @@ export interface Settings {
   sharp: number;
   /** Ana silah seçimi (0 tüfek, 2 hafif makineli, 3 pompalı, 4 keskin nişancı). */
   primary: number;
+  /** Karakter: forma rengi (0..7) ve ten rengi (0..2). */
+  shirt: number;
+  skin: number;
 }
 
 const KEY = "siper.settings";
@@ -32,6 +35,8 @@ const DEFAULTS: Settings = {
   adsHold: false,
   sharp: 0,
   primary: 0,
+  shirt: -1,
+  skin: 0,
 };
 
 function load(): Settings {
@@ -45,6 +50,11 @@ function load(): Settings {
 }
 
 export const settings: Settings = load();
+// İlk açılışta rastgele forma rengi (herkes aynı renkte başlamasın)
+if (!(settings.shirt >= 0 && settings.shirt < 8)) {
+  settings.shirt = Math.floor(Math.random() * 8);
+  try { localStorage.setItem(KEY, JSON.stringify(settings)); } catch { /* özel mod: kaydedilemez */ }
+}
 
 export function saveSettings(): void {
   localStorage.setItem(KEY, JSON.stringify(settings));

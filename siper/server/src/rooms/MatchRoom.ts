@@ -20,7 +20,7 @@ import { EV_FIRE, EV_THROW, eyeHeight, newStepOut, stepPlayer, THROW_GRENADE } f
 import {
   GRENADE_FUSE, GRENADE_RADIUS, grenadeDamage, KNIFE_LIFETIME, newProjectile, stepProjectile, type Projectile,
 } from "@siper/shared/projectile";
-import { getMap, MAP_IDS, Surface, surfaceOf } from "@siper/shared/maps/index";
+import { getMap, MAP_IDS, Mat, PropKind, Surface, surfaceOf } from "@siper/shared/maps/index";
 import {
   BACKSTAB_DAMAGE, GRENADE_ID, KNIFE_ID, GRENADES_PER_LIFE, PISTOL_ID, SLOT_PRIMARY, THROWN_KNIFE_DAMAGE, THROWN_KNIFE_ID,
   validPrimary, weaponById,
@@ -30,7 +30,7 @@ import { cleanRoomSettings, MAX_PLAYERS, randomCode, serverById } from "@siper/s
 import { computeMedals, type MatchStats } from "@siper/shared/medals";
 import { MSG, type HitConfirm, type Hurt, type KillFeed, type Loadout, type ProjEnd, type ShotFx, type ThrowFx } from "@siper/shared/messages";
 import {
-  AXIS_MAX, MAX_HP, MAX_REWIND_MS, PATCH_INTERVAL_MS, PITCH_LIMIT, REGEN_DELAY_SECONDS, REGEN_PER_SECOND, RESPAWN_SECONDS,
+  AXIS_MAX, MAX_HP, MAX_REWIND_MS, PATCH_INTERVAL_MS, PITCH_LIMIT, PLAYER_HALF_WIDTH, PLAYER_HEIGHT, REGEN_DELAY_SECONDS, REGEN_PER_SECOND, RESPAWN_SECONDS,
   SPAWN_PROTECTION_SECONDS, TICK_RATE,
 } from "@siper/shared/constants";
 
@@ -67,11 +67,23 @@ export interface JoinOptions {
   primary?: number;
   /** Şifreli özel odanın şifresi. */
   password?: string;
+  /** Karakter görünümü (forma + ten rengi). */
+  look?: unknown;
 }
 
 /** Oda sahibinin attığı oyuncunun bağlantı kapanış kodu (istemci "atıldın" yazar). */
 export { KICK_CODE } from "@siper/shared/messages";
 import { KICK_CODE } from "@siper/shared/messages";
+import { packLook, SHIRT_COUNT, validLook } from "@siper/shared/look";
+
+/** Patlayıcı varilin canı (bir şarjörün birkaç mermisi). */
+const BARREL_HP = 40;
+/** Patlayan varilin geri gelme süresi (ms). */
+const BARREL_RESPAWN_MS = 40 * 1000;
+/** Kapının açılması için oyuncunun yaklaşması gereken mesafe (m). */
+const DOOR_RADIUS = 1.9;
+/** Kimse kalmayınca kapının kapanma gecikmesi (ms). */
+const DOOR_CLOSE_MS = 1500;
 
 /** Zırh yeleğinin verdiği zırh. */
 export const ARMOR_AMOUNT = 50;
@@ -155,6 +167,7 @@ export class MatchRoom extends Room<{ state: MatchState; input: PlayerInput }> {
       this.maxClients = rs.max;
       this.password = rs.password;
       this.state.night = rs.night;
+      this.state.weather = rs.weather;
       this.state.locked = rs.password !== "";
       this.state.killLimit = rs.kills;
     } else {
@@ -170,6 +183,7 @@ export class MatchRoom extends Room<{ state: MatchState; input: PlayerInput }> {
       mapId = def.map;
       mode = def.mode;
       serverName = def.name.tr;
+      this.state.weather = def.weather;
     }
 
     const map = getMap(mapId);
@@ -177,6 +191,7 @@ export class MatchRoom extends Room<{ state: MatchState; input: PlayerInput }> {
     this.patchRate = PATCH_INTERVAL_MS;
 
     this.state.mapId = map.id;
+    this.state.props = "0".repeat(map.props.length);
     this.state.mode = mode;
     this.state.serverName = serverName;
     this.state.serverId = serverId;
@@ -226,7 +241,8 @@ export class MatchRoom extends Room<{ state: MatchState; input: PlayerInput }> {
   onJoin(client: Client, options: JoinOptions = {}) {
     const p = new Player();
     p.name = cleanName(options.name);
-    p.color = this.colorCounter++ % 8;
+    // Oyuncunun seçtiği görünüm; seçmediyse sırayla farklı forma rengi
+    p.color = validLook(options.look) ? packLook(options.look) : packLook({ shirt: this.colorCounter++ % SHIRT_COUNT, skin: 0 });
     p.team = 0;
     p.seed = Math.floor(Math.random() * 65536);
     this.wantPrimary.set(client.sessionId, validPrimary(options.primary));
@@ -287,6 +303,7 @@ export class MatchRoom extends Room<{ state: MatchState; input: PlayerInput }> {
     this.state.winner = "";
     this.state.phaseEndsAt = this.now() + this.matchMs;
     this.state.medals = "";
+    this.resetProps();
     for (const [sid, p] of this.state.players) this.stats.set(sid, newStats(sid, p.name));
     for (const [, p] of this.state.players) {
       p.kills = 0;
@@ -378,6 +395,7 @@ export class MatchRoom extends Room<{ state: MatchState; input: PlayerInput }> {
 
     this.stepProjectiles(ctx.dt, now);
     if (playing) this.stepPickups(now);
+    this.stepProps(now);
 
     // Maç zamanlayıcısı
     if (now >= this.state.phaseEndsAt) {
@@ -399,15 +417,18 @@ export class MatchRoom extends Room<{ state: MatchState; input: PlayerInput }> {
     const ends: number[] = [];
     const damageTo = new Map<string, { dmg: number; head: boolean }>();
     const backstab = new Set<string>();
+    const propDamage = new Map<number, number>();
 
     for (let i = 0; i < out.pellets; i++) {
       const dx = out.dirs[i * 3], dy = out.dirs[i * 3 + 1], dz = out.dirs[i * 3 + 2];
       let bestT = w.range;
       let surface: number = -1;
       let nAxis = 0;
+      let propHit = -1;
       if (this.world.raycast(out.ox, out.oy, out.oz, dx, dy, dz, w.range, this.rayHit)) {
         bestT = this.rayHit.t;
-        surface = surfaceOf(this.world.map.boxes[this.rayHit.box].mat);
+        surface = surfaceOf(this.world.mats[this.rayHit.box] as Mat);
+        propHit = this.world.propOf[this.rayHit.box];
         nAxis = this.rayHit.nx !== 0 ? (this.rayHit.nx > 0 ? 1 : 2) : this.rayHit.ny !== 0 ? (this.rayHit.ny > 0 ? 3 : 4) : (this.rayHit.nz > 0 ? 5 : 6);
       }
       let victimId = "";
@@ -438,6 +459,8 @@ export class MatchRoom extends Room<{ state: MatchState; input: PlayerInput }> {
         damageTo.set(victimId, acc);
         surface = Surface.Flesh;
         nAxis = 0;
+      } else if (propHit >= 0) {
+        propDamage.set(propHit, (propDamage.get(propHit) ?? 0) + computeDamage(w, HitPart.Body, bestT));
       }
       ends.push(
         round2(out.ox + dx * bestT), round2(out.oy + dy * bestT), round2(out.oz + dz * bestT),
@@ -454,6 +477,96 @@ export class MatchRoom extends Room<{ state: MatchState; input: PlayerInput }> {
     for (const [vid, { dmg, head }] of damageTo) {
       this.damage(vid, dmg, shooterId, w.id, head, shooter.x, shooter.z, now, backstab.has(vid));
     }
+    for (const [prop, dmg] of propDamage) this.hitProp(prop, dmg, shooterId, now);
+  }
+
+  // -------------------------------------------------------------------------
+  // Etkileşimli eşyalar: cam, patlayıcı varil, kapı
+  // -------------------------------------------------------------------------
+
+  /** Varillerin kalan canı (eşya indisi → can). */
+  private barrelHp = new Map<number, number>();
+  /** Patlayan varilin geri geleceği an. */
+  private barrelBack = new Map<number, number>();
+  /** Kapının yanında en son oyuncu görülen an (kapanma gecikmesi için). */
+  private doorSeen = new Map<number, number>();
+
+  /** Eşyanın durumunu hem çarpışma dünyasına hem odanın durumuna yazar. */
+  private setProp(i: number, state: number) {
+    if (this.world.propState[i] === state) return;
+    this.world.setProp(i, state);
+    const s = this.state.props;
+    this.state.props = s.slice(0, i) + String(state) + s.slice(i + 1);
+  }
+
+  /** Maç başı: camlar takılır, variller yerine konur, kapılar kapanır. */
+  private resetProps() {
+    this.world.map.props.forEach((_pd, i) => this.setProp(i, 0));
+    this.barrelHp.clear();
+    this.barrelBack.clear();
+  }
+
+  /** Kurşun/patlama bir eşyaya isabet etti. */
+  private hitProp(i: number, dmg: number, attackerId: string, now: number) {
+    const pd = this.world.map.props[i];
+    if (!pd || this.world.propState[i] !== 0) return;
+    if (pd.kind === PropKind.Glass) {
+      this.setProp(i, 1);
+    } else if (pd.kind === PropKind.Barrel) {
+      const hp = (this.barrelHp.get(i) ?? BARREL_HP) - dmg;
+      this.barrelHp.set(i, hp);
+      if (hp <= 0) this.explodeBarrel(i, attackerId, now);
+    }
+  }
+
+  private explodeBarrel(i: number, attackerId: string, now: number) {
+    const b = this.world.map.props[i].box;
+    this.setProp(i, 1);
+    this.barrelHp.delete(i);
+    this.barrelBack.set(i, now + BARREL_RESPAWN_MS);
+    const x = (b.min[0] + b.max[0]) / 2, y = b.min[1] + 0.5, z = (b.min[2] + b.max[2]) / 2;
+    this.broadcast(MSG.blast, { x: round2(x), y: round2(y), z: round2(z) });
+    this.blast(x, y, z, attackerId, now);
+  }
+
+  /** Kapılar yaklaşınca açılır; kimse kalmayınca (ve kapının yerinde kimse yokken) kapanır. Variller geri gelir. */
+  private stepProps(now: number) {
+    const props = this.world.map.props;
+    for (let i = 0; i < props.length; i++) {
+      const pd = props[i];
+      if (pd.kind === PropKind.Door) {
+        const b = pd.box;
+        const cx = (b.min[0] + b.max[0]) / 2, cz = (b.min[2] + b.max[2]) / 2;
+        let near = false;
+        for (const [, p] of this.state.players) {
+          if (p.alive && Math.hypot(p.x - cx, p.z - cz) < DOOR_RADIUS && Math.abs(p.y - b.min[1]) < 2) { near = true; break; }
+        }
+        if (near) {
+          this.doorSeen.set(i, now);
+          this.setProp(i, 1);
+        } else if (this.world.propState[i] === 1 && now - (this.doorSeen.get(i) ?? 0) > DOOR_CLOSE_MS && !this.boxOccupied(pd.box)) {
+          this.setProp(i, 0);
+        }
+      } else if (pd.kind === PropKind.Barrel && this.world.propState[i] === 1) {
+        if (now >= (this.barrelBack.get(i) ?? Infinity) && !this.boxOccupied(pd.box)) {
+          this.barrelBack.delete(i);
+          this.setProp(i, 0);
+        }
+      }
+    }
+  }
+
+  /** Kutunun içinde (veya çok yakınında) bir oyuncu var mı? */
+  private boxOccupied(b: { min: number[]; max: number[] }): boolean {
+    const hw = PLAYER_HALF_WIDTH + 0.05;
+    for (const [, p] of this.state.players) {
+      if (!p.alive) continue;
+      if (p.x + hw <= b.min[0] || p.x - hw >= b.max[0]) continue;
+      if (p.z + hw <= b.min[2] || p.z - hw >= b.max[2]) continue;
+      if (p.y + PLAYER_HEIGHT <= b.min[1] || p.y >= b.max[1]) continue;
+      return true;
+    }
+    return false;
   }
 
   /**
@@ -560,11 +673,18 @@ export class MatchRoom extends Room<{ state: MatchState; input: PlayerInput }> {
     return best;
   }
 
-  /** El bombası patlaması: yarıçap içindeki ve duvar arkasında olmayan herkese hasar. */
+  /** El bombası patlaması. */
   private explode(pr: Projectile, now: number) {
     const end: ProjEnd = { i: pr.id, k: pr.kind, x: round2(pr.x), y: round2(pr.y), z: round2(pr.z) };
     this.broadcast(MSG.projEnd, end);
-    const ex = pr.x, ey = pr.y + 0.15, ez = pr.z;
+    this.blast(pr.x, pr.y + 0.15, pr.z, pr.owner, now);
+  }
+
+  /**
+   * Patlama (el bombası veya varil): yarıçap içindeki ve duvar arkasında olmayan
+   * herkese hasar; yakındaki camlar kırılır, variller zincirleme patlar.
+   */
+  private blast(ex: number, ey: number, ez: number, owner: string, now: number) {
     for (const [vid, v] of this.state.players) {
       if (!v.alive) continue;
       // Gövde ortası ve kafa: biri görünüyorsa hasar alır
@@ -578,9 +698,20 @@ export class MatchRoom extends Room<{ state: MatchState; input: PlayerInput }> {
       }
       if (best === Infinity) continue;
       let dmg = grenadeDamage(best);
-      if (vid === pr.owner) dmg = Math.round(dmg * 0.5); // kendine yarı hasar
-      this.damage(vid, dmg, pr.owner, GRENADE_ID, false, ex, ez, now);
+      if (vid === owner) dmg = Math.round(dmg * 0.5); // kendine yarı hasar
+      this.damage(vid, dmg, owner, GRENADE_ID, false, ex, ez, now);
     }
+    // Eşyalar: camlar ve variller (eşya kutusunun en yakın noktasına uzaklık)
+    this.world.map.props.forEach((pd, i) => {
+      if (this.world.propState[i] !== 0 || pd.kind === PropKind.Door) return;
+      const b = pd.box;
+      const d = Math.hypot(
+        Math.max(b.min[0] - ex, 0, ex - b.max[0]),
+        Math.max(b.min[1] - ey, 0, ey - b.max[1]),
+        Math.max(b.min[2] - ez, 0, ez - b.max[2]),
+      );
+      if (d < GRENADE_RADIUS * 0.6) this.hitProp(i, grenadeDamage(d), owner, now);
+    });
   }
 
   /** Zırh yelekleri: üstünden geçen (zırhı dolu olmayan) oyuncu alır. */

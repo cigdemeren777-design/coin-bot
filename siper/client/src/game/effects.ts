@@ -266,6 +266,10 @@ export class Effects {
 
   /** Namlu ağzı ışığı (kısa parlama). */
   muzzleLight(x: number, y: number, z: number): void {
+    // Namlu dumanı: yavaşça yükselip dağılan ince gri tül
+    const g = 0.55 + Math.random() * 0.15;
+    this.normal.emit(x, y, z, (Math.random() - 0.5) * 0.3, 0.25 + Math.random() * 0.2, (Math.random() - 0.5) * 0.3,
+      g, g, g, 0.18, 0.06, 0.7 + Math.random() * 0.4, 0.5, -0.2, 2);
     if (this.bigFlash && this.flashT > 0) return;
     this.flashLight.position.set(x, y, z);
     this.flashT = 0.05;
@@ -346,9 +350,16 @@ export class Effects {
   }
 
   /** El bombası patlaması: parlama, ateş topu, duman, kıvılcım ve toprak parçaları. */
-  explosion(x: number, y: number, z: number): void {
+  explosion(x: number, y: number, z: number, big = false): void {
     const P = this.additive, N = this.normal;
     const rnd = (k: number) => (Math.random() - 0.5) * k;
+    // Varil: ek, yukarı doğru kabaran turuncu alev sütunu
+    if (big) {
+      for (let i = 0; i < 20; i++) {
+        P.emit(x + rnd(0.8), y + 0.2 + Math.random(), z + rnd(0.8), rnd(3), 3 + Math.random() * 5, rnd(3),
+          1.0, 0.4 + Math.random() * 0.2, 0.08, 1, 0.7 + Math.random() * 0.6, 0.45 + Math.random() * 0.3, 2, -2, 3);
+      }
+    }
     this.flashLight.position.set(x, y + 0.5, z);
     this.flashT = 0.16;
     this.bigFlash = true;
@@ -371,6 +382,20 @@ export class Effects {
     for (let i = 0; i < 16; i++) {
       N.emit(x, y + 0.2, z, rnd(12), 3 + Math.random() * 8, rnd(12), 0.18, 0.16, 0.13, 1, 0.05 + Math.random() * 0.04, 0.9 + Math.random() * 0.5, 0, 16, 0.4);
     }
+  }
+
+  /** Cam kırılması: parlak kırıntılar yere saçılır + ince toz. */
+  glass(x: number, y: number, z: number): void {
+    const rnd = (k: number) => (Math.random() - 0.5) * k;
+    for (let i = 0; i < 34; i++) {
+      const b = 0.7 + Math.random() * 0.3;
+      this.normal.emit(x + rnd(0.8), y + rnd(0.8), z + rnd(0.8), rnd(4), Math.random() * 2.5, rnd(4),
+        0.6 * b, 0.78 * b, 0.85 * b, 0.9, 0.03 + Math.random() * 0.04, 0.8 + Math.random() * 0.6, 0, 9.8, 0.3);
+    }
+    for (let i = 0; i < 8; i++) {
+      this.additive.emit(x + rnd(0.6), y + rnd(0.6), z + rnd(0.6), rnd(2), Math.random() * 1.5, rnd(2), 0.7, 0.85, 1, 0.8, 0.025, 0.3, 0, 6, 0.5);
+    }
+    this.normal.emit(x, y, z, 0, 0.2, 0, 0.7, 0.75, 0.78, 0.25, 0.4, 0.7, 0.8, 0, 1.5);
   }
 
   /** Bıçağın duvara saplanma/el bombasının sekme kıvılcımı (küçük). */

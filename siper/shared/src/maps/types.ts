@@ -73,6 +73,56 @@ export interface Box {
   mat: Mat;
   /** true ise sadece görsel (çarpışma yok), ör. çatı kirişleri. */
   noCollide?: boolean;
+  /** true ise çizilmez (yalnız çarpışma), ör. rampanın altındaki basamaklar. */
+  hidden?: boolean;
+}
+
+/** Etkileşimli eşya türleri. */
+export const PropKind = {
+  /** Cam: vurulunca kırılır (kurşunu da o an durdurur). */
+  Glass: 1,
+  /** Patlayıcı varil: hasar alınca patlar, etrafa el bombası gibi zarar verir. */
+  Barrel: 2,
+  /** Kapı: yaklaşınca kendiliğinden açılır, kimse yokken kapanır. */
+  Door: 3,
+} as const;
+export type PropKind = (typeof PropKind)[keyof typeof PropKind];
+
+/**
+ * Etkileşimli eşya. Durumu sunucudan gelir (MatchState.props):
+ * cam/varil için 0 = sağlam, 1 = kırık/patlamış; kapı için 0 = kapalı, 1 = açık.
+ */
+export interface PropDef {
+  kind: PropKind;
+  /** Kapalı/sağlam haldeki çarpışma kutusu. */
+  box: Box;
+  /** Kapı: açık haldeki kutu (menteşe etrafında 90° dönmüş). */
+  open?: Box;
+  /** Kapı: menteşe noktası [x, z] ve açılma açısı (radyan, görüntü için). */
+  hinge?: [number, number];
+  openAngle?: number;
+}
+
+/**
+ * Tırmanılabilen merdiven (el merdiveni): bu hacmin içindeyken ileri basan
+ * oyuncu tırmanır, geri basan iner. Hacim duvarın önünde, tepesi çıkılacak
+ * yüzeyin biraz üstündedir.
+ */
+export interface Ladder {
+  min: [number, number, number];
+  max: [number, number, number];
+  /** Merdivenin yaslandığı duvar yönü (görüntü için). */
+  side: "n" | "s" | "w" | "e";
+}
+
+/** Rampa yüzeyi (yalnız görüntü; çarpışma altındaki görünmez basamaklardır). */
+export interface Slope {
+  /** Rampanın alt kenar ortası ve üst kenar ortası [x, y, z]. */
+  from: [number, number, number];
+  to: [number, number, number];
+  /** Genişlik (m). */
+  width: number;
+  mat: Mat;
 }
 
 export interface SpawnPoint {
@@ -121,4 +171,10 @@ export interface MapDef {
   /** Güneş yönü (ışığın geldiği yöne doğru birim vektör). */
   sunDir: [number, number, number];
   theme: MapTheme;
+  /** Etkileşimli eşyalar (cam, varil, kapı). */
+  props: PropDef[];
+  /** El merdivenleri. */
+  ladders: Ladder[];
+  /** Rampa yüzeyleri (görüntü). */
+  slopes: Slope[];
 }

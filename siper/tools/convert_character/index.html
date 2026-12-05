@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html><body>
+<script type="importmap">{ "imports": { "three": "./three/build/three.module.js", "three/addons/": "./three/examples/jsm/" } }</script>
+<script type="module">
+import * as THREE from "three";
+import { FBXLoader } from "three/addons/loaders/FBXLoader.js";
+import { GLTFExporter } from "three/addons/exporters/GLTFExporter.js";
+
+window.convert = async () => {
+  const fbx = await new FBXLoader().loadAsync("human.fbx");
+  const info = { clips: fbx.animations.map((a) => [a.name, a.duration, a.tracks.length]), meshes: [], bones: [] };
+  const box = new THREE.Box3().setFromObject(fbx);
+  info.box = [box.min.toArray(), box.max.toArray()];
+  info.scale = fbx.scale.toArray();
+  fbx.traverse((o) => {
+    if (o.isSkinnedMesh || o.isMesh) info.meshes.push([o.name, o.geometry.attributes.position.count, Array.isArray(o.material) ? o.material.length : 1]);
+    if (o.isBone) info.bones.push(o.name);
+    // Malzemeyi sadeleştir: doku oyunda üretilecek
+    if (o.isMesh) o.material = new THREE.MeshStandardMaterial({ color: 0xffffff });
+  });
+  // İstenen klipler (gereksizler atılır)
+  const keep = ["Idle", "Walk", "Run", "Jump", "Death"];
+  const clips = fbx.animations.filter((a) => keep.some((k) => a.name.endsWith("|" + k))).map((a) => {
+    const c = a.clone();
+    c.name = c.name.split("|")[1];
+    // Boşa giden izleri at: ölçek izleri, uç kemikleri, parmak kemikleri; tekrar eden kareleri birleştir
+    c.tracks = c.tracks.filter((t) => !t.name.endsWith(".scale") && !/_end|Thumb|Index/.test(t.name));
+    c.tracks = c.tracks.filter((t) => !(t.name.endsWith(".position") && !t.name.startsWith("Hips")));
+    c.optimize();
+    return c;
+  });
+  info.kept = clips.map((c) => [c.name, c.tracks.length]);
+  const glb = await new GLTFExporter().parseAsync(fbx, { binary: true, animations: clips, onlyVisible: true });
+  const bytes = new Uint8Array(glb);
+  let s = "";
+  for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+  return { info, b64: btoa(s) };
+};
+window.ready = true;
+</script>
+</body></html>

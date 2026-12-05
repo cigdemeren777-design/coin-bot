@@ -40,18 +40,60 @@ export function nightTheme(t: MapTheme): MapTheme {
   };
 }
 
-/** Haritanın oynanacak hali (gece seçildiyse gece temalı kopya). */
-const nightCache = new Map<string, MapDef>();
-export function mapVariant(id: string, night: boolean): MapDef {
+/**
+ * Hava durumu teması: yağmurda kapalı gri gök ve kısa görüş, kum fırtınasında
+ * turuncu pus ve çok kısa görüş. Gece ile birlikte de çalışır.
+ */
+export function weatherTheme(t: MapTheme, weather: number, night: boolean): MapTheme {
+  if (weather === 1) {
+    return {
+      ...t,
+      zenith: night ? 0x0a0d12 : 0x59626c,
+      horizon: night ? 0x232a33 : 0x8b939b,
+      fog: night ? 0x1c2128 : 0x7c858d,
+      fogNear: t.fogNear * 0.45,
+      fogFar: t.fogFar * 0.5,
+      sun: night ? t.sun : 0xc8d0dc,
+      // Gece zaten karanlık: fazla kısma (düşman seçilebilsin)
+      sunIntensity: t.sunIntensity * (night ? 0.8 : 0.45),
+      hemiIntensity: t.hemiIntensity * (night ? 1.3 : 1.15),
+      env: t.env * 0.75,
+    };
+  }
+  if (weather === 2) {
+    return {
+      ...t,
+      zenith: night ? 0x2a2014 : 0xb38c5e,
+      horizon: night ? 0x4c3a26 : 0xd8b282,
+      ground: night ? 0x2a2014 : 0xa88356,
+      fog: night ? 0x3e3122 : 0xc7a072,
+      fogNear: 2,
+      fogFar: Math.min(t.fogFar * 0.35, 55),
+      sun: night ? t.sun : 0xffd8a0,
+      sunIntensity: t.sunIntensity * 0.55,
+      hemiSky: night ? t.hemiSky : 0xe2c193,
+      hemiIntensity: t.hemiIntensity * 1.1,
+      env: t.env * 0.7,
+    };
+  }
+  return t;
+}
+
+/**
+ * Haritanın oynanacak hali (gece ve/veya hava temalı kopya).
+ * Aynı seçim her seferinde aynı nesneyi döndürür (karşılaştırma kolay).
+ */
+const variantCache = new Map<string, MapDef>();
+export function mapVariant(id: string, night: boolean, weather = 0): MapDef {
   const m = getMap(id);
-  if (!night) return m;
-  // Aynı gece haritası her seferinde aynı nesne olsun (karşılaştırma kolay)
-  let n = nightCache.get(m.id);
+  if (!night && !weather) return m;
+  const key = `${m.id}:${night ? 1 : 0}:${weather}`;
+  let n = variantCache.get(key);
   if (!n) {
-    n = { ...m, theme: nightTheme(m.theme), sunDir: [-0.35, 0.75, 0.55] };
-    nightCache.set(m.id, n);
+    const base = night ? nightTheme(m.theme) : m.theme;
+    n = { ...m, theme: weatherTheme(base, weather, night), sunDir: night ? [-0.35, 0.75, 0.55] : m.sunDir };
+    variantCache.set(key, n);
   }
   return n;
 }
-
 export * from "./types.ts";

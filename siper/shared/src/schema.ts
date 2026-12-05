@@ -140,6 +140,10 @@ export const MatchState = schema({
   medals: t.string().default(""),
   /** Oda şifreli mi? */
   locked: t.boolean().default(false),
+  /** Etkileşimli eşyaların durumu: her eşya için bir rakam (harita sırasıyla), bkz. PropDef. */
+  props: t.string().default(""),
+  /** Hava: 0 açık, 1 yağmur, 2 kum fırtınası (bkz. weather.ts). */
+  weather: t.uint8().default(0),
 }, "MatchState");
 export type MatchState = SchemaType<typeof MatchState>;
 

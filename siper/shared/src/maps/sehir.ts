@@ -159,6 +159,32 @@ b.barrier(0, 22.5, true);
 b.barrier(-3.5, -30, true);
 
 // ---------------------------------------------------------------------------
+// Etkileşimli eşyalar: kapılar, camlar, patlayıcı variller, el merdivenleri
+// ---------------------------------------------------------------------------
+// Kapılar: Han'ın arka ve batı kapısı, kulübe, kafenin yan kapısı (ön kapılar hep açık)
+b.door("n", 13, 15.5, -24 + 0.175, 2.6, 1, SW);
+b.door("w", -18, -16, 10 + 0.175, 2.6, 1, SW);
+b.door("e", -31.5, -30, -40 - 0.175, 2.2, -1, SW);
+b.door("e", 27, 29, 22 - 0.175, 2.4, -1, SW);
+// Camlar: Han vitrini ve doğu penceresi, kafe pencereleri, kulübe penceresi
+b.glass(17, SW + 1.0, -9 - 0.205, 20, SW + 2.3, -9 - 0.145);
+b.glass(28 - 0.205, SW + 1.0, -15, 28 - 0.145, SW + 2.3, -13);
+b.glass(11, SW + 0.9, 24 + 0.145, 13.5, SW + 2.4, 24 + 0.205);
+b.glass(17, SW + 0.9, 24 + 0.145, 21, SW + 2.4, 24 + 0.205);
+b.glass(10 + 0.145, SW + 0.9, 29, 10 + 0.205, SW + 2.4, 31.5);
+b.glass(-44.5, SW + 1.0, -27 - 0.205, -42.5, SW + 2.0, -27 - 0.145);
+// Patlayıcı variller (kaldırımdakiler kaldırım yüksekliğinde)
+b.explosiveBarrel(-24, -28, SW);
+b.explosiveBarrel(31.5, -26, SW);
+b.explosiveBarrel(-12, 10, SW);
+b.explosiveBarrel(8.5, -12.8, SW);
+b.explosiveBarrel(34, 20, SW);
+b.explosiveBarrel(-5.5, -10.5);
+// El merdivenleri: trafo kulübesinin ve kafenin çatısına
+b.ladder("e", -30.4, -29.6, 40.5, SW + 2.4, SW);
+b.ladder("w", 31, 31.8, 22, SW + 3.9, SW);
+
+// ---------------------------------------------------------------------------
 // Doğuş noktaları
 // ---------------------------------------------------------------------------
 const spawns: SpawnPoint[] = [
@@ -181,6 +207,9 @@ export const SEHIR: MapDef = {
   name: { tr: "Şehir Meydanı", en: "City Square" },
   bounds: [-W, -D, W, D],
   boxes: b.boxes,
+  props: b.props,
+  ladders: b.ladders,
+  slopes: b.slopes,
   spawns,
   pickups: [{ x: 0, y: 0, z: 6 }, { x: -28, y: 0, z: 0 }, { x: 28, y: 0, z: 0 }],
   sunDir: [-0.4, 0.78, 0.48],

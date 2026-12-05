@@ -22,6 +22,9 @@ export class GameAudio {
   private lastImpact = 0;
   private impactsThisFrame = 0;
   private readonly mobile = matchMedia("(pointer: coarse)").matches;
+  /** Hava ortam sesi: istenen tür ve çalan düğümler. */
+  private ambientKind = 0;
+  private ambientNodes: { src: AudioScheduledSourceNode[]; gain: GainNode } | null = null;
 
   /** İlk dokunuşta çağrılmalı. */
   unlock(): void {
@@ -56,6 +59,8 @@ export class GameAudio {
     this.reverbIn = ctx.createGain();
     this.reverbIn.connect(conv).connect(wet).connect(this.master);
     void ctx.resume();
+    // Ses açılmadan önce istenen hava sesi şimdi başlasın
+    if (this.ambientKind) { const k = this.ambientKind; this.ambientKind = 0; this.ambient(k); }
   }
 
   get ready(): boolean {
@@ -195,6 +200,81 @@ export class GameAudio {
     this.burst(dest, t, "bandpass", 700, 0.6, 1.4, 0.35);
     this.tone(dest, t, "sine", 70, 28, 1.6, 0.7);
     this.burst(this.reverbIn, t + 0.02, "lowpass", 500, 0.5, 1.2, 0.9);
+  }
+
+  /**
+   * Sürekli hava sesi: 1 yağmur (hışırtı + damla tıkırtısı), 2 kum fırtınası
+   * (uğuldayan rüzgâr), 0 sus. Aynı tür yeniden istenirse bir şey yapmaz.
+   */
+  ambient(kind: number): void {
+    if (kind === this.ambientKind && (this.ambientNodes || !kind)) return;
+    this.ambientKind = kind;
+    const ctx = this.ctx;
+    // Eskisini yavaşça kıs
+    if (this.ambientNodes && ctx) {
+      const old = this.ambientNodes;
+      old.gain.gain.setTargetAtTime(0, ctx.currentTime, 0.4);
+      setTimeout(() => old.src.forEach((s) => s.stop()), 2000);
+    }
+    this.ambientNodes = null;
+    if (!kind || !ctx) return;
+    const t = ctx.currentTime;
+    const gain = ctx.createGain();
+    gain.gain.setValueAtTime(0, t);
+    gain.gain.setTargetAtTime(1, t, 0.8);
+    gain.connect(this.master);
+    const src: AudioScheduledSourceNode[] = [];
+    const noise = (type: BiquadFilterType, freq: number, q: number, level: number): GainNode => {
+      const n = this.noiseSrc();
+      const f = ctx.createBiquadFilter();
+      f.type = type; f.frequency.value = freq; f.Q.value = q;
+      const g = ctx.createGain();
+      g.gain.value = level;
+      n.connect(f).connect(g).connect(gain);
+      n.start();
+      src.push(n);
+      return g;
+    };
+    if (kind === 1) {
+      noise("lowpass", 1400, 0.4, 0.22);   // geniş yağmur hışırtısı
+      noise("highpass", 5000, 0.5, 0.06);  // ince damla cızırtısı
+    } else {
+      const wind = noise("bandpass", 380, 0.9, 0.35);
+      noise("highpass", 2500, 0.4, 0.05);  // savrulan kum
+      // Rüzgâr dalgalanması: yavaş LFO ses düzeyini oynatır
+      const lfo = ctx.createOscillator();
+      lfo.frequency.value = 0.17;
+      const depth = ctx.createGain();
+      depth.gain.value = 0.18;
+      lfo.connect(depth).connect(wind.gain);
+      lfo.start();
+      src.push(lfo);
+    }
+    this.ambientNodes = { src, gain };
+  }
+
+  /** Cam kırılması: tiz şangırtı + dağılan kırıntı çınlamaları. */
+  glass(pos: Vec3, listener: Vec3): void {
+    if (!this.ready) return;
+    const t = this.ctx!.currentTime;
+    const dest = this.out(pos, listener);
+    this.burst(dest, t, "highpass", 3500, 0.8, 1.0, 0.25);
+    this.burst(dest, t, "bandpass", 6000, 2, 0.6, 0.4);
+    for (let i = 0; i < 6; i++) {
+      const tt = t + 0.04 + Math.random() * 0.35;
+      const f = 3000 + Math.random() * 4000;
+      this.tone(dest, tt, "sine", f, f * 0.95, 0.12, 0.06);
+    }
+  }
+
+  /** Kapı: açılırken gıcırtı + tok vuruş, kapanırken yalnız tok vuruş. */
+  door(pos: Vec3, listener: Vec3, opening: boolean): void {
+    if (!this.ready) return;
+    const t = this.ctx!.currentTime;
+    const dest = this.out(pos, listener);
+    if (opening) this.tone(dest, t, "sawtooth", 420, 560, 0.05, 0.3);
+    this.burst(dest, t + (opening ? 0.05 : 0.25), "lowpass", 300, 1, 0.5, 0.12);
+    this.tone(dest, t + (opening ? 0.05 : 0.25), "sine", 110, 70, 0.4, 0.1);
   }
 
   /** Metal "tık": el bombası sekmesi, bıçak saplanması. */

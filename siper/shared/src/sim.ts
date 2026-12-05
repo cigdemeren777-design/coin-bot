@@ -191,6 +191,9 @@ function applyFriction(p: SimPlayer, dt: number): void {
   p.vz *= k;
 }
 
+/** El merdiveninde tırmanma hızı (m/sn). */
+const CLIMB_SPEED = 3.2;
+
 /** Havada basamak/kenar çıkmaya izin verilen en yüksek dikey hız (m/sn). */
 const AIR_STEP_MAX_VY = 2.5;
 
@@ -407,22 +410,29 @@ export function stepPlayer(p: SimPlayer, cmd: SimInput, dt: number, world: Colli
   if (p.crouch > 0.5) wishSpeed *= CROUCH_SPEED_MULT;
   if (p.ads) wishSpeed *= ADS_SPEED_MULT;
 
-  if (p.grounded) {
+  // --- El merdiveni: ileri basınca tırmanır, geri basınca iner, bırakınca tutunur ---
+  const ladder = world.onLadder(p.x, p.y, p.z, PLAYER_HALF_WIDTH, h);
+
+  if (p.grounded || ladder) {
     applyFriction(p, dt);
     if (wl > 1e-6) accelerate(p, wx, wz, wishSpeed, GROUND_ACCEL, dt);
   } else if (wl > 1e-6) {
     accelerate(p, wx, wz, wishSpeed, AIR_ACCEL, dt);
   }
 
-  // --- Zıplama ---
-  if (cmd.jump && p.grounded && p.crouch < 0.5) {
-    p.vy = JUMP_SPEED;
+  // --- Zıplama (merdivendeyken de zıplanarak bırakılır) ---
+  if (cmd.jump && (p.grounded || ladder) && p.crouch < 0.5) {
+    p.vy = ladder && !p.grounded ? JUMP_SPEED * 0.6 : JUMP_SPEED;
     p.grounded = false;
     out.events |= EV_JUMP;
+  } else if (ladder && !p.grounded || ladder && f > 0.1) {
+    // Aşağı bakarak ileri basmak da iner (telefonda tek parmakla kolaylık)
+    const dirY = f > 0.1 ? (p.pitch < -0.6 ? -1 : 1) : f < -0.1 ? -1 : 0;
+    p.vy = dirY * CLIMB_SPEED * Math.max(Math.abs(f), 0.5);
   }
 
   // --- Yerçekimi ve hareket ---
-  p.vy = Math.max(p.vy - GRAVITY * dt, -MAX_FALL_SPEED);
+  if (!ladder || cmd.jump) p.vy = Math.max(p.vy - GRAVITY * dt, -MAX_FALL_SPEED);
   out.events |= moveBody(world, p, h, dt);
 
   // --- Silah ---

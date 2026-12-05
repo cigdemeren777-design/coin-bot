@@ -9,6 +9,7 @@
  * Ölçeklenme: Oyuncu sayısı artarsa aynı kod birden fazla sürece/makineye
  * dağıtılabilir (Colyseus + Redis ile). Liste API'si bu yapıyı değiştirmeden çalışır.
  */
+import { validWeather, WEATHER_CLEAR, WEATHER_RAIN, WEATHER_SAND, type Weather } from "./weather.ts";
 
 /** Bir odadaki en fazla oyuncu. */
 export const MAX_PLAYERS = 12;
@@ -28,6 +29,8 @@ export interface ServerDef {
   name: { tr: string; en: string };
   map: string;
   mode: ModeId;
+  /** Hava (bkz. weather.ts). */
+  weather: Weather;
 }
 
 /** Sunuculara sırayla dağıtılan arenalar (1: Depo, 2: Şehir, 3: Çöl, 4: Depo ...). */
@@ -39,6 +42,8 @@ export const PUBLIC_SERVERS: readonly ServerDef[] = Array.from({ length: 10 }, (
   name: { tr: `Sunucu ${i + 1}`, en: `Server ${i + 1}` },
   map: MAP_ROTATION[i % MAP_ROTATION.length],
   mode: "ffa" as const,
+  // Birkaç sunucuda değişik hava: 5 (Şehir) ve 7 (Depo) yağmurlu, 6 (Çöl) kum fırtınalı
+  weather: (i === 4 || i === 6 ? WEATHER_RAIN : i === 5 ? WEATHER_SAND : WEATHER_CLEAR) as Weather,
 }));
 
 export function serverById(id: number): ServerDef | undefined {
@@ -51,6 +56,7 @@ export interface ServerListEntry {
   name: { tr: string; en: string };
   map: string;
   mode: ModeId;
+  weather: Weather;
   players: number;
   max: number;
 }
@@ -99,6 +105,7 @@ export interface RoomSettings {
   kills: number;
   max: number;
   night: boolean;
+  weather: Weather;
   /** "" = şifresiz. */
   password: string;
 }
@@ -116,6 +123,7 @@ export function cleanRoomSettings(o: Partial<Record<keyof RoomSettings, unknown>
     kills: pick(ROOM_KILLS, o?.kills, 30),
     max: pick(ROOM_SIZES, o?.max, 12),
     night: o?.night === true,
+    weather: validWeather(o?.weather),
     password: pw,
   };
 }

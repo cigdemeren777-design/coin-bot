@@ -64,8 +64,9 @@ for (const [x, z, w, d, h] of [
   b.crate(-3.5, 8, 1.2, 2);
   b.crate(-2.3, 8.4, 1.2, 1);
   b.crate(4, -9, 1.2, 1);
-  b.barrel(-9.5, -2, Mat.ContainerRed);
-  b.barrel(-9.5, -1.2, Mat.ContainerRed);
+  // Patlayıcı variller (bkz. aşağıdaki eşyalar)
+  b.explosiveBarrel(-9.5, -2);
+  b.explosiveBarrel(-9.5, -1.2);
   // Çadır (tahta direkler + bez çatı)
   for (const [x, z] of [[-10.5, 8.5], [-6.5, 8.5], [-10.5, 11.5], [-6.5, 11.5]] as const) b.block(x, z, 0.12, 0.12, 2.2, Mat.Wood);
   b.raw(-10.8, 2.2, 8.2, -6.2, 2.28, 11.8, Mat.PlasterTerra, true);
@@ -94,7 +95,7 @@ b.raw(-24.1, 0, -10, -24, 1.1, -4, Mat.Wood);
 b.crate(-30, 0, 1.2, 1);
 b.crate(-29, -1, 1.2, 2);
 b.barrel(-34, -14);
-b.barrel(-33.3, -14.4);
+b.explosiveBarrel(-33.2, -14.6);
 b.car(-24, 12, true, Mat.CarRed);
 b.block(-41, -8, 1.4, 1.4, 1.0, Mat.Sandstone); // kuyu bileziği
 b.rocks(-20, -28, 4, 2.2, 1);
@@ -135,6 +136,23 @@ b.crate(24, 19, 1.2, 2);
 b.barrel(-14, 20, Mat.ContainerBlue);
 
 // ---------------------------------------------------------------------------
+// Etkileşimli eşyalar: köy evlerinin kapıları ve camları, variller, el merdivenleri
+// ---------------------------------------------------------------------------
+b.door("s", -39, -37.5, -18 - 0.175, 2.2, -1);
+b.door("e", 6, 7.5, -36 - 0.175, 2.2, -1);
+b.door("n", -29.5, -28, 18 + 0.175, 2.2, 1);
+b.glass(-34 - 0.205, 1.0, -23, -34 - 0.145, 2.0, -21.5);
+b.glass(-40, 1.0, -26 + 0.145, -38.5, 2.0, -26 + 0.205);
+b.glass(-41, 1.0, 3 + 0.145, -39.5, 2.0, 3 + 0.205);
+b.glass(-42, 1.0, 11 - 0.205, -40.5, 2.0, 11 - 0.145);
+b.explosiveBarrel(20, -10);
+b.explosiveBarrel(-18, 6);
+b.explosiveBarrel(9.5, 10.5);
+// El merdivenleri: köy evinin çatısına ve tapınağın ayakta kalan kirişine
+b.ladder("e", -23, -22.2, -42, 3.7);
+b.ladder("e", -5.4, -4.6, 23.5, 4.7);
+
+// ---------------------------------------------------------------------------
 // Doğuş noktaları
 // ---------------------------------------------------------------------------
 const spawns: SpawnPoint[] = [
@@ -157,6 +175,9 @@ export const COL: MapDef = {
   name: { tr: "Çöl Kalesi", en: "Desert Fort" },
   bounds: [-W, -D, W, D],
   boxes: b.boxes,
+  props: b.props,
+  ladders: b.ladders,
+  slopes: b.slopes,
   spawns,
   pickups: [{ x: -6, y: 0, z: 0 }, { x: -20, y: 0, z: 8 }, { x: 20, y: 0, z: -8 }],
   sunDir: [0.35, 0.85, -0.3],

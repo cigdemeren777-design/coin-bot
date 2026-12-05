@@ -1,19 +1,21 @@
 /**
  * DİĞER OYUNCULARIN GÖRÜNÜMÜ
  *
- * Prototip karakter: basit parçalardan (kapsül/kutu) yapılmış asker.
- * Ölçüler sunucudaki vuruş kutularıyla (hitbox) birebir aynıdır:
+ * Asıl karakter: animasyonlu, CC0 lisanslı insan modeli (character.ts) —
+ * forma ve ten rengi oyuncunun seçimi; elleri IK ile silahı tutar.
+ * Model indirilemezse basit parçalardan (kapsül/kutu) yapılmış asker çizilir.
+ * Ölçüler sunucudaki vuruş kutularıyla (hitbox) aynıdır:
  * boy 1.8 m, kafa küresi tepede, gövde kapsülü yarıçapı 0.3 m.
- * (4. aşamada lisansı açık hazır karakter modeli + animasyonlarla değişecek.)
  *
- * Animasyon: yürürken bacak/kol salınımı, eğilme, yukarı-aşağı bakış,
- * ölünce yere düşme, doğuş korumasında yanıp sönme.
+ * Ortak: isim etiketi, elindeki silahın modeli, doğuş korumasında yanıp sönme.
  */
 import * as THREE from "three";
 import { PLAYER_HEIGHT } from "@siper/shared/constants";
+import { unpackLook } from "@siper/shared/look";
+import { characterLib, SHIRT_COLORS, SkinnedBody } from "./character.ts";
 
-/** Oyuncu renkleri (sunucunun verdiği `color` sırası). */
-export const PLAYER_COLORS = [0x5b7f3a, 0x3d6aa8, 0xa8483d, 0xb08a3a, 0x6d4f9e, 0x2f8f86, 0x8f8f8f, 0xa05d2a];
+/** Basit karakterin forma renkleri (görünümdeki forma sırası). */
+export const PLAYER_COLORS = SHIRT_COLORS;
 
 const SKIN = 0xc99a7b;
 
@@ -69,30 +71,75 @@ class Leg {
   }
 }
 
+/** Silahların tutma noktaları (silah tutucuya göre, metre): [sağ el, sol el (yoksa null)]. */
+const GRIPS: Record<number, [[number, number, number], [number, number, number] | null]> = {
+  0: [[0, -0.09, -0.06], [0, -0.05, -0.27]],
+  1: [[0, -0.06, -0.05], [0.015, -0.07, -0.03]],
+  2: [[0, -0.1, -0.09], [0, -0.04, -0.22]],
+  3: [[0, -0.04, 0.12], [0, -0.04, -0.2]],
+  4: [[0, -0.05, 0.06], [0, -0.04, -0.3]],
+  5: [[0, 0, -0.02], null],
+};
+
 export class Avatar {
   readonly root = new THREE.Group();
-  /** Kalça (eğilmede alçalır). */
+  /** Animasyonlu model (yüklendiyse); yoksa basit karakter parçaları kullanılır. */
+  private body: SkinnedBody | null = null;
+  /** Basit karakter: kalça (eğilmede alçalır). */
   private pelvis = new THREE.Group();
-  /** Üst gövde (bakışla eğilir). */
+  /** Basit karakter: üst gövde (bakışla eğilir). */
   private chest = new THREE.Group();
   private headPivot = new THREE.Group();
-  private legL: Leg;
-  private legR: Leg;
-  private armR = new THREE.Group();
-  private armL = new THREE.Group();
+  private legL: Leg | null = null;
+  private legR: Leg | null = null;
+  /** Modelli karakter: silah omuz hizasında bu noktanın etrafında yukarı-aşağı döner. */
+  private gunPivot = new THREE.Group();
   /** Silah ucu (namlu ağzı ateşi için dünya konumu). */
   readonly muzzle = new THREE.Object3D();
+  private gripR = new THREE.Object3D();
+  private gripL = new THREE.Object3D();
+  private hasGripL = true;
   private nameSprite: THREE.Sprite;
 
   private walkPhase = 0;
   private deathT = 0;
   private lastX = 0;
+  private lastY = 0;
   private lastZ = 0;
   private speed = 0;
+  private moveYaw = 0;
+  private vy = 0;
   private colorIndex = -1;
 
   constructor(name: string, colorIndex: number) {
     const s = (shared ??= new Shared());
+    const lib = characterLib();
+    if (lib) {
+      const look = unpackLook(colorIndex);
+      this.body = new SkinnedBody(lib, look.shirt, look.skin);
+      this.root.add(this.body.group);
+      this.root.add(this.gunPivot);
+      this.gunPivot.add(this.gunHolder);
+      this.gunHolder.position.set(0.13, -0.1, -0.34);
+    } else {
+      this.buildBlocks(s);
+    }
+    this.setWeapon(0);
+
+    // İsim etiketi
+    this.nameSprite = makeNameSprite(name, false);
+    this.name = name;
+    this.nameSprite.position.set(0, PLAYER_HEIGHT + 0.32, 0);
+    this.root.add(this.nameSprite);
+
+    // Önce bakış (Y), sonra yere düşme (X) dönüşü uygulansın
+    this.root.rotation.order = "YXZ";
+    this.colorIndex = -1;
+    this.setColor(colorIndex);
+  }
+
+  /** Model yoksa: kapsül ve kutulardan basit asker. */
+  private buildBlocks(s: Shared): void {
     this.root.add(this.pelvis);
     this.pelvis.add(this.chest);
     this.legL = new Leg(s, s.uniforms[0], this.pelvis, -1);
@@ -110,47 +157,39 @@ export class Avatar {
     part(s.goggles, s.lens, this.headPivot, 0, 0.09, -0.115);
 
     // Kollar: tüfeği iki elle tutar
-    this.armR.position.set(0.23, 0.5, 0);
-    this.chest.add(this.armR);
-    const uaR = part(s.upperArm, s.uniforms[0], this.armR, 0, -0.14, -0.03);
+    const armR = new THREE.Group(), armL = new THREE.Group();
+    armR.position.set(0.23, 0.5, 0);
+    this.chest.add(armR);
+    const uaR = part(s.upperArm, s.uniforms[0], armR, 0, -0.14, -0.03);
     uaR.rotation.x = 0.35;
-    const faR = part(s.foreArm, s.uniforms[0], this.armR, -0.04, -0.27, -0.2);
+    const faR = part(s.foreArm, s.uniforms[0], armR, -0.04, -0.27, -0.2);
     faR.rotation.set(1.35, 0, 0.25);
-    this.armL.position.set(-0.23, 0.5, 0);
-    this.chest.add(this.armL);
-    const uaL = part(s.upperArm, s.uniforms[0], this.armL, 0.02, -0.12, -0.08);
+    armL.position.set(-0.23, 0.5, 0);
+    this.chest.add(armL);
+    const uaL = part(s.upperArm, s.uniforms[0], armL, 0.02, -0.12, -0.08);
     uaL.rotation.set(0.9, 0, -0.3);
-    const faL = part(s.foreArm, s.uniforms[0], this.armL, 0.12, -0.2, -0.32);
+    const faL = part(s.foreArm, s.uniforms[0], armL, 0.12, -0.2, -0.32);
     faL.rotation.set(1.5, 0, -0.9);
 
-    // Silah (göğüs hizasında, ileri bakar = -Z); silah değişince model değişir
+    // Silah (göğüs hizasında, ileri bakar = -Z)
     this.gunHolder.position.set(0.1, 0.36, -0.3);
     this.chest.add(this.gunHolder);
-    this.setWeapon(0);
-
-    // İsim etiketi
-    this.nameSprite = makeNameSprite(name, false);
-    this.name = name;
-    this.nameSprite.position.set(0, PLAYER_HEIGHT + 0.32, 0);
-    this.root.add(this.nameSprite);
-
-    // Önce bakış (Y), sonra yere düşme (X) dönüşü uygulansın
-    this.root.rotation.order = "YXZ";
-    this.setColor(colorIndex);
   }
 
-  /** Forma rengini değiştirir (paylaşılan renk malzemeleri). */
+  /** Görünümü (forma + ten rengi, `Player.color`) değiştirir. */
   setColor(i: number): void {
     if (i === this.colorIndex || !shared) return;
+    this.colorIndex = i;
+    const look = unpackLook(i);
+    if (this.body) { this.body.setLook(look.shirt, look.skin); return; }
     const s = shared;
-    const ci = ((i % PLAYER_COLORS.length) + PLAYER_COLORS.length) % PLAYER_COLORS.length;
+    const ci = look.shirt % PLAYER_COLORS.length;
     this.root.traverse((o) => {
       const mesh = o as THREE.Mesh;
       if (!mesh.isMesh) return;
       if (s.uniforms.includes(mesh.material as THREE.MeshStandardMaterial)) mesh.material = s.uniforms[ci];
       else if (s.vests.includes(mesh.material as THREE.MeshStandardMaterial)) mesh.material = s.vests[ci];
     });
-    this.colorIndex = i;
   }
 
   private name = "";
@@ -160,7 +199,7 @@ export class Avatar {
 
   /**
    * Elindeki silahın modelini değiştirir (uzaktan görünen basit modeller).
-   * Namlu ucu noktası da silaha göre taşınır.
+   * Namlu ucu ve tutma noktaları da silaha göre taşınır.
    */
   setWeapon(id: number): void {
     if (id === this.weaponId || !shared) return;
@@ -184,6 +223,14 @@ export class Avatar {
     const tip: Record<number, number> = { 0: -0.34, 1: -0.24, 2: -0.27, 3: -0.45, 4: -0.85, 5: -0.27 };
     this.muzzle.position.set(0, 0.02, tip[id] ?? -0.34);
     this.gunHolder.add(this.muzzle);
+    // Tutma noktaları (modelli karakterde eller buraya uzanır)
+    const [r, l] = GRIPS[id] ?? GRIPS[0];
+    this.gripR.position.set(...r);
+    this.hasGripL = !!l;
+    if (l) this.gripL.position.set(...l);
+    this.gunHolder.add(this.gripR, this.gripL);
+    // Tabanca ve bıçak gövdeye daha yakın tutulur
+    if (this.body) this.gunHolder.position.set(0.13, -0.1, id === 1 ? -0.42 : id === 5 ? -0.3 : -0.34);
   }
 
   /** Özel odada arkadaşlar: isim etiketi yeşil. */
@@ -215,21 +262,56 @@ export class Avatar {
    * @param protectedBlink doğuş korumasında yarı saydam yanıp söner
    */
   update(dt: number, x: number, y: number, z: number, yaw: number, pitch: number, crouch: number, alive: boolean, protectedBlink: boolean, time: number): void {
-    // Yatay hız (yürüme animasyonu için), kare hızından bağımsız yumuşatılmış
-    const inst = dt > 0 ? Math.hypot(x - this.lastX, z - this.lastZ) / dt : 0;
-    this.lastX = x; this.lastZ = z;
-    this.speed += (Math.min(inst, 8) - this.speed) * Math.min(1, dt * 10);
+    // Yatay hız ve hareket yönü (yürüme animasyonu için), kare hızından bağımsız yumuşatılmış
+    const dx = x - this.lastX, dz = z - this.lastZ;
+    const inst = dt > 0 ? Math.hypot(dx, dz) / dt : 0;
+    if (inst > 0.3) this.moveYaw = Math.atan2(-dx, -dz);
+    const k = Math.min(1, dt * 10);
+    this.speed += (Math.min(inst, 8) - this.speed) * k;
+    if (dt > 0) this.vy += ((y - this.lastY) / dt - this.vy) * k;
+    this.lastX = x; this.lastY = y; this.lastZ = z;
 
     this.root.position.set(x, y, z);
     this.root.rotation.y = yaw;
+    if (!alive) this.nameSprite.visible = false;
 
+    if (this.body) this.updateSkinned(dt, yaw, pitch, crouch, alive);
+    else this.updateBlocks(dt, y, pitch, crouch, alive);
+
+    // Doğuş koruması: yanıp sönme (paylaşılan malzemeler değişmesin diye görünürlükle)
+    this.root.visible = !protectedBlink || Math.sin(time * 18) > -0.4;
+  }
+
+  private gR = new THREE.Vector3();
+  private gL = new THREE.Vector3();
+
+  /** Modelli karakter: animasyon karışımı + silah omuz hizasında, eller IK ile silahta. */
+  private updateSkinned(dt: number, yaw: number, pitch: number, crouch: number, alive: boolean): void {
+    const body = this.body!;
+    let ang = this.moveYaw - yaw;
+    while (ang > Math.PI) ang -= Math.PI * 2;
+    while (ang < -Math.PI) ang += Math.PI * 2;
+    // Silah omuz hizasında; bakışla yukarı-aşağı döner. Ölünce elden düşer (gizlenir).
+    this.gunPivot.visible = alive;
+    this.gunPivot.position.set(0, 1.42 - crouch * 0.5, 0);
+    this.gunPivot.rotation.x = pitch;
+    this.root.updateMatrixWorld(true);
+    this.gripR.getWorldPosition(this.gR);
+    this.gripL.getWorldPosition(this.gL);
+    body.update(dt, {
+      speed: this.speed, moveAngle: ang, crouch, pitch, alive,
+      air: Math.abs(this.vy) > 1.2,
+    }, alive ? this.gR : null, alive && this.hasGripL ? this.gL : null);
+  }
+
+  /** Basit karakter: bacak/kol salınımı, eğilme, ölünce geriye düşme. */
+  private updateBlocks(dt: number, y: number, pitch: number, crouch: number, alive: boolean): void {
     // Ölüm: geriye doğru yere yığılma
     if (!alive) {
       this.deathT = Math.min(1, this.deathT + dt * 2.6);
       const k = 1 - (1 - this.deathT) * (1 - this.deathT);
       this.root.rotation.x = k * 1.45;
       this.root.position.y = y + 0.12 * k;
-      this.nameSprite.visible = false;
     } else {
       this.deathT = 0;
       this.root.rotation.x = 0;
@@ -245,7 +327,7 @@ export class Avatar {
     const moving = Math.min(1, this.speed / 5.6);
     this.walkPhase += dt * (4 + this.speed * 1.6) * (moving > 0.05 ? 1 : 0);
     const swing = Math.sin(this.walkPhase) * 0.55 * moving;
-    for (const [leg, sgn] of [[this.legL, 1], [this.legR, -1]] as const) {
+    for (const [leg, sgn] of [[this.legL!, 1], [this.legR!, -1]] as const) {
       const sw = swing * sgn;
       leg.hip.rotation.x = -bend + sw;
       leg.knee.rotation.x = bend * 2 + Math.max(0, -sw) * 0.9 + moving * 0.15;
@@ -254,12 +336,10 @@ export class Avatar {
     this.chest.rotation.x = pitch * 0.55 + crouch * 0.18;
     this.headPivot.rotation.x = pitch * 0.45;
     this.chest.position.y = Math.abs(Math.cos(this.walkPhase)) * 0.025 * moving;
-
-    // Doğuş koruması: yanıp sönme (paylaşılan malzemeler değişmesin diye görünürlükle)
-    this.root.visible = !protectedBlink || Math.sin(time * 18) > -0.4;
   }
 
   dispose(): void {
+    this.body?.dispose();
     (this.nameSprite.material as THREE.SpriteMaterial).map?.dispose();
     this.nameSprite.material.dispose();
     this.root.removeFromParent();

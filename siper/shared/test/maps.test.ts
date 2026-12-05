@@ -8,7 +8,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { MAPS } from "../src/maps/index.ts";
-import { CollisionWorld } from "../src/physics.ts";
+import { CollisionWorld, newRayHit } from "../src/physics.ts";
 import { newStepOut, stepPlayer, type SimInput, type SimPlayer } from "../src/sim.ts";
 import { DT, PLAYER_HALF_WIDTH, PLAYER_HEIGHT } from "../src/constants.ts";
 import { WEAPONS } from "../src/weapons.ts";
@@ -84,5 +84,56 @@ for (const map of Object.values(MAPS)) {
     // haritanın en yüksek yürünebilir döşemeleri üzerinden kabaca doğrula:
     // her kutunun üst yüzü ya 0.45 m'den alçak ya da bir şeyin üstünde (ör. ikinci konteyner).
     assert.ok(map.boxes.length > 50);
+  });
+
+  test(`${map.id}: eşyalar (cam, varil, kapı) duvarların içine girmiyor, variller yerde`, () => {
+    // Yalnız haritanın sabit kutularıyla karşılaştır
+    const fixed = new CollisionWorld({ ...map, props: [] });
+    const inside = (b: { min: number[]; max: number[] }) => fixed.overlaps(b.min[0] + 0.01, b.min[1] + 0.01, b.min[2] + 0.01, b.max[0] - 0.01, b.max[1] - 0.01, b.max[2] - 0.01);
+    assert.ok(map.props.length >= 8, "eşya az");
+    map.props.forEach((pd, i) => {
+      assert.ok(!inside(pd.box), `eşya ${i} (tür ${pd.kind}) bir kutunun içinde`);
+      if (pd.open) assert.ok(!inside(pd.open), `kapı ${i} açılınca duvara giriyor`);
+      if (pd.kind === 2) {
+        const r = newRayHit();
+        const cx = (pd.box.min[0] + pd.box.max[0]) / 2, cz = (pd.box.min[2] + pd.box.max[2]) / 2;
+        assert.ok(fixed.raycast(cx, pd.box.min[1] + 0.05, cz, 0, -1, 0, 1, r) && r.t < 0.1, `varil ${i} havada`);
+      }
+    });
+  });
+
+  test(`${map.id}: kapı açılınca geçit açılır, kapanınca kapanır`, () => {
+    const w = new CollisionWorld(map);
+    map.props.forEach((pd, i) => {
+      if (!pd.open) return;
+      const b = pd.box;
+      const probe = () => w.overlaps(b.min[0], b.min[1] + 0.3, b.min[2], b.max[0], b.min[1] + 1.5, b.max[2]);
+      assert.ok(probe(), `kapı ${i} kapalıyken geçit açık`);
+      w.setProp(i, 1);
+      assert.ok(!probe(), `kapı ${i} açıkken geçit kapalı`);
+      w.setProp(i, 0);
+      assert.ok(probe(), `kapı ${i} yeniden kapanmadı`);
+    });
+  });
+
+  test(`${map.id}: her el merdiveninden tepeye tırmanılıyor`, () => {
+    assert.ok(map.ladders.length >= 2);
+    const faceYaw = { n: 0, s: Math.PI, e: -Math.PI / 2, w: Math.PI / 2 } as const;
+    map.ladders.forEach((l, i) => {
+      const cx = (l.min[0] + l.max[0]) / 2, cz = (l.min[2] + l.max[2]) / 2;
+      // Merdivenin önünde, duvardan biraz uzakta başla
+      const off = { n: [0, 0.3], s: [0, -0.3], e: [-0.3, 0], w: [0.3, 0] }[l.side];
+      const p = player(cx + off[0], l.min[1], cz + off[1], faceYaw[l.side]);
+      const out = newStepOut();
+      const yaw = faceYaw[l.side];
+      const top = l.max[1] - 0.6;
+      // Tepeye çıkıp çatıya basınca dur (yoksa çatının öbür ucundan düşer)
+      let ok = false;
+      for (let k = 0; k < 30 * 6 && !ok; k++) {
+        stepPlayer(p, { ...idle, mf: 100, yaw }, DT, world, out);
+        ok = p.y > top - 0.05 && p.grounded;
+      }
+      assert.ok(ok, `merdiven ${i}: tepeye çıkılamadı (y=${p.y.toFixed(2)}, tepe ${top.toFixed(2)})`);
+    });
   });
 }

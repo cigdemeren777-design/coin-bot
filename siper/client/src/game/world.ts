@@ -7,7 +7,8 @@
  * gerçek ölçüsünde döşenir ve komşu kutularda kesintisiz devam eder.
  */
 import * as THREE from "three";
-import { type MapDef, type MapTheme, type Mat } from "@siper/shared/maps/index";
+import { Mat, type MapDef, type MapTheme } from "@siper/shared/maps/index";
+import { PropsView } from "./props.ts";
 import type { MaterialSet } from "./materials.ts";
 
 export interface QualityProfile {
@@ -28,6 +29,8 @@ function buildMapMeshes(map: MapDef, mats: MaterialSet): THREE.Mesh[] {
   };
 
   for (const box of map.boxes) {
+    // Rampaların altındaki görünmez basamaklar çizilmez (üstte eğik yüzey var)
+    if (box.hidden) continue;
     const b = get(box.mat);
     const s = 1 / (mats.texSize.get(box.mat) ?? 2);
     const [x0, y0, z0] = box.min;
@@ -190,6 +193,8 @@ export interface WorldView {
   /** Haritaya ait her şey bu grupta (harita değişince topluca kaldırılır). */
   root: THREE.Group;
   sun: THREE.DirectionalLight;
+  /** Cam, varil, kapı, merdiven, rampa. */
+  props: PropsView;
   /** Kaliteyi değiştirince gölgeleri aç/kapa. */
   setShadows(on: boolean, size: number): void;
   /** Sahneden kaldır ve GPU belleğini boşalt (malzemeler paylaşımlı, kalır). */
@@ -198,8 +203,12 @@ export interface WorldView {
 
 /** Haritanın kullandığı malzemeler (dokuları önceden yüklemek için). */
 export function mapMaterials(map: MapDef): Mat[] {
-  const set = new Set<Mat>(map.boxes.map((b) => b.mat));
+  const set = new Set<Mat>(map.boxes.filter((b) => !b.hidden).map((b) => b.mat));
   set.add(map.theme.backdropMat);
+  // Kapılar ahşap, merdivenler metal; rampalar kendi malzemesiyle
+  if (map.props.length) set.add(Mat.Wood);
+  if (map.ladders.length || map.props.length) set.add(Mat.Metal);
+  for (const sl of map.slopes) set.add(sl.mat);
   return [...set];
 }
 
@@ -247,11 +256,13 @@ export function buildWorld(
 
   for (const m of buildMapMeshes(map, mats)) root.add(m);
   if (q.backdrop) root.add(buildBackdrop(map, mats));
-  scene.add(root);
+  const props = new PropsView(map, mats);
+  scene.add(root, props.root);
 
   const view: WorldView = {
     root,
     sun,
+    props,
     setShadows(on, size) {
       renderer.shadowMap.enabled = on;
       sun.castShadow = on;
@@ -267,6 +278,7 @@ export function buildWorld(
       });
     },
     dispose() {
+      props.dispose();
       scene.remove(root);
       root.traverse((o) => {
         const mesh = o as THREE.Mesh;

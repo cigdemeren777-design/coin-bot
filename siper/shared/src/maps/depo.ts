@@ -131,8 +131,8 @@ b.barrier(16.5, 4.5);
 // Dış kuşak — kuzey: yükleme rampası (1.2 m) ve rampaya yanaşmış iki tır
 // ---------------------------------------------------------------------------
 b.raw(-20, 0, -D, 20, 1.2, -28.5, Mat.ConcreteFloor);
-b.stairs(-23, -D, -20, -28.5, "+x", 1.2, Mat.ConcreteFloor);
-b.stairs(20, -D, 23, -28.5, "-x", 1.2, Mat.ConcreteFloor);
+b.ramp(-23, -D, -20, -28.5, "+x", 1.2, Mat.ConcreteFloor);
+b.ramp(20, -D, 23, -28.5, "-x", 1.2, Mat.ConcreteFloor);
 /** Tır dorsesi: altı açık (altından ateş edilebilir), konteyner 1.2 m yüksekte. */
 function trailer(cx: number, cz: number, mat: Mat): void {
   b.block(cx - 0.85, cz, 0.3, 6, 1.2, Mat.Dark);
@@ -197,6 +197,28 @@ b.barrier(-6, 24.5);
 b.barrier(22, 24.5);
 
 // ---------------------------------------------------------------------------
+// Etkileşimli eşyalar: kapılar, camlar, patlayıcı variller, el merdivenleri
+// ---------------------------------------------------------------------------
+// Depo yan kapıları (yaklaşınca açılır) ve bekçi kulübesi kapısı
+b.door("w", -1.4, 1.4, -12 + T / 2, 2.4, 1);
+b.door("e", 2, 4.6, 12 - T / 2, 2.6, -1);
+b.door("e", -3.2, -1.8, -35 - 0.175, 2.2, -1);
+// Bekçi kulübesi pencere camları
+b.glass(-40.5, 1.0, -6 + 0.145, -38, 2.0, -6 + 0.205);
+b.glass(-40.5, 1.0, 2 - 0.205, -38, 2.0, 2 - 0.145);
+b.glass(-35.205, 1.0, 0, -35.145, 2.0, 1.2);
+// Patlayıcı variller
+b.explosiveBarrel(-15.5, -17.5);
+b.explosiveBarrel(13.5, -15);
+b.explosiveBarrel(-12.8, 15.5);
+b.explosiveBarrel(22, 3.6);
+b.explosiveBarrel(4, 5.8);
+b.explosiveBarrel(-33, 9);
+// El merdivenleri: iki katlı konteyner yığınlarının üstüne
+b.ladder("n", -24, -23.2, -18.8 + 1.22, 5.2);
+b.ladder("e", -21, -20.2, 38 - 1.22, 5.2);
+
+// ---------------------------------------------------------------------------
 // Doğuş noktaları (y = zemin yüksekliği)
 // ---------------------------------------------------------------------------
 const spawns: SpawnPoint[] = [
@@ -219,6 +241,9 @@ export const DEPO: MapDef = {
   name: { tr: "İstanbul Depo", en: "Istanbul Warehouse" },
   bounds: [-W, -D, W, D],
   boxes: b.boxes,
+  props: b.props,
+  ladders: b.ladders,
+  slopes: b.slopes,
   spawns,
   pickups: [{ x: 0, y: 0, z: 6 }, { x: -20, y: 0, z: 8 }, { x: 20, y: 0, z: -8 }],
   sunDir: [0.45, 0.8, 0.35],

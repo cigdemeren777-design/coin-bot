@@ -83,9 +83,18 @@ export const MSG = {
   kick: "kick",
   /** İstemci → sunucu (oda sahibi): maç bitince rövanşı hemen başlat. */
   rematch: "rematch",
+  /** Sunucu → herkes: varil patladı { x, y, z }. */
+  blast: "blast",
   /** İstemci → sunucu: hızlı sohbet (ileride). */
   chat: "chat",
 } as const;
+
+/** Varil patlaması (efekt ve ses için). */
+export interface Blast {
+  x: number;
+  y: number;
+  z: number;
+}
 
 /** Oda sahibi bir oyuncuyu attığında bağlantının kapanma kodu. */
 export const KICK_CODE = 4001;

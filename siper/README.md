@@ -12,6 +12,7 @@ Telefon tarayıcısında oynanan, çok oyunculu, gerçekçi görünümlü 3D FPS
 - [x] Paket A: 3 arena (Depo, Şehir, Çöl), Sunucu 1–10, can yenilenmesi, keskinlik ayarı, kalıcı ad
 - [x] Paket C: 5 silah + bıçak, el bombası, bıçak fırlatma, arkadan bıçak, zırh yeleği, 5'li seri radarı
 - [x] Paket B: özel oda ayarları (arena önizlemesi, gündüz/gece, 5/10/15 dk, 20/30/50 öldürme, 2–12 kişi, şifre), oda sahibi oyuncu atar, rövanş, maç sonu madalyaları
+- [x] Paket D: animasyonlu karakter (CC0), forma/ten rengi, yağmur ve kum fırtınası, kırılan cam, patlayan varil, otomatik kapı, el merdiveni ve rampalar, yeni efekt/sesler
 - [ ] Aşama 4: Gerçekçi asset'ler, animasyonlar, efektler, sesler
 - [ ] Aşama 5: Tüm silahlar, bombalar, modlar, haritalar
 - [ ] Aşama 6: İlerleme sistemi, hesaplar, görevler
@@ -43,6 +44,14 @@ Three.js (WebGL2) · TypeScript · Vite · Node.js 22 · Colyseus 0.18 · Render
   şarjör düğmesi = bıçak gösterisi. Keskin nişancıda nişan = dürbün.
 - **Zırh yeleği:** Haritadaki mavi halkalı yeleklerin üstünden geç: +50 zırh (hasar önce zırhtan düşer). 25 sn sonra yeniden çıkar.
 - **Seri ödülü:** Ölmeden 5 kişiyi vurursan 20 sn radar: tüm rakipler mini haritada görünür.
+- **Karakter:** Menüdeki "Karakter" düğmesiyle forma rengini (8 renk) ve ten rengini (3) seç; dönen önizlemede görürsün.
+  Diğer oyuncular seni bu renklerle görür. Karakterler yürür, koşar, zıplar, eğilir, yukarı/aşağı bakar ve silahı iki eliyle tutar.
+- **Hava:** Özel odada "Hava": Açık / Yağmur / Kum (fırtınası). Yağmur ve kum görüşü kısaltır, kendi sesi vardır.
+  Sunucu 5 ve 7 yağmurlu, Sunucu 6 kum fırtınalı (listede yazar).
+- **Haritadaki eşyalar:** Camlar vurulunca kırılır (kırılan camdan geçilir, ateş edilir). Kırmızı variller vurulunca/patlamada
+  infilak eder (el bombası gibi hasar, yakındaki variller zincirleme patlar; 40 sn sonra yerine yenisi gelir).
+  Kapılar yaklaşınca kendiliğinden açılır, kimse kalmayınca kapanır. El merdivenine doğru ileri bas = tırman,
+  aşağı bakıp ileri bas veya geri bas = in. Rampalardan yürüyerek çıkılır.
 - **Can:** 5 saniye hasar almazsan can saniyede 12 dolmaya başlar.
 - **Ayarlar:** Keskinlik (görüntü netliği) "Otomatik" ya da %50–100; yüksek değer daha net ama telefonu daha çok yorar. Adın telefonda saklanır (Safari'nin "Özel" modunda saklanamaz).
 - **Bilgisayar:** WASD hareket, fare bakış (ekrana tıkla), sol tık ateş, sağ tık nişan (bıçakta fırlat), Boşluk zıpla,
@@ -54,7 +63,7 @@ Three.js (WebGL2) · TypeScript · Vite · Node.js 22 · Colyseus 0.18 · Render
 | `shared/` | Sunucu ve istemcinin ortak kodu: hareket/çarpışma simülasyonu, silah ayarları (`weapons.ts`), harita, ağ şemaları |
 | `server/` | Colyseus oyun sunucusu (hasar, isabet, ölüm kararlarını verir) + testler + test botları |
 | `client/` | Three.js istemcisi: 3D çizim, dokunmatik kontroller, HUD, menüler, PWA |
-| `tools/` | Doku indirme/küçültme betiği |
+| `tools/` | Doku indirme/küçültme betiği, karakter modeli dönüştürücü (FBX → GLB) |
 
 ## Geliştirme (bilgisayarda)
 ```bash
@@ -67,3 +76,7 @@ npm run bots -w server -- ws://localhost:2567 4 60   # 4 sahte oyuncu, 60 sn (SE
 ```
 Yayın: depo kökündeki `render.yaml` (Render Blueprint). Bu dala her push'ta Render otomatik yeniden yayınlar.
 Test için başka sunucuya bağlanma: oyun adresinin sonuna `?server=https://sunucu-adresi` eklenir.
+
+Sunucusuz görüntü testi (kamera modu): `?map=depo&cam=x,y,z,yön,eğim` haritayı o noktadan çizer. Ek parametreler:
+`night=1` gece, `weather=1|2` yağmur/kum, `props=0110…` eşya durumları (1 = kapı açık / cam kırık / varil patlamış),
+`dolls=1` kameranın önüne farklı duruşlarda test karakterleri koyar, `view=x,y,z,yön,eğim` kamerayı ayrıca konumlar.

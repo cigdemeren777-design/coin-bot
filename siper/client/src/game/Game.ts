@@ -19,15 +19,17 @@ import {
   EV_DRY, EV_FIRE, EV_JUMP, EV_LAND, EV_RELOAD, EV_SWITCH, EV_THROW, THROW_GRENADE, curAmmo, curReserve,
   currentSpread, eyeHeight, forwardFromAngles, newStepOut, stepPlayer, type StepOut,
 } from "@siper/shared/sim";
-import { getMap, mapVariant, Surface, surfaceOf, type MapDef } from "@siper/shared/maps/index";
+import { getMap, mapVariant, PropKind, Surface, surfaceOf, type Mat, type MapDef } from "@siper/shared/maps/index";
 import { GRENADE_ID, KNIFE_ID, recoilOffset, slotWeapon, THROWN_KNIFE_ID, weaponById, weaponName } from "@siper/shared/weapons";
-import { KICK_CODE, MSG, type HitConfirm, type Hurt, type KillFeed, type ProjEnd, type ShotFx, type ThrowFx } from "@siper/shared/messages";
+import { KICK_CODE, MSG, type Blast, type HitConfirm, type Hurt, type KillFeed, type ProjEnd, type ShotFx, type ThrowFx } from "@siper/shared/messages";
 import { AXIS_MAX, INTERP_DELAY_MS, PITCH_LIMIT } from "@siper/shared/constants";
 import { createMaterials, type MaterialSet } from "./materials.ts";
 import { buildWorld, mapMaterials, type WorldView } from "./world.ts";
 import { Avatar } from "./players.ts";
+import { preloadCharacter } from "./character.ts";
 import { ViewModel } from "./viewmodel.ts";
 import { Effects } from "./effects.ts";
+import { WeatherView } from "./weather.ts";
 import { PickupView, ProjectileView } from "./projectiles.ts";
 import { mountWeaponPick, shortWeaponName } from "../ui/weaponPick.ts";
 import { GameAudio } from "./audio.ts";
@@ -90,6 +92,8 @@ export class Game {
   private vm = new ViewModel();
   private hud = new Hud();
   private effects!: Effects;
+  /** Yağmur / kum fırtınası parçacıkları (açık havada boş). */
+  private weatherView: WeatherView | null = null;
   private projView!: ProjectileView;
   private pickView!: PickupView;
   private worldView: WorldView | null = null;
@@ -129,6 +133,8 @@ export class Game {
   private myStepDist = 0;
   private shakeT = 0;
   private fovNow = BASE_FOV;
+  /** Son uygulanan eşya durum dizgesi (MatchState.props). */
+  private propsSeen = "";
 
   // --- döngü ---
   private running = false;
@@ -236,7 +242,8 @@ export class Game {
       this.pickView = new PickupView(this.scene);
       this.loaded = true;
     }
-    await this.mats.ensure(mapMaterials(getMap(preloadMap)), onProgress);
+    // Dokular ve karakter modeli birlikte iner (model inemezse basit karakter çizilir)
+    await Promise.all([this.mats.ensure(mapMaterials(getMap(preloadMap)), onProgress), preloadCharacter()]);
   }
 
   /** Şu an kurulu harita. */
@@ -245,14 +252,19 @@ export class Game {
   }
 
   /** Haritayı kurar (dokular yüklenir, eski harita kaldırılır). Aynı haritaysa bir şey yapmaz. */
-  async setMap(id: string, onProgress?: (k: number) => void, night = false): Promise<void> {
+  async setMap(id: string, onProgress?: (k: number) => void, night = false, weather = 0): Promise<void> {
     // Gece: aynı harita, karanlık gökyüzü ve ay ışığı
-    const map = mapVariant(id, night);
+    // Hava: gökyüzü/sis teması + parçacıklar + ortam sesi
+    const map = mapVariant(id, night, weather);
     if (this.worldView && this.map === map) { onProgress?.(1); return; }
     await this.mats.ensure(mapMaterials(map), onProgress);
     this.worldView?.dispose();
+    this.weatherView?.dispose();
+    this.weatherView = new WeatherView(this.scene, weather, settings.quality === "low");
+    this.weatherView.setScale(window.innerHeight * this.pixelRatio, this.fovNow);
     this.map = map;
     this.world = new CollisionWorld(map);
+    this.propsSeen = "";
     const low = settings.quality === "low";
     this.worldView = buildWorld(this.scene, this.renderer, map, this.mats, {
       shadows: this.quality.shadows,
@@ -274,11 +286,62 @@ export class Game {
    * (adres çubuğunda ?cam=x,y,z,yaw,pitch).
    */
   debugView(x: number, y: number, z: number, yaw: number, pitch: number): void {
+    this.updateDolls();
     this.camera.position.set(x, y, z);
     this.camera.rotation.order = "YXZ";
     this.camera.rotation.set(pitch, yaw, 0);
+    this.weatherView?.update(1 / 60, this.camera.position);
+    this.worldView?.props.update(1 / 60);
     this.effects.update(0);
     this.render(false);
+  }
+
+  /** Test: eşya durumlarını sunucusuz uygula (kamera modu, ?props=...). */
+  debugProps(states: string): void {
+    for (let i = 0; i < states.length; i++) {
+      const c = states.charCodeAt(i) - 48;
+      this.world.setProp(i, c);
+      this.worldView?.props.setState(i, c, true);
+    }
+  }
+
+  /**
+   * Test: kameranın önüne farklı duruşlarda karakterler koyar (?dolls=1).
+   * Ayakta, yürüyen, eğilmiş, yukarı bakan, tabancalı, bıçaklı ve ölü.
+   */
+  private dolls: Array<{ a: Avatar; f: (t: number) => [number, number, number, number, number, number, boolean] }> = [];
+  private dollT = 0;
+  debugDolls(x: number, z: number, yaw: number, only = -1): void {
+    const fx = -Math.sin(yaw), fz = -Math.cos(yaw), rx = Math.cos(yaw), rz = -Math.sin(yaw);
+    const at = (side: number, dist: number) => [x + fx * dist + rx * side, z + fz * dist + rz * side] as const;
+    const face = yaw + Math.PI; // kameraya dönük
+    const poses: Array<[number, number, number, (t: number, px: number, pz: number) => [number, number, number, number, number, number, boolean]]> = [
+      [0, -2.4, 5, (_t, px, pz) => [px, pz, face, 0, 0, 0, true]],
+      [2, -1.2, 5, (t, px, pz) => [px + Math.sin(t * 0.9) * 1.5, pz, face + 0.4, 0, 0, 0, true]],
+      [3, 0, 5, (_t, px, pz) => [px, pz, face, -0.3, 1, 0, true]],
+      [0, 1.2, 5, (_t, px, pz) => [px, pz, face - 0.5, 0.6, 0, 0, true]],
+      [1, 2.4, 5, (t, px, pz) => [px, pz + Math.sin(t * 2.4) * 2.5, face, 0, 0, 0, true]],
+      [5, -1.8, 7.5, (_t, px, pz) => [px, pz, face + 0.8, 0, 0, 0, true]],
+      [4, 0.6, 8, (_t, px, pz) => [px, pz, face, 0, 0, 0, true]],
+      [0, 2.4, 8, (_t, px, pz) => [px, pz, face, 0, 0, 0, false]],
+    ];
+    poses.forEach(([weapon, side, dist, f], i) => {
+      if (only >= 0 && i !== only) return;
+      const a = new Avatar(`Asker ${i + 1}`, (i % 8) | ((i % 3) << 3));
+      a.setWeapon(weapon);
+      this.scene.add(a.root);
+      const [px, pz] = at(side, dist);
+      this.dolls.push({ a, f: (t) => f(t, px, pz) });
+    });
+  }
+  private updateDolls(): void {
+    if (!this.dolls.length) return;
+    const dt = 1 / 60;
+    this.dollT += dt;
+    for (const d of this.dolls) {
+      const [x, z, yaw, pitch, crouch, , alive] = d.f(this.dollT);
+      d.a.update(dt, x, 0, z, yaw, pitch, crouch, alive, false, this.dollT);
+    }
   }
 
   // -------------------------------------------------------------------------
@@ -289,11 +352,12 @@ export class Game {
   async join(serverUrl: string, name: string, target: JoinTarget): Promise<void> {
     const client = new Client(serverUrl);
     const primary = settings.primary;
+    const look = { shirt: settings.shirt, skin: settings.skin };
     const room = target.kind === "public"
-      ? await client.joinOrCreate("match", { serverId: target.serverId, name, primary }, MatchState)
+      ? await client.joinOrCreate("match", { serverId: target.serverId, name, primary, look }, MatchState)
       : target.kind === "create"
-        ? await client.create("private", { name, primary, ...target.settings }, MatchState)
-        : await client.joinById(target.roomId, { name, primary, password: target.password ?? "" }, MatchState);
+        ? await client.create("private", { name, primary, look, ...target.settings }, MatchState)
+        : await client.joinById(target.roomId, { name, primary, look, password: target.password ?? "" }, MatchState);
     this.room = room;
     this.mySid = room.sessionId;
     this.leaving = false;
@@ -333,6 +397,12 @@ export class Game {
       this.lastSeenShot.set(m.s, this.time);
     });
     room.onMessage(MSG.projEnd, (m: ProjEnd) => this.onProjEnd(m));
+    // Varil patlaması: el bombası gibi efekt + daha büyük ateş
+    room.onMessage(MSG.blast, (m: Blast) => {
+      this.effects.explosion(m.x, m.y, m.z, true);
+      this.audio.explosion({ x: m.x, y: m.y, z: m.z }, this.camera.position);
+      this.blastShake(m.x, m.y, m.z);
+    });
     room.onDrop(() => this.events.onStatus(t("reconnecting")));
     room.onReconnect(() => this.events.onStatus(""));
     room.onLeave((code) => {
@@ -344,7 +414,8 @@ export class Game {
     // Odanın arenası ilk durumla gelir; harita kurulmadan oyun başlamaz
     const t0 = performance.now();
     while (!room.state.mapId && performance.now() - t0 < 5000) await new Promise((r) => setTimeout(r, 30));
-    await this.setMap(room.state.mapId || "depo", undefined, room.state.night);
+    await this.setMap(room.state.mapId || "depo", undefined, room.state.night, room.state.weather);
+    this.audio.ambient(room.state.weather);
   }
 
   /** Bu odanın sahibi miyiz? (yalnız özel odalarda anlamlı) */
@@ -434,6 +505,8 @@ export class Game {
 
   private cleanupRoom(): void {
     document.body.classList.remove("match-ended");
+    this.propsSeen = "";
+    this.audio.ambient(0);
     this.hud.setRematch(false);
     for (const u of this.unsubs) u();
     this.unsubs = [];
@@ -504,9 +577,53 @@ export class Game {
     if (ev & EV_DRY) this.audio.dryFire();
   }
 
+  /** Çarpışma kutusunun yüzey türü (eşya kutuları dahil: harita kutularından sonra gelir). */
   private surfaceAt(box: number): number {
-    const b = this.map.boxes[box];
-    return b ? surfaceOf(b.mat) : Surface.Concrete;
+    return box >= 0 && box < this.world.mats.length ? surfaceOf(this.world.mats[box] as Mat) : Surface.Concrete;
+  }
+
+  /**
+   * Eşya durumlarını sunucudan gelen dizgeyle eşitle (her kare; değişmediyse hemen döner).
+   * İlk eşitlemede (harita yeni kuruldu / yeniden bağlanıldı) animasyon ve ses yok.
+   */
+  private syncProps(): void {
+    const s = this.room?.state.props;
+    const wv = this.worldView;
+    if (!s || !wv || s === this.propsSeen) return;
+    const first = this.propsSeen.length !== s.length;
+    for (let i = 0; i < s.length; i++) {
+      const c = s.charCodeAt(i) - 48;
+      if (!first && this.propsSeen.charCodeAt(i) - 48 === c) continue;
+      this.world.setProp(i, c);
+      wv.props.setState(i, c, first);
+      if (!first) this.propFx(i, c);
+    }
+    this.propsSeen = s;
+  }
+
+  /** Eşya durum değişiminin efekti/sesi. (Varil patlaması ayrı mesajla gelir.) */
+  private propFx(i: number, state: number): void {
+    const wv = this.worldView!;
+    const c = wv.props.center(i);
+    if (!c) return;
+    const cam = this.camera.position;
+    const kind = wv.props.kind(i);
+    if (kind === PropKind.Glass && state === 1) {
+      this.effects.glass(c.x, c.y, c.z);
+      this.audio.glass(c, cam);
+    } else if (kind === PropKind.Door) {
+      this.audio.door(c, cam, state === 1);
+    }
+  }
+
+  /** Patlama sonrası kamera sarsıntısı + titreşim (yakınlığa göre). */
+  private blastShake(x: number, y: number, z: number): void {
+    const cam = this.camera.position;
+    const d = Math.hypot(x - cam.x, y - cam.y, z - cam.z);
+    if (d < 18) {
+      this.shakeT = Math.min(0.5, this.shakeT + (18 - d) / 30);
+      this.controls.vibrate(d < 8 ? 120 : 50);
+    }
   }
 
   /** Diğer oyuncuların ekranda çizildiği konumlara ışın; en yakın isabet mesafesi (-1 = yok). */
@@ -586,11 +703,7 @@ export class Game {
     if (m.k === THROW_GRENADE) {
       this.effects.explosion(m.x, m.y, m.z);
       this.audio.explosion({ x: m.x, y: m.y, z: m.z }, cam);
-      const d = Math.hypot(m.x - cam.x, m.y - cam.y, m.z - cam.z);
-      if (d < 18) {
-        this.shakeT = Math.min(0.5, this.shakeT + (18 - d) / 30);
-        this.controls.vibrate(d < 8 ? 120 : 50);
-      }
+      this.blastShake(m.x, m.y, m.z);
     } else {
       this.effects.impact(m.x, m.y, m.z, Surface.Flesh, 0);
     }
@@ -722,6 +835,7 @@ export class Game {
       this.camera.fov = this.fovNow;
       this.camera.updateProjectionMatrix();
       this.effects.setScale(window.innerHeight * this.pixelRatio, this.fovNow);
+      this.weatherView?.setScale(window.innerHeight * this.pixelRatio, this.fovNow);
     }
     this.controls.lookScale = Math.tan((this.fovNow * Math.PI) / 360) / Math.tan((BASE_FOV * Math.PI) / 360);
 
@@ -754,6 +868,9 @@ export class Game {
     // 5) Silah görünümü, efektler, ses dinleyicisi
     this.vm.camera.quaternion.copy(this.camera.quaternion);
     this.vm.update(dt, lookDX, lookDY, speed, grounded, ads, reloadK, crouch);
+    this.syncProps();
+    this.worldView?.props.update(dt);
+    this.weatherView?.update(dt, this.camera.position);
     this.effects.update(dt);
     this.projView.update(dt);
     this.pickView.update(this.time, (i) => st.pickups[i]?.active ?? false);

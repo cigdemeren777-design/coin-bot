@@ -18,7 +18,8 @@ Kural: Sadece lisansı açık olanlar (tercihen **CC0**) kullanılır. Gerçek m
 | Aerial Sand (doku) | `client/public/tex/sand_*.jpg` | [polyhaven.com/a/aerial_sand](https://polyhaven.com/a/aerial_sand) | Rob Tuytel | CC0 1.0 | 1k JPG indirildi, telefona göre küçültüldü |
 | Sandstone Blocks 08 (doku) | `client/public/tex/sandstone_*.jpg` | [polyhaven.com/a/sandstone_blocks_08](https://polyhaven.com/a/sandstone_blocks_08) | Rob Tuytel | CC0 1.0 | 1k JPG indirildi, telefona göre küçültüldü |
 | Sandstone Cracks (doku) | `client/public/tex/rock_*.jpg` | [polyhaven.com/a/sandstone_cracks](https://polyhaven.com/a/sandstone_cracks) | Rob Tuytel | CC0 1.0 | 1k JPG indirildi, telefona göre küçültüldü; oyunda kaya rengine boyanıyor |
-| Silahlar (tüfek, tabanca, hafif makineli, pompalı, keskin nişancı, bıçak, el bombası), zırh yeleği, karakter, efekt ve sesler | (kodla üretiliyor) | Bu projede yazıldı (orijinal tasarım, gerçek marka/model kopyası değil) | SİPER | Proje kodu | Paket D'de CC0 modellerle değişebilir |
+| Animated Human (karakter modeli + boşta/yürüme/koşma/zıplama/ölüm animasyonları) | `client/public/models/soldier.glb` | [OpenGameArt: Animated Human by @Quaternius](https://opengameart.org/sites/default/files/Animated%20Human%20by%20%40Quaternius_0.zip) | Quaternius | CC0 1.0 | FBX → GLB dönüştürüldü (`tools/convert_character`), gereksiz animasyonlar atıldı; renkleri oyunda üretilen küçük bir palet dokusuyla boyanıyor (forma/ten seçimi). Kask, yelek ve botlar kodla ekleniyor |
+| Silahlar (tüfek, tabanca, hafif makineli, pompalı, keskin nişancı, bıçak, el bombası), zırh yeleği, kask/yelek, cam, varil, kapı, merdiven, yağmur/kum efektleri ve tüm sesler | (kodla üretiliyor) | Bu projede yazıldı (orijinal tasarım, gerçek marka/model kopyası değil) | SİPER | Proje kodu | – |
 | Uygulama simgesi | `client/public/icons/*` | Bu projede çizildi (`PIL` ile) | SİPER | Proje kodu | – |
 
 ## Yazılım kütüphaneleri

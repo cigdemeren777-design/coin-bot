@@ -348,6 +348,9 @@ button.close-x {
 .map-cards button.on span { background: var(--accent); color: #1a1205; }
 #pick-max button, #pick-time button, #pick-kills button { padding: 6px 2px; min-height: 36px; }
 #private .seg button { min-height: 36px; }
+.pv-pair { display: grid; grid-template-columns: 2fr 3fr; gap: 8px; }
+.pv-pair .seg { gap: 4px; }
+.pv-pair .seg button { padding: 4px 2px; font-size: 13px; }
 #join-password { width: 110px; flex: none; }
 /* Dar/dikey ekranda tek sütun */
 @media (max-width: 620px) { .pv-grid { grid-template-columns: 1fr; } }
@@ -368,3 +371,12 @@ body.match-ended #touch > *:not(#btn-menu) { display: none; }
   .private-card input { padding-top: 8px; padding-bottom: 8px; }
   .private-card .pv-col { gap: 6px; }
 }
+
+/* ---------- Karakter ekranı ---------- */
+.look-card { width: min(640px, 100%); display: flex; flex-direction: row; gap: 18px; align-items: stretch; }
+#look-canvas { flex: 1; min-width: 0; width: 100%; height: min(330px, 70vh); border-radius: 12px; background: radial-gradient(ellipse at 50% 70%, #3a4552, #171c22); }
+.look-side { flex: 1; display: flex; flex-direction: column; gap: 12px; justify-content: center; }
+.swatches { display: flex; flex-wrap: wrap; gap: 8px; }
+.swatch { width: 40px; height: 40px; min-height: 0; padding: 0; border-radius: 50%; border: 2px solid rgba(255,255,255,0.25); }
+.swatch.on { border: 3px solid var(--accent); box-shadow: 0 0 0 2px rgba(0,0,0,0.5) inset; }
+@media (max-width: 560px) { .look-card { flex-direction: column; } }

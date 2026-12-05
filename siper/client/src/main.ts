@@ -8,9 +8,11 @@ import { fetchServers, lookupPrivate, measurePing, pickQuickServer } from "./net
 import type { JoinTarget, RoomInfo } from "./game/Game.ts";
 import { cleanRoomSettings, MAX_PLAYERS, MODES, normalizeCode, PUBLIC_SERVERS, ROOM_KILLS, ROOM_SIZES, ROOM_TIMES, type RoomSettings, type ServerListEntry } from "@siper/shared/servers";
 import { getMap, MAP_IDS } from "@siper/shared/maps/index";
+import { validWeather } from "@siper/shared/weather";
 import { isTouchDevice } from "./input/controls.ts";
 import { applyI18n, getLang, setLang, t } from "./ui/i18n.ts";
 import { mountWeaponPick, renderAll as renderWeaponPicks } from "./ui/weaponPick.ts";
+import { mountLookPick } from "./ui/lookPick.ts";
 import { saveSettings, settings, type Quality } from "./settings.ts";
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -64,8 +66,16 @@ if (game && camParam) {
   menu.classList.add("hidden");
   const camMap = new URLSearchParams(location.search).get("map") ?? "depo";
   const camNight = new URLSearchParams(location.search).get("night") === "1";
-  void game.load(() => {}, camMap).then(() => game!.setMap(camMap, undefined, camNight)).then(() => {
-    const draw = () => { game!.debugView(x, y, z, yaw || 0, pitch || 0); requestAnimationFrame(draw); };
+  // ?weather=1 yağmur, 2 kum fırtınası
+  const camWeather = Number(new URLSearchParams(location.search).get("weather") ?? 0);
+  void game.load(() => {}, camMap).then(() => game!.setMap(camMap, undefined, camNight, camWeather)).then(() => {
+    const qp = new URLSearchParams(location.search);
+    if (qp.get("dolls") === "1") game!.debugDolls(x, z, yaw || 0, Number(qp.get("only") ?? -1));
+    // ?props=0110...: eşya durumları (kapı açık, cam kırık...) görüntü testi için
+    if (qp.get("props")) game!.debugProps(qp.get("props")!);
+    // ?view=x,y,z,yaw,pitch: karakterler yerinde kalır, kamera başka yerden bakar (yakın çekim)
+    const [vx, vy, vz, vyaw, vpitch] = (qp.get("view") ?? camParam).split(",").map(Number);
+    const draw = () => { game!.debugView(vx, vy, vz, vyaw || 0, vpitch || 0); requestAnimationFrame(draw); };
     draw();
     document.body.dataset.ready = "1";
   });
@@ -85,6 +95,12 @@ $("lang-btn").addEventListener("click", () => {
   for (const show of roomPickers) show();
   renderWeaponPicks();
 });
+
+// Karakter ekranı: forma ve ten rengi (dönen önizlemeyle)
+const lookEl = $("look");
+const lookPick = mountLookPick(lookEl, $<HTMLCanvasElement>("look-canvas"));
+$("look-btn").addEventListener("click", () => { showScreen(lookEl); void lookPick.open(); });
+$("look-back").addEventListener("click", () => showScreen(menu));
 
 // Ana silah seçimi (menüde; ölüm ekranında da değiştirilebilir)
 mountWeaponPick($("menu-weapon"));
@@ -202,7 +218,8 @@ let serversTimer = 0;
 let lastPing = -1;
 
 function showScreen(el: HTMLElement): void {
-  for (const s of [menu, serversEl, privateEl]) s.classList.toggle("hidden", s !== el);
+  for (const s of [menu, serversEl, privateEl, lookEl]) s.classList.toggle("hidden", s !== el);
+  if (el !== lookEl) lookPick.close();
 }
 
 /** Listeyi çizer (veri yoksa 10 boş satır). */
@@ -220,7 +237,9 @@ function renderServers(list: ServerListEntry[] | null): void {
     b.innerHTML = `<span><b></b></span><span class="mm"></span>` +
       `<span class="pl ${full ? "full" : s.players > 0 ? "some" : ""}"></span><span class="${pingCls}"></span>`;
     (b.querySelector("b") as HTMLElement).textContent = s.name[lang];
-    (b.querySelector(".mm") as HTMLElement).textContent = `${mapName} · ${MODES[s.mode][lang]}`;
+    // Yağmurlu/kum fırtınalı sunucularda havası da yazar
+    const wx = s.weather === 1 ? ` · ${t("wRain")}` : s.weather === 2 ? ` · ${t("wSandLong")}` : "";
+    (b.querySelector(".mm") as HTMLElement).textContent = `${mapName} · ${MODES[s.mode][lang]}${wx}`;
     (b.querySelector(".pl") as HTMLElement).textContent = s.players < 0 ? "–" : full ? `${t("full")} ${s.players}/${s.max}` : `${s.players}/${s.max}`;
     (b.children[3] as HTMLElement).textContent = lastPing < 0 ? "–" : `${lastPing} ms`;
     b.addEventListener("click", () => void enter({ kind: "public", serverId: s.id }, serversStatus));
@@ -342,6 +361,7 @@ function segPicker(id: string, values: readonly number[], label: (v: number) => 
 }
 const roomPickers = [
   segPicker("pick-night", [], String, () => (roomCfg.night ? 1 : 0), (v) => { roomCfg.night = v === 1; }),
+  segPicker("pick-weather", [], String, () => roomCfg.weather, (v) => { roomCfg.weather = validWeather(v); }),
   segPicker("pick-time", ROOM_TIMES, (v) => `${v} ${t("minutes")}`, () => roomCfg.time, (v) => { roomCfg.time = v; }),
   segPicker("pick-kills", ROOM_KILLS, String, () => roomCfg.kills, (v) => { roomCfg.kills = v; }),
   segPicker("pick-max", ROOM_SIZES, String, () => roomCfg.max, (v) => { roomCfg.max = v; }),
