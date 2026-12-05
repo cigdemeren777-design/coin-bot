@@ -64,7 +64,11 @@ Z_ESIK = 2.0          # ağırlık için en az anlamlılık; ağırlık = fark �
 KODLAR = "UuDd"   # yönlü görüşler; "!" = yönsüz dikkat uyarısı (ör. "sert hareket gelebilir")
 # Kesin AL çıkış seçenekleri (hedef, zarar-durdur) × günlük ATR. İlki varsayılan; ağırlıklı Kesin AL için
 # öğrenme döneminde en iyisi seçilir, sınama döneminde doğrulanır.
-CIKISLAR = [(1.0, 0.5), (1.0, 1.0), (1.5, 1.0), (0.5, 0.5)]
+# Kesin AL çıkışları: (hedef ATR, zarar-durdur ATR, en fazla süre saat). Hedef 0 = hedef yok, izleyen stop
+# (zarar-durdur, görülen en yüksek fiyatın 'stop ATR' altında yukarı taşınır: kâr koşarken bırakılır).
+CIKISLAR = [(1.0, 0.5, 72), (1.0, 1.0, 72), (1.5, 1.0, 72), (0.5, 0.5, 72), (1.0, 1.0, 24), (0.5, 0.5, 24),
+            (0, 1.0, 72)]
+BTC_FILTRELER = (None, -2.0)  # Kesin AL yalnızca BTC son 24 saatte bu yüzdeden fazla düşmediyse (None = filtre yok)
 TEST_EDILEMEZ = set(range(51, 61)) | {9, 63, 64, 70, 78}  # 78: açık pozisyon geçmişi yalnızca 30 gün
 YONSUZ_IDDIA = bot_karne.YONSUZ_IDDIA  # yön söylemeyen dikkat botlarının iddiası (canlı karneyle ortak)
 
@@ -227,17 +231,22 @@ class GeriVeri(Veri):
 _G = {}  # iş parçacıklarına (fork) aktarılan veri
 
 
-def _kesin_sonuc(m, j, fiyat, atr, hedef_atr=kesin.HEDEF_ATR, stop_atr=kesin.STOP_ATR):
-    """j. mumun kapanışında girilen Kesin AL'ın 72 saatlik sonucu: (sonuç, getiri %) ya da (None, None)."""
-    hedef, stop = fiyat + hedef_atr * atr, fiyat - stop_atr * atr
-    for x in m[j + 1:j + 1 + KESIN_VADE]:
-        if x.l <= stop:  # aynı mumda ikisi de olduysa temkinli: stop
+def _kesin_sonuc(m, j, fiyat, atr, hedef_atr=kesin.HEDEF_ATR, stop_atr=kesin.STOP_ATR, vade=KESIN_VADE):
+    """j. mumun kapanışında girilen Kesin AL'ın sonucu: (sonuç, getiri %) ya da (None, None).
+    hedef_atr 0 ise izleyen stop: stop, o ana kadarki en yüksek fiyatın stop_atr ATR altındadır (canlıdaki gibi)."""
+    if j + vade >= len(m):
+        return None, None
+    tepe = fiyat
+    hedef = fiyat + hedef_atr * atr if hedef_atr else math.inf
+    for x in m[j + 1:j + 1 + vade]:
+        stop = tepe - stop_atr * atr
+        if x.l <= stop:  # aynı mumda ikisi de olduysa temkinli: stop (tepe de mum bitince güncellenir)
             return "STOP", (stop / fiyat - 1) * 100
         if x.h >= hedef:
             return "HEDEF", (hedef / fiyat - 1) * 100
-    if j + KESIN_VADE < len(m):
-        return "SURE", (m[j + KESIN_VADE].c / fiyat - 1) * 100
-    return None, None
+        if not hedef_atr:
+            tepe = max(tepe, x.h)
+    return "SURE", (m[j + vade].c / fiyat - 1) * 100
 
 
 def coin_noktalari(sembol):
@@ -268,10 +277,11 @@ def coin_noktalari(sembol):
             atr = atr_seri(v.mumlar("1d"))[-1] or 0.0
         except VeriYok:
             atr = 0.0
-        kc = [_kesin_sonuc(m, j, fiyat, atr, h, s) if atr else (None, None) for h, s in CIKISLAR]
+        kc = [_kesin_sonuc(m, j, fiyat, atr, *c) if atr else (None, None) for c in CIKISLAR]
+        btc = genel.goreli().get("BTCUSDT")
         out.append({"s": sembol, "T": T, "k": "".join(kodlar),
                     "r": (m[j + VADE].c / fiyat - 1) * 100,
-                    "kc": kc,
+                    "kc": kc, "b": btc[1] if btc else None,
                     "h": sum(x.qv for x in m[j - 23:j + 1]), "atr": atr / fiyat if fiyat else 0.0})
     return out
 
@@ -592,7 +602,7 @@ def _kesin_mi(x, kural, nolar):
     if not _al_karari(x, kural) or x["h"] < kesin.EN_AZ_HACIM_USD or not kesin.EN_AZ_ATR_ORANI <= x["atr"] <= kesin.EN_FAZLA_ATR_ORANI:
         return False  # hızlı eleme; asıl karar aşağıda canlıdaki fonksiyonla verilir
     k = ("AL", x["y"], x["a"], x[_anahtar(kural)])
-    return not kesin.kosullar(kodlar_sozlugu(x, nolar), k, x["h"], x["atr"], kural)
+    return not kesin.kosullar(kodlar_sozlugu(x, nolar), k, x["h"], x["atr"], kural, x.get("b"))
 
 
 def kurallari_ogren(noktalar, nolar, model, al_secilen="agirlikli", kesin_secilen="agirlikli", hazirla=True):
@@ -621,18 +631,39 @@ def kurallari_ogren(noktalar, nolar, model, al_secilen="agirlikli", kesin_secile
 
 def _cikis(kural):
     kk = kural["kesin"]
-    c = (kk.get("hedef_atr", kesin.HEDEF_ATR), kk.get("stop_atr", kesin.STOP_ATR))
+    c = (kk.get("hedef_atr", kesin.HEDEF_ATR), kk.get("stop_atr", kesin.STOP_ATR), kk.get("vade_saat", KESIN_VADE))
     return CIKISLAR.index(c) if c in CIKISLAR else 0
 
 
+def _cikis_bilgi(i):
+    h, s, v = CIKISLAR[i]
+    return {"hedef_atr": h, "stop_atr": s, "vade_saat": v}
+
+
+def _ortalama_getiri(noktalar, kural, nolar, i):
+    g = [x["kc"][i][1] for x in noktalar if x["kc"][i][0] and _kesin_mi(x, kural, nolar)]
+    return sum(g) / len(g) if len(g) >= 20 else -math.inf
+
+
 def _cikis_sec(noktalar, kural, nolar):
-    """Ağırlıklı Kesin AL sinyalleri için ortalama getirisi en yüksek çıkış (hedef/stop) seçeneği."""
+    """Kesin AL çıkışını ve BTC filtresini öğrenme döneminde seçer: önce ortalama getirisi en yüksek çıkış
+    (hedef / stop / süre), sonra BTC filtresi (yalnızca ortalamayı yükseltiyorsa). kural['kesin'] güncellenir."""
+    kk = kural["kesin"]
+    kk["btc_min"] = None
     ks = [x for x in noktalar if _kesin_mi(x, kural, nolar)]
     en_iyi, en_iyi_ort = 0, -math.inf
     for i in range(len(CIKISLAR)):
         g = [x["kc"][i][1] for x in ks if x["kc"][i][0]]
         if len(g) >= 20 and sum(g) / len(g) > en_iyi_ort:
             en_iyi, en_iyi_ort = i, sum(g) / len(g)
+    kk.update(_cikis_bilgi(en_iyi))
+    for b in BTC_FILTRELER[1:]:
+        kk["btc_min"] = b
+        ort = _ortalama_getiri(ks, kural, nolar, en_iyi)
+        if ort > en_iyi_ort:
+            en_iyi_ort = ort
+        else:
+            kk["btc_min"] = None
     return en_iyi
 
 
@@ -683,7 +714,7 @@ def _kesin_sonuclari(noktalar, kural, nolar):
     for x in noktalar:  # zaman sırasıyla
         if x["kc"][c][0] and x["T"] >= son.get(x["s"], -math.inf) and _kesin_mi(x, kural, nolar):
             out.append((*x["kc"][c], x["T"]))
-            son[x["s"]] = x["T"] + KESIN_VADE * SAAT
+            son[x["s"]] = x["T"] + CIKISLAR[c][2] * SAAT
     return out
 
 
@@ -692,8 +723,7 @@ def basarim(noktalar, kural, nolar):
     taban = sum(map(_yukseldi, noktalar)) / len(noktalar) if noktalar else 0
     c = _cikis(kural)
     return {"al": _al_ozeti([x for x in noktalar if _al_karari(x, kural)], len(noktalar), taban),
-            "kesin": {**_kesin_ozeti(_kesin_sonuclari(noktalar, kural, nolar)),
-                      "hedef_atr": CIKISLAR[c][0], "stop_atr": CIKISLAR[c][1]}}
+            "kesin": {**_kesin_ozeti(_kesin_sonuclari(noktalar, kural, nolar)), **_cikis_bilgi(c)}}
 
 
 def _daha_iyi_al(a, e, en_az=30):
@@ -795,17 +825,17 @@ def ileri_dogrulama(noktalar, nolar):
         _hazirla(egitim, nolar, model)
         k_agir = kurallari_ogren(egitim, nolar, model, al_secilen, "agirlikli", hazirla=False)
         k_esit = {**k_agir, "kesin": {**k_agir["kesin"], "secilen": "esit"}}
-        cikis = CIKISLAR[_cikis_sec(egitim, k_agir, nolar)]  # çıkış (hedef/stop) öğrenme döneminde seçilir
-        k_agir["kesin"].update(hedef_atr=cikis[0], stop_atr=cikis[1])
+        _cikis_sec(egitim, k_agir, nolar)  # çıkış (hedef/stop/süre) ve BTC filtresi öğrenme döneminde seçilir
         _hazirla(sinama, nolar, model)
         kat["kesin"] = {}
         for ad, kural in (("esit", k_esit), ("agirlikli", k_agir)):
             liste = _kesin_sonuclari(sinama, kural, nolar)
             havuz_k[ad] += liste
             c = _cikis(kural)
-            kat["kesin"][ad] = {**_kesin_ozeti(liste), "hedef_atr": CIKISLAR[c][0], "stop_atr": CIKISLAR[c][1]}
+            kat["kesin"][ad] = {**_kesin_ozeti(liste), **_cikis_bilgi(c), "btc_min": kural["kesin"].get("btc_min")}
     kesin_ist = {ad: _kesin_ozeti(liste) for ad, liste in havuz_k.items()}
-    kesin_ist["agirlikli"]["cikislar"] = [[k["kesin"]["agirlikli"]["hedef_atr"], k["kesin"]["agirlikli"]["stop_atr"]]
+    kesin_ist["agirlikli"]["cikislar"] = [[k["kesin"]["agirlikli"]["hedef_atr"], k["kesin"]["agirlikli"]["stop_atr"],
+                                           k["kesin"]["agirlikli"]["vade_saat"], k["kesin"]["agirlikli"]["btc_min"]]
                                           for k in katlar]
     k_kazanma = sum(1 for k in katlar if _daha_iyi_kesin(k["kesin"]["agirlikli"], k["kesin"]["esit"], en_az=5))
     kesin_secilen = ("agirlikli" if _daha_iyi_kesin(kesin_ist["agirlikli"], kesin_ist["esit"])
@@ -861,8 +891,7 @@ def analiz(noktalar, nolar):
     model = model_ogren(noktalar, nolar)
     kural = kurallari_ogren(noktalar, nolar, model, al_secilen, kesin_secilen)
     if kesin_secilen == "agirlikli":
-        cikis = CIKISLAR[_cikis_sec(noktalar, kural, nolar)]
-        kural["kesin"].update(hedef_atr=cikis[0], stop_atr=cikis[1])
+        _cikis_sec(noktalar, kural, nolar)
     return {"taban": model["taban"], "ist": model["ist"], "kural": kural, "rejim": model["rejim_bilgi"],
             "dogrulama": dogrulama, "tutarlilik": donem_tutarliligi(noktalar, nolar)}
 

@@ -107,11 +107,19 @@ class GeriTestTestleri(unittest.TestCase):
         def sonuc(m):
             s, g = geritest._kesin_sonuc(m, 0, 100.0, 10.0)
             return s, round(g, 6)
-        self.assertEqual(sonuc([mum(100, 100)] + [mum(101, 99)] * 5 + [mum(111, 99)] + [mum(100, 90)]), ("HEDEF", 10.0))
-        self.assertEqual(sonuc([mum(100, 100)] + [mum(101, 94, 96)] + [mum(111, 99)]), ("STOP", -5.0))
+        dolgu = [mum(100, 90)] * 80  # sonuç ancak süre dolacak kadar veri varsa sayılır (erken bitenler kayırılmasın)
+        self.assertEqual(sonuc([mum(100, 100)] + [mum(101, 99)] * 5 + [mum(111, 99)] + dolgu), ("HEDEF", 10.0))
+        self.assertEqual(sonuc([mum(100, 100)] + [mum(101, 94, 96)] + [mum(111, 99)] + dolgu), ("STOP", -5.0))
         m = [mum(100, 100)] + [mum(101, 99, 102)] * 80
         self.assertEqual(sonuc(m), ("SURE", 2.0))
         self.assertEqual(geritest._kesin_sonuc(m[:30], 0, 100.0, 10.0), (None, None))  # henüz sonuçlanmadı
+        # 24 saatlik çıkış: süre 24. saatte dolar
+        s24, g24 = geritest._kesin_sonuc(m, 0, 100.0, 10.0, 1.0, 1.0, 24)
+        self.assertEqual((s24, round(g24, 6)), ("SURE", 2.0))
+        # izleyen stop (hedef 0): fiyat 130'a çıkınca stop 120'ye taşınır, 119'a inince kârla çıkılır
+        iz = [mum(100, 100), mum(110, 99), mum(130, 121), mum(125, 119)] + dolgu
+        si, gi = geritest._kesin_sonuc(iz, 0, 100.0, 10.0, 0, 1.0)
+        self.assertEqual((si, round(gi, 6)), ("STOP", 20.0))
 
     def test_ortak_model_tekrari_saymaz(self):
         """Aynı bilgiyi taşıyan iki bot (hep birlikte görülür): ağırlıklı kural etkiyi iki kez sayar, ortak model
@@ -226,8 +234,10 @@ class GeriTestTestleri(unittest.TestCase):
             self.assertIn(b[no]["hukum"], ("ise_yariyor", "ters", "etkisiz", "az_veri"))
         k = r["karsilastirma"]["kesin"]
         for c in k["agirlikli"]["cikislar"]:  # her dönemde çıkış o döneme kadarki veriyle seçildi
-            self.assertIn(tuple(c), geritest.CIKISLAR)
-        self.assertIn((r["kural"]["kesin"]["hedef_atr"], r["kural"]["kesin"]["stop_atr"]), geritest.CIKISLAR)
+            self.assertIn(tuple(c[:3]), geritest.CIKISLAR)
+            self.assertIn(c[3], geritest.BTC_FILTRELER)
+        kk = r["kural"]["kesin"]
+        self.assertIn((kk["hedef_atr"], kk["stop_atr"], kk.get("vade_saat", 72)), geritest.CIKISLAR)
         ka = k["agirlikli"]
         if ka["adet"]:  # sinyal çıkan gün sayısı ve kârla kapananların oranı da raporlanır
             self.assertTrue(1 <= ka["gun"] <= ka["adet"])

@@ -507,6 +507,29 @@ class BotTestleri(unittest.TestCase):
         ist = kesin.istatistik(k)
         self.assertEqual((ist["hedef"], ist["stop"], ist["sure"], ist["isabet"]), (1, 1, 1, 50.0))
 
+        # izleyen stop: hedef yok, stop tepe − iz; sonraki çalışmada eski mumlara geriye dönük uygulanmaz
+        z = []
+        kesin.kaydet(z, {"sembol": "D", "giris": 100, "hedef": None, "stop": 90, "iz": 10, "vade_saat": 24}, t0, "t")
+        m2 = {"D": [mum(t0 + 3600, 101, 95), mum(t0 + 7200, 130, 121)]}
+        self.assertEqual(kesin.takip(z, G(m2), t0 + 3 * 3600), [])
+        self.assertEqual(z[0]["stop"], 120)  # 95'e inen ilk mum yeni stopla yeniden sınanmadı
+        m2["D"].append(mum(t0 + 3 * 3600, 125, 118))
+        self.assertEqual([x["getiri"] for x in kesin.takip(z, G(m2), t0 + 4 * 3600)], [20.0])
+        # 24 saatlik süre: 24 saat sonra kapanır
+        z2 = []
+        kesin.kaydet(z2, {"sembol": "C", "giris": 100, "hedef": 110, "stop": 95, "vade_saat": 24}, t0, "t")
+        self.assertEqual(kesin.takip(z2, G(mumlar), t0 + 25 * 3600)[0]["sonuc"], "SURE")
+
+    def test_kesin_btc_filtresi(self):
+        from botlar import kesin
+        kural = {"al": {"secilen": "agirlikli", "esik": 0.5},
+                 "kesin": {"secilen": "agirlikli", "esik": 1.0, "btc_min": -2.0}}
+        k = ("AL", 20, 0, 5.0)
+        self.assertEqual(kesin.kosullar({}, k, 1e9, 0.05, kural, -1.0), [])
+        self.assertIn("BTC 24 saatte", " ".join(kesin.kosullar({}, k, 1e9, 0.05, kural, -5.0)))
+        self.assertTrue(kesin.kosullar({}, k, 1e9, 0.05, kural, None))  # BTC verisi yoksa verilmez
+        self.assertTrue(any("BTC" in c for c in kesin.kriterler(kural)))
+
 
 if __name__ == "__main__":
     unittest.main()
