@@ -52,10 +52,16 @@ def fetch_symbol(symbol,directory):
 def main():
     p=argparse.ArgumentParser()
     p.add_argument('--market',type=Path,default=ROOT/'market')
+    p.add_argument('--external-basket',action='store_true',help='Download only the separate cost-gate basket and BTC market reference')
     x=p.parse_args()
     x.market.mkdir(parents=True,exist_ok=True)
+    if x.external_basket:
+        from cost_gate import NEW
+        names=['BTCUSDT',*NEW]
+    else:
+        names=SYMS
     with cf.ThreadPoolExecutor(max_workers=5) as pool:
-        list(pool.map(lambda symbol:fetch_symbol(symbol,x.market),SYMS))
+        list(pool.map(lambda symbol:fetch_symbol(symbol,x.market),names))
 
 
 if __name__=='__main__':
