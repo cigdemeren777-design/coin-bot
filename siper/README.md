@@ -58,7 +58,7 @@ Three.js (WebGL2) · TypeScript · Vite · Node.js 22 · Colyseus 0.18 · Render
   "Kaydet" (Sıfırla = varsayılan yerler). "Sol el modu" joystick'i sağa alır, düğmeleri aynalar. "Nişan alırken hassasiyet"
   nişan modundaki bakış hızını ayrıca ayarlar. "Otomatik ateş" açıksa nişangah görünen bir rakibin üstündeyken silah kendiliğinden ateş eder.
   Efekt sesi ve müzik sesi ayrı ayarlanır (müzik menüde çalar).
-- **Davet:** Özel odada ekrandaki "Davet et" düğmesi linki telefonun paylaş menüsüyle gönderir (yoksa panoya kopyalar).
+- **Davet:** Özel odada sağ üstteki menü (ayarlar) düğmesi → "Davet linkini paylaş": linki telefonun paylaş menüsüyle gönderir (yoksa panoya kopyalar).
 - **Ayarlar:** Keskinlik (görüntü netliği) "Otomatik" ya da %50–100; yüksek değer daha net ama telefonu daha çok yorar. Adın telefonda saklanır (Safari'nin "Özel" modunda saklanamaz).
 - **Bilgisayar:** WASD hareket, fare bakış (ekrana tıkla), sol tık ateş, sağ tık nişan (bıçakta fırlat), Boşluk zıpla,
   C / Ctrl eğil, R şarjör, Q sıradaki silah, 1/2/3 silah seç, G el bombası, Tab skor tablosu, Esc menü.

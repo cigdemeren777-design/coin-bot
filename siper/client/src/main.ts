@@ -424,14 +424,12 @@ function inviteLink(code: string): string {
 function showRoomInfo(info: RoomInfo | null): void {
   const label = $("roomlabel");
   const box = $("room-box");
-  $("invite-btn").classList.add("hidden");
   if (!info) { label.textContent = ""; box.classList.add("hidden"); return; }
   if (info.code) {
     label.innerHTML = `${t("privateLabel")}: <b></b>`;
     (label.querySelector("b") as HTMLElement).textContent = info.code;
     $("room-code").textContent = info.code;
     box.classList.remove("hidden");
-    $("invite-btn").classList.remove("hidden");
     setRoomParam(info.code);
   } else {
     const def = PUBLIC_SERVERS.find((s) => s.id === info.serverId);
@@ -459,9 +457,6 @@ async function shareInvite(): Promise<void> {
   }
 }
 $("share-btn").addEventListener("click", () => void shareInvite());
-$("invite-btn").addEventListener("click", () => void shareInvite());
-// Oyun alanındaki dokunuş işleyicileri tıklamayı yutmasın
-$("invite-btn").addEventListener("touchstart", (e) => e.stopPropagation(), { passive: true });
 
 // Davet linkiyle gelindiyse: özel oda ekranı, kod hazır
 {
