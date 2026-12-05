@@ -1,4 +1,4 @@
-# Coin İzleme Botları (75 bot)
+# Coin İzleme Botları (78 bot)
 
 Her bot **tek bir görev** yapar: piyasayı izler, koşulu oluşursa uyarı verir. Botlar aralarında sohbet eder ve bir **denetçi** hepsini kontrol eder.
 **Gerçek alım-satım yok, API anahtarı yok, yapay zekâ kullanılmaz** (çalışırken token harcamaz).
@@ -6,7 +6,7 @@ Her bot **tek bir görev** yapar: piyasayı izler, koşulu oluşursa uyarı veri
 ## Nasıl çalışır
 
 - GitHub Actions her saat (xx:07) `calistir.py` dosyasını çalıştırır (`.github/workflows/coin-botlari.yml`).
-- **Tüm coinler:** Binance'teki tüm USDT coinleri taranır. 24 saatlik hacmi 500 bin $'ın altındaki coinler, stabil coinler ve kaldıraçlı tokenlar elenir. Kalanlar (en fazla 400 coin) 75 botla analiz edilir.
+- **Coin kapsamı:** Binance'teki USDT coinleri taranır. 24 saatlik hacmi 5 milyon $'ın altındaki coinler, stabil coinler ve kaldıraçlı tokenlar elenir. En hacimli 60 coin (geri testle aynı kapsam) 78 botla analiz edilir.
 - Sonuçlar repodaki **`veri` dalına** yazılır (`ozet.json`, `coin/<SEMBOL>.json`, `hafiza.json`, `geritest.json`). Bu dal her saat geçmişsiz olarak üzerine yazılır, böylece repo şişmez. `panel/botlar.html` veriyi bu daldan okur.
 - Bir uyarı **ilk oluştuğunda** "yeni uyarı" sayılır; aynı uyarı devam ettikçe tekrar bildirilmez.
 - Veri kaynakları: Binance herkese açık piyasa verisi (`data-api.binance.vision`), alternative.me, CoinGecko.
@@ -85,7 +85,7 @@ Sonuç her bot için **SAĞLAM / ŞÜPHELİ / ARIZALI** olarak verilir. **ARIZAL
 
 **Kesin AL hedef/stop mesafesi** de geri testte seçilir: 1/½, 1/1, 1,5/1 ve ½/½ ATR seçenekleri her dönemde öğrenme verisinde denenir, seçim yöntemi sonraki dönemde doğrulanır. Kesin AL sonuçlarında önce hedefe / önce zarar-durdura değen ve 72 saatte ikisine de değmeyen sinyal sayıları, kârla kapananların oranı ve sinyal çıkan **farklı gün sayısı** raporlanır. Sinyaller çoğunlukla sert düşüş günlerinde birçok coinde birden çıktığı için gün sayısı, bağımsız örnek sayısına sinyal sayısından daha yakındır.
 
-Emir defteri (51-60), 15 dakikalık mum (9) ve CoinGecko (63-64) botlarının geçmiş verisi olmadığı için test edilemez; ağırlıklı kuralda etkileri sıfırdır. Bunları **canlı bot karnesi** ölçer (aşağıda). Panelin **🧪 Geri test** sekmesi dönem dönem karşılaştırmayı ve her botun geçmiş karnesini gösterir; coin ayrıntısında her botun yanında geçmiş isabeti yazar.
+Emir defteri (51-60), 15 dakikalık mum (9), CoinGecko (63-64) ve açık pozisyon (78) botlarının geçmiş verisi olmadığı için test edilemez; ağırlıklı kuralda etkileri sıfırdır. Bunları **canlı bot karnesi** ölçer (aşağıda). Panelin **🧪 Geri test** sekmesi dönem dönem karşılaştırmayı ve her botun geçmiş karnesini gösterir; coin ayrıntısında her botun yanında geçmiş isabeti yazar.
 
 ## 🤖 Canlı bot karnesi
 
@@ -253,5 +253,11 @@ Her Kesin AL için verilen fiyatlar (ATR = ortalama günlük fiyat aralığı):
 | 73 | BTC Piyasa Rejimi | BTC'nin günlük grafikte boğa (50 günlük ortalamanın üstü) ya da ayı rejimine geçtiği gün uyarır; rejim sürdükçe görüşünü bildirir. |
 | 74 | Trend Verimliliği | Son 48 saatte fiyat neredeyse düz bir çizgide (verimlilik ≥ 0.5) ve en az %3 ilerlediyse uyarır. |
 | 75 | Piyango Etkisi | Son 30 günde tek günde %25'ten fazla yükselmiş coinler için uyarır (bu tür coinler sonrasında genellikle zayıf seyreder). |
+| 76 | Fonlama Oranı Uç Değer | Vadeli işlemlerde fonlama oranı aşırı yüksekse (kaldıraçlı alıcılar çok kalabalık → düşüş riski) ya da negatifse (kısa pozisyonlar kalabalık → ani yükseliş riski) uyarır. |
+| 77 | Hareket ve Fonlama | Son 72 saatte sert düşüş ya da yükseliş varken fonlama ne diyor: düşüşte negatifse toparlanma, düşüşe rağmen pozitifse devam riski, yükseliş kaldıraçla şiştiyse düşüş riski. |
+| 78 | Açık Pozisyon ve Fiyat | Son 24 saatte fiyat düşerken açık pozisyon belirgin azaldıysa (kaldıraç temizlendi) ya da arttıysa (yeni kısa pozisyonlar) uyarır. Geçmiş verisi 30 günle sınırlı olduğu için yalnızca canlı karnede ölçülür. |
 
 > 71-75 kripto araştırmalarında incelenmiş etkilere dayanır (kesitsel momentum, zaman serisi momentumu, piyasa rejimi, trend verimliliği, "piyango" etkisi). Hepsi diğer botlar gibi geri testten geçer.
+
+## 📈 Vadeli işlem verisi (botlar 76-78)
+Fiyat ve hacim botlarının hepsi aynı kaynağa bakar; vadeli işlem botları kaldıraçlı yatırımcıların ne yaptığını ölçer. Veri herkese açıktır (anahtar ve emir yok): önce Binance vadeli işlemler, bulunulan bölgeden erişilemezse Hyperliquid. Fonlama oranları kaynaktan bağımsız olarak **8 saatlik eşdeğer yüzde** birimine çevrilir (normal seviye ≈ %0,01). Fonlama botları (76-77) 16 aylık geri testte ölçülür; işe yaradıkları hiç görmedikleri dönemlerde kanıtlanmazsa ağırlıkları sıfır kalır, karara etki etmezler. Açık pozisyon botu (78) canlı bot karnesiyle ölçülür.

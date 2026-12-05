@@ -47,6 +47,9 @@ class SahteVeri(Veri):
         now = int(time.time() * 1000)
         self._i = [(son, rnd.expovariate(1 / 0.5) * (60 if i % 97 == 0 else 1), now - (1000 - i) * 50,
                     rnd.random() < .5) for i in range(1000)]
+        t1 = self._m["1h"][-1].t
+        self._f = [(t1 - (11 - i) * 8 * 3_600_000, rnd.uniform(-0.03, 0.08)) for i in range(12)]
+        self._oi = [(t1 - (29 - i) * 3_600_000, 1e9 * rnd.uniform(0.8, 1.2)) for i in range(30)]
 
     def mumlar(self, aralik):
         return self._m[aralik]
@@ -59,6 +62,12 @@ class SahteVeri(Veri):
 
     def islemler(self):
         return self._i
+
+    def fonlama(self):
+        return self._f
+
+    def acik_pozisyon(self):
+        return self._oi
 
 
 class SahteGenel(Genel):
@@ -111,8 +120,8 @@ class BotTestleri(unittest.TestCase):
 
     def test_benzersiz_botlar(self):
         nolar = [b[0] for b in tum_botlar()]
-        self.assertEqual(nolar, list(range(1, 76)))
-        self.assertEqual(len({b[1] for b in tum_botlar()}), 75)
+        self.assertEqual(nolar, list(range(1, 79)))
+        self.assertEqual(len({b[1] for b in tum_botlar()}), 78)
         from botlar.sohbet import KATEGORI, kategori
         self.assertEqual({kategori(n) for n in nolar}, set(range(len(KATEGORI))))
 

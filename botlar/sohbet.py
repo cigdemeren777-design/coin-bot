@@ -3,14 +3,15 @@
 Yapay zekâ kullanılmaz; her bot kendi ölçümüne dayanarak konuşur, bu yüzden ücretsizdir.
 """
 
-KATEGORI = ["Fiyat", "Trend", "Momentum", "Volatilite", "Hacim", "Emir defteri", "Piyasa", "Göreli güç"]
+KATEGORI = ["Fiyat", "Trend", "Momentum", "Volatilite", "Hacim", "Emir defteri", "Piyasa", "Göreli güç", "Vadeli işlem"]
 YON_SOZ = {"yukari": "yükseliş", "asagi": "düşüş"}
 ZIT = {"yukari": "asagi", "asagi": "yukari"}
 EN_FAZLA_CEVAP = 3  # bir bot bir sohbette en fazla kaç kez başkasına cevap verir
 
 
 def kategori(no):
-    return (no - 1) // 10
+    """0 fiyat, 1 trend, 2 momentum, 3 volatilite, 4 hacim, 5 emir defteri, 6 piyasa, 7 göreli güç, 8 vadeli işlem."""
+    return 8 if no >= 76 else (no - 1) // 10
 
 
 def _msg(no, tur, metin, kime=None):

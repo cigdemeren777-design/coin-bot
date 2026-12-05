@@ -66,6 +66,100 @@ def json_getir(url, deneme=3):
     raise VeriYok(f"{url.split('?')[0]}: {son_hata}")
 
 
+def json_gonder(url, govde, deneme=3):
+    """JSON gövdeli POST isteği (Hyperliquid gibi POST ile veri veren herkese açık API'ler için)."""
+    son_hata = None
+    veri = json.dumps(govde).encode()
+    for i in range(deneme):
+        try:
+            req = urllib.request.Request(url, data=veri, headers={**KULLANICI, "Content-Type": "application/json"})
+            with urllib.request.urlopen(req, timeout=20) as resp:
+                return json.load(resp)
+        except Exception as e:
+            son_hata = e
+            time.sleep(1.5 * (i + 1))
+    raise VeriYok(f"{url}: {son_hata}")
+
+
+# ---------------------------------------------------------------- vadeli işlem verisi (yalnızca okuma)
+# Önce Binance vadeli işlemler; bulunduğu bölgeden erişilemezse herkese açık Hyperliquid API'si. Fonlama oranları
+# kaynaktan bağımsız olarak "8 saatlik eşdeğer, yüzde" birimine çevrilir (Binance 8 saatte bir, Hyperliquid saatte bir öder).
+FAPI = "https://fapi.binance.com"
+HL = "https://api.hyperliquid.xyz/info"
+KAYNAK_DURUMU = {}  # hangi vadeli kaynağın çalıştığı (çalışma günlüğü için)
+
+
+def _taban(sembol):
+    return sembol[:-4] if sembol.endswith("USDT") else sembol
+
+
+def _normallestir(olaylar):
+    """[(t_ms, oran)] → [(t_ms, 8 saatlik eşdeğer oran %)]; ödeme aralığı olaylardan çıkarılır."""
+    olaylar = sorted(olaylar)
+    if len(olaylar) < 2:
+        return [(t, r * 100) for t, r in olaylar]
+    araliklar = sorted(b[0] - a[0] for a, b in zip(olaylar, olaylar[1:]) if b[0] > a[0])
+    aralik = araliklar[len(araliklar) // 2] if araliklar else 8 * 3_600_000
+    kat = 8 * 3_600_000 / max(aralik, 3_600_000)
+    return [(t, r * 100 * kat) for t, r in olaylar]
+
+
+def _fonlama_binance(sembol, bas_ms, bit_ms):
+    son = None
+    for ad in (sembol, "1000" + sembol):
+        out, t = [], bas_ms
+        try:
+            while t < bit_ms:
+                d = json_getir(f"{FAPI}/fapi/v1/fundingRate?symbol={ad}&startTime={t}&endTime={bit_ms}&limit=1000", deneme=2)
+                out += [(int(x["fundingTime"]), float(x["fundingRate"])) for x in d]
+                if len(d) < 1000:
+                    break
+                t = int(d[-1]["fundingTime"]) + 1
+            if out:
+                return out
+        except VeriYok as e:
+            son = e
+    raise son or VeriYok(f"Binance vadelide {sembol} yok")
+
+
+def _fonlama_hl(sembol, bas_ms, bit_ms):
+    son = None
+    for ad in (_taban(sembol), "k" + _taban(sembol)):
+        out, t = [], bas_ms
+        try:
+            while t < bit_ms:
+                d = json_gonder(HL, {"type": "fundingHistory", "coin": ad, "startTime": t, "endTime": bit_ms}, deneme=2)
+                if not d:
+                    break
+                out += [(int(x["time"]), float(x["fundingRate"])) for x in d]
+                if len(d) < 500:
+                    break
+                t = int(d[-1]["time"]) + 1
+            if out:
+                return out
+        except VeriYok as e:
+            son = e
+    raise son or VeriYok(f"Hyperliquid'de {sembol} yok")
+
+
+def fonlama_gecmisi(sembol, bas_ms, bit_ms=None):
+    """Fonlama oranı geçmişi [(t_ms, 8 saatlik eşdeğer %)] (eskiden yeniye). Kaynak sırası: Binance, Hyperliquid."""
+    bit_ms = bit_ms or int(time.time() * 1000)
+    hatalar = []
+    for ad, f in (("binance", _fonlama_binance), ("hyperliquid", _fonlama_hl)):
+        if KAYNAK_DURUMU.get(ad) is False:
+            continue  # bu çalışmada erişilemediği görüldü
+        try:
+            out = _normallestir(f(sembol, bas_ms, bit_ms))
+            KAYNAK_DURUMU[ad] = True
+            return out
+        except VeriYok as e:
+            hatalar.append(f"{ad}: {e}")
+            if any(k in str(e) for k in ("451", "403", "timed out", "Name or service", "Tunnel")):
+                KAYNAK_DURUMU[ad] = False  # bölge engeli / erişim yok: diğer coinlerde tekrar deneme
+    raise VeriYok("fonlama verisi yok (" + "; ".join(hatalar) + ")")
+
+
 def binance(yol):
     son = None
     for taban in BINANCE_ADRESLERI:
@@ -145,6 +239,33 @@ class Veri:
             return [(float(x["p"]), float(x["q"]), int(x["T"]), not x["m"]) for x in ham]
         return self._al("islemler", uret)
 
+    def fonlama(self):
+        """Son 4 günün ödenmiş fonlama oranları [(t_ms, 8 saatlik eşdeğer %)] (eskiden yeniye)."""
+        simdi = int(self.zaman() * 1000)
+        return self._al("fonlama", lambda: fonlama_gecmisi(self.sembol, simdi - 4 * 86_400_000, simdi))
+
+    def acik_pozisyon(self):
+        """Açık pozisyon geçmişi [(t_ms, $)] (eskiden yeniye): Binance'in saatlik geçmişi; yoksa yalnızca şimdiki
+        değer (Hyperliquid) — bot geçmişi kendi hafızasında biriktirir."""
+        def uret():
+            if KAYNAK_DURUMU.get("binance_oi") is not False:
+                for ad in (self.sembol, "1000" + self.sembol):
+                    try:
+                        d = json_getir(f"{FAPI}/futures/data/openInterestHist?symbol={ad}&period=1h&limit=30", deneme=2)
+                        if d:
+                            return [(int(x["timestamp"]), float(x["sumOpenInterestValue"])) for x in d]
+                    except VeriYok as e:
+                        if any(k in str(e) for k in ("451", "403", "timed out", "Tunnel")):
+                            KAYNAK_DURUMU["binance_oi"] = False
+                            break
+            ctx = self.genel.hl_baglam()
+            for ad in (_taban(self.sembol), "k" + _taban(self.sembol)):
+                if ad in ctx:
+                    c = ctx[ad]
+                    return [(int(self.zaman() * 1000), float(c["openInterest"]) * float(c["markPx"]))]
+            raise VeriYok("açık pozisyon verisi yok")
+        return self._al("acik_pozisyon", uret)
+
     def baska(self, sembol):
         return self.genel.veri(sembol)
 
@@ -183,6 +304,13 @@ class Genel:
             d = json_getir("https://api.alternative.me/fng/?limit=2")
             return [(int(x["value"]), int(x["timestamp"])) for x in d["data"]]
         return self._al("korku", uret)
+
+    def hl_baglam(self):
+        """Hyperliquid'deki tüm vadeli kontratların anlık bağlamı {coin: {...}} (tek istek)."""
+        def uret():
+            meta, ctx = json_gonder(HL, {"type": "metaAndAssetCtxs"})
+            return {u["name"]: c for u, c in zip(meta["universe"], ctx)}
+        return self._al("hl", uret)
 
     def kuresel(self):
         return self._al("kuresel", lambda: json_getir("https://api.coingecko.com/api/v3/global")["data"])
