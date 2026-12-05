@@ -284,9 +284,29 @@ export class SkinnedBody {
     attach(vest, this.spine[2], 0, -0.08, -0.01);
     // Postallar (model çıplak ayaklı)
     const bootMat = new THREE.MeshStandardMaterial({ color: 0x2a2520, roughness: 0.9 });
+    // Postal, ayak kemiğinden parmak kemiğine uzanır (ayakla birlikte döner)
     for (const foot of [this.legR[2], this.legL[2]]) {
-      const boot = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.13, 0.4), bootMat);
-      attach(boot, foot, 0, -0.065, -0.2);
+      const toe = foot.children.find((c) => (c as THREE.Bone).isBone);
+      const pf = foot.getWorldPosition(new THREE.Vector3());
+      const pt = toe ? toe.getWorldPosition(new THREE.Vector3()) : pf.clone().add(new THREE.Vector3(0, -0.08, -0.12));
+      const dir = pt.clone().sub(pf);
+      dir.y = 0;
+      const len = Math.max(0.3, dir.length() + 0.3);
+      dir.normalize();
+      const boot = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.15, len), bootMat);
+      // Merkez: topukla parmak ucu arası, tabanı parmak kemiği hizasında
+      const center = pf.clone().addScaledVector(dir, len / 2 - 0.08);
+      center.y = pt.y - 0.01;
+      const s = new THREE.Vector3(), bq = new THREE.Quaternion();
+      foot.getWorldScale(s);
+      foot.getWorldQuaternion(bq);
+      const wq = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 0, 1), dir);
+      boot.position.copy(foot.worldToLocal(center));
+      boot.quaternion.copy(bq.invert().multiply(wq));
+      boot.scale.multiplyScalar(1 / s.x);
+      boot.castShadow = true;
+      foot.add(boot);
+      this.gear.push(boot);
     }
   }
 
