@@ -104,8 +104,14 @@ class GeriTestTestleri(unittest.TestCase):
     def test_kesin_sonucu(self):
         def mum(h, lo, c=100):
             return Mum([0, c, h, lo, c, 1, 0, 1, 1, 0.5])
+        def kronolojik(m):
+            from copy import copy
+            out = [copy(x) for x in m]
+            for i, x in enumerate(out):
+                x.t = i * SAAT
+            return out
         def sonuc(m):
-            s, g = geritest._kesin_sonuc(m, 0, 100.0, 10.0)
+            s, g = geritest._kesin_sonuc(kronolojik(m), 0, 100.0, 10.0)
             return s, round(g, 6)
         dolgu = [mum(100, 90)] * 80  # sonuç ancak süre dolacak kadar veri varsa sayılır (erken bitenler kayırılmasın)
         self.assertEqual(sonuc([mum(100, 100)] + [mum(101, 99)] * 5 + [mum(111, 99)] + dolgu), ("HEDEF", 10.0))
@@ -114,12 +120,18 @@ class GeriTestTestleri(unittest.TestCase):
         self.assertEqual(sonuc(m), ("SURE", 2.0))
         self.assertEqual(geritest._kesin_sonuc(m[:30], 0, 100.0, 10.0), (None, None))  # henüz sonuçlanmadı
         # 24 saatlik çıkış: süre 24. saatte dolar
-        s24, g24 = geritest._kesin_sonuc(m, 0, 100.0, 10.0, 1.0, 1.0, 24)
+        s24, g24 = geritest._kesin_sonuc(kronolojik(m), 0, 100.0, 10.0, 1.0, 1.0, 24)
         self.assertEqual((s24, round(g24, 6)), ("SURE", 2.0))
         # izleyen stop (hedef 0): fiyat 130'a çıkınca stop 120'ye taşınır, 119'a inince kârla çıkılır
         iz = [mum(100, 100), mum(110, 99), mum(130, 121), mum(125, 119)] + dolgu
-        si, gi = geritest._kesin_sonuc(iz, 0, 100.0, 10.0, 0, 1.0)
+        si, gi = geritest._kesin_sonuc(kronolojik(iz), 0, 100.0, 10.0, 0, 1.0)
         self.assertEqual((si, round(gi, 6)), ("STOP", 20.0))
+
+    def test_kesin_sonucu_saatlik_mum_boslugunu_atlamaz(self):
+        m = [Mum([i * SAAT, 100, 101, 99, 100, 1, 0, 1, 1, 0.5])
+             for i in range(82) if i != 3]
+        self.assertEqual(geritest._kesin_sonuc(m, 0, 100.0, 10.0), (None, None))
+        self.assertEqual(geritest._kesin_sonuc(m, 0, 100.0, 10.0, 1.0, 1.0, 24), (None, None))
 
     def test_ortak_model_tekrari_saymaz(self):
         """Aynı bilgiyi taşıyan iki bot (hep birlikte görülür): ağırlıklı kural etkiyi iki kez sayar, ortak model
