@@ -14,8 +14,8 @@
   <link rel="icon" type="image/png" href="./icons/icon-192.png" />
   <link rel="apple-touch-icon" href="./icons/icon-180.png" />
   <title>Siper</title>
-  <script type="module" crossorigin src="./assets/index-BKmjVG8a.js"></script>
-  <link rel="stylesheet" crossorigin href="./assets/index--FueuwM3.css">
+  <script type="module" crossorigin src="./assets/index-7pc6ccC4.js"></script>
+  <link rel="stylesheet" crossorigin href="./assets/index-DByu-_xs.css">
 </head>
 <body>
   <!-- 3D sahne -->
@@ -34,6 +34,9 @@
     </div>
     <div id="netinfo"><span id="ping">– ms</span> · <span id="fps">– fps</span></div>
     <div id="killfeed"></div>
+    <div id="chatfeed"></div>
+    <div id="talkers"></div>
+    <div id="chat-panel" class="hidden"></div>
     <div id="announce"></div>
     <div id="crosshair"><i class="t"></i><i class="b"></i><i class="l"></i><i class="r"></i></div>
     <div id="hitmarker"><i></i><i></i><i></i><i></i></div>
@@ -81,6 +84,8 @@
     <button class="tbtn" id="btn-switch" aria-label="Silah değiştir"><svg viewBox="0 0 24 24"><path d="M4 8h13l-3-3M20 16H7l3 3" fill="none" stroke="currentColor" stroke-width="2.2"/></svg><span id="switch-name"></span></button>
     <button class="tbtn" id="btn-grenade" aria-label="El bombası"><svg viewBox="0 0 24 24"><circle cx="11" cy="14" r="6" fill="none" stroke="currentColor" stroke-width="2"/><path d="M11 8V5h4M15 5l3 3" fill="none" stroke="currentColor" stroke-width="2"/></svg><span id="gren-count">2</span></button>
     <button class="tbtn" id="btn-score" aria-label="Skor"><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16" stroke="currentColor" stroke-width="2"/></svg></button>
+    <button class="tbtn" id="btn-chat" aria-label="Hazır mesajlar"><svg viewBox="0 0 24 24"><path d="M4 5h16v10H9l-5 4z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg></button>
+    <button class="tbtn hidden" id="btn-talk" aria-label="Bas konuş"><svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3" fill="none" stroke="currentColor" stroke-width="2"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3" fill="none" stroke="currentColor" stroke-width="2"/><path class="slash" d="M4 4l16 16" stroke="currentColor" stroke-width="2.4"/></svg></button>
     <button class="tbtn" id="btn-menu" aria-label="Menü"><svg viewBox="0 0 24 24"><path d="M9 4h6v6H9zM9 14h6v6H9z" fill="none" stroke="currentColor" stroke-width="2"/></svg></button>
   </div>
 
@@ -221,6 +226,14 @@
         <input type="range" id="set-sfx" min="0" max="1" step="0.05" /><output id="set-sfx-val"></output></label>
       <label class="field"><span data-i18n="musicVol">Müzik sesi</span>
         <input type="range" id="set-music" min="0" max="1" step="0.05" /><output id="set-music-val"></output></label>
+      <label class="field"><span data-i18n="voiceMode">Sesli konuşma</span>
+        <select id="set-voice">
+          <option value="ptt" data-i18n="vPtt">Bas-konuş (düğmeyi basılı tut)</option>
+          <option value="open" data-i18n="vOpen">Açık mikrofon</option>
+          <option value="off" data-i18n="vOff">Kapalı</option>
+        </select></label>
+      <label class="field"><span data-i18n="voiceVol">Arkadaşların sesi</span>
+        <input type="range" id="set-voicevol" min="0" max="1" step="0.05" /><output id="set-voicevol-val"></output></label>
       <label class="field"><span data-i18n="quality">Grafik kalitesi</span>
         <select id="set-quality">
           <option value="auto" data-i18n="qAuto">Otomatik</option>
