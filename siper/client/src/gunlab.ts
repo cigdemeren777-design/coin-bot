@@ -7,6 +7,7 @@ import * as THREE from "three";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import { GunMats } from "./game/guns/kit.ts";
 import { buildModel } from "./game/guns/models.ts";
+import { applyCamo } from "./game/guns/camo.ts";
 import { ViewModel } from "./game/viewmodel.ts";
 
 const q = new URLSearchParams(location.search);
@@ -24,7 +25,11 @@ scene.environmentIntensity = 0.8;
 const key = new THREE.DirectionalLight(0xfff0d8, 2.2);
 key.position.set(0.5, 1, 0.3);
 scene.add(key, new THREE.HemisphereLight(0xcfe0ff, 0x4a4238, 1.1));
-const gun = buildModel(id, new GunMats(), lo);
+const mats = new GunMats();
+const gun = buildModel(id, mats, lo);
+// ?camo=N: kaplamalı görünüm
+const camo = Number(q.get("camo") ?? 0);
+applyCamo(gun.root, mats, camo);
 scene.add(gun.root);
 const box = new THREE.Box3().setFromObject(gun.root);
 const c = box.getCenter(new THREE.Vector3()), size = box.getSize(new THREE.Vector3());
@@ -47,6 +52,7 @@ if (view === "fp" || view === "ads") {
   vm.scene.background = new THREE.Color(0x9aa3ad);
   if (q.get("fov")) vm.camera.fov = Number(q.get("fov"));
   vm.resize(innerWidth / innerHeight);
+  vm.setCamo(camo);
   vm.setWeapon(id, true);
   const gv = (vm as unknown as { gun: { yaw: number; roll: number } }).gun;
   if (q.get("yaw")) gv.yaw = Number(q.get("yaw"));

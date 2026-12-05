@@ -13,6 +13,7 @@ import { getMap, MAP_IDS } from "@siper/shared/maps/index";
 import { validWeather } from "@siper/shared/weather";
 import { isTouchDevice } from "./input/controls.ts";
 import { applyI18n, getLang, setLang, t } from "./ui/i18n.ts";
+import { mountProfile, updateLevelChip } from "./ui/profile.ts";
 import { mountWeaponPick, renderAll as renderWeaponPicks } from "./ui/weaponPick.ts";
 import { mountLookPick } from "./ui/lookPick.ts";
 import { applyLayout, openLayoutEditor } from "./input/layout.ts";
@@ -106,6 +107,7 @@ $("lang-btn").addEventListener("click", () => {
   showPickedMap();
   for (const show of roomPickers) show();
   renderWeaponPicks();
+  updateLevelChip();
 });
 
 // Karakter ekranı: forma ve ten rengi (dönen önizlemeyle)
@@ -113,6 +115,15 @@ const lookEl = $("look");
 const lookPick = mountLookPick(lookEl, $<HTMLCanvasElement>("look-canvas"));
 $("look-btn").addEventListener("click", () => { showScreen(lookEl); void lookPick.open(); });
 $("look-back").addEventListener("click", () => showScreen(menu));
+
+// Profil: seviye, günlük görevler, istatistikler, silah kaplaması
+const profileEl = $("profile");
+const profile = mountProfile($<HTMLCanvasElement>("pf-canvas"));
+const openProfile = () => { showScreen(profileEl); profile.open(); };
+$("profile-btn").addEventListener("click", openProfile);
+$("level-chip").addEventListener("click", openProfile);
+$("profile-back").addEventListener("click", () => showScreen(menu));
+updateLevelChip();
 
 // Ana silah seçimi (menüde; ölüm ekranında da değiştirilebilir)
 mountWeaponPick($("menu-weapon"));
@@ -237,8 +248,11 @@ let serversTimer = 0;
 let lastPing = -1;
 
 function showScreen(el: HTMLElement): void {
-  for (const s of [menu, serversEl, privateEl, lookEl]) s.classList.toggle("hidden", s !== el);
+  for (const s of [menu, serversEl, privateEl, lookEl, profileEl]) s.classList.toggle("hidden", s !== el);
   if (el !== lookEl) lookPick.close();
+  if (el !== profileEl) profile.close();
+  // Maçtan dönünce seviye rozeti güncel olsun
+  if (el === menu) updateLevelChip();
 }
 
 /** Listeyi çizer (veri yoksa 10 boş satır). */

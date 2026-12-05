@@ -27,6 +27,10 @@ import { createMaterials, type MaterialSet } from "./materials.ts";
 import { buildWorld, mapMaterials, type WorldView } from "./world.ts";
 import { Avatar, avatarHooks } from "./players.ts";
 import { worldGun } from "./guns/world.ts";
+import { camoMaterial } from "./guns/camo.ts";
+import { CAMO_COUNT } from "@siper/shared/look";
+import { activeCamo, record } from "../progress.ts";
+import { CAMOS, MISSIONS, type ProgressEvent } from "@siper/shared/progress";
 import { DEATH_BLAST, DEATH_HEAD, DEATH_MELEE, DEATH_NORMAL, DroppedGuns, freeFallDir, knockOf, type DeathInfo } from "./deaths.ts";
 import { preloadCharacter } from "./character.ts";
 import { ViewModel } from "./viewmodel.ts";
@@ -48,7 +52,7 @@ import { ChatUI } from "../ui/chat.ts";
 import { modeRules, TEAM_BLUE, teamShirt } from "@siper/shared/modes";
 import { Controls, isTouchDevice } from "../input/controls.ts";
 import { Hud, type MinimapDot, type ScoreRow } from "../ui/hud.ts";
-import { getLang, t } from "../ui/i18n.ts";
+import { getLang, t, type I18nKey } from "../ui/i18n.ts";
 import { settings, type Quality } from "../settings.ts";
 import type { RoomSettings } from "@siper/shared/servers";
 import type { Medal } from "@siper/shared/medals";
@@ -104,6 +108,12 @@ const ASSIST_CONE = 0.07;
 const ASSIST_PULL = 2.2;
 
 /** Maç sonu kazanan: takım maçında "team:N", yoksa oyuncu adı. */
+/** Görevin adı, hedef sayısıyla (ör. "8 kafadan vuruş"). */
+export function missionText(id: string): string {
+  const def = MISSIONS.find((m) => m.id === id);
+  return t(`mission_${id}` as I18nKey, { n: def?.goal ?? 0 });
+}
+
 function winnerText(w: string): string {
   if (w === "team:0") return t("draw");
   if (w.startsWith("team:")) return t("teamWins", { team: t(w === "team:1" ? "teamBlue" : "teamRed") });
@@ -194,6 +204,11 @@ export class Game {
   private assist: { yaw: number; pitch: number; on: boolean } | null = null;
   /** Silah Oyunu: son görülen silah (değişince duyuru). */
   private lastModeWeapon = -1;
+  /** İlerleme: bu maçta kazanılan XP, maçın başladığı an ve maç sonunun işlenip işlenmediği. */
+  private matchXp = 0;
+  private matchStartT = -1;
+  private matchEndT = -1;
+  private matchRecorded = false;
   /** Son uygulanan eşya durum dizgesi (MatchState.props). */
   private propsSeen = "";
 
@@ -374,6 +389,11 @@ export class Game {
     extra.add(doll.root);
     // Diğer oyuncuların silahları: modeller şimdi kurulsun, malzemeleri derlensin
     for (let id = 0; id <= 5; id++) for (const m of worldGun(id).meshes) extra.add(m.clone());
+    // Kaplama malzemeleri (başka oyuncunun kaplamalı silahı ilk görüldüğünde takılmasın)
+    const chip = new THREE.BoxGeometry(0.01, 0.01, 0.01);
+    for (let c = 1; c < CAMO_COUNT; c++) extra.add(new THREE.Mesh(chip, camoMaterial(c)!));
+    // Kendi silahım: seçili kaplamayla kurulsun
+    this.vm.setCamo(activeCamo());
     extra.position.copy(this.camera.position);
     this.scene.add(extra);
     const unstage = this.vm.stageAllForPrewarm();
@@ -462,7 +482,8 @@ export class Game {
   async join(serverUrl: string, name: string, target: JoinTarget): Promise<void> {
     const client = new Client(serverUrl);
     const primary = settings.primary;
-    const look = { shirt: settings.shirt, skin: settings.skin };
+    const look = { shirt: settings.shirt, skin: settings.skin, camo: activeCamo() };
+    this.vm.setCamo(look.camo);
     const room = target.kind === "public"
       ? await client.joinOrCreate("match", { serverId: target.serverId, name, primary, look }, MatchState)
       : target.kind === "create"
@@ -470,6 +491,8 @@ export class Game {
         : await client.joinById(target.roomId, { name, primary, look, password: target.password ?? "" }, MatchState);
     this.room = room;
     this.mySid = room.sessionId;
+    this.matchStartT = -1;
+    this.matchRecorded = false;
     this.leaving = false;
 
     const predict = Predict.get(room, { mode: "lerp", delay: INTERP_DELAY_MS });
@@ -883,6 +906,8 @@ export class Game {
       this.deathBy = m.k && m.k !== this.mySid ? t("killedBy", { name: st.players.get(m.k)?.name ?? "?" }) : t("fell");
       this.controls.vibrate(80);
     }
+    if (m.v === this.mySid) this.gainXp({ t: "death" });
+    else if (m.k === this.mySid) this.gainXp({ t: "kill", w: m.w, head: m.h, back: !!m.b, streak: m.st });
     if (m.k === this.mySid && m.v !== this.mySid) {
       const ann = m.st >= 10 ? t("streak10") : m.st >= 5 ? t("streak5") : m.st === 3 ? t("tripleKill") : m.st === 2 ? t("doubleKill")
         : m.b ? t("backstab") : m.w === GRENADE_ID ? t("grenadeKill") : m.w === THROWN_KNIFE_ID ? t("knifeKill") : m.h ? t("headshot") : "";
@@ -1022,8 +1047,8 @@ export class Game {
       case "half": this.hud.announce(t("halfTime")); break;
       case "pick": if (m.s === this.mySid) { this.hud.announce(t("bombYours")); this.audio.pickup(); } break;
       case "drop": if (atk && m.s !== this.mySid) this.hud.announce(t("bombDropped")); break;
-      case "plant": this.hud.announce(t("bombPlanted", { site: site(m.site) })); this.audio.bombSignal(true); break;
-      case "defuse": this.hud.announce(t("bombDefused")); this.audio.bombSignal(false); break;
+      case "plant": if (m.s === this.mySid) this.gainXp({ t: "plant" }); this.hud.announce(t("bombPlanted", { site: site(m.site) })); this.audio.bombSignal(true); break;
+      case "defuse": if (m.s === this.mySid) this.gainXp({ t: "defuse" }); this.hud.announce(t("bombDefused")); this.audio.bombSignal(false); break;
       case "boom": {
         const x = m.x ?? 0, y = m.y ?? 0, z = m.z ?? 0;
         // Büyük patlama: birkaç ateş topu, güçlü sarsıntı
@@ -1354,13 +1379,16 @@ export class Game {
       this.lastModeWeapon = mp.weapon;
     }
     const ended = st.phase === 1;
+    this.trackMatch(st, mp, ended);
     const sbTitle = ended ? `${t("matchOver")} — ${winnerText(st.winner)}` : t("scoreboard");
     const secs = Math.max(0, Math.ceil((st.phaseEndsAt - serverNow) / 1000));
     // Özel odada yeni maçı oda sahibi başlatır (süre dolarsa kendiliğinden başlar)
     const priv = !!st.code;
     const host = this.isHost();
     const sbFooter = !ended ? "" : !priv ? t("nextMatch", { s: secs }) : host ? t("rematchHint", { s: secs }) : t("waitHost", { s: secs });
-    hud.setScoreboard(ended || holdScore, rows, sbTitle, sbFooter);
+    // Maç sonunda bu maçta kazanılan XP de yazılır
+    const xpLine = ended && this.matchRecorded && this.matchXp > 0 ? `${t("matchXp", { n: this.matchXp })} · ` : "";
+    hud.setScoreboard(ended || holdScore, rows, sbTitle, xpLine + sbFooter);
     hud.setMedals(ended ? this.parseMedals(st.medals) : []);
     hud.setRematch(ended && host);
     document.body.classList.toggle("match-ended", ended);
@@ -1462,6 +1490,46 @@ export class Game {
   }
 
   /** Sunucunun JSON olarak gönderdiği madalya listesi (son çözüm önbellekte). */
+  /**
+   * İlerleme olayını kaydeder ve ekranda gösterir: XP, biten görev, seviye atlama,
+   * açılan kaplama. Duyurular art arda gelirse birbirini ezmesin diye sıraya konur.
+   */
+  private gainXp(e: ProgressEvent): void {
+    const r = record(e);
+    this.matchXp += r.xp;
+    if (r.xp > 0) {
+      // Etiket: en dikkat çekici neden (kafadan > bıçak > ... > öldürme)
+      const main = r.parts.find(([k]) => k !== "kill" && !k.startsWith("mission_"))?.[0] ?? r.parts[0][0];
+      this.hud.xp(r.xp, t(`xp_${main}` as I18nKey));
+    }
+    const later: string[] = [];
+    for (const id of r.missions) later.push(t("missionDone", { m: missionText(id) }));
+    if (r.levelUp) later.push(t("levelUp", { n: r.levelUp }));
+    for (const c of r.camos) later.push(t("camoUnlocked", { c: t(`camo_${CAMOS[c].key}` as I18nKey) }));
+    later.forEach((text, i) => setTimeout(() => { this.hud.announce(text); this.audio.pickup(); }, 1900 * (i + 1)));
+  }
+
+  /**
+   * Maç sonu: maçın en az bir dakikasını oynadıysam "maç oynandı" (+ kazandıysam, madalya
+   * aldıysam) XP'si. Madalyalar aynı anda gelmeyebilir: bitişten 1 sn sonra işlenir.
+   */
+  private trackMatch(st: MatchState, mp: Player, ended: boolean): void {
+    if (!ended) {
+      if (this.matchStartT < 0 || this.matchRecorded) { this.matchStartT = this.time; this.matchXp = 0; }
+      this.matchRecorded = false;
+      this.matchEndT = -1;
+      return;
+    }
+    if (this.matchRecorded) return;
+    if (this.matchEndT < 0) this.matchEndT = this.time;
+    if (this.time - this.matchEndT < 1) return;
+    this.matchRecorded = true;
+    if (this.matchStartT < 0 || this.matchEndT - this.matchStartT < 60) return;
+    const won = modeRules(st.mode).teams ? st.winner === `team:${mp.team}` : st.winner === mp.name;
+    const medals = this.parseMedals(st.medals).filter((md) => md.sid === this.mySid).length;
+    this.gainXp({ t: "match", won, medals });
+  }
+
   private medalCache: { raw: string; list: Medal[] } = { raw: "", list: [] };
   private parseMedals(raw: string): Medal[] {
     if (raw === this.medalCache.raw) return this.medalCache.list;

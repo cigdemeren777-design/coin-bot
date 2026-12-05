@@ -171,6 +171,15 @@ body:not(.desktop) .qc small { display: none; }
 }
 #announce.show { opacity: 1; }
 
+/* Kazanılan XP: nişangâhın altında kısa süre görünür */
+#xp-pop {
+  position: absolute; top: 67%; left: 50%; transform: translateX(-50%); text-align: center; pointer-events: none;
+  opacity: 0; transition: opacity 0.3s; text-shadow: 0 1px 3px #000;
+}
+#xp-pop.show { opacity: 1; }
+#xp-pop b { display: block; font-size: 18px; font-weight: 900; color: #ffd166; }
+#xp-pop span { display: block; font-size: 12px; font-weight: 700; color: #f2f2f2; opacity: 0.9; }
+
 #crosshair { position: absolute; left: 50%; top: 50%; --gap: 10px; --len: 8px; }
 #crosshair i { position: absolute; background: rgba(255,255,255,0.92); box-shadow: 0 0 2px #000; }
 #crosshair .t, #crosshair .b { width: 2px; height: var(--len); left: -1px; }
@@ -453,6 +462,45 @@ body.match-ended #touch > *:not(#btn-menu):not(#btn-chat):not(#btn-talk) { displ
 .swatch { width: 40px; height: 40px; min-height: 0; padding: 0; border-radius: 50%; border: 2px solid rgba(255,255,255,0.25); }
 .swatch.on { border: 3px solid var(--accent); box-shadow: 0 0 0 2px rgba(0,0,0,0.5) inset; }
 @media (max-width: 560px) { .look-card { flex-direction: column; } }
+
+/* ---------- İlerleme: seviye rozeti ve profil ---------- */
+#level-chip {
+  display: flex; align-items: center; gap: 10px; padding: 6px 12px; min-height: 0; text-align: left;
+  background: #12171d; border-color: rgba(240, 178, 50, 0.35);
+}
+#level-chip b, .pf-level b {
+  display: grid; place-items: center; width: 34px; height: 34px; flex: none; border-radius: 50%;
+  background: linear-gradient(180deg, #ffd166, #e09a14); color: #1a1205; font-weight: 900; font-size: 16px;
+}
+.chip-body { flex: 1; display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--muted); }
+#level-chip .bar, .pf-xp .bar { height: 7px; }
+#chip-bar, #pf-bar { display: block; height: 100%; width: 0%; background: linear-gradient(90deg, #e09a14, #ffd166); }
+.menu-card.profile-card { width: min(760px, 100%); }
+.pf-level { display: flex; align-items: center; gap: 12px; }
+.pf-level b { width: 48px; height: 48px; font-size: 22px; }
+.pf-xp { flex: 1; display: flex; flex-direction: column; gap: 6px; font-size: 14px; }
+.pf-cols { display: flex; gap: 16px; }
+.pf-col { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 12px; }
+@media (max-width: 600px) { .pf-cols { flex-direction: column; } }
+.pf-left { text-align: left; }
+.mission { display: grid; grid-template-columns: 1fr auto; gap: 4px 10px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; margin-bottom: 6px; color: var(--text); font-size: 14px; }
+.mission .bar { grid-column: 1 / -1; height: 6px; }
+.mission .bar i { display: block; height: 100%; background: #6cc070; }
+.mission em { font-style: normal; color: #ffd166; font-weight: 700; font-size: 13px; }
+.mission.done { opacity: 0.6; }
+.mission.done span::before { content: "✓ "; color: #6cc070; font-weight: 900; }
+#pf-stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+.stat { background: #0b0e12; border: 1px solid var(--line); border-radius: 10px; padding: 6px 4px; text-align: center; }
+.stat b { display: block; font-size: 18px; color: var(--text); font-variant-numeric: tabular-nums; }
+.stat span { font-size: 11px; color: var(--muted); }
+#pf-canvas { width: 100%; height: 130px; border-radius: 12px; background: radial-gradient(ellipse at 50% 60%, #3a4552, #171c22); }
+#pf-camos { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+.camo { display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 4px; min-height: 0; font-size: 11px; font-weight: 600; position: relative; }
+.camo i { width: 100%; height: 30px; border-radius: 6px; background-size: cover; border: 1px solid rgba(255,255,255,0.15); }
+.camo.on { border: 2px solid var(--accent); }
+.camo.locked i { filter: grayscale(1) brightness(0.45); }
+.camo.locked::after { content: "🔒"; position: absolute; top: 9px; font-size: 14px; }
+.camo small { color: var(--muted); font-size: 10px; }
 
 /* --- Sol el modu: joystick sağda (düğme yerleri layout.ts'te aynalanır) --- */
 body.left-hand #stick-zone { left: auto; right: 0; }

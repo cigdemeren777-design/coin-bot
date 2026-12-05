@@ -22,6 +22,8 @@ export interface Settings {
   /** Karakter: forma rengi (0..7) ve ten rengi (0..2). */
   shirt: number;
   skin: number;
+  /** Silah kaplaması (0 = standart; açılmamışsa oyunda standart kullanılır). */
+  camo: number;
   /** Nişan alırken (ADS) bakış hassasiyeti çarpanı (normal hassasiyetin üstüne). */
   adsSens: number;
   /** Otomatik ateş: nişangah görünen bir rakibin üstündeyken kendiliğinden ateş eder. */
@@ -62,6 +64,7 @@ const DEFAULTS: Settings = {
   primary: 0,
   shirt: -1,
   skin: 0,
+  camo: 0,
   adsSens: 1,
   autoFire: false,
   aimAssist: true,

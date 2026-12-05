@@ -39,6 +39,7 @@
     <div id="talkers"></div>
     <div id="chat-panel" class="hidden"></div>
     <div id="announce"></div>
+    <div id="xp-pop"><b></b><span></span></div>
     <div id="crosshair"><i class="t"></i><i class="b"></i><i class="l"></i><i class="r"></i></div>
     <div id="hitmarker"><i></i><i></i><i></i><i></i></div>
     <div id="damage-vignette"></div>
@@ -104,6 +105,8 @@
     <div class="menu-card">
       <h1 class="logo">SİPER</h1>
       <p class="tagline" data-i18n="tagline">Arkadaşlarınla çok oyunculu atış</p>
+      <!-- Seviye rozeti: dokununca Profil açılır -->
+      <button id="level-chip" type="button"><b id="chip-level">1</b><span class="chip-body"><span id="chip-text"></span><span class="bar"><i id="chip-bar"></i></span></span></button>
       <label class="field">
         <span data-i18n="yourName">Adın</span>
         <input id="name-input" maxlength="16" autocomplete="off" spellcheck="false" />
@@ -118,6 +121,7 @@
       </div>
       <div class="menu-row">
         <button id="look-btn" data-i18n="character">Karakter</button>
+        <button id="profile-btn" data-i18n="profile">Profil</button>
         <button id="settings-btn" data-i18n="settings">Ayarlar</button>
         <button id="lang-btn">English</button>
       </div>
@@ -137,6 +141,34 @@
         <div class="field"><span data-i18n="skinTone">Ten rengi</span><div class="swatches skin-pick"></div></div>
         <button id="look-back" class="primary" data-i18n="done">Tamam</button>
       </div>
+    </div>
+  </div>
+
+  <!-- Profil: seviye, günlük görevler, istatistikler, silah kaplaması -->
+  <div id="profile" class="screen hidden">
+    <div class="menu-card wide profile-card">
+      <div class="card-head">
+        <h2 data-i18n="profile">Profil</h2>
+        <button id="profile-back" class="small" aria-label="Geri">✕</button>
+      </div>
+      <div class="pf-level">
+        <b id="pf-level">1</b>
+        <div class="pf-xp"><span id="pf-xp-text"></span><div class="bar"><i id="pf-bar"></i></div></div>
+      </div>
+      <div class="pf-cols">
+        <div class="pf-col">
+          <div class="field"><span data-i18n="dailyMissions">Günlük görevler</span><div id="pf-missions"></div>
+            <p class="hint pf-left" data-i18n="missionsReset">Görevler her gün yenilenir.</p></div>
+          <div class="field"><span data-i18n="stats">İstatistikler</span><div id="pf-stats"></div></div>
+        </div>
+        <div class="pf-col">
+          <div class="field"><span data-i18n="camos">Silah kaplaması</span>
+            <canvas id="pf-canvas"></canvas>
+            <div id="pf-camos"></div>
+          </div>
+        </div>
+      </div>
+      <p class="hint" data-i18n="progressNote">İlerleme bu cihazda saklanır.</p>
     </div>
   </div>
 

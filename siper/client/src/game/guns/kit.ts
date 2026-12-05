@@ -24,7 +24,7 @@ export type P2 = [number, number] | [number, number, number];
 // ---------------------------------------------------------------------------
 
 /** Tekrarlanan (dikişsiz) gürültü yüksekliği: birkaç ölçekte yumuşatılmış rastgele değer. */
-function heightField(n: number, layers: Array<[number, number]>, seed: number): Float32Array {
+export function heightField(n: number, layers: Array<[number, number]>, seed: number): Float32Array {
   let s = seed;
   const rnd = () => ((s = (s * 16807) % 2147483647) / 2147483647);
   const h = new Float32Array(n * n);
@@ -112,7 +112,7 @@ function woodTex(n: number): THREE.Texture {
   return finishTex(c, true);
 }
 
-function finishTex(c: HTMLCanvasElement, srgb: boolean): THREE.Texture {
+export function finishTex(c: HTMLCanvasElement, srgb: boolean): THREE.Texture {
   const t = new THREE.CanvasTexture(c);
   t.wrapS = t.wrapT = THREE.RepeatWrapping;
   t.anisotropy = 4;
@@ -121,7 +121,7 @@ function finishTex(c: HTMLCanvasElement, srgb: boolean): THREE.Texture {
 }
 
 /** Doku tekrarı: UV metre cinsinden, `size` metrede bir tekrar. */
-function rep(t: THREE.Texture, size: number): THREE.Texture {
+export function rep(t: THREE.Texture, size: number): THREE.Texture {
   const c = t.clone();
   c.repeat.set(1 / size, 1 / size);
   c.needsUpdate = true;

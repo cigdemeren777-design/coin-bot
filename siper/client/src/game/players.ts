@@ -122,6 +122,8 @@ export class Avatar {
   private moveYaw = 0;
   private vy = 0;
   private colorIndex = -1;
+  /** Silah kaplaması (Player.color'ın üst bitleri). */
+  private camo = 0;
 
   constructor(name: string, colorIndex: number) {
     const s = (shared ??= new Shared());
@@ -193,6 +195,13 @@ export class Avatar {
     if (i === this.colorIndex || !shared) return;
     this.colorIndex = i;
     const look = unpackLook(i);
+    // Kaplama değiştiyse elindeki silahı yeniden kur
+    if (look.camo !== this.camo) {
+      this.camo = look.camo;
+      const w = this.weaponId;
+      this.weaponId = -1;
+      if (w >= 0) this.setWeapon(w);
+    }
     if (this.body) { this.body.setLook(look.shirt, look.skin); return; }
     const s = shared;
     const ci = look.shirt % PLAYER_COLORS.length;
@@ -270,7 +279,7 @@ export class Avatar {
     const s = shared;
     // Paylaşılan model (geometri tüm oyuncularda ortak, burada silinmez)
     this.gunHolder.clear();
-    const gun = worldGun(id);
+    const gun = worldGun(id, this.camo);
     for (const m of gun.meshes) {
       const c = m.clone();
       c.castShadow = true;

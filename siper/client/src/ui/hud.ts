@@ -49,6 +49,9 @@ export class Hud {
   private hitTimer = 0;
   private vignette = 0;
   private announceTimer = 0;
+  /** XP göstergesi: kısa arayla gelen kazançlar toplanır. */
+  private xpTimer = 0;
+  private xpSum = 0;
   private mapCanvas: HTMLCanvasElement;
   private mapCtx: CanvasRenderingContext2D;
   /** Haritanın üstten görünüşü (bir kez çizilir). */
@@ -230,6 +233,17 @@ export class Hud {
     el.textContent = text;
     el.classList.add("show");
     this.announceTimer = 1.8;
+  }
+
+  /** Kazanılan XP'yi gösterir (`label`: neden kazanıldı, ör. "Kafadan vuruş"). */
+  xp(amount: number, label: string): void {
+    if (amount <= 0) return;
+    this.xpSum = this.xpTimer > 0 ? this.xpSum + amount : amount;
+    this.xpTimer = 1.6;
+    const el = $("xp-pop");
+    el.querySelector("b")!.textContent = `+${this.xpSum} XP`;
+    el.querySelector("span")!.textContent = label;
+    el.classList.add("show");
   }
 
   /** Ölüm ekranı (ve sonraki doğuş için silah seçimi). */
@@ -419,6 +433,10 @@ export class Hud {
     if (this.vignette > 0) {
       this.vignette = Math.max(0, this.vignette - dt * 0.9);
       $("damage-vignette").style.opacity = this.vignette.toFixed(2);
+    }
+    if (this.xpTimer > 0) {
+      this.xpTimer -= dt;
+      if (this.xpTimer <= 0) $("xp-pop").classList.remove("show");
     }
     if (this.announceTimer > 0) {
       this.announceTimer -= dt;

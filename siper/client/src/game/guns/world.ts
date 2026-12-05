@@ -12,6 +12,7 @@ import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { GunMats } from "./kit.ts";
 import { buildModel } from "./models.ts";
+import { camoMaterial, isPainted } from "./camo.ts";
 
 export interface WorldGun {
   /** Silah tutucuya doğrudan eklenecek birleşik parçalar (klonlanarak kullanılır). */
@@ -43,16 +44,20 @@ const cache = new Map<number, WorldGun>();
  * Uzaktan malzeme farkı seçilmez: koyu metal/plastik/lastik tek malzemede toplanır,
  * yalnız ahşap, kum rengi ve (bıçakta) parlak ağız ayrı kalır → oyuncu başına 1–2 çizim.
  */
-function farMaterial(mat: THREE.Material, id: number): THREE.Material {
+function farMaterial(mat: THREE.Material, id: number, camo: number): THREE.Material {
   const m = sharedGunMats();
+  // Kaplamalı silahta boyalı yüzeyler kaplama malzemesinde toplanır
+  const cm = camoMaterial(camo);
+  if (cm && isPainted(mat, m)) return cm;
   if (mat === m.wood || mat === m.fde) return mat;
   if (mat === m.steel && id === 5) return mat;
   return m.black;
 }
 
 /** Silahın üçüncü şahıs modelini verir (ilk istekte kurulur, sonra önbellekten). */
-export function worldGun(id: number): WorldGun {
-  const hit = cache.get(id);
+export function worldGun(id: number, camo = 0): WorldGun {
+  const key = id * 8 + camo;
+  const hit = cache.get(key);
   if (hit) return hit;
   const model = buildModel(id, sharedGunMats(), true);
   const fit = FIT[id] ?? FIT[0];
@@ -70,7 +75,7 @@ export function worldGun(id: number): WorldGun {
     const src = m.material as THREE.Material;
     // Saydam cam ve parlayan noktalar uzaktan görünmez: atla
     if ((src as THREE.MeshBasicMaterial).isMeshBasicMaterial) return;
-    const mat = farMaterial(src, id);
+    const mat = farMaterial(src, id, camo);
     const g = m.geometry.clone();
     for (const name of Object.keys(g.attributes)) if (!["position", "normal", "uv"].includes(name)) g.deleteAttribute(name);
     if (!g.attributes.uv) g.setAttribute("uv", new THREE.BufferAttribute(new Float32Array(g.attributes.position.count * 2), 2));
@@ -96,6 +101,6 @@ export function worldGun(id: number): WorldGun {
     gripR: tp(model.gripR),
     gripL: model.gripL ? tp(model.gripL) : null,
   };
-  cache.set(id, out);
+  cache.set(key, out);
   return out;
 }

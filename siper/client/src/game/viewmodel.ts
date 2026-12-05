@@ -20,6 +20,7 @@ import { mergeStatic } from "./merge.ts";
 import type { GunMats } from "./guns/kit.ts";
 import { sharedGunMats } from "./guns/world.ts";
 import { MODELS, buildModel } from "./guns/models.ts";
+import { applyCamo } from "./guns/camo.ts";
 import { forearm, gripHand, pistolSupport, supportHand } from "./guns/hands.ts";
 
 /** Namlu ağzı ateşi dokusu (tuvalde üretilir: yıldız biçimli parlama). */
@@ -115,8 +116,10 @@ const SETUP: Record<number, HandSetup> = {
 const WRIST_GRIP = (gw: number, gd: number) => V(gw / 2 + 0.006, -0.078, gd / 2 + 0.018);
 
 /** Modeli kurar, elleri ve kolları yerleştirir, hareketsiz parçaları birleştirir. */
-function buildGun(id: number, m: GunMats): GunView {
+function buildGun(id: number, m: GunMats, camo: number): GunView {
   const model = buildModel(id, m);
+  // Kaplama elleri eklemeden önce: yalnız silahın boyalı parçalarına
+  applyCamo(model.root, m, camo);
   const st = SETUP[id] ?? SETUP[0];
   const root = model.root;
   const [gp, tilt, gw, gd] = st.grip;
@@ -165,6 +168,8 @@ export class ViewModel {
   private models = new Map<number, GunView>();
   private gun!: GunView;
   private weaponId = -1;
+  /** Silah kaplaması (0 = standart). */
+  private camo = 0;
   private flash: THREE.Mesh;
   private flashLight: THREE.PointLight;
   /** El bombası atarken görünen sol el + bomba. */
@@ -246,10 +251,12 @@ export class ViewModel {
   /** Elde tutulan silahı değiştirir. `instant`: çekme animasyonu olmadan. */
   setWeapon(id: number, instant = false): void {
     if (id === this.weaponId) return;
-    let view = this.models.get(id);
+    // Önbellek anahtarı: silah + kaplama
+    const key = id * 8 + this.camo;
+    let view = this.models.get(key);
     if (!view) {
-      view = buildGun(id, this.mats);
-      this.models.set(id, view);
+      view = buildGun(id, this.mats, this.camo);
+      this.models.set(key, view);
     }
     if (this.gun) this.rig.remove(this.gun.root);
     this.gun = view;
@@ -267,6 +274,15 @@ export class ViewModel {
     this.cycleK = 0;
   }
 
+  /** Kaplamayı değiştirir (maça girerken bir kez); elindeki silah yeniden kurulur. */
+  setCamo(camo: number): void {
+    if (camo === this.camo) return;
+    this.camo = camo;
+    const id = this.weaponId;
+    this.weaponId = -1;
+    if (id >= 0) this.setWeapon(id, true);
+  }
+
   /**
    * Tüm silah modellerini şimdiden kur ve derlemeye hazırla (ilk silah değiştirmede
    * takılma olmasın). Modeller geçici olarak sahneye eklenir; dönen fonksiyon geri alır.
@@ -274,8 +290,9 @@ export class ViewModel {
   stageAllForPrewarm(): () => void {
     const added: THREE.Object3D[] = [];
     for (const id of Object.keys(MODELS).map(Number)) {
-      let view = this.models.get(id);
-      if (!view) { view = buildGun(id, this.mats); this.models.set(id, view); }
+      const key = id * 8 + this.camo;
+      let view = this.models.get(key);
+      if (!view) { view = buildGun(id, this.mats, this.camo); this.models.set(key, view); }
       if (view !== this.gun) { this.rig.add(view.root); added.push(view.root); }
     }
     const hand = this.throwHand.visible;

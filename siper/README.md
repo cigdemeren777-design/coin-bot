@@ -21,7 +21,8 @@ Telefon tarayıcısında oynanan, çok oyunculu, gerçekçi görünümlü 3D FPS
 - [x] Paket J: gerçekçi ölüm (vurulduğu yönden uzağa düşme, savrulma, kafadan vuruşta anında yığılma, elden düşen silah, ölüm kamerası)
 - [x] Paket K: bomba kurma/imha modu (rauntlu, A/B noktaları, kurma 3,2 sn, imha 5 sn, 40 sn sayaç, ölünce arkadaşı izleme)
 - [x] Paket L: gerçekçi silah modelleri (profilden kesilmiş parçalar, dokular, eldivenli eller; uzaktaki oyuncularda da)
-- [x] Paket M: İstanbul Depo büyüdü (54×40 → 108×80 m alan): ambara 2. kat (asma kattan merdivenle, korkuluklu, pencereli), tren hattı ve vagonlar, el merdivenli su kulesi, iki katlı ofis, yakıt tankları ve jeneratör odası, güney yükleme sundurması
+- [x] Paket M: İstanbul Depo büyüdü (88×64 m → 108×80 m alan): ambara 2. kat (asma kattan merdivenle, korkuluklu, pencereli), tren hattı ve vagonlar, el merdivenli su kulesi, iki katlı ofis, yakıt tankları ve jeneratör odası, güney yükleme sundurması
+- [x] Paket N: ilerleme sistemi (XP ve 50 seviye, her gün 3 günlük görev, istatistikler, Profil ekranı, seviyeyle açılan 7 silah kaplaması; diğer oyuncular da görür). Telefonda saklanır, hesap gerekmez, yalnız görünüş ödülü
 - [ ] Aşama 4: Gerçekçi asset'ler, animasyonlar, efektler, sesler
 - [ ] Aşama 5: Tüm silahlar, bombalar, modlar, haritalar
 - [ ] Aşama 6: İlerleme sistemi, hesaplar, görevler
@@ -44,6 +45,11 @@ Three.js (WebGL2) · TypeScript · Vite · Node.js 22 · Colyseus 0.18 · Render
   yeni bir girişle katılabilir); oda sahibi çıkarsa sahiplik sıradaki oyuncuya geçer.
   Maç bitince madalyalar dağıtılır (Maçın Yıldızı, Keskin Göz, Durdurulamaz, Bombacı, Bıçak Ustası, Yıkım Makinesi,
   Hayatta Kalan); oda sahibi "RÖVANŞ" ile yeni maçı hemen başlatır (basmazsa 60 sn sonra kendiliğinden başlar).
+- **İlerleme (Profil):** Öldürme 100 XP (kafadan +25, bıçakla +50, bombayla +25, 3'lü seriden sonra +25),
+  bomba kurma 150, imha 200, maçı bitirmek 200, kazanmak 300, madalya başına 150 XP. Her gün 3 yeni görev
+  (ör. "8 kafadan vuruş"), tamamlayınca 350–450 XP. Seviyeler 1–50. Silah kaplamaları: Orman (Sv 3), Çöl (6),
+  Kent (10), Kaplan (15), Dijital (20), Altın (30), Kızıl (10 görev). Kaplama Profil ekranından seçilir ve
+  maçtaki herkes görür. İlerleme bu tarayıcıda saklanır (hesap yok); tarayıcı verisi silinirse sıfırlanır.
 - **Telefon:** Sol başparmak = hareket (dokunduğun yerde joystick çıkar), sağ taraf = sürükleyerek bakış.
   Kırmızı büyük buton ateş eder (basılıyken sürükleyerek nişan düzeltebilirsin), solda ikinci ateş butonu var.
   Nişangah butonu = nişan alma (ADS), oklar = zıpla / eğil, dönen ok = şarjör.
