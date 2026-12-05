@@ -778,6 +778,16 @@ def donemler(noktalar):
     return [(sinir[f], sinir[f + 1]) for f in range(KAT) if sinir[f] < sinir[f + 1]]
 
 
+def olgun(noktalar, bitis, vade_saat):
+    """Saat T'deki etiket, ancak tüm sonuç penceresi kapanınca kullanılabilir."""
+    return [x for x in noktalar if x["T"] + vade_saat * SAAT <= bitis]
+
+
+def kesin_cikis_vadesi():
+    """Çıkış adayları aynı ve tamamlanmış gözlemlerde kıyaslanır."""
+    return max(vade for _, _, vade in CIKISLAR)
+
+
 def ileri_dogrulama(noktalar, nolar):
     """Her dönem için: yalnızca o döneme kadarki veriyle öğren, hiç görmediği o dönemde sına.
     Adayların (eşit, ağırlıklı, rejimli) tüm sınama dönemlerindeki sinyalleri birleştirilip karşılaştırılır;
@@ -787,7 +797,7 @@ def ileri_dogrulama(noktalar, nolar):
     havuz = {c: [] for c in ("esit",) + ADAYLAR}
     sinama_toplam = sinama_yukselen = 0
     for bas, bit in donemler(noktalar):
-        egitim = [x for x in noktalar if x["T"] + VADE * SAAT <= bas]  # sonucu sınamaya taşan ölçüm öğrenilmez
+        egitim = olgun(noktalar, bas, VADE)  # AL etiketi 24 saat sonunda olgunlaşır
         sinama = [x for x in noktalar if bas <= x["T"] < bit]
         if len(egitim) < 200 or not sinama:
             continue
@@ -807,7 +817,7 @@ def ileri_dogrulama(noktalar, nolar):
             havuz[c] += al
             kat["al"][c] = _al_ozeti(al, len(sinama), yukselen / len(sinama))
         katlar.append(kat)
-        hazirlik.append((egitim, sinama, model))
+        hazirlik.append((egitim, olgun(egitim, bas, kesin_cikis_vadesi()), sinama, model))
     if not katlar:
         raise SystemExit("Dönem dönem sınav için yeterli geçmiş yok")
     taban = sinama_yukselen / sinama_toplam
@@ -821,15 +831,17 @@ def ileri_dogrulama(noktalar, nolar):
 
     # Kesin AL: seçilen AL kuralı üzerinde (Kesin AL için önce karar AL olmalı) eşit kriterler mi, skor eşiği mi?
     havuz_k = {"esit": [], "agirlikli": []}
-    for kat, (egitim, sinama, model) in zip(katlar, hazirlik):
+    for kat, (egitim, kesin_egitim, sinama, model) in zip(katlar, hazirlik):
         _hazirla(egitim, nolar, model)
         k_agir = kurallari_ogren(egitim, nolar, model, al_secilen, "agirlikli", hazirla=False)
         k_esit = {**k_agir, "kesin": {**k_agir["kesin"], "secilen": "esit"}}
-        _cikis_sec(egitim, k_agir, nolar)  # çıkış (hedef/stop/süre) ve BTC filtresi öğrenme döneminde seçilir
+        _cikis_sec(kesin_egitim, k_agir, nolar)
+        kat["kesin_egitim"] = len(kesin_egitim)
+        sinama_kesin = olgun(sinama, kat["bit"], kesin_cikis_vadesi())
         _hazirla(sinama, nolar, model)
         kat["kesin"] = {}
         for ad, kural in (("esit", k_esit), ("agirlikli", k_agir)):
-            liste = _kesin_sonuclari(sinama, kural, nolar)
+            liste = _kesin_sonuclari(sinama_kesin, kural, nolar)
             havuz_k[ad] += liste
             c = _cikis(kural)
             kat["kesin"][ad] = {**_kesin_ozeti(liste), **_cikis_bilgi(c), "btc_min": kural["kesin"].get("btc_min")}
