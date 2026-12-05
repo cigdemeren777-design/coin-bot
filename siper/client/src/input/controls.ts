@@ -30,11 +30,13 @@ export interface InputState {
   switchTap: number;
   /** Fırlatma: 0 = yok, 1 = el bombası, 2 = bıçak. */
   throwTap: number;
+  /** Bomba türü değiştir (el bombası → sis → flaş). */
+  gtypeTap: boolean;
   scoreboard: boolean;
 }
 
 export function newInputState(): InputState {
-  return { moveF: 0, moveR: 0, lookDX: 0, lookDY: 0, fire: false, ads: false, crouch: false, jumpTap: false, reloadTap: false, switchTap: 0, throwTap: 0, scoreboard: false };
+  return { moveF: 0, moveR: 0, lookDX: 0, lookDY: 0, fire: false, ads: false, crouch: false, jumpTap: false, reloadTap: false, switchTap: 0, throwTap: 0, gtypeTap: false, scoreboard: false };
 }
 
 /** Dokunmatik ekran mı? (Bazı dizüstüler ikisini de destekler; dokunuş gelince geçilir.) */
@@ -195,6 +197,7 @@ export class Controls {
     tap("btn-reload", () => { this.state.reloadTap = true; });
     tap("btn-switch", () => { this.state.switchTap = 1; });
     tap("btn-grenade", () => { this.state.throwTap = 1; });
+    tap("btn-gtype", () => { this.state.gtypeTap = true; });
     tap("btn-crouch", () => {
       this.state.crouch = !this.state.crouch;
       document.getElementById("btn-crouch")!.classList.toggle("on", this.state.crouch);
@@ -254,6 +257,7 @@ export class Controls {
       if (e.code === "KeyQ") this.state.switchTap = 1;
       if (e.code === "Digit1" || e.code === "Digit2" || e.code === "Digit3") this.state.switchTap = 2 + Number(e.code.slice(5)) - 1;
       if (e.code === "KeyG") this.state.throwTap = 1;
+      if (e.code === "KeyB") this.state.gtypeTap = true;
       if (e.code === "Escape") this.onMenu();
       update();
     });

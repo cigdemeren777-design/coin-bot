@@ -17,6 +17,7 @@ Telefon tarayıcısında oynanan, çok oyunculu, gerçekçi görünümlü 3D FPS
 - [x] Paket F: hazır mesajlar (8 mesaj, iki dilde), sesli konuşma (bas-konuş varsayılan, açık mikrofon seçeneği)
 - [x] Paket G: oyun modları (Herkes Tek, Takım Maçı, Silah Oyunu, Sadece Bıçak), nişan yardımı
 - [x] Paket H: yeni bıçak animasyonları (3'lü kombo, saplama, 3 çeşit inceleme, fırlatma), daha az takılma (ön ısıtma, ~%20 daha az çizim çağrısı)
+- [x] Paket I: sis bombası (16 sn görüşü kesen duman) ve flaş bombası (göz kamaştırma + kulak çınlaması)
 - [ ] Aşama 4: Gerçekçi asset'ler, animasyonlar, efektler, sesler
 - [ ] Aşama 5: Tüm silahlar, bombalar, modlar, haritalar
 - [ ] Aşama 6: İlerleme sistemi, hesaplar, görevler
@@ -66,6 +67,14 @@ Three.js (WebGL2) · TypeScript · Vite · Node.js 22 · Colyseus 0.18 · Render
   infilak eder (el bombası gibi hasar, yakındaki variller zincirleme patlar; 40 sn sonra yerine yenisi gelir).
   Kapılar yaklaşınca kendiliğinden açılır, kimse kalmayınca kapanır. El merdivenine doğru ileri bas = tırman,
   aşağı bakıp ileri bas veya geri bas = in. Rampalardan yürüyerek çıkılır.
+- **Sis ve flaş bombası:** Her doğuşta 2 el bombası, 1 sis, 1 flaş (Silah Oyunu ve Sadece Bıçak modunda bomba yok).
+  Bomba düğmesinin yanındaki küçük ⇄ düğmesi türü değiştirir (Bomba → Sis → Flaş); düğmede seçili türün resmi, adı ve
+  sayısı yazar. Biten türden sonra elde kalan türe kendiliğinden geçilir.
+  Sis: düştüğü yerde ~16 sn duran büyük bir duman bulutu; içinden de, arkasından da görülmez (mermi geçer).
+  Dumanın arkasındaki rakibin adı görünmez, nişan yardımı ve otomatik ateş çalışmaz. İçine girersen ekran grileşir.
+  Flaş: patladığında ona bakan herkesin ekranı beyazlaşır (en çok ~3,5 sn), kulak çınlar, sesler boğuklaşır.
+  Yakınsa ve doğrudan bakıyorsan daha uzun sürer; arkanı dönersen az etkiler; duvar arkasındakini etkilemez.
+  Takım arkadaşını ve atanı da etkiler. Bilgisayarda G seçili bombayı atar, B türünü değiştirir.
 - **Bıçak:** Art arda vuruşlar sağa/sola savurur, 3. hızlı vuruş öne saplamadır. Şarjör (R) düğmesi bıçağı inceletir
   (her basışta başka hareket: çevirme, havaya atıp tutma, ağzına bakma). Fırlatınca yenisi elinde belirir.
 - **Akıcılık:** Harita yüklenirken tüm efektler, silahlar ve karakterler önceden hazırlanır; ilk el bombasında, ilk silah
@@ -87,7 +96,7 @@ Three.js (WebGL2) · TypeScript · Vite · Node.js 22 · Colyseus 0.18 · Render
 - **Davet:** Özel odada sağ üstteki menü (ayarlar) düğmesi → "Davet linkini paylaş": linki telefonun paylaş menüsüyle gönderir (yoksa panoya kopyalar).
 - **Ayarlar:** Keskinlik (görüntü netliği) "Otomatik" ya da %50–100; yüksek değer daha net ama telefonu daha çok yorar. Adın telefonda saklanır (Safari'nin "Özel" modunda saklanamaz).
 - **Bilgisayar:** WASD hareket, fare bakış (ekrana tıkla), sol tık ateş, sağ tık nişan (bıçakta fırlat), Boşluk zıpla,
-  C / Ctrl eğil, R şarjör, Q sıradaki silah, 1/2/3 silah seç, G el bombası, Tab skor tablosu, Esc menü,
+  C / Ctrl eğil, R şarjör, Q sıradaki silah, 1/2/3 silah seç, G bomba at, B bomba türü, Tab skor tablosu, Esc menü,
   T hazır mesajlar (açıkken 1–8 seçer), V bas-konuş.
 
 ## Klasörler

@@ -16,9 +16,9 @@
 import { matchMaker, Room, type Client, type CloseCode, type StepContext } from "colyseus";
 import { MatchState, Pickup, Player, PlayerInput, REWIND_FIELDS } from "@siper/shared/schema";
 import { CollisionWorld, HitPart, newRayHit, rayPlayer, type PlayerHit } from "@siper/shared/physics";
-import { EV_FIRE, EV_THROW, eyeHeight, newStepOut, stepPlayer, THROW_GRENADE } from "@siper/shared/sim";
+import { EV_FIRE, EV_THROW, eyeHeight, newStepOut, stepPlayer, THROW_GRENADE, isBomb } from "@siper/shared/sim";
 import {
-  GRENADE_FUSE, GRENADE_RADIUS, grenadeDamage, KNIFE_LIFETIME, newProjectile, stepProjectile, type Projectile,
+  fuseOf, GRENADE_RADIUS, grenadeDamage, KNIFE_LIFETIME, newProjectile, stepProjectile, type Projectile,
 } from "@siper/shared/projectile";
 import { getMap, MAP_IDS, Mat, PropKind, Surface, surfaceOf } from "@siper/shared/maps/index";
 import {
@@ -433,6 +433,8 @@ export class MatchRoom extends Room<{ state: MatchState; input: PlayerInput }> {
     p.ammoP = w.mag; p.resP = w.reserve;
     p.ammoS = pistol.mag; p.resS = pistol.reserve;
     p.gren = this.rules.grenades ? GRENADES_PER_LIFE : 0;
+    // Sis ve flaş: el bombası olan modlarda birer tane
+    p.smoke = p.flash = this.rules.grenades ? 1 : 0;
     p.knifeCd = 0;
     p.lock = this.rules.lockWeapon;
     p.armor = 0;
@@ -738,8 +740,13 @@ export class MatchRoom extends Room<{ state: MatchState; input: PlayerInput }> {
     for (const pr of this.projectiles) {
       const px = pr.x, py = pr.y, pz = pr.z;
       stepProjectile(pr, dt, this.world);
-      if (pr.kind === THROW_GRENADE) {
-        if (pr.age >= GRENADE_FUSE) { this.explode(pr, now); continue; }
+      if (isBomb(pr.kind)) {
+        if (pr.age >= fuseOf(pr.kind)) {
+          if (pr.kind === THROW_GRENADE) this.explode(pr, now);
+          // Sis/flaş hasar vermez: yalnızca herkese "patladı" bildirilir, etkisini istemci hesaplar
+          else this.broadcast(MSG.projEnd, { i: pr.id, k: pr.kind, x: round2(pr.x), y: round2(pr.y), z: round2(pr.z) } satisfies ProjEnd);
+          continue;
+        }
       } else {
         // Bıçak: bu adımda kat ettiği yol bir oyuncuya değdi mi?
         if (pr.x !== px || pr.y !== py || pr.z !== pz) {

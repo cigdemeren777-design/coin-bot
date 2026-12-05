@@ -106,7 +106,7 @@ async function runBot(i: number, stats: Stats): Promise<Room<any>> {
     d.ads = !!target && best > 15;
     d.reload = curAmmo(me) === 0;
     // Ara sıra el bombası (hedef orta mesafedeyse)
-    d.thr = target && best > 8 && best < 22 && Math.random() < 0.004 ? 1 : 0;
+    d.thr = target && best > 8 && best < 22 && Math.random() < 0.004 ? [1, 3, 4][Math.floor(Math.random() * 3)] : 0;
     d.sel = 0;
     input.send();
   }, 1000 / TICK_RATE);

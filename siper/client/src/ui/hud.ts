@@ -83,10 +83,15 @@ export class Hud {
    * Silah düğmeleri: sıradaki silahın adı, el bombası sayısı,
    * bıçaktayken nişan düğmesinin fırlatmaya dönüşmesi (bekleme süresinde soluk).
    */
-  setWeaponButtons(nextName: string, grenades: number, knife: boolean, knifeReady: boolean): void {
+  setWeaponButtons(nextName: string, bombs: readonly number[], sel: number, selName: string, knife: boolean, knifeReady: boolean): void {
     this.text("switch-name", nextName);
-    this.text("gren-count", String(grenades));
-    this.toggle("btn-grenade", "empty", grenades <= 0);
+    this.text("gren-count", String(bombs[sel]));
+    this.text("gren-name", selName);
+    const btn = document.getElementById("btn-grenade");
+    if (btn && btn.dataset.g !== String(sel)) btn.dataset.g = String(sel);
+    this.toggle("btn-grenade", "empty", bombs[sel] <= 0);
+    // Tür seçici yalnız birden fazla türde bomba varken görünür
+    this.toggle("btn-gtype", "hidden", bombs.filter((n) => n > 0).length < 2 && !(bombs[sel] <= 0 && bombs.some((n) => n > 0)));
     this.toggle("btn-ads", "throw", knife);
     this.toggle("btn-ads", "cooldown", knife && !knifeReady);
   }

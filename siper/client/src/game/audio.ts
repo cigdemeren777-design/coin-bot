@@ -29,6 +29,8 @@ type Vec3 = { x: number; y: number; z: number };
 export class GameAudio {
   private ctx: AudioContext | null = null;
   private master!: GainNode;
+  /** Flaşta seslerin boğuklaşması için alçak geçiren süzgeç (normalde etkisiz). */
+  private muffle!: BiquadFilterNode;
   private reverbIn!: GainNode;
   private noise!: AudioBuffer;
   private lastStep = 0;
@@ -59,7 +61,10 @@ export class GameAudio {
     comp.ratio.value = 6;
     this.master = ctx.createGain();
     this.master.gain.value = settings.sfxVol;
-    this.master.connect(comp).connect(ctx.destination);
+    this.muffle = ctx.createBiquadFilter();
+    this.muffle.type = "lowpass";
+    this.muffle.frequency.value = 20000;
+    this.master.connect(this.muffle).connect(comp).connect(ctx.destination);
     this.musicOut = ctx.createGain();
     this.musicOut.gain.value = settings.musicVol * 0.5;
     this.musicOut.connect(ctx.destination);
@@ -228,6 +233,48 @@ export class GameAudio {
     this.burst(dest, t, "bandpass", 700, 0.6, 1.4, 0.35);
     this.tone(dest, t, "sine", 70, 28, 1.6, 0.7);
     this.burst(this.reverbIn, t + 0.02, "lowpass", 500, 0.5, 1.2, 0.9);
+  }
+
+  /** Flaş bombası patlaması: keskin, yüksek bir pat. */
+  flashbang(pos: Vec3, listener: Vec3): void {
+    if (!this.ready) return;
+    const t = this.ctx!.currentTime;
+    const dest = this.out(pos, listener);
+    this.burst(dest, t, "highpass", 1200, 0.7, 1.6, 0.35, 0.001);
+    this.burst(dest, t, "lowpass", 400, 0.7, 1.2, 0.4, 0.002);
+    this.burst(this.reverbIn, t + 0.01, "bandpass", 2000, 0.6, 0.8, 0.7);
+  }
+
+  /** Flaşa yakalanınca: `dur` sn kulak çınlar, diğer sesler boğuklaşır. */
+  deafen(dur: number): void {
+    if (!this.ready) return;
+    const ctx = this.ctx!, t = ctx.currentTime;
+    const f = this.muffle.frequency;
+    f.cancelScheduledValues(t);
+    f.setValueAtTime(380, t);
+    f.setValueAtTime(380, t + dur * 0.5);
+    f.exponentialRampToValueAtTime(20000, t + dur * 1.2);
+    // Çınlama (boğukluk süzgecinden geçmez)
+    const o = ctx.createOscillator();
+    o.type = "sine";
+    o.frequency.value = 3600;
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0, t);
+    g.gain.linearRampToValueAtTime(0.09 * settings.sfxVol, t + 0.05);
+    g.gain.setValueAtTime(0.09 * settings.sfxVol, t + dur * 0.4);
+    g.gain.exponentialRampToValueAtTime(0.0005, t + dur * 1.2);
+    o.connect(g).connect(ctx.destination);
+    o.start(t);
+    o.stop(t + dur * 1.2 + 0.05);
+  }
+
+  /** Sis bombası dumanı salarken: uzun fısıltı. */
+  smoke(pos: Vec3, listener: Vec3): void {
+    if (!this.ready) return;
+    const t = this.ctx!.currentTime;
+    const dest = this.out(pos, listener);
+    this.burst(dest, t, "bandpass", 2600, 0.8, 0.5, 2.6, 0.08);
+    this.burst(dest, t, "lowpass", 700, 0.7, 0.3, 1.8, 0.05);
   }
 
   /**

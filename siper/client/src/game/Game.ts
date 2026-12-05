@@ -16,7 +16,7 @@ import { Callbacks, Client, Predict, type InputHandle, type Reconciler, type Roo
 import { MatchState, PlayerInput, PREDICTED_FIELDS, type Player } from "@siper/shared/schema";
 import { CollisionWorld, HitPart, newRayHit, rayPlayer, type PlayerHit } from "@siper/shared/physics";
 import {
-  EV_DRY, EV_FIRE, EV_JUMP, EV_LAND, EV_RELOAD, EV_SWITCH, EV_THROW, THROW_GRENADE, curAmmo, curReserve,
+  EV_DRY, EV_FIRE, EV_JUMP, EV_LAND, EV_RELOAD, EV_SWITCH, EV_THROW, THROW_GRENADE, THROW_KNIFE, THROW_SMOKE, THROW_FLASH, BOMB_KINDS, curAmmo, curReserve,
   currentSpread, eyeHeight, forwardFromAngles, newStepOut, stepPlayer, type StepOut,
 } from "@siper/shared/sim";
 import { getMap, mapVariant, PropKind, Surface, surfaceOf, type Mat, type MapDef } from "@siper/shared/maps/index";
@@ -31,6 +31,8 @@ import { ViewModel } from "./viewmodel.ts";
 import { Effects } from "./effects.ts";
 import { WeatherView } from "./weather.ts";
 import { prewarmScene } from "./prewarm.ts";
+import { SmokeView } from "./smoke.ts";
+import { flashDuration, smokeBlocks } from "@siper/shared/tactical";
 import { PickupView, ProjectileView } from "./projectiles.ts";
 import { mountWeaponPick, shortWeaponName } from "../ui/weaponPick.ts";
 import { GameAudio } from "./audio.ts";
@@ -149,6 +151,9 @@ export class Game {
   private reloadBuffer = 0;
   private switchReq = 0;
   private throwReq = 0;
+  /** Seçili bomba türü (BOMB_KINDS içindeki sıra: 0 el bombası, 1 sis, 2 flaş). */
+  private bombSel = 0;
+  private smokeView!: SmokeView;
   private throwBuffer = 0;
   private lastArmor = 0;
   private radarWasOn = false;
@@ -284,6 +289,7 @@ export class Game {
         stuck: (x, y, z) => { this.audio.clink({ x, y, z }, this.camera.position, true); this.effects.spark(x, y, z); },
       });
       this.pickView = new PickupView(this.scene);
+      this.smokeView = new SmokeView(this.scene, settings.quality === "low");
       this.loaded = true;
     }
     // Dokular ve karakter modeli birlikte iner (model inemezse basit karakter çizilir)
@@ -319,6 +325,8 @@ export class Game {
     this.effects.setWorld(this.world);
     this.projView.setWorld(this.world);
     this.pickView.setPoints(map.pickups);
+    this.smokeView.clear();
+    this.smokeView.setLook(night, low);
     this.hud.buildMinimap(map);
     this.resize();
     // Gölge haritası, shader'lar ve dokular şimdi hazırlansın (oyun sırasında takılmasın)
@@ -711,7 +719,7 @@ export class Game {
     }
     if (ev & EV_THROW) {
       this.projView.spawn(`${this.mySid}:${out.throwId}`, this.mySid, out.throwKind, out.tx, out.ty, out.tz, out.tvx, out.tvy, out.tvz);
-      this.vm.throwAnim(out.throwKind !== THROW_GRENADE);
+      this.vm.throwAnim(out.throwKind === THROW_KNIFE);
       this.audio.throwSound();
     }
     if (ev & EV_SWITCH) this.audio.draw();
@@ -841,6 +849,33 @@ export class Game {
     }
   }
 
+  /**
+   * Flaş patladı: bize etkisi (göz kamaşması) bakış yönümüze, uzaklığa ve aradaki
+   * duvara göre burada hesaplanır. Ölüyken etkilemez.
+   */
+  private onFlash(x: number, y: number, z: number): void {
+    const me = this.room?.state.players.get(this.mySid);
+    if (!me?.alive) return;
+    const c = this.camera.position;
+    forwardFromAngles(this.lookYaw, this.lookPitch, this.fwd);
+    const dur = flashDuration(this.world, this.ray, c.x, c.y, c.z, this.fwd.x, this.fwd.y, this.fwd.z, x, y, z);
+    if (dur <= 0) return;
+    this.smokeView.flash(dur);
+    this.audio.deafen(dur);
+    this.controls.vibrate(60);
+    if (dur > 1.5) this.hud.announce(t("flashed"));
+  }
+
+  /** Bomba türünü değiştir: sıradaki, elinde olan türe geçer. */
+  private cycleBomb(s: { gren: number; smoke: number; flash: number } | null): void {
+    const counts = s ? [s.gren, s.smoke, s.flash] : [1, 1, 1];
+    for (let i = 1; i <= 3; i++) {
+      const k = (this.bombSel + i) % 3;
+      if (counts[k] > 0) { this.bombSel = k; break; }
+    }
+    this.audio.draw();
+  }
+
   /** Cismin sonu: el bombası patlaması (efekt, ses, sarsıntı) veya bıçağın birine saplanması. */
   private onProjEnd(m: ProjEnd): void {
     this.projView.remove(m.i);
@@ -849,6 +884,14 @@ export class Game {
       this.effects.explosion(m.x, m.y, m.z);
       this.audio.explosion({ x: m.x, y: m.y, z: m.z }, cam);
       this.blastShake(m.x, m.y, m.z);
+    } else if (m.k === THROW_SMOKE) {
+      this.smokeView.add(m.x, m.y, m.z, this.time);
+      this.effects.smokePop(m.x, m.y, m.z);
+      this.audio.smoke({ x: m.x, y: m.y, z: m.z }, cam);
+    } else if (m.k === THROW_FLASH) {
+      this.effects.flashbang(m.x, m.y, m.z);
+      this.audio.flashbang({ x: m.x, y: m.y, z: m.z }, cam);
+      this.onFlash(m.x, m.y + 0.15, m.z);
     } else {
       this.effects.impact(m.x, m.y, m.z, Surface.Flesh, 0);
     }
@@ -916,7 +959,9 @@ export class Game {
       cs.reloadTap = false;
     }
     if (cs.switchTap) { this.switchReq = cs.switchTap; cs.switchTap = 0; }
-    if (cs.throwTap) { this.throwReq = cs.throwTap; this.throwBuffer = 5; cs.throwTap = 0; }
+    if (cs.gtypeTap) { this.cycleBomb(me?.state ?? null); cs.gtypeTap = false; }
+    // Bomba düğmesi seçili türü atar (bıçak fırlatma = 2 olduğu gibi gider)
+    if (cs.throwTap) { this.throwReq = cs.throwTap === 1 ? BOMB_KINDS[this.bombSel] : cs.throwTap; this.throwBuffer = 5; cs.throwTap = 0; }
     const steps = predict.tick(now);
     const active = this.controls.enabled;
     for (let i = 0; i < steps; i++) {
@@ -1030,6 +1075,7 @@ export class Game {
     this.weatherView?.update(dt, this.camera.position);
     this.effects.update(dt);
     this.projView.update(dt);
+    this.smokeView.update(dt, this.time, this.camera.position);
     this.pickView.update(this.time, (i) => st.pickups[i]?.active ?? false);
     forwardFromAngles(this.lookYaw, this.lookPitch, this.fwd);
     this.audio.setListener(this.camera.position, this.fwd);
@@ -1048,6 +1094,7 @@ export class Game {
     const d = Math.hypot(dx, dy, dz);
     if (d > 70) return false;
     if (d < 0.01) return true;
+    if (smokeBlocks(this.smokeView.list, this.time, c.x, c.y, c.z, x, y, z)) return false;
     return !this.world.raycast(c.x, c.y, c.z, dx / d, dy / d, dz / d, d, this.ray);
   }
 
@@ -1065,7 +1112,12 @@ export class Game {
     this.lastArmor = mp.armor;
     const nextSlot = (s.slot + 1) % 3;
     const nextW = slotWeapon(nextSlot, s.primary);
-    hud.setWeaponButtons(nextSlot === 0 ? shortWeaponName(nextW) : weaponName(nextW, getLang()), s.gren, w.melee === true, s.knifeCd <= 0);
+    // Seçili bomba bittiyse elde kalan diğer türe kendiliğinden geç
+    const bombs = [s.gren, s.smoke, s.flash];
+    if (bombs[this.bombSel] <= 0) {
+      for (let i = 1; i < 3; i++) { const k = (this.bombSel + i) % 3; if (bombs[k] > 0) { this.bombSel = k; break; } }
+    }
+    hud.setWeaponButtons(nextSlot === 0 ? shortWeaponName(nextW) : weaponName(nextW, getLang()), bombs, this.bombSel, t(`bomb${this.bombSel}` as "bomb0"), w.melee === true, s.knifeCd <= 0);
     hud.setScope(alive && this.vm.hasScope && this.vm.adsAmount > 0.85);
     const radarLeft = (mp.radarUntil - serverNow) / 1000;
     hud.setRadar(alive ? radarLeft : 0);
@@ -1082,7 +1134,8 @@ export class Game {
     let onEnemy = false;
     if (alive) {
       const wallT = this.world.raycast(c.x, c.y, c.z, this.fwd.x, this.fwd.y, this.fwd.z, 120, this.ray) ? this.ray.t : 120;
-      const enemyT = this.rayRemotePlayers(c.x, c.y, c.z, this.fwd.x, this.fwd.y, this.fwd.z, wallT);
+      let enemyT = this.rayRemotePlayers(c.x, c.y, c.z, this.fwd.x, this.fwd.y, this.fwd.z, wallT);
+      if (enemyT >= 0 && smokeBlocks(this.smokeView.list, this.time, c.x, c.y, c.z, c.x + this.fwd.x * enemyT, c.y + this.fwd.y * enemyT, c.z + this.fwd.z * enemyT)) enemyT = -1;
       onEnemy = enemyT >= 0;
       this.aimOnEnemy = onEnemy && enemyT <= w.range;
       this.findAssistTarget(w.melee ? 3 : Math.min(w.range, 60), onEnemy);
@@ -1171,6 +1224,8 @@ export class Game {
       if (err >= best) return;
       // Duvar arkasındaki rakibe yardım yok
       if (this.world.raycast(c.x, c.y, c.z, dx / dist, dy / dist, dz / dist, dist, this.ray)) return;
+      // Duman arkasındaki rakibe de yardım yok
+      if (smokeBlocks(this.smokeView.list, this.time, c.x, c.y, c.z, c.x + dx, c.y + dy, c.z + dz)) return;
       best = err;
       this.assist = { yaw, pitch, on: onEnemy };
     });

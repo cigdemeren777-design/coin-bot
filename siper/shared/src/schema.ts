@@ -68,6 +68,9 @@ export const Player = schema({
   resS: t.uint16().default(0),
   /** Kalan el bombası. */
   gren: t.uint8().default(0),
+  /** Kalan sis ve flaş bombası. */
+  smoke: t.uint8().default(0),
+  flash: t.uint8().default(0),
   /** Fırlatılabilir bıçağın yenilenmesine kalan süre (sn). */
   knifeCd: t.float32().default(0),
   /** Şarjör değiştirmenin kalan süresi (sn). 0 = değiştirmiyor. */
@@ -158,7 +161,7 @@ export type MatchState = SchemaType<typeof MatchState>;
  */
 export const PREDICTED_FIELDS = [
   "x", "y", "z", "vx", "vy", "vz", "grounded", "crouch", "yaw", "pitch",
-  "weapon", "slot", "primary", "ammoP", "resP", "ammoS", "resS", "gren", "knifeCd", "reloadT", "fireCd", "spray", "shots", "trig", "ads",
+  "weapon", "slot", "primary", "ammoP", "resP", "ammoS", "resS", "gren", "smoke", "flash", "knifeCd", "reloadT", "fireCd", "spray", "shots", "trig", "ads",
   "alive", "seed", "lock",
 ] as const;
 

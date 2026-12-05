@@ -31,6 +31,8 @@ export interface SimPlayer {
   slot: number; primary: number;
   ammoP: number; resP: number; ammoS: number; resS: number;
   gren: number; knifeCd: number;
+  /** Kalan sis ve flaş bombası. */
+  smoke: number; flash: number;
   reloadT: number; fireCd: number; spray: number; shots: number;
   trig: boolean; ads: boolean;
   alive: boolean;
@@ -46,7 +48,7 @@ export interface SimInput {
   fire: boolean; jump: boolean; crouch: boolean; ads: boolean; reload: boolean;
   /** Silah seçimi: 0 = yok, 1 = sıradaki, 2..4 = yuva 0..2. */
   sel: number;
-  /** Fırlatma: 0 = yok, 1 = el bombası, 2 = bıçak. */
+  /** Fırlatma: 0 = yok, 1 = el bombası, 2 = bıçak, 3 = sis bombası, 4 = flaş bombası. */
   thr: number;
 }
 
@@ -63,6 +65,11 @@ export const EV_SWITCH = 128;
 /** Fırlatma türleri (StepOut.throwKind ve mermi/eşya türü). */
 export const THROW_GRENADE = 1;
 export const THROW_KNIFE = 2;
+export const THROW_SMOKE = 3;
+export const THROW_FLASH = 4;
+/** Bomba türleri (bıçak dışındakiler: kavisli atılır, seker). */
+export const BOMB_KINDS = [THROW_GRENADE, THROW_SMOKE, THROW_FLASH] as const;
+export function isBomb(kind: number): boolean { return kind === THROW_GRENADE || kind === THROW_SMOKE || kind === THROW_FLASH; }
 /** Fırlatma hızları (m/sn). */
 const GRENADE_SPEED = 17;
 const KNIFE_SPEED = 30;
@@ -346,6 +353,12 @@ function throwStep(p: SimPlayer, cmd: SimInput, dt: number, out: StepOut): void 
   if (cmd.thr === THROW_GRENADE && p.gren > 0) {
     kind = THROW_GRENADE; speed = GRENADE_SPEED;
     p.gren -= 1;
+  } else if (cmd.thr === THROW_SMOKE && p.smoke > 0) {
+    kind = THROW_SMOKE; speed = GRENADE_SPEED;
+    p.smoke -= 1;
+  } else if (cmd.thr === THROW_FLASH && p.flash > 0) {
+    kind = THROW_FLASH; speed = GRENADE_SPEED;
+    p.flash -= 1;
   } else if (cmd.thr === THROW_KNIFE && p.slot === SLOT_KNIFE && p.knifeCd <= 0) {
     kind = THROW_KNIFE; speed = KNIFE_SPEED;
     p.knifeCd = KNIFE_THROW_COOLDOWN;
@@ -354,11 +367,12 @@ function throwStep(p: SimPlayer, cmd: SimInput, dt: number, out: StepOut): void 
   p.reloadT = 0;
   p.fireCd = THROW_TIME;
   // El bombası biraz yukarı atılır (kavisli), bıçak düz gider
-  forwardFromAngles(p.yaw, p.pitch + (kind === THROW_GRENADE ? 0.12 : 0.01), fwdTmp);
+  const bomb = kind !== THROW_KNIFE;
+  forwardFromAngles(p.yaw, p.pitch + (bomb ? 0.12 : 0.01), fwdTmp);
   out.throwKind = kind;
   out.tx = p.x; out.ty = p.y + eyeHeight(p.crouch); out.tz = p.z;
   out.tvx = fwdTmp.x * speed + p.vx * 0.5;
-  out.tvy = fwdTmp.y * speed + (kind === THROW_GRENADE ? 2 : 0);
+  out.tvy = fwdTmp.y * speed + (bomb ? 2 : 0);
   out.tvz = fwdTmp.z * speed + p.vz * 0.5;
   p.shots = (p.shots + 1) & 0xffff;
   out.throwId = p.shots;

@@ -1,5 +1,5 @@
 /**
- * FIRLATILAN CİSİMLERİN GÖRÜNÜMÜ (el bombası, bıçak) ve ZIRH YELEKLERİ
+ * FIRLATILAN CİSİMLERİN GÖRÜNÜMÜ (el bombası, sis/flaş bombası, bıçak) ve ZIRH YELEKLERİ
  *
  * Cisimler sunucuyla aynı `stepProjectile` fonksiyonuyla, aynı sabit adımla
  * ilerletilir; böylece ekranda sunucudakiyle aynı yolu izler. Patlama yerini
@@ -8,8 +8,8 @@
 import * as THREE from "three";
 import type { CollisionWorld } from "@siper/shared/physics";
 import { DT } from "@siper/shared/constants";
-import { THROW_GRENADE } from "@siper/shared/sim";
-import { GRENADE_FUSE, KNIFE_LIFETIME, newProjectile, PE_BOUNCE, PE_STUCK, stepProjectile, type Projectile } from "@siper/shared/projectile";
+import { THROW_FLASH, THROW_KNIFE, THROW_SMOKE } from "@siper/shared/sim";
+import { fuseOf, KNIFE_LIFETIME, newProjectile, PE_BOUNCE, PE_STUCK, stepProjectile, type Projectile } from "@siper/shared/projectile";
 
 interface Item {
   p: Projectile;
@@ -29,6 +29,8 @@ export class ProjectileView {
   private acc = 0;
   private grenadeGeo: THREE.Group;
   private knifeGeo: THREE.Group;
+  private smokeGeo: THREE.Group;
+  private flashGeo: THREE.Group;
   private v = new THREE.Vector3();
 
   constructor(private scene: THREE.Scene, private world: CollisionWorld, private ev: ProjectileEvents) {
@@ -52,6 +54,30 @@ export class ProjectileView {
     blade.position.z = -0.075;
     k.add(handle, blade);
     this.knifeGeo = k;
+    // Sis bombası: gri-yeşil silindir, beyaz şerit; flaş bombası: açık gri, delikli görünümlü koyu bantlar
+    const can = (color: number, band: number) => {
+      const c = new THREE.Group();
+      const shell = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.032, 0.11, 12), new THREE.MeshStandardMaterial({ color, roughness: 0.6, metalness: 0.3 }));
+      const b = new THREE.MeshStandardMaterial({ color: band, roughness: 0.5 });
+      const b1 = new THREE.Mesh(new THREE.CylinderGeometry(0.0335, 0.0335, 0.016, 12), b);
+      b1.position.y = 0.02;
+      const b2 = b1.clone();
+      b2.position.y = -0.025;
+      const cap = top.clone();
+      cap.position.y = 0.066;
+      const lv = lever.clone();
+      lv.position.set(0.034, 0.03, 0);
+      c.add(shell, b1, b2, cap, lv);
+      c.traverse((o) => { o.castShadow = true; });
+      return c;
+    };
+    this.smokeGeo = can(0x5d6650, 0xe8e8e0);
+    this.flashGeo = can(0xb4b8bc, 0x2a2c30);
+  }
+
+  /** Bomba türüne göre model. */
+  private modelOf(kind: number): THREE.Group {
+    return kind === THROW_KNIFE ? this.knifeGeo : kind === THROW_SMOKE ? this.smokeGeo : kind === THROW_FLASH ? this.flashGeo : this.grenadeGeo;
   }
 
   setWorld(world: CollisionWorld): void {
@@ -59,16 +85,16 @@ export class ProjectileView {
     this.clear();
   }
 
-  /** Yeni cisim (kendi atışımız veya sunucudan gelen başkasının atışı). */
-  /** Ön ısıtma için örnek modeller (el bombası, bıçak). */
+  /** Ön ısıtma için örnek modeller (bombalar, bıçak). */
   samples(): THREE.Object3D[] {
-    return [this.grenadeGeo.clone(), this.knifeGeo.clone()];
+    return [this.grenadeGeo.clone(), this.knifeGeo.clone(), this.smokeGeo.clone(), this.flashGeo.clone()];
   }
 
+  /** Yeni cisim (kendi atışımız veya sunucudan gelen başkasının atışı). */
   spawn(id: string, owner: string, kind: number, x: number, y: number, z: number, vx: number, vy: number, vz: number): void {
     if (this.items.has(id)) return;
     const p = newProjectile(id, owner, kind, x, y, z, vx, vy, vz);
-    const mesh = (kind === THROW_GRENADE ? this.grenadeGeo : this.knifeGeo).clone();
+    const mesh = this.modelOf(kind).clone();
     mesh.position.set(x, y, z);
     this.scene.add(mesh);
     this.items.set(id, { p, mesh, px: x, py: y, pz: z, spin: Math.random() * 6 });
@@ -100,7 +126,7 @@ export class ProjectileView {
         if (r === PE_BOUNCE) this.ev.bounce(it.p.x, it.p.y, it.p.z);
         else if (r === PE_STUCK) this.ev.stuck(it.p.x, it.p.y, it.p.z);
         // Sunucunun mesajı gecikirse diye güvenlik süresi
-        const life = it.p.kind === THROW_GRENADE ? GRENADE_FUSE + 1 : KNIFE_LIFETIME;
+        const life = it.p.kind === THROW_KNIFE ? KNIFE_LIFETIME : fuseOf(it.p.kind) + 1;
         if (it.p.age > life) this.remove(id);
       }
     }
@@ -108,7 +134,7 @@ export class ProjectileView {
     for (const it of this.items.values()) {
       const p = it.p;
       it.mesh.position.set(it.px + (p.x - it.px) * a, it.py + (p.y - it.py) * a, it.pz + (p.z - it.pz) * a);
-      if (p.kind === THROW_GRENADE) {
+      if (p.kind !== THROW_KNIFE) {
         const sp = Math.hypot(p.vx, p.vz);
         it.spin += dt * sp * 3;
         it.mesh.rotation.set(it.spin, it.spin * 0.6, 0);

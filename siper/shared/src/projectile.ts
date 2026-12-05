@@ -6,16 +6,24 @@
  * (ağdan sürekli konum göndermeye gerek kalmaz). Sonucu (patlama, isabet)
  * yalnızca sunucu belirler.
  *
- * - El bombası: yerçekimiyle kavis çizer, duvardan/yerden seker, süre
+ * - El bombası (ve sis/flaş bombası): yerçekimiyle kavis çizer, duvardan/yerden seker, süre
  *   dolunca patlar. Oyuncuların içinden geçer.
  * - Bıçak: hızlı ve düz gider; duvara saplanır, oyuncuya çarparsa (sunucu
  *   kontrol eder) hasar verir.
  */
 import type { CollisionWorld } from "./physics.ts";
-import { THROW_GRENADE } from "./sim.ts";
+import { THROW_FLASH, THROW_KNIFE, THROW_SMOKE } from "./sim.ts";
 
 /** El bombası patlama süresi (sn, atıştan itibaren). */
 export const GRENADE_FUSE = 2.4;
+/** Sis bombasının dumanı salmaya başlaması ve flaşın patlaması (sn). */
+export const SMOKE_FUSE = 1.8;
+export const FLASH_FUSE = 1.6;
+
+/** Bomba türüne göre patlama süresi. */
+export function fuseOf(kind: number): number {
+  return kind === THROW_SMOKE ? SMOKE_FUSE : kind === THROW_FLASH ? FLASH_FUSE : GRENADE_FUSE;
+}
 /** Patlama yarıçapı (m): bu mesafenin dışında hasar yok. */
 export const GRENADE_RADIUS = 7;
 /** Patlama merkezindeki hasar (mesafeyle doğrusal azalır). */
@@ -53,7 +61,7 @@ const body = { x: 0, y: 0, z: 0 };
 export function stepProjectile(p: Projectile, dt: number, world: CollisionWorld): number {
   p.age += dt;
   if (p.stuck) return PE_NONE;
-  const grenade = p.kind === THROW_GRENADE;
+  const grenade = p.kind !== THROW_KNIFE;
   p.vy -= (grenade ? GRENADE_GRAVITY : KNIFE_GRAVITY) * dt;
 
   body.x = p.x; body.y = p.y - R; body.z = p.z;

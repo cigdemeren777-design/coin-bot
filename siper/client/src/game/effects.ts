@@ -361,6 +361,7 @@ export class Effects {
       }
     }
     this.flashLight.position.set(x, y + 0.5, z);
+    this.flashLight.color.setHex(0xffb060);
     this.flashT = 0.16;
     this.bigFlash = true;
     // Ateş topu
@@ -381,6 +382,32 @@ export class Effects {
     // Toprak/taş parçaları
     for (let i = 0; i < 16; i++) {
       N.emit(x, y + 0.2, z, rnd(12), 3 + Math.random() * 8, rnd(12), 0.18, 0.16, 0.13, 1, 0.05 + Math.random() * 0.04, 0.9 + Math.random() * 0.5, 0, 16, 0.4);
+    }
+  }
+
+  /** Flaş bombası: göz alan beyaz ışık, beyaz kıvılcımlar, ince duman. */
+  flashbang(x: number, y: number, z: number): void {
+    const rnd = (k: number) => (Math.random() - 0.5) * k;
+    this.flashLight.position.set(x, y + 0.3, z);
+    this.flashLight.color.setHex(0xf2f6ff);
+    this.flashT = 0.16;
+    this.bigFlash = true;
+    this.additive.emit(x, y + 0.2, z, 0, 0, 0, 1, 1, 1, 1, 1.6, 0.12, 4, 0, 0);
+    for (let i = 0; i < 18; i++) {
+      this.additive.emit(x, y + 0.2, z, rnd(16), Math.random() * 8, rnd(16), 1, 0.97, 0.9, 1, 0.04, 0.3 + Math.random() * 0.3, 0, 12, 0.8);
+    }
+    for (let i = 0; i < 6; i++) {
+      const g = 0.55 + Math.random() * 0.1;
+      this.normal.emit(x + rnd(0.5), y + 0.2, z + rnd(0.5), rnd(1), 0.5 + Math.random(), rnd(1), g, g, g, 0.45, 0.4, 1.4, 1.2, -0.2, 1);
+    }
+  }
+
+  /** Sis bombası: dumanın çıktığı anda kısa fışkırma (asıl bulut SmokeView'da). */
+  smokePop(x: number, y: number, z: number): void {
+    const rnd = (k: number) => (Math.random() - 0.5) * k;
+    for (let i = 0; i < 10; i++) {
+      const g = 0.7 + Math.random() * 0.15;
+      this.normal.emit(x, y + 0.1, z, rnd(4), 1 + Math.random() * 2, rnd(4), g, g, g, 0.6, 0.3, 1.2, 1.5, -0.3, 1.5);
     }
   }
 
