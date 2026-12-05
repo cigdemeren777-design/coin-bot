@@ -33,6 +33,7 @@ class PaperEngine:
                 q = accepted.get(symbol)
                 if not self.fresh(q, now):
                     continue
+                self.observe_position(p, q["bid"])
                 reason = ("stop" if q["bid"] <= p["stop"] else "target" if q["bid"] >= p["target"]
                           else "timeout" if now - p["opened"] >= p.get("max_minutes", self.cfg.max_minutes) * 60 else None)
                 if reason:
@@ -52,6 +53,15 @@ class PaperEngine:
             s["quotes"][symbol] = quote
             engine.close_position(s, event, symbol, position, quote, now, "manual")
 
+    @staticmethod
+    def observe_position(position, bid):
+        # Older positions did not retain observations from entry. Do not
+        # present a partial quote history as a full-position interval.
+        audit = position.get("exit_audit")
+        if audit is not None:
+            audit["low_bid"] = min(audit["low_bid"], bid)
+            audit["high_bid"] = max(audit["high_bid"], bid)
+
     def close_position(self, s, event, symbol, p, q, now, reason):
         fill = q["bid"] * (1 - self.cfg.slippage)
         proceeds = p["qty"] * fill * (1 - self.cfg.fee)
@@ -61,6 +71,10 @@ class PaperEngine:
         for key in ("signal_id", "settings_version", "strategy_version"):
             if key in p:
                 trade[key] = p[key]
+        self.observe_position(p, q["bid"])
+        trade["exit_audit"] = {**p.get("exit_audit", {}),
+                               "planned_stop": p["stop"], "planned_target": p["target"],
+                               "exit_bid": q["bid"], "exit_quote_age_seconds": now - q["observed"]}
         trade["exit_settings_version"] = event.settings(self.cfg)
         s["cash"] += proceeds
         s["trades"].append(trade)
@@ -148,6 +162,14 @@ class PaperEngine:
                         signal_id=signal["signal_id"], settings_version=version,
                         strategy_version=STRATEGY_VERSION, max_minutes=cfg.max_minutes,
                         manual=manual)
+        position["exit_audit"] = {
+            "entry_bid": quote["bid"], "entry_ask": quote["ask"],
+            "low_bid": quote["bid"], "high_bid": quote["bid"],
+            "entry_kind": "manual" if manual else "automatic",
+        }
+        if not manual:
+            position["exit_audit"]["signal_price"] = signal["price"]
+            position["exit_audit"]["signal_score"] = signal["score"]
         state["positions"][symbol] = position
         state["cash"] -= cfg.stake
         event("PAPER_BUY", position)

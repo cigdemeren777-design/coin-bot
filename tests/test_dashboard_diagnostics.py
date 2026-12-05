@@ -66,6 +66,14 @@ state.signals.BTCUSDT={...original,candle:original.candle-300000};
 vm.runInContext('render(state)',ctx);
 assert.match(nodes.scan.innerHTML,/Eski karar/);
 assert.doesNotMatch(nodes.scan.innerHTML,/Puan eşik altında/);
+const trade={symbol:'BTCUSDT',entry:100,exit:95,cost:50,pnl:-2.5,opened:state.server_time-600,closed:state.server_time,reason:'stop'};
+state.trades=[trade,{...trade,symbol:'ETHUSDT',exit_audit:{
+  planned_stop:98,planned_target:104,exit_bid:95,entry_bid:99.9,entry_ask:100,low_bid:95,high_bid:101}}];
+vm.runInContext('render(state)',ctx);
+assert.match(nodes.exitSummary.textContent,/2 kapanan işlem · Zarar durdur: 2/);
+assert.match(nodes.trades.innerHTML,/Ayrıntı kaydı yok/);
+assert.match(nodes.trades.innerHTML,/Planlanan seviyenin %3,00 altında/);
+assert.match(nodes.trades.innerHTML,/İşlem boyunca gözlenen satış fiyatı/);
 """
         out = subprocess.run(["node", "-e", runner], input=json.dumps({"js": js, "state": state}),
                              text=True, capture_output=True, timeout=10)

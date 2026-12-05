@@ -30,7 +30,7 @@
 <div id="chartAnalysis" class="meta"></div>
 <p class="note">Yeşil: yükseliş · Kırmızı: düşüş · Sarı: EMA20 · Mavi: EMA50 · Alt çubuklar: hacim. Son mum henüz kapanmamış olabilir. Grafik yaklaşık 30 saniyede yenilenir; zaman dilimi seçimi işlem stratejisini değiştirmez. Grafik: <a href="https://www.tradingview.com/" target="_blank" rel="noopener" style="color:var(--acc)">TradingView Lightweight Charts</a>.</p>
 </section>
-<h2>Kapanan işlemler</h2><div class="table"><table><thead><tr><th>Coin</th><th>Sonuç</th><th>%</th><th>Giriş</th><th>Çıkış</th><th>Neden</th><th>Saat</th></tr></thead><tbody id="trades"></tbody></table></div>
+<h2>Kapanan işlemler</h2><p id="exitSummary" class="note"></p><div class="table"><table><thead><tr><th>Coin</th><th>Sonuç</th><th>%</th><th>Giriş</th><th>Çıkış</th><th>Neden</th><th>Saat</th></tr></thead><tbody id="trades"></tbody></table></div>
 <h2>Ayarlar</h2><div class="card config"><div class="settings" id="settings"></div><label style="display:block;margin-top:16px"><input id="autoBuy" type="checkbox"> Sinyal gelince otomatik al</label><div style="display:flex;gap:8px;margin-top:14px;flex-wrap:wrap"><button id="saveSettings">Ayarları Kaydet</button></div><p class="note" id="saveStatus" role="status"></p><p class="note">Değişiklikler sunucuda saklanır ve sonraki takip döngüsünde uygulanır. Açık işlemlerin mevcut stop ve hedefi değişmez.</p></div>
 <details><summary class="heading">Sistem kaydı ▾</summary><div class="card log" id="events">Kayıt bekleniyor…</div></details>
 <footer>Yalnızca sanal işlemler · Veri: Binance<br>Panel kapalıyken sunucu taramaya devam eder. Veri kesildiğinde stop ve hedefler takip edilemez; bağlantı dönünce güncel fiyat kullanılır. Puan kazanma olasılığı değildir. Açık işlem sonuçları, tahmini çıkış komisyonu ve kayma dahil hesaplanır.</footer>
@@ -83,6 +83,27 @@ function signalSummary(s,allSignals,active){
 const empty=text=>`<div class="empty">${text}</div>`;
 function rows(id,list,cols,text){$(id).innerHTML=list.length?list.join(''):`<tr><td colspan="${cols}" class="mut" style="text-align:center;padding:22px">${text}</td></tr>`}
 const selling=new Set(), buying=new Set();
+function tradeReason(t){
+  const label=Object.hasOwn(reasons,t.reason)?reasons[t.reason]:t.reason;
+  const a=t.exit_audit;
+  if(!a)return esc(label)+'<div class="mut">Ayrıntı kaydı yok</div>';
+  const parts=['Planlanan zarar kes: '+price(a.planned_stop),'Planlanan hedef: '+price(a.planned_target),
+    'Kapanıştaki satış fiyatı: '+price(a.exit_bid)];
+  if(t.reason==='stop'&&a.exit_bid<a.planned_stop&&t.entry>0)
+    parts.push('Planlanan seviyenin %'+num((a.planned_stop-a.exit_bid)/t.entry*100)+' altında');
+  if(a.entry_bid>0&&a.entry_ask>=a.entry_bid)
+    parts.push('Girişte alış-satış farkı: %'+num((a.entry_ask/a.entry_bid-1)*100,3));
+  if(a.low_bid>0&&a.high_bid>=a.low_bid)
+    parts.push('İşlem boyunca gözlenen satış fiyatı: '+price(a.low_bid)+'–'+price(a.high_bid));
+  return '<details class="trade-reason" data-trade="'+esc(t.symbol+':'+t.opened)+'"><summary>'+esc(label)+
+    '</summary><ul>'+parts.map(x=>'<li>'+esc(x)+'</li>').join('')+'</ul></details>';
+}
+function exitBreakdown(trades){
+  const rollup={stop:{n:0,pnl:0},target:{n:0,pnl:0},timeout:{n:0,pnl:0},manual:{n:0,pnl:0}};
+  for(const t of trades)if(Object.hasOwn(rollup,t.reason)){rollup[t.reason].n++;rollup[t.reason].pnl+=t.pnl;}
+  return trades.length+' kapanan işlem · '+Object.entries(rollup).filter(([,v])=>v.n).map(([k,v])=>
+    reasons[k]+': '+v.n+' ('+signed(v.pnl)+' USDT)').join(' · ');
+}
 function render(s){lastState=s;const cfg=s.config,now=s.server_time,positions=Object.values(s.positions),allSignals=Object.values(s.signals).sort((a,b)=>b.score-a.score),closed=s.trades.reduce((a,t)=>a+t.pnl,0),todayKey=new Date(now*1000).toISOString().slice(0,10),today=s.trades.filter(t=>new Date(t.closed*1000).toISOString().slice(0,10)===todayKey).reduce((a,t)=>a+t.pnl,0),wins=s.trades.filter(t=>t.pnl>0).length,total=s.equity==null?null:s.equity-s.starting_cash,paused=s.paused||!cfg.auto_buy;
 const fresh=q=>q&&now-q.observed>=0&&now-q.observed<=cfg.max_quote_age;
 $('dot').className='dot '+(s.ready?'on':'off');$('connection').textContent=(s.ready?'Canlı akış':'Veri bağlantısı bekleniyor')+' · '+cfg.symbols.length+' parite · Son tarama '+date(s.health.last_scan);
@@ -101,7 +122,10 @@ $('signals').innerHTML=active.length?active.map(g=>`<article class="card signal"
 $('scanInfo').textContent='· '+cfg.symbols.length+' parite'+(s.scan_progress?' · '+s.scan_progress.done+'/'+s.scan_progress.total+' kontrol edildi · '+s.scan_progress.errors+' veri eksiği':' arka planda taranıyor');
 rows('scan',allSignals.map(g=>`<tr><td><strong>${coin(g.symbol)}</strong></td><td><span class="score">${g.score}<span class="bar"><i style="width:${g.score}%;background:var(${g.signal?'--up':'--acc'})"></i></span></span></td><td>${fresh(s.quotes[g.symbol])?'$'+price(s.quotes[g.symbol].bid):'—'}</td><td>${scanReason(g,now)}</td><td><button class="chip" data-chart="${esc(g.symbol)}">📈 Grafik</button></td></tr>`),5,'İlk tarama bekleniyor.');
 for(const detail of document.querySelectorAll('.signal-reason'))detail.open=openReasons.has(detail.dataset.symbol);
-rows('trades',s.trades.slice(-50).reverse().map(t=>`<tr><td><strong>${coin(t.symbol)}</strong></td><td class="${color(t.pnl)}">${signed(t.pnl)}</td><td class="${color(t.pnl)}">${signed(t.pnl/t.cost*100)}%</td><td>${price(t.entry)}</td><td>${price(t.exit)}</td><td>${esc(reasons[t.reason]||t.reason)}</td><td>${date(t.closed)}</td></tr>`),7,'Henüz kapanan işlem yok.');
+const openTradeReasons=new Set([...document.querySelectorAll('.trade-reason[open]')].map(e=>e.dataset.trade));
+$('exitSummary').textContent=s.trades.length?exitBreakdown(s.trades):'';
+rows('trades',s.trades.slice(-50).reverse().map(t=>`<tr><td><strong>${coin(t.symbol)}</strong></td><td class="${color(t.pnl)}">${signed(t.pnl)}</td><td class="${color(t.pnl)}">${signed(t.pnl/t.cost*100)}%</td><td>${price(t.entry)}</td><td>${price(t.exit)}</td><td>${tradeReason(t)}</td><td>${date(t.closed)}</td></tr>`),7,'Henüz kapanan işlem yok.');
+for(const detail of document.querySelectorAll('.trade-reason'))detail.open=openTradeReasons.has(detail.dataset.trade);
 if(!$('settings').children.length){$('settings').innerHTML=[['stake','İşlem başına tutar (USDT)',5,100000],['max_positions','En fazla açık işlem',1,20],['threshold','Sinyal eşiği',50,100],['daily_loss','Günlük zarar sınırı (0=kapalı)',0,100000],['max_minutes','En uzun işlem süresi (dk)',5,10080],['cooldown_minutes','Satış sonrası bekleme (dk)',0,1440]].map(([key,label,min,max])=>`<label class="setting"><small>${label}</small><input type="number" id="cfg_${key}" min="${min}" max="${max}" step="${['stake','daily_loss'].includes(key)?'0.01':'1'}" value="${cfg[key]}"></label>`).join('');$('autoBuy').checked=cfg.auto_buy;}
 $('events').textContent=s.events.map(e=>date(e.time)+'  '+e.kind+'  '+JSON.stringify(e.body)).join('\n')||'Kayıt yok.';
 updateChartBuy();
