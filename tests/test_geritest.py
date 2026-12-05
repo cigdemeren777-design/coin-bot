@@ -83,6 +83,24 @@ class GeriTestTestleri(unittest.TestCase):
         g.an(T + SAAT)  # bir saat sonra bir mum daha görünür
         self.assertEqual(g.veri("C1USDT").mumlar("1h")[-1].t, m[601].t)
 
+    def test_fonlama_gecmisi_gelecegi_gostermez(self):
+        """Geri testte fonlama botları yalnızca T anına kadar ödenmiş son 4 günün oranlarını görür."""
+        from botlar.ortak import _normallestir
+        veriler, korku = sahte_veri(2, 800)
+        m = veriler["C1USDT"]["1h"]
+        veriler["C1USDT"]["fonlama"] = [(m[0].t + i * 8 * SAAT, 0.01 * (i % 5)) for i in range(100)]
+        g = geritest.GeriGenel(veriler, korku)
+        T = m[600].t + SAAT
+        g.an(T)
+        f = g.veri("C1USDT").fonlama()
+        self.assertTrue(all(T - 4 * GUN <= t < T for t, _ in f))
+        self.assertEqual(len(f), 12)
+        self.assertRaises(VeriYok, g.veri("C0USDT").fonlama)  # fonlama geçmişi olmayan coin
+        self.assertRaises(VeriYok, g.veri("C1USDT").acik_pozisyon)
+        # kaynaktan bağımsız birim: saatlik ödenen oran 8 saatlik eşdeğere çevrilir
+        self.assertAlmostEqual(_normallestir([(0, 0.0000125), (SAAT, 0.0000125)])[0][1], 0.01)
+        self.assertAlmostEqual(_normallestir([(0, 0.0001), (8 * SAAT, 0.0001)])[0][1], 0.01)
+
     def test_kesin_sonucu(self):
         def mum(h, lo, c=100):
             return Mum([0, c, h, lo, c, 1, 0, 1, 1, 0.5])

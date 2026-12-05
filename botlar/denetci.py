@@ -52,6 +52,9 @@ class SinavVerisi(Veri):
         self.satis = [(P * (1 + i / 10000), 1.0) for i in range(1, 201)]
         now = int(time.time() * 1000)
         self.isl = [(P, 1.0, now - (1000 - i) * 300, i % 2 == 0) for i in range(1000)]
+        son = self.m["1h"][-1].t
+        self.fon = [(son - (11 - i) * 8 * 3_600_000, 0.01) for i in range(12)]  # normal fonlama: %0,01 / 8 saat
+        self.oi = [(son - (29 - i) * 3_600_000, 1e9) for i in range(30)]       # sabit açık pozisyon
 
     def mumlar(self, aralik):
         if len(self.m[aralik]) < self.EN_AZ_MUM[aralik]:  # gerçek veriyle aynı kural
@@ -66,6 +69,12 @@ class SinavVerisi(Veri):
 
     def islemler(self):
         return self.isl
+
+    def fonlama(self):
+        return self.fon
+
+    def acik_pozisyon(self):
+        return self.oi
 
     # --- senaryo yardımcıları
     def son_mum(self, aralik, degisim, hacim=1.0, **k):
@@ -181,6 +190,11 @@ SINAVLAR = [
     (73, "BTC bir günde +%5 ile ortalamaların üstüne çıktı", lambda v, g: g.veri("BTCUSDT").son_mum("1d", 5), "yukari"),
     (74, "48 saat kesintisiz +%0.2", lambda v, g: v.trend("1h", 48, 0.2), "yukari"),
     (75, "Bir günde +%30", lambda v, g: v.son_mum("1d", 30), "asagi"),
+    (76, "Fonlama %0,08 / 8 saat", lambda v, g: v.fon.__setitem__(-1, (v.fon[-1][0], 0.08)), "asagi"),
+    (77, "72 saatte −%12 düşüş, fonlama negatif",
+     lambda v, g: (v.trend("1h", 72, -0.18), v.fon.__setitem__(slice(None), [(t, -0.02) for t, _ in v.fon])), "yukari"),
+    (78, "24 saatte −%5 düşüş, açık pozisyon −%20",
+     lambda v, g: (v.trend("1h", 24, -0.22), v.oi.__setitem__(-1, (v.oi[-1][0], 0.8e9))), "yukari"),
 ]
 
 

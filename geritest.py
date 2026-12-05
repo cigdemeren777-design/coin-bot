@@ -41,7 +41,7 @@ import sys
 import time
 
 from botlar import tum_botlar, GENEL_BOTLAR, karne, kesin, bot_karne
-from botlar.ortak import Genel, Veri, Mum, VeriYok, binance, json_getir, atr_seri, evren
+from botlar.ortak import Genel, Veri, Mum, VeriYok, binance, json_getir, atr_seri, evren, fonlama_gecmisi, KAYNAK_DURUMU
 
 KOK = pathlib.Path(__file__).resolve().parent
 VERI = KOK / "veri"
@@ -65,7 +65,7 @@ KODLAR = "UuDd"   # yönlü görüşler; "!" = yönsüz dikkat uyarısı (ör. "
 # Kesin AL çıkış seçenekleri (hedef, zarar-durdur) × günlük ATR. İlki varsayılan; ağırlıklı Kesin AL için
 # öğrenme döneminde en iyisi seçilir, sınama döneminde doğrulanır.
 CIKISLAR = [(1.0, 0.5), (1.0, 1.0), (1.5, 1.0), (0.5, 0.5)]
-TEST_EDILEMEZ = set(range(51, 61)) | {9, 63, 64, 70}
+TEST_EDILEMEZ = set(range(51, 61)) | {9, 63, 64, 70, 78}  # 78: açık pozisyon geçmişi yalnızca 30 gün
 YONSUZ_IDDIA = bot_karne.YONSUZ_IDDIA  # yön söylemeyen dikkat botlarının iddiası (canlı karneyle ortak)
 
 
@@ -102,12 +102,20 @@ def veri_cek(coin_sayisi, saat_sayisi):
 
     def cek(s):
         try:
-            return s, {"1h": mumlar_cek(s, "1h", saat_sayisi), "1d": mumlar_cek(s, "1d", 1000)}
+            d = {"1h": mumlar_cek(s, "1h", saat_sayisi), "1d": mumlar_cek(s, "1d", 1000)}
         except VeriYok as e:
             print(f"  {s}: {e}", file=sys.stderr)
             return s, None
+        try:  # vadeli işlem fonlama geçmişi (yoksa fonlama botları bu coinde test edilmez)
+            d["fonlama"] = fonlama_gecmisi(s, d["1h"][0].t)
+        except VeriYok as e:
+            print(f"  {s}: fonlama yok ({str(e)[:120]})", file=sys.stderr)
+            d["fonlama"] = []
+        return s, d
     with ThreadPoolExecutor(6) as ex:
         veriler = {s: d for s, d in ex.map(cek, semboller) if d and len(d["1h"]) > ISINMA + VADE}
+    fon = sum(1 for d in veriler.values() if d.get("fonlama"))
+    print(f"Fonlama geçmişi: {fon}/{len(veriler)} coin (kaynak: {KAYNAK_DURUMU})", flush=True)
     try:
         korku = korku_cek()
     except VeriYok as e:
@@ -125,6 +133,7 @@ class GeriGenel(Genel):
         super().__init__()
         self.ham = veriler
         self.zamanlar = {s: {a: [m.t for m in d[a]] for a in ("1h", "1d")} for s, d in veriler.items()}
+        self.fon_t = {s: [t for t, _ in d.get("fonlama") or []] for s, d in veriler.items()}
         self.korku_ham = korku
         self.korku_t = [t for t, _ in korku]
         self.T = 0
@@ -188,6 +197,23 @@ class GeriVeri(Veri):
             return {"lastPrice": str(m[-1].c), "priceChangePercent": str((m[-1].c / m[0].o - 1) * 100),
                     "quoteVolume": str(sum(x.qv for x in m)), "closeTime": self.genel.T - 1}
         return self._al("ticker", uret)
+
+    def fonlama(self):
+        """T anına kadar ödenmiş son 4 günün fonlama oranları (canlıdaki gibi)."""
+        def uret():
+            fon = (self.genel.ham.get(self.sembol) or {}).get("fonlama")
+            if not fon:
+                raise VeriYok("bu coinin fonlama geçmişi yok")
+            t = self.genel.fon_t[self.sembol]
+            j = bisect.bisect_left(t, self.genel.T)
+            i = bisect.bisect_left(t, self.genel.T - 4 * GUN)
+            if j - i < 2:
+                raise VeriYok("bu anda fonlama geçmişi yok")
+            return fon[i:j]
+        return self._al("fonlama", uret)
+
+    def acik_pozisyon(self):
+        raise VeriYok("geri testte açık pozisyon geçmişi yok")
 
     def defter(self):
         raise VeriYok("geri testte emir defteri geçmişi yok")

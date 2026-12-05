@@ -29,7 +29,8 @@ const iki=x=>x==null?"–":KUR()?`${fy(x)}<div class="muted" style="font-size:11
 const yz=x=>x==null?"–":`${x>0?"+":""}${Number(x).toFixed(2)}%`;
 const kisa=s=>String(s).replace(/USDT$/,"");
 const zamanYaz=t=>t?new Date(typeof t==="number"?t*1000:t).toLocaleString("tr-TR",{dateStyle:"short",timeStyle:"short"}):"-";
-const KAT=["Fiyat","Trend","Momentum","Volatilite","Hacim","Emir defteri","Piyasa","Göreli güç"];
+const KAT=["Fiyat","Trend","Momentum","Volatilite","Hacim","Emir defteri","Piyasa","Göreli güç","Vadeli işlem"];
+const kategori=no=>no>=76?8:Math.floor((no-1)/10);
 const N=()=>O.botlar.length;
 const AG=()=>O.kural&&["agirlikli","rejimli","ortak"].includes(O.kural.al), AGK=()=>O.kural&&O.kural.kesin==="agirlikli", KYOK=()=>O.kural&&O.kural.kesin==="yok";
 const KURALAD={esit:"Eşit oy",agirlikli:"Ağırlıklı",rejimli:"Rejime göre",ortak:"Ortak model"},REJIMAD={yukari:"boğa",asagi:"ayı",yok:"kararsız"};
@@ -258,7 +259,7 @@ function detay(){
   h+=`<div class="tabs">${tab("BOTLAR",N()+" bot")}${tab("SOHBET","💬 Sohbet")}</div><div class="card">`;
   if(detaySekme==="SOHBET"){const tur={gozlem:"gözlem",katiliyorum:"katılıyor",itiraz:"itiraz ediyor",soru:"soruyor",cevap:"cevaplıyor",denetim:"",ozet:"özet"};
     h+=`<div class="chat">${d.sohbet.map(m=>`<div class="m ${m.tur}"><div class="who">${esc(botAd(m.no))}${m.kime?` → ${esc(botAd(m.kime))}`:""}${tur[m.tur]?` · ${tur[m.tur]}`:""}</div>${esc(m.metin)}</div>`).join("")}</div>`;
-  }else{const gr={};for(const [no,x] of Object.entries(d.sonuclar)){(gr[Math.floor((no-1)/10)]??=[]).push([no,x])}
+  }else{const gr={};for(const [no,x] of Object.entries(d.sonuclar)){(gr[kategori(+no)]??=[]).push([no,x])}
     h+=Object.entries(gr).map(([k,l])=>`<h3>${KAT[k]}</h3>${l.sort((a,b)=>(b[1].durum==="UYARI")-(a[1].durum==="UYARI")||a[0]-b[0]).map(([no,x])=>botSatir(no,x)).join("")}`).join("");}
   return h+"</div>";
 }
