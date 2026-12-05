@@ -28,6 +28,8 @@ import {
 import { computeDamage, pickSpawn } from "@siper/shared/combat";
 import { cleanRoomSettings, MAX_PLAYERS, randomCode, serverById } from "@siper/shared/servers";
 import { computeMedals, type MatchStats } from "@siper/shared/medals";
+import { bombDamage } from "@siper/shared/bomb";
+import { BombRounds } from "./bombRounds.ts";
 import { MSG, type HitConfirm, type Hurt, type KillFeed, type Loadout, type ProjEnd, type ShotFx, type ThrowFx } from "@siper/shared/messages";
 import {
   AXIS_MAX, MAX_HP, MAX_REWIND_MS, PATCH_INTERVAL_MS, PITCH_LIMIT, PLAYER_HALF_WIDTH, PLAYER_HEIGHT, REGEN_DELAY_SECONDS, REGEN_PER_SECOND, RESPAWN_SECONDS,
@@ -168,6 +170,10 @@ export class MatchRoom extends Room<{ state: MatchState; input: PlayerInput }> {
   private rules: ModeRules = modeRules("ffa");
   /** Maç istatistikleri (madalyalar için; oturum kimliği → istatistik). */
   private stats = new Map<string, MatchStats>();
+  /** Bomba modu raunt yöneticisi (yalnız bomba modunda). */
+  private bombR: BombRounds | null = null;
+  /** Oyuncuların "kullan" düğmesini basılı tutup tutmadığı (son girdiye göre). */
+  private useHeld = new Map<string, boolean>();
 
   async onCreate(options: MatchOptions = {}) {
     const isPrivate = this.roomName === ROOM_PRIVATE;
@@ -209,6 +215,24 @@ export class MatchRoom extends Room<{ state: MatchState; input: PlayerInput }> {
     this.rules = modeRules(mode);
     const map = getMap(mapId);
     this.world = new CollisionWorld(map);
+    if (this.rules.rounds) {
+      // Bomba modu: raunt akışı ayrı sınıfta; oda ona doğurma, patlama ve yayın işlemlerini açar
+      this.bombR = new BombRounds({
+        state: this.state,
+        map,
+        now: () => this.now(),
+        spawnAt: (p, side) => this.spawn(p, side),
+        bombBlast: (x, y, z, planter) => this.bombBlast(x, y, z, planter),
+        resetRound: () => {
+          this.resetProps();
+          this.projectiles = [];
+          this.pickupBack.clear();
+          for (const pk of this.state.pickups) pk.active = true;
+        },
+        broadcast: (type, msg) => this.broadcast(type, msg),
+        endMatch: () => this.endMatch(),
+      });
+    }
     this.patchRate = PATCH_INTERVAL_MS;
 
     this.state.mapId = map.id;
@@ -308,6 +332,7 @@ export class MatchRoom extends Room<{ state: MatchState; input: PlayerInput }> {
     // Özel odada ilk giren oda sahibi olur
     if (this.state.code && !this.state.host) this.state.host = client.sessionId;
     this.spawn(p);
+    this.bombR?.onJoin(client.sessionId, p);
     client.send(MSG.iceCfg, { servers: iceServers() });
     console.log(`[${this.roomId}] ${p.name} katıldı (${this.clients.length} oyuncu)`);
   }
@@ -356,11 +381,14 @@ export class MatchRoom extends Room<{ state: MatchState; input: PlayerInput }> {
       this.lastHurt.delete(p);
       this.regenAcc.delete(p);
     }
+    this.bombR?.onGone(client.sessionId, p);
+    this.useHeld.delete(client.sessionId);
     this.wantPrimary.delete(client.sessionId);
     this.stats.delete(client.sessionId);
     this.lastChat.delete(client.sessionId);
     if (this.voice.delete(client.sessionId)) this.broadcast(MSG.voice, { s: client.sessionId, on: false });
     this.state.players.delete(client.sessionId);
+    this.bombR?.checkEnd();
     // Oda sahibi çıktıysa sahiplik odadaki bir sonraki oyuncuya geçer
     if (this.state.host === client.sessionId) {
       const next = [...this.state.players.keys()][0] ?? "";
@@ -395,6 +423,8 @@ export class MatchRoom extends Room<{ state: MatchState; input: PlayerInput }> {
     this.projectiles = [];
     this.pickupBack.clear();
     for (const pk of this.state.pickups) pk.active = true;
+    // Bomba modu: raunt 1'den, herkes kendi tarafında
+    this.bombR?.startMatch();
   }
 
   private endMatch() {
@@ -414,11 +444,14 @@ export class MatchRoom extends Room<{ state: MatchState; input: PlayerInput }> {
     this.state.medals = JSON.stringify(computeMedals(list));
   }
 
-  /** Oyuncuyu güvenli bir doğuş noktasına koyar, canını ve mermisini doldurur. */
-  private spawn(p: Player) {
+  /**
+   * Oyuncuyu güvenli bir doğuş noktasına koyar, canını ve mermisini doldurur.
+   * `side`: doğuş tarafı (bomba modunda takım değil saldırı/savunma rolü belirler).
+   */
+  private spawn(p: Player, side: number = p.team) {
     const others: Array<{ x: number; z: number }> = [];
     for (const [, o] of this.state.players) if (o !== p && o.alive) others.push({ x: o.x, z: o.z });
-    const sp = pickSpawn(this.world.map, others, p.team, Math.random);
+    const sp = pickSpawn(this.world.map, others, side, Math.random);
     const sid = [...this.state.players.entries()].find(([, o]) => o === p)?.[0] ?? "";
     p.primary = this.wantPrimary.get(sid) ?? p.primary;
     const w = weaponById(p.primary);
@@ -441,6 +474,9 @@ export class MatchRoom extends Room<{ state: MatchState; input: PlayerInput }> {
     p.reloadT = 0; p.fireCd = 0; p.spray = 0; p.trig = false; p.ads = false;
     p.hp = MAX_HP;
     p.alive = true;
+    p.frz = false;
+    p.act = 0;
+    p.actT = 0;
     // Mod silahı: Silah Oyunu seviyedeki silah, Sadece Bıçak bıçak
     if (this.state.mode === "gungame") this.giveWeapon(p, gunLevelWeapon(p.kills));
     else if (this.state.mode === "knife") this.giveWeapon(p, KNIFE_ID);
@@ -477,6 +513,7 @@ export class MatchRoom extends Room<{ state: MatchState; input: PlayerInput }> {
         // Her girdi tam bir adım: istemci de tam olarak bunları tahmin etti.
         for (const cmd of channel) {
           if (!playing) { cmd.fire = false; }
+          this.useHeld.set(sid, cmd.use);
           stepPlayer(p, cmd, ctx.dt, this.world, this.stepOut);
           if (this.stepOut.events & EV_FIRE) this.handleShot(sid, p, now);
           if (this.stepOut.events & EV_THROW) this.handleThrow(sid);
@@ -487,7 +524,8 @@ export class MatchRoom extends Room<{ state: MatchState; input: PlayerInput }> {
       // Yeniden doğma
       if (!p.alive && playing && now >= p.respawnAt) this.spawn(p);
       // Can yenilenmesi: son hasardan REGEN_DELAY sn sonra yavaşça dolar
-      if (p.alive && p.hp < MAX_HP && now - (this.lastHurt.get(p) ?? -Infinity) >= REGEN_DELAY_SECONDS * 1000) {
+      // (Bomba modunda can yenilenmez)
+      if (p.alive && !this.rules.rounds && p.hp < MAX_HP && now - (this.lastHurt.get(p) ?? -Infinity) >= REGEN_DELAY_SECONDS * 1000) {
         const acc = (this.regenAcc.get(p) ?? 0) + REGEN_PER_SECOND * ctx.dt;
         const whole = Math.floor(acc);
         if (whole > 0) p.hp = Math.min(MAX_HP, p.hp + whole);
@@ -499,10 +537,13 @@ export class MatchRoom extends Room<{ state: MatchState; input: PlayerInput }> {
     if (playing) this.stepPickups(now);
     this.stepProps(now);
 
-    // Maç zamanlayıcısı
+    // Bomba modu: raunt zamanlayıcıları, kurma/imha
+    this.bombR?.step(ctx.dt, this.useHeld);
+
+    // Maç zamanlayıcısı (bomba modunda maç süresi yok: raunt yöneticisi bitirir)
     if (now >= this.state.phaseEndsAt) {
-      if (playing) this.endMatch();
-      else this.startMatch();
+      if (!playing) this.startMatch();
+      else if (!this.bombR) this.endMatch();
     }
   }
 
@@ -823,6 +864,23 @@ export class MatchRoom extends Room<{ state: MatchState; input: PlayerInput }> {
     });
   }
 
+  /**
+   * Kurulu bombanın patlaması: duvar arkası dahil, mesafeye göre büyük hasar.
+   * Savunanlar bombayı kurana, saldıranlar "dünya"ya ölmüş sayılır (takım arkadaşı korumasına takılmasın).
+   */
+  private bombBlast(ex: number, ey: number, ez: number, planter: string) {
+    const now = this.now();
+    for (const [vid, v] of this.state.players) {
+      if (!v.alive) continue;
+      const d = Math.hypot(v.x - ex, v.y + 0.9 - ey, v.z - ez);
+      const dmg = bombDamage(d);
+      if (dmg <= 0) continue;
+      v.protUntil = 0;
+      const by = planter && !this.mates(planter, vid) && planter !== vid ? planter : "";
+      this.damage(vid, dmg, by, GRENADE_ID, false, ex, ez, now);
+    }
+  }
+
   /** Zırh yelekleri: üstünden geçen (zırhı dolu olmayan) oyuncu alır. */
   private stepPickups(now: number) {
     this.state.pickups.forEach((pk, i) => {
@@ -848,7 +906,8 @@ export class MatchRoom extends Room<{ state: MatchState; input: PlayerInput }> {
     victim.hp = 0;
     victim.deaths += 1;
     victim.streak = 0;
-    victim.respawnAt = now + RESPAWN_SECONDS * 1000;
+    // Bomba modunda raunt bitene kadar doğulmaz
+    victim.respawnAt = this.rules.rounds ? Number.MAX_SAFE_INTEGER : now + RESPAWN_SECONDS * 1000;
     let streak = 0;
     const killer = killerId ? this.state.players.get(killerId) : undefined;
     if (killer && killer !== victim) {
@@ -863,7 +922,9 @@ export class MatchRoom extends Room<{ state: MatchState; input: PlayerInput }> {
         if (weapon === THROWN_KNIFE_ID || weapon === KNIFE_ID) st.knifeKills += 1;
       }
       if (streak % RADAR_STREAK === 0) killer.radarUntil = now + RADAR_MS;
-      if (this.rules.teams) {
+      if (this.rules.rounds) {
+        // Bomba modunda skor rauntlarla: öldürme takım skoruna eklenmez
+      } else if (this.rules.teams) {
         // Takım skoru; hedefe ulaşan takım kazanır
         if (killer.team === TEAM_BLUE) this.state.score1 += 1; else if (killer.team === TEAM_RED) this.state.score2 += 1;
         if (this.state.phase === 0 && Math.max(this.state.score1, this.state.score2) >= this.state.killLimit) this.endMatch();
@@ -877,6 +938,10 @@ export class MatchRoom extends Room<{ state: MatchState; input: PlayerInput }> {
     }
     const feed: KillFeed = { k: killerId, v: victimId, w: weapon, h: head, st: streak, b: backstab };
     this.broadcast(MSG.kill, feed);
+    if (this.bombR) {
+      this.bombR.onGone(victimId, victim);
+      this.bombR.checkEnd(now);
+    }
   }
 }
 

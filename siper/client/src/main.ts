@@ -379,9 +379,11 @@ function segPicker(id: string, values: readonly number[], label: (v: number) => 
   return show;
 }
 /** Mod düğmeleri: kısa adlar (sıra MODE_IDS). Silah Oyunu'nda hedef sabit (6 silah): hedef seçimi soluklaşır. */
-const MODE_SHORT = ["mFfa", "mTdm", "mGg", "mKnife"] as const;
+const MODE_SHORT = ["mFfa", "mTdm", "mGg", "mKnife", "mBomb"] as const;
 function showModeExtras(): void {
-  $("kills-field").classList.toggle("dim", roomCfg.mode === "gungame");
+  // Silah Oyunu'nda hedef sabit; Bomba modunda 5 raunt alan kazanır (süre ve hedef geçersiz)
+  $("kills-field").classList.toggle("dim", roomCfg.mode === "gungame" || roomCfg.mode === "bomb");
+  $("pick-time").closest(".field")?.classList.toggle("dim", roomCfg.mode === "bomb");
 }
 const roomPickers = [
   segPicker("pick-mode", MODE_IDS.map((_, i) => i), (i) => t(MODE_SHORT[i]), () => MODE_IDS.indexOf(roomCfg.mode),

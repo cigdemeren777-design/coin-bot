@@ -179,6 +179,7 @@ export const COL: MapDef = {
   ladders: b.ladders,
   slopes: b.slopes,
   spawns,
+  bombSites: [{ x: -22, y: 0, z: -24, r: 4 }, { x: -22, y: 0, z: 22, r: 4 }],
   pickups: [{ x: -6, y: 0, z: 0 }, { x: -20, y: 0, z: 8 }, { x: 20, y: 0, z: -8 }],
   sunDir: [0.35, 0.85, -0.3],
   theme: {

@@ -177,4 +177,6 @@ export interface MapDef {
   ladders: Ladder[];
   /** Rampa yüzeyleri (görüntü). */
   slopes: Slope[];
+  /** Bomba modu noktaları (0 = A, 1 = B): merkez (ayak hizası) ve yarıçap (m). "1" doğuşlarına yakındır. */
+  bombSites?: Array<{ x: number; y: number; z: number; r: number }>;
 }

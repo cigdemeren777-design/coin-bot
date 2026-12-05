@@ -27,6 +27,8 @@ export const PlayerInput = schema({
   sel: t.int8().default(0),
   /** Fırlatma (tek adımlık): 0 = yok, 1 = el bombası, 2 = bıçak fırlat. */
   thr: t.uint8().default(0),
+  /** Kullan (basılı tutulur): bomba modunda kurma / imha. */
+  use: t.boolean().default(false),
 }, "PlayerInput");
 export type PlayerInput = SchemaType<typeof PlayerInput>;
 
@@ -104,6 +106,11 @@ export const Player = schema({
   lock: t.boolean().default(false),
   /** Ölmeden üst üste öldürme (seri). */
   streak: t.uint8().default(0),
+  /** Bomba modu: raunt başında beklemede (hareket ve ateş yok). */
+  frz: t.boolean().default(false),
+  /** Bomba modu: yaptığı iş (bomb.ts ACT_*) ve ilerlemesi 0..1. */
+  act: t.uint8().default(0),
+  actT: t.float32().default(0),
 }, "Player");
 export type Player = SchemaType<typeof Player>;
 
@@ -152,6 +159,21 @@ export const MatchState = schema({
   /** Takım Ölüm Maçı: Mavi (1) ve Kırmızı (2) takımın öldürmeleri. */
   score1: t.uint16().default(0),
   score2: t.uint16().default(0),
+  // --- Bomba modu (bkz. bomb.ts) ---
+  /** Raunt numarası (1'den başlar), evresi, saldıran takım. */
+  round: t.uint8().default(0),
+  rphase: t.uint8().default(0),
+  atk: t.uint8().default(0),
+  /** Bombanın durumu, yeri, taşıyanı ve kurulduğu nokta (0 A, 1 B, -1 yok). */
+  bomb: t.uint8().default(0),
+  bx: t.float32().default(0),
+  by: t.float32().default(0),
+  bz: t.float32().default(0),
+  carrier: t.string().default(""),
+  bSite: t.int8().default(-1),
+  /** Son rauntu kazanan takım ve nedeni (bomb.ts WHY_*). */
+  rWin: t.uint8().default(0),
+  rWhy: t.uint8().default(0),
 }, "MatchState");
 export type MatchState = SchemaType<typeof MatchState>;
 
@@ -162,7 +184,7 @@ export type MatchState = SchemaType<typeof MatchState>;
 export const PREDICTED_FIELDS = [
   "x", "y", "z", "vx", "vy", "vz", "grounded", "crouch", "yaw", "pitch",
   "weapon", "slot", "primary", "ammoP", "resP", "ammoS", "resS", "gren", "smoke", "flash", "knifeCd", "reloadT", "fireCd", "spray", "shots", "trig", "ads",
-  "alive", "seed", "lock",
+  "alive", "seed", "lock", "frz",
 ] as const;
 
 /** Gecikme telafisi için geçmişi tutulan alanlar (hitbox konumu). */

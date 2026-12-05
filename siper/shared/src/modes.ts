@@ -7,6 +7,7 @@
  * - Silah Oyunu (gungame): her öldürmede sıradaki silaha geçilir; son silah bıçak.
  *   Bıçakla öldüren maçı kazanır. Silah seçimi ve el bombası yok.
  * - Sadece Bıçak (knife): herkes yalnız bıçakla (vurma + fırlatma) oynar.
+ * - Bomba (bomb): raunt raunt; saldıran takım bombayı kurar, savunan imha eder (bkz. bomb.ts).
  */
 import { KNIFE_ID, PISTOL_ID } from "./weapons.ts";
 import type { ModeId } from "./servers.ts";
@@ -32,6 +33,8 @@ export interface ModeRules {
   loadout: boolean;
   /** Sabit öldürme hedefi (yoksa oda ayarı kullanılır). */
   fixedKills?: number;
+  /** Raunt raunt oynanır (bomba modu): ölen raunt sonuna kadar doğmaz, can yenilenmez. */
+  rounds?: boolean;
 }
 
 const RULES: Record<ModeId, ModeRules> = {
@@ -39,6 +42,7 @@ const RULES: Record<ModeId, ModeRules> = {
   tdm: { teams: true, lockWeapon: false, grenades: true, loadout: true },
   gungame: { teams: false, lockWeapon: true, grenades: false, loadout: false, fixedKills: GUN_LADDER.length },
   knife: { teams: false, lockWeapon: true, grenades: false, loadout: false },
+  bomb: { teams: true, lockWeapon: false, grenades: true, loadout: true, rounds: true },
 };
 
 export const MODE_IDS = Object.keys(RULES) as ModeId[];

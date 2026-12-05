@@ -32,11 +32,13 @@ export interface InputState {
   throwTap: number;
   /** Bomba türü değiştir (el bombası → sis → flaş). */
   gtypeTap: boolean;
+  /** Kullan (basılı tutulur): bomba modunda kurma / imha. */
+  use: boolean;
   scoreboard: boolean;
 }
 
 export function newInputState(): InputState {
-  return { moveF: 0, moveR: 0, lookDX: 0, lookDY: 0, fire: false, ads: false, crouch: false, jumpTap: false, reloadTap: false, switchTap: 0, throwTap: 0, gtypeTap: false, scoreboard: false };
+  return { moveF: 0, moveR: 0, lookDX: 0, lookDY: 0, fire: false, ads: false, crouch: false, jumpTap: false, reloadTap: false, switchTap: 0, throwTap: 0, gtypeTap: false, use: false, scoreboard: false };
 }
 
 /** Dokunmatik ekran mı? (Bazı dizüstüler ikisini de destekler; dokunuş gelince geçilir.) */
@@ -198,6 +200,12 @@ export class Controls {
     tap("btn-switch", () => { this.state.switchTap = 1; });
     tap("btn-grenade", () => { this.state.throwTap = 1; });
     tap("btn-gtype", () => { this.state.gtypeTap = true; });
+    // Kur/İmha: basılı tutuldukça
+    const useBtn = document.getElementById("btn-use")!;
+    useBtn.addEventListener("touchstart", (e) => { e.preventDefault(); this.state.use = true; useBtn.classList.add("on"); }, { passive: false });
+    const useOff = () => { this.state.use = false; useBtn.classList.remove("on"); };
+    useBtn.addEventListener("touchend", useOff);
+    useBtn.addEventListener("touchcancel", useOff);
     tap("btn-crouch", () => {
       this.state.crouch = !this.state.crouch;
       document.getElementById("btn-crouch")!.classList.toggle("on", this.state.crouch);
@@ -258,10 +266,11 @@ export class Controls {
       if (e.code === "Digit1" || e.code === "Digit2" || e.code === "Digit3") this.state.switchTap = 2 + Number(e.code.slice(5)) - 1;
       if (e.code === "KeyG") this.state.throwTap = 1;
       if (e.code === "KeyB") this.state.gtypeTap = true;
+      if (e.code === "KeyE") this.state.use = true;
       if (e.code === "Escape") this.onMenu();
       update();
     });
-    window.addEventListener("keyup", (e) => { this.keys.delete(e.code); update(); });
+    window.addEventListener("keyup", (e) => { this.keys.delete(e.code); if (e.code === "KeyE") this.state.use = false; update(); });
     window.addEventListener("blur", () => { this.keys.clear(); this.mouseFire = false; this.mouseAds = false; this.state.fire = false; update(); });
 
     this.canvas.addEventListener("mousedown", (e) => {

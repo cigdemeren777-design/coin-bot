@@ -19,6 +19,7 @@ Telefon tarayıcısında oynanan, çok oyunculu, gerçekçi görünümlü 3D FPS
 - [x] Paket H: yeni bıçak animasyonları (3'lü kombo, saplama, 3 çeşit inceleme, fırlatma), daha az takılma (ön ısıtma, ~%20 daha az çizim çağrısı)
 - [x] Paket I: sis bombası (16 sn görüşü kesen duman) ve flaş bombası (göz kamaştırma + kulak çınlaması)
 - [x] Paket J: gerçekçi ölüm (vurulduğu yönden uzağa düşme, savrulma, kafadan vuruşta anında yığılma, elden düşen silah, ölüm kamerası)
+- [x] Paket K: bomba kurma/imha modu (rauntlu, A/B noktaları, kurma 3,2 sn, imha 5 sn, 40 sn sayaç, ölünce arkadaşı izleme)
 - [ ] Aşama 4: Gerçekçi asset'ler, animasyonlar, efektler, sesler
 - [ ] Aşama 5: Tüm silahlar, bombalar, modlar, haritalar
 - [ ] Aşama 6: İlerleme sistemi, hesaplar, görevler
@@ -51,7 +52,18 @@ Three.js (WebGL2) · TypeScript · Vite · Node.js 22 · Colyseus 0.18 · Render
   - *Silah Oyunu:* her öldürmede sıradaki silah: tüfek → makineli → pompalı → keskin nişancı → tabanca → bıçak.
     Bıçakla öldüren maçı kazanır. Silah seçimi ve el bombası yok.
   - *Sadece Bıçak:* herkes yalnız bıçakla; nişan düğmesi bıçak fırlatır.
-  Açık sunucular: 1, 3, 5, 10 Herkes Tek · 2, 4, 6 Takım Maçı · 7, 9 Silah Oyunu · 8 Sadece Bıçak.
+  - *Bomba:* rauntlu takım modu (aşağıya bakın).
+  Açık sunucular: 1, 3, 5, 10 Herkes Tek · 2, 6 Takım Maçı · 4, 9 Bomba · 7 Silah Oyunu · 8 Sadece Bıçak.
+- **Bomba modu:** Bir takım saldırır, diğeri savunur; 4. rauntun ardından taraflar değişir, 5 raunt alan kazanır.
+  Her raunt 4 sn hazırlıkla başlar (kıpırdanamaz, ateş edilmez), sonra 1:40 süre. Ölen raunt bitene kadar geri gelmez;
+  2,5 sn sonra canlı bir takım arkadaşının gözünden izler (ateşe dokununca sıradakine geçer). Can kendiliğinden dolmaz.
+  Saldıranlardan birinde bomba olur ("Bomba sende"). Haritadaki turuncu halkalı A veya B noktasına girince ateş
+  düğmesinin solunda "KUR" düğmesi çıkar: 3,2 sn basılı tut (bu sırada yürüyemez, ateş edemezsin). Bombacı ölürse
+  bomba yere düşer, saldıran bir arkadaş üstünden geçip alır. Kurulan bomba 40 sn sonra patlar (yakındaki herkes ölür);
+  bip sesi giderek hızlanır. Savunan bombanın yanına gidip "İMHA" düğmesini 5 sn basılı tutarak söker.
+  Raunt kazanma: rakibin hepsini öldürmek, bombayı patlatmak (saldıran) ya da sökmek veya süreyi bitirmek (savunan).
+  Mini haritada A/B noktaları ve (saldıranlara her zaman, savunanlara kurulunca) bomba görünür.
+  Bilgisayarda E basılı = kur / imha et.
 - **Nişan yardımı (telefonda):** nişangah bir rakibe yakınken bakış biraz yavaşlar ve nişangah rakibe hafifçe çekilir
   (yalnız sen bakarken/yürürken; duvar arkasındakine yardım etmez). Ayarlardan kapatılabilir.
 - **Silahlar:** Menüde (veya ölünce) ana silahını seç: Taarruz Tüfeği, Hafif Makineli, Pompalı, Keskin Nişancı.
@@ -101,7 +113,7 @@ Three.js (WebGL2) · TypeScript · Vite · Node.js 22 · Colyseus 0.18 · Render
 - **Davet:** Özel odada sağ üstteki menü (ayarlar) düğmesi → "Davet linkini paylaş": linki telefonun paylaş menüsüyle gönderir (yoksa panoya kopyalar).
 - **Ayarlar:** Keskinlik (görüntü netliği) "Otomatik" ya da %50–100; yüksek değer daha net ama telefonu daha çok yorar. Adın telefonda saklanır (Safari'nin "Özel" modunda saklanamaz).
 - **Bilgisayar:** WASD hareket, fare bakış (ekrana tıkla), sol tık ateş, sağ tık nişan (bıçakta fırlat), Boşluk zıpla,
-  C / Ctrl eğil, R şarjör, Q sıradaki silah, 1/2/3 silah seç, G bomba at, B bomba türü, Tab skor tablosu, Esc menü,
+  C / Ctrl eğil, R şarjör, Q sıradaki silah, 1/2/3 silah seç, G bomba at, B bomba türü, E bomba kur/imha (basılı tut), Tab skor tablosu, Esc menü,
   T hazır mesajlar (açıkken 1–8 seçer), V bas-konuş.
 
 ## Klasörler

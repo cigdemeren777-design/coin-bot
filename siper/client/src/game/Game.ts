@@ -33,6 +33,11 @@ import { Effects } from "./effects.ts";
 import { WeatherView } from "./weather.ts";
 import { prewarmScene } from "./prewarm.ts";
 import { SmokeView } from "./smoke.ts";
+import { BombView } from "./bombView.ts";
+import {
+  ACT_NONE, BOMB_CARRIED, BOMB_DROPPED, BOMB_PLANTED, DEFUSE_RANGE, ROUNDS_TO_WIN, RP_LIVE, siteAt,
+} from "@siper/shared/bomb";
+import type { BombEvent } from "@siper/shared/messages";
 import { flashDuration, smokeBlocks } from "@siper/shared/tactical";
 import { PickupView, ProjectileView } from "./projectiles.ts";
 import { mountWeaponPick, shortWeaponName } from "../ui/weaponPick.ts";
@@ -156,6 +161,13 @@ export class Game {
   private bombSel = 0;
   private smokeView!: SmokeView;
   private drops!: DroppedGuns;
+  private bombView!: BombView;
+  /** Bomba modu: şu an yapılabilecek iş (0 yok, 1 kur, 2 imha), izlenen arkadaş, önceki ateş durumu. */
+  private canAct = 0;
+  private specSid = "";
+  private specFirePrev = false;
+  /** Kurma/imha çubuğunun yumuşatılmış ilerlemesi. */
+  private actShown = 0;
   /** Son patlamanın yeri/zamanı (patlamayla ölenler patlamadan uzağa savrulsun). */
   private lastBlast = { x: 0, y: 0, z: 0, t: -99 };
   /** Kendi ölümümüz: öldüren, düşüş bilgisi, ölümden beri geçen süre, ölüm anındaki göz yüksekliği. */
@@ -188,6 +200,8 @@ export class Game {
   private running = false;
   private lastFrame = 0;
   private time = 0;
+  /** Bu karenin süresi (sn). */
+  private frameDt = 0;
   private fpsAcc = 0;
   private fpsFrames = 0;
   private fps = 60;
@@ -300,6 +314,8 @@ export class Game {
       this.pickView = new PickupView(this.scene);
       this.smokeView = new SmokeView(this.scene, settings.quality === "low");
       this.drops = new DroppedGuns(this.scene, this.world);
+      this.bombView = new BombView(this.scene);
+      this.bombView.onBeep = (x, y, z, urgent) => this.audio.bombBeep({ x, y, z }, this.camera.position, urgent);
       avatarHooks.gunDrop = (g, dx, dz, kind) => this.drops.add(g, dx, dz, kind);
       this.loaded = true;
     }
@@ -489,6 +505,7 @@ export class Game {
       this.lastSeenShot.set(m.s, this.time);
     });
     room.onMessage(MSG.projEnd, (m: ProjEnd) => this.onProjEnd(m));
+    room.onMessage(MSG.bomb, (m: BombEvent) => this.onBombEvent(m));
     // Varil patlaması: el bombası gibi efekt + daha büyük ateş
     room.onMessage(MSG.blast, (m: Blast) => {
       this.lastBlast = { x: m.x, y: m.y, z: m.z, t: this.time };
@@ -538,6 +555,7 @@ export class Game {
     this.audio.ambient(room.state.weather);
     // Mod: kilitli silahlı modlarda silah değiştirme/seçme ve bomba düğmeleri gizlenir (CSS)
     document.body.dataset.mode = room.state.mode || "ffa";
+    this.bombView.setMap(this.map, modeRules(room.state.mode).rounds === true);
   }
 
   /** Bu odanın sahibi miyiz? (yalnız özel odalarda anlamlı) */
@@ -956,7 +974,70 @@ export class Game {
 
   /** Ölüyken başın yana yatışı (düşerken artar). */
   private deathRoll(): number {
+    if (this.specSid) return 0;
     return 0.38 * Math.min(1, this.myDeadAge / 0.5);
+  }
+
+  /**
+   * Bomba modunda ölünce (2,5 sn sonra) canlı bir takım arkadaşının gözünden izlenir.
+   * Ateşe dokununca sıradaki arkadaşa geçer. İzlenecek kimse yoksa false.
+   */
+  private spectate(mp: Player, fire: boolean): boolean {
+    const st = this.room?.state, pr = this.predict;
+    const tap = fire && !this.specFirePrev;
+    this.specFirePrev = fire;
+    if (!st || !pr || !modeRules(st.mode).rounds || this.myDeadAge < 2.5) { this.specSid = ""; return false; }
+    const mates: string[] = [];
+    st.players.forEach((p: Player, sid: string) => { if (sid !== this.mySid && p.alive && p.team === mp.team) mates.push(sid); });
+    if (!mates.length) { this.specSid = ""; return false; }
+    let i = mates.indexOf(this.specSid);
+    if (i < 0) i = 0;
+    else if (tap) i = (i + 1) % mates.length;
+    this.specSid = mates[i];
+    const p = st.players.get(this.specSid)!;
+    this.camera.position.set(pr.value(p, "x"), pr.value(p, "y") + eyeHeight(pr.value(p, "crouch")), pr.value(p, "z"));
+    this.lookYaw = pr.value(p, "yaw");
+    this.lookPitch = pr.value(p, "pitch");
+    return true;
+  }
+
+  /** Bomba modu olayları: duyurular, sesler, patlama. */
+  private onBombEvent(m: BombEvent): void {
+    const st = this.room?.state, mp = this.myPlayer;
+    if (!st || !mp) return;
+    const atk = mp.team === st.atk;
+    const site = (i?: number) => (i === 1 ? "B" : "A");
+    switch (m.e) {
+      case "round": {
+        const myAtk = mp.team === m.a;
+        this.smokeView.clear();
+        this.drops.clear();
+        this.specSid = "";
+        this.hud.announce(`${t(myAtk ? "roundAtk" : "roundDef", { n: m.r ?? 1 })} · ${t(myAtk ? "atkHint" : "defHint")}`);
+        break;
+      }
+      case "half": this.hud.announce(t("halfTime")); break;
+      case "pick": if (m.s === this.mySid) { this.hud.announce(t("bombYours")); this.audio.pickup(); } break;
+      case "drop": if (atk && m.s !== this.mySid) this.hud.announce(t("bombDropped")); break;
+      case "plant": this.hud.announce(t("bombPlanted", { site: site(m.site) })); this.audio.bombSignal(true); break;
+      case "defuse": this.hud.announce(t("bombDefused")); this.audio.bombSignal(false); break;
+      case "boom": {
+        const x = m.x ?? 0, y = m.y ?? 0, z = m.z ?? 0;
+        // Büyük patlama: birkaç ateş topu, güçlü sarsıntı
+        this.effects.explosion(x, y, z, true);
+        setTimeout(() => this.effects.explosion(x + 1.5, y + 0.5, z - 1, true), 90);
+        setTimeout(() => this.effects.explosion(x - 1.2, y + 0.8, z + 1.3, true), 180);
+        this.audio.explosion({ x, y, z }, this.camera.position);
+        this.blastShake(x, y, z);
+        this.shakeT = Math.max(this.shakeT, 1.2);
+        break;
+      }
+      case "end": {
+        const won = m.t === mp.team;
+        this.hud.announce(`${t(won ? "roundWon" : "roundLost")} — ${t(`why${m.w ?? 1}` as "why1")}`);
+        break;
+      }
+    }
   }
 
   /** Bomba türünü değiştir: sıradaki, elinde olan türe geçer. */
@@ -1020,6 +1101,7 @@ export class Game {
     if (!this.running) return;
     requestAnimationFrame(this.frame);
     const dt = Math.min(0.1, Math.max(0, (now - this.lastFrame) / 1000));
+    this.frameDt = dt;
     this.lastFrame = now;
     this.time += dt;
     this.measureFps(dt, now);
@@ -1071,6 +1153,9 @@ export class Game {
       d.sel = active ? this.switchReq : 0;
       this.switchReq = 0;
       d.thr = active && playing && this.throwBuffer > 0 ? this.throwReq : 0;
+      // Bomba modu: kurar/imha ederken durulur, ateş edilmez
+      d.use = active && playing && cs.use && this.canAct !== 0;
+      if (d.use) { d.mf = 0; d.mr = 0; d.fire = false; }
       if (this.throwBuffer > 0) this.throwBuffer--;
       d.crouch = active && cs.crouch;
       d.jump = active && this.jumpBuffer > 0;
@@ -1097,7 +1182,7 @@ export class Game {
         this.camera.position.set(px, py + eyeHeight(crouch), pz);
         this.myDeadAge = 0;
         this.myDeathEye = eyeHeight(crouch);
-      } else {
+      } else if (!this.spectate(mp, cs.fire)) {
         this.deathCamera(dt, mp);
       }
       // Yerel adım sesleri
@@ -1160,6 +1245,7 @@ export class Game {
       }
       // İsim etiketi: sadece görüş hattındaysa (duvar arkasından görünmesin)
       if ((idx++ % 6) === this.losCheck) av.showName(p.alive && this.canSee(x, y + 1.6, z));
+      if (sid === this.specSid && !alive) av.root.visible = false;
     });
 
     // 5) Silah görünümü, efektler, ses dinleyicisi
@@ -1252,7 +1338,7 @@ export class Game {
     const rules = modeRules(st.mode);
     if (rules.teams) {
       const mine = mp.team === TEAM_BLUE ? st.score1 : st.score2, theirs = mp.team === TEAM_BLUE ? st.score2 : st.score1;
-      hud.setTeamScore(mine, theirs, mp.team, st.killLimit);
+      hud.setTeamScore(mine, theirs, mp.team, rules.rounds ? ROUNDS_TO_WIN : st.killLimit);
       // Takımlar ayrı: önce benim takımım
       rows.sort((a, b) => (a.team === mp.team ? 0 : 1) - (b.team === mp.team ? 0 : 1) || b.kills - a.kills || a.deaths - b.deaths);
     } else {
@@ -1276,8 +1362,9 @@ export class Game {
     hud.setRematch(ended && host);
     document.body.classList.toggle("match-ended", ended);
 
-    // Ölüm ekranı
-    hud.setDeath(!alive && !ended, this.deathBy, (mp.respawnAt - serverNow) / 1000);
+    // Ölüm ekranı (bomba modunda raunt sonunu bekler; arkadaşı izlerken gizli)
+    hud.setDeath(!alive && !ended && !this.specSid, this.deathBy, (mp.respawnAt - serverNow) / 1000, rules.rounds ? t("waitRound") : "");
+    this.updateBomb(st, mp, alive, rules.rounds === true, serverNow);
 
     // Mini harita: son 2 sn içinde ateş eden düşmanlar; radar açıksa herkes
     const dots: MinimapDot[] = [];
@@ -1289,7 +1376,42 @@ export class Game {
       if (shot !== undefined && this.time - shot < 2) dots.push({ x: p.x, z: p.z, kind: "enemy" });
       else if (radar) dots.push({ x: p.x, z: p.z, kind: "radar" });
     });
+    if (rules.rounds) {
+      // Bomba noktaları; bomba: saldıranlar hep görür, savunanlar kurulunca
+      (this.map.bombSites ?? []).forEach((s, i) => dots.push({ x: s.x, z: s.z, kind: i === 0 ? "siteA" : "siteB" }));
+      if (st.bomb === BOMB_PLANTED || (mp.team === st.atk && (st.bomb === BOMB_DROPPED || (st.bomb === BOMB_CARRIED && st.carrier !== this.mySid)))) {
+        dots.push({ x: st.bx, z: st.bz, kind: "bomb" });
+      }
+    }
     hud.drawMinimap(c.x, c.z, this.lookYaw, dots);
+  }
+
+  /** Bomba modu: kur/imha yapılabilir mi, ilerleme çubuğu, bomba görünümü. */
+  private updateBomb(st: MatchState, mp: Player, alive: boolean, on: boolean, serverNow: number): void {
+    if (!on) {
+      this.canAct = 0;
+      this.hud.setBomb({ on: false, label: "", can: 0, act: 0, actT: 0, carry: false, planted: false, spectating: "" });
+      this.bombView.update(0, 0, 0, 0, 0, 0);
+      return;
+    }
+    const c = this.camera.position;
+    const atk = mp.team === st.atk;
+    const live = st.phase === 0 && alive;
+    const carry = live && st.bomb === BOMB_CARRIED && st.carrier === this.mySid;
+    let can = 0;
+    // Kendi konumumuz: tahmin edilen (kamera) konum, sunucununki biraz geriden gelir
+    if (carry && st.rphase === RP_LIVE && siteAt(this.map, c.x, mp.y, c.z) >= 0) can = 1;
+    if (live && !atk && st.bomb === BOMB_PLANTED && Math.hypot(c.x - st.bx, c.z - st.bz) < DEFUSE_RANGE) can = 2;
+    this.canAct = can;
+    // Sunucunun ilerlemesi ağ sıklığında gelir: çubuk yumuşakça izler
+    this.actShown = mp.act === ACT_NONE ? 0 : this.actShown + (mp.actT - this.actShown) * 0.35;
+    const name = this.specSid ? this.room?.state.players.get(this.specSid)?.name ?? "" : "";
+    this.hud.setBomb({
+      on: true,
+      label: t(atk ? "roundLabelAtk" : "roundLabelDef", { n: st.round }),
+      can, act: mp.act, actT: this.actShown, carry, planted: st.bomb === BOMB_PLANTED, spectating: alive ? "" : name,
+    });
+    this.bombView.update(this.frameDt, st.bomb, st.bx, st.by, st.bz, st.phaseEndsAt - serverNow);
   }
 
   /** Takım maçında benim takım arkadaşım mı? */

@@ -20,6 +20,7 @@ export const MODES = {
   tdm: { tr: "Takım Maçı", en: "Team Match" },
   gungame: { tr: "Silah Oyunu", en: "Gun Game" },
   knife: { tr: "Sadece Bıçak", en: "Knife Only" },
+  bomb: { tr: "Bomba", en: "Bomb" },
 } as const;
 export type ModeId = keyof typeof MODES;
 
@@ -36,8 +37,8 @@ export interface ServerDef {
 /** Sunuculara sırayla dağıtılan arenalar (1: Depo, 2: Şehir, 3: Çöl, 4: Depo ...). */
 const MAP_ROTATION = ["depo", "sehir", "col"] as const;
 
-/** Sunucuların modları: 1–6 Herkes Tek / Takım sırayla, 7 ve 9 Silah Oyunu, 8 Sadece Bıçak, 10 Herkes Tek. */
-const SERVER_MODES: readonly ModeId[] = ["ffa", "tdm", "ffa", "tdm", "ffa", "tdm", "gungame", "knife", "gungame", "ffa"];
+/** Sunucuların modları: Herkes Tek / Takım sırayla, 4 ve 9 Bomba, 7 Silah Oyunu, 8 Sadece Bıçak. */
+const SERVER_MODES: readonly ModeId[] = ["ffa", "tdm", "ffa", "bomb", "ffa", "tdm", "gungame", "knife", "bomb", "ffa"];
 
 /** Sabit 10 açık sunucu: "Sunucu 1" ... "Sunucu 10". Arena/mod buradan değiştirilir. */
 export const PUBLIC_SERVERS: readonly ServerDef[] = Array.from({ length: 10 }, (_, i) => ({

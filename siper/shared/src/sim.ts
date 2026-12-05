@@ -39,6 +39,8 @@ export interface SimPlayer {
   seed: number;
   /** Silah değiştirilemez (mod kuralı). */
   lock: boolean;
+  /** Raunt başı beklemesi: yürüyemez, zıplayamaz, ateş edemez (bakabilir). */
+  frz: boolean;
 }
 
 /** Simülasyonun okuduğu girdi alanları (PlayerInput şemasıyla aynı). */
@@ -414,7 +416,7 @@ export function stepPlayer(p: SimPlayer, cmd: SimInput, dt: number, world: Colli
   const h = bodyHeight(p.crouch);
 
   // --- İstenen hareket yönü ---
-  let f = cmd.mf / AXIS_MAX, r = cmd.mr / AXIS_MAX;
+  let f = p.frz ? 0 : cmd.mf / AXIS_MAX, r = p.frz ? 0 : cmd.mr / AXIS_MAX;
   let len = Math.sqrt(f * f + r * r);
   if (len > 1) { f /= len; r /= len; len = 1; }
   const sy = Math.sin(p.yaw), cy = Math.cos(p.yaw);
@@ -437,7 +439,7 @@ export function stepPlayer(p: SimPlayer, cmd: SimInput, dt: number, world: Colli
   }
 
   // --- Zıplama (merdivendeyken de zıplanarak bırakılır) ---
-  if (cmd.jump && (p.grounded || ladder) && p.crouch < 0.5) {
+  if (cmd.jump && !p.frz && (p.grounded || ladder) && p.crouch < 0.5) {
     p.vy = ladder && !p.grounded ? JUMP_SPEED * 0.6 : JUMP_SPEED;
     p.grounded = false;
     out.events |= EV_JUMP;
@@ -451,7 +453,8 @@ export function stepPlayer(p: SimPlayer, cmd: SimInput, dt: number, world: Colli
   if (!ladder || cmd.jump) p.vy = Math.max(p.vy - GRAVITY * dt, -MAX_FALL_SPEED);
   out.events |= moveBody(world, p, h, dt);
 
-  // --- Silah ---
+  // --- Silah (beklemede yalnız tetik takip edilir) ---
+  if (p.frz) { p.trig = cmd.fire; quantize(p); return; }
   weaponStep(p, w, cmd, dt, out);
   throwStep(p, cmd, dt, out);
 

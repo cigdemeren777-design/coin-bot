@@ -245,6 +245,7 @@ export const DEPO: MapDef = {
   ladders: b.ladders,
   slopes: b.slopes,
   spawns,
+  bombSites: [{ x: -32, y: 0, z: -18, r: 4 }, { x: 30, y: 0, z: -18, r: 4 }],
   pickups: [{ x: 0, y: 0, z: 6 }, { x: -20, y: 0, z: 8 }, { x: 20, y: 0, z: -8 }],
   sunDir: [0.45, 0.8, 0.35],
   theme: {

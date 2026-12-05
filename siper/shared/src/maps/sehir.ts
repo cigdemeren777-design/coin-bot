@@ -211,6 +211,7 @@ export const SEHIR: MapDef = {
   ladders: b.ladders,
   slopes: b.slopes,
   spawns,
+  bombSites: [{ x: -20, y: 0, z: -6, r: 4 }, { x: 20, y: 0, z: -5, r: 4 }],
   pickups: [{ x: 0, y: 0, z: 6 }, { x: -28, y: 0, z: 0 }, { x: 28, y: 0, z: 0 }],
   sunDir: [-0.4, 0.78, 0.48],
   theme: {

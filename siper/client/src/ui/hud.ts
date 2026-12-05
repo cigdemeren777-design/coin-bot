@@ -23,7 +23,24 @@ export interface MinimapDot {
   x: number;
   z: number;
   /** "me" | "enemy" (ateş eden) | "radar" (seri ödülüyle görünen) */
-  kind: "me" | "enemy" | "radar" | "mate";
+  kind: "me" | "enemy" | "radar" | "mate" | "siteA" | "siteB" | "bomb";
+}
+
+/** Bomba modu göstergeleri (Game her kare verir). */
+export interface BombHud {
+  /** Mod etkin mi (değilse hepsi gizlenir). */
+  on: boolean;
+  /** Üstteki raunt yazısı. */
+  label: string;
+  /** Kur/İmha düğmesi: 0 gizli, 1 kur, 2 imha. */
+  can: number;
+  /** Kendi yaptığım iş ve ilerlemesi. */
+  act: number;
+  actT: number;
+  carry: boolean;
+  planted: boolean;
+  /** İzlenen arkadaşın adı ("" = izlemiyor). */
+  spectating: string;
 }
 
 export class Hud {
@@ -216,12 +233,42 @@ export class Hud {
   }
 
   /** Ölüm ekranı (ve sonraki doğuş için silah seçimi). */
-  setDeath(visible: boolean, by = "", secondsLeft = 0): void {
+  setDeath(visible: boolean, by = "", secondsLeft = 0, note = ""): void {
     this.toggle("death", "hidden", !visible);
     this.toggle("loadout", "hidden", !visible);
     if (visible) {
       this.text("death-by", by);
-      this.text("death-timer", t("respawnIn", { s: Math.max(0, Math.ceil(secondsLeft)) }));
+      this.text("death-timer", note || t("respawnIn", { s: Math.max(0, Math.ceil(secondsLeft)) }));
+    }
+  }
+
+  /** Bomba modu: raunt yazısı, kur/imha düğmesi, ilerleme çubuğu, bomba sende, izleme. */
+  setBomb(b: BombHud): void {
+    this.toggle("round-label", "hidden", !b.on);
+    this.toggle("btn-use", "hidden", !b.on || b.can === 0);
+    this.toggle("bomb-carry", "hidden", !b.on || !b.carry);
+    this.toggle("act-bar", "hidden", !b.on || b.act === 0);
+    this.toggle("spectate", "hidden", !b.on || !b.spectating);
+    this.toggle("timer", "planted", b.on && b.planted);
+    if (!b.on) return;
+    this.text("round-label", b.label);
+    if (b.can) this.text("use-label", t(b.can === 1 ? "bombPlant" : "bombDefuse"));
+    if (b.act) {
+      this.text("act-label", t(b.act === 1 ? "planting" : "defusing"));
+      const w = `${Math.round(b.actT * 100)}%`;
+      const fill = $("act-fill");
+      if (fill.style.width !== w) fill.style.width = w;
+    }
+    if (b.spectating) {
+      const key = `spec|${b.spectating}`;
+      if (this.cache.get("spec") !== key) {
+        this.cache.set("spec", key);
+        const el = $("spectate");
+        el.textContent = t("spectating", { name: b.spectating });
+        const small = document.createElement("small");
+        small.textContent = t("spectateHint");
+        el.appendChild(small);
+      }
     }
   }
 
@@ -323,13 +370,35 @@ export class Hud {
       g.drawImage(this.mapImage, (this.mapCenter.x - meX) * k, (this.mapCenter.z - meZ) * k, this.mapImage.width * s, this.mapImage.height * s);
     }
     for (const d of dots) {
-      if (d.kind === "me") continue;
+      if (d.kind === "me" || d.kind === "siteA" || d.kind === "siteB") continue;
+      if (d.kind === "bomb") {
+        g.fillStyle = "#ffb347";
+        g.fillRect((d.x - meX) * k - 4, (d.z - meZ) * k - 3, 8, 6);
+        continue;
+      }
       g.fillStyle = d.kind === "mate" ? "#4da3ff" : d.kind === "radar" ? "#ff8a3d" : "#ff4b4b";
       g.beginPath();
       g.arc((d.x - meX) * k, (d.z - meZ) * k, 4, 0, Math.PI * 2);
       g.fill();
     }
     g.restore();
+    // Bomba noktaları: harf dönmesin diye konum elle döndürülür; uzaktaysa kenara yapışır
+    for (const d of dots) {
+      if (d.kind !== "siteA" && d.kind !== "siteB") continue;
+      const rx = (d.x - meX) * k, rz = (d.z - meZ) * k;
+      const c = Math.cos(yaw), s = Math.sin(yaw);
+      let px = rx * c - rz * s, py = rx * s + rz * c;
+      const len = Math.hypot(px, py), lim = W / 2 - 10;
+      if (len > lim) { px *= lim / len; py *= lim / len; }
+      g.font = "900 13px system-ui, sans-serif";
+      g.textAlign = "center";
+      g.textBaseline = "middle";
+      g.lineWidth = 3;
+      g.strokeStyle = "rgba(0,0,0,0.8)";
+      g.strokeText(d.kind === "siteA" ? "A" : "B", W / 2 + px, H / 2 + py);
+      g.fillStyle = "#ffb347";
+      g.fillText(d.kind === "siteA" ? "A" : "B", W / 2 + px, H / 2 + py);
+    }
     // Oyuncu oku (hep yukarı bakar)
     g.fillStyle = "#ffd166";
     g.beginPath();

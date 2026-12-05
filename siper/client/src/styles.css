@@ -310,6 +310,27 @@ body:not(.desktop) .qc small { display: none; }
 #btn-gtype { right: calc(80px + var(--sa-r)); bottom: calc(158px + var(--sa-b)); width: 30px; height: 30px; }
 #btn-gtype svg { width: 62%; height: 62%; }
 #btn-gtype.hidden { display: none; }
+/* ---- Bomba modu ---- */
+#btn-use { right: calc(300px + var(--sa-r)); bottom: calc(118px + var(--sa-b)); width: 70px; height: 70px; flex-direction: column;
+  background: rgba(200, 110, 30, 0.45); border-color: rgba(255, 180, 90, 0.85); }
+#btn-use.on { background: rgba(240, 140, 40, 0.75); }
+#btn-use svg { width: 46%; height: 46%; }
+#use-label { font-size: 10px; font-weight: 800; margin-top: 1px; }
+#btn-use.hidden { display: none; }
+#round-label { position: absolute; top: calc(62px + var(--sa-t)); left: 50%; transform: translateX(-50%); font-size: 11px; font-weight: 700;
+  letter-spacing: 0.06em; color: #ffd8a8; text-shadow: 0 1px 2px #000; white-space: nowrap; }
+#timer.planted { color: #ff4b4b; animation: bombpulse 0.9s infinite; }
+@keyframes bombpulse { 50% { opacity: 0.45; } }
+#bomb-carry { position: absolute; left: calc(50% - 150px); bottom: calc(38px + var(--sa-b)); display: flex; align-items: center; gap: 4px;
+  font-size: 11px; font-weight: 800; color: #ffb347; text-shadow: 0 1px 2px #000; }
+#bomb-carry svg { width: 20px; height: 20px; }
+#act-bar { position: absolute; top: 58%; left: 50%; transform: translateX(-50%); width: 200px; height: 16px; border-radius: 8px;
+  background: rgba(0,0,0,0.55); border: 1px solid rgba(255,255,255,0.35); overflow: hidden; }
+#act-fill { height: 100%; width: 0; background: linear-gradient(90deg, #ff9a3d, #ffd166); }
+#act-label { position: absolute; inset: 0; text-align: center; font-size: 10px; font-weight: 800; line-height: 16px; color: #fff; text-shadow: 0 1px 2px #000; }
+#spectate { position: absolute; bottom: calc(150px + var(--sa-b)); left: 50%; transform: translateX(-50%); background: rgba(0,0,0,0.5);
+  padding: 6px 14px; border-radius: 10px; font-size: 13px; font-weight: 700; text-align: center; }
+#spectate small { display: block; font-size: 10px; font-weight: 500; color: var(--muted); }
 /* Sis bulutunun içi ve flaş: ekranın üstünde, düğmelerin altında; dokunmayı engellemez */
 #smoke-veil, #flash-veil { position: absolute; inset: 0; pointer-events: none; opacity: 0; }
 #smoke-veil { background: radial-gradient(ellipse at center, rgba(176,180,186,0.97), rgba(150,154,160,0.99)); }

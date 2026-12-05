@@ -18,7 +18,7 @@ function player(x: number, y: number, z: number, yaw = 0): SimPlayer {
   return {
     x, y, z, vx: 0, vy: 0, vz: 0, grounded: true, crouch: 0, yaw, pitch: 0,
     weapon: 0, slot: 0, primary: 0, ammoP: w.mag, resP: w.reserve, ammoS: 12, resS: 48, gren: 2, knifeCd: 0, reloadT: 0, fireCd: 0, spray: 0, shots: 0,
-    trig: false, ads: false, alive: true, seed: 99, lock: false, smoke: 0, flash: 0,
+    trig: false, ads: false, alive: true, seed: 99, lock: false, smoke: 0, flash: 0, frz: false,
   };
 }
 

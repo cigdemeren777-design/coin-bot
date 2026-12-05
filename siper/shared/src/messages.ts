@@ -97,7 +97,25 @@ export const MSG = {
   talk: "talk",
   /** Sunucu → katılan: ses için ağ sunucuları (STUN/TURN) { servers }. */
   iceCfg: "iceCfg",
+  /** Sunucu → herkes: bomba modu olayları (BombEvent). */
+  bomb: "bomb",
 } as const;
+
+/**
+ * Bomba modu olayı. e: "round" (r: raunt, a: saldıran takım), "half" (taraf değişti),
+ * "pick"/"drop" (s: oyuncu), "plant" (s, site: 0 A / 1 B), "defuse" (s),
+ * "boom" (x, y, z), "end" (t: kazanan takım, w: neden bomb.ts WHY_*).
+ */
+export interface BombEvent {
+  e: "round" | "half" | "pick" | "drop" | "plant" | "defuse" | "boom" | "end";
+  s?: string;
+  r?: number;
+  a?: number;
+  site?: number;
+  x?: number; y?: number; z?: number;
+  t?: number;
+  w?: number;
+}
 
 /** Varil patlaması (efekt ve ses için). */
 export interface Blast {

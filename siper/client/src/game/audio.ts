@@ -268,6 +268,22 @@ export class GameAudio {
     o.stop(t + dur * 1.2 + 0.05);
   }
 
+  /** Kurulu bombanın bip sesi (son saniyelerde daha tiz). */
+  bombBeep(pos: Vec3, listener: Vec3, urgent: boolean): void {
+    if (!this.ready) return;
+    const t = this.ctx!.currentTime;
+    const f = urgent ? 2900 : 2300;
+    this.tone(this.out(pos, listener), t, "square", f, f, 0.12, 0.09);
+  }
+
+  /** Bomba kuruldu / imha edildi: kısa elektronik ses (herkese, konumsuz). */
+  bombSignal(planted: boolean): void {
+    if (!this.ready) return;
+    const t = this.ctx!.currentTime;
+    const notes = planted ? [880, 1320, 1760] : [1760, 1320, 880];
+    notes.forEach((f, i) => this.tone(this.master, t + i * 0.11, "square", f, f, 0.08, 0.1));
+  }
+
   /** Sis bombası dumanı salarken: uzun fısıltı. */
   smoke(pos: Vec3, listener: Vec3): void {
     if (!this.ready) return;
