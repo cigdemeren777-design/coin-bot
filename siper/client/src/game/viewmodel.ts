@@ -16,6 +16,7 @@
  * - el bombası atma: sol kol öne savrulur
  */
 import * as THREE from "three";
+import { mergeStatic } from "./merge.ts";
 
 /** Namlu ağzı ateşi dokusu (tuvalde üretilir: yıldız biçimli parlama). */
 function flashTexture(): THREE.Texture {
@@ -344,6 +345,13 @@ function buildKnife(m: Mats): GunView {
   };
 }
 
+/** Modeli kurar ve hareketsiz parçalarını birleştirir (daha az çizim çağrısı, görüntü aynı). */
+function buildGun(id: number, m: Mats): GunView {
+  const view = (BUILDERS[id] ?? buildRifle)(m);
+  mergeStatic(view.root, new Set([view.mag, view.slide, view.muzzle].filter((o): o is THREE.Object3D => !!o)));
+  return view;
+}
+
 /** Silah kimliği → model üretici. */
 const BUILDERS: Record<number, (m: Mats) => GunView> = {
   0: buildRifle, 1: buildPistol, 2: buildSmg, 3: buildShotgun, 4: buildSniper, 5: buildKnife,
@@ -379,8 +387,22 @@ export class ViewModel {
   /** Bıçak savurma (1 → 0) ve yönü. */
   private slashK = 0;
   private slashDir = 1;
-  /** Bıçak gösterisi (0 → 1, süre boyunca ilerler). */
+  /**
+   * Bıçak kombosu: art arda vuruşlarda sağdan sola kesik → soldan sağa kesik →
+   * ileri saplama. Ara verilirse (KNIFE_COMBO_GAP) baştan başlar.
+   */
+  private comboStep = 0;
+  private lastSlash = -10;
+  private clock = 0;
+  /** Bu savurmanın türü: 0 kesik, 1 saplama. */
+  private slashKind = 0;
+  /** Bıçak isabet sarsıntısı (1 → 0): rakibe değince el geri teper. */
+  private knifeHitK = 0;
+  /** Bıçak gösterisi (0 → 1, süre boyunca ilerler) ve türü (sırayla değişir). */
   private inspectK = -1;
+  private inspectKind = 0;
+  /** Bıçak fırlatma (1 → 0): bıçak omuz üstünden atılır, yenisi aşağıdan gelir. */
+  private knifeThrowK = 0;
   /** Fırlatma (1 → 0). */
   private throwK = 0;
   /** Pompa/sürgü (1 → 0, atıştan biraz sonra başlar). */
@@ -424,18 +446,42 @@ export class ViewModel {
     if (id === this.weaponId) return;
     let view = this.models.get(id);
     if (!view) {
-      view = (BUILDERS[id] ?? buildRifle)(this.mats);
+      view = buildGun(id, this.mats);
       this.models.set(id, view);
     }
     if (this.gun) this.rig.remove(this.gun.root);
     this.gun = view;
     this.rig.add(view.root);
-    view.muzzle.add(this.flash, this.flashLight);
+    // Işık silahın içinde değil kamerada durur: dürbünde silah gizlenince ışık sayısı
+    // değişmez (değişirse tüm shader'lar yeniden derlenir ve oyun takılır)
+    view.muzzle.add(this.flash);
+    if (!this.flashLight.parent) this.camera.add(this.flashLight);
     this.weaponId = id;
     this.drawK = instant ? 0 : 1;
     this.inspectK = -1;
     this.slashK = 0;
+    this.knifeThrowK = 0;
+    this.comboStep = 0;
     this.cycleK = 0;
+  }
+
+  /**
+   * Tüm silah modellerini şimdiden kur ve derlemeye hazırla (ilk silah değiştirmede
+   * takılma olmasın). Modeller geçici olarak sahneye eklenir; dönen fonksiyon geri alır.
+   */
+  stageAllForPrewarm(): () => void {
+    const added: THREE.Object3D[] = [];
+    for (const id of Object.keys(BUILDERS).map(Number)) {
+      let view = this.models.get(id);
+      if (!view) { view = buildGun(id, this.mats); this.models.set(id, view); }
+      if (view !== this.gun) { this.rig.add(view.root); added.push(view.root); }
+    }
+    const hand = this.throwHand.visible;
+    this.throwHand.visible = true;
+    return () => {
+      for (const o of added) this.rig.remove(o);
+      this.throwHand.visible = hand;
+    };
   }
 
   /** Nişan alınca dürbün mü açılıyor (keskin nişancı)? */
@@ -456,8 +502,12 @@ export class ViewModel {
   /** Atış: geri tepme ve namlu ağzı ateşi; bıçakta savurma. */
   fire(kick: number): void {
     if (this.gun.kind === "knife") {
+      // Kombo: hızlı art arda vuruşlarda üçüncü vuruş ileri saplama
+      this.comboStep = this.clock - this.lastSlash < KNIFE_COMBO_GAP ? (this.comboStep + 1) % 3 : 0;
+      this.lastSlash = this.clock;
+      this.slashKind = this.comboStep === 2 ? 1 : 0;
+      this.slashDir = this.comboStep === 1 ? -1 : 1;
       this.slashK = 1;
-      this.slashDir = -this.slashDir;
       this.inspectK = -1;
       return;
     }
@@ -474,13 +524,22 @@ export class ViewModel {
 
   /** Bıçak gösterisi (bıçaktayken şarjör düğmesi): bıçağı elde çevirir. */
   inspect(): void {
-    if (this.gun.kind === "knife" && this.inspectK < 0 && this.drawK <= 0) this.inspectK = 0;
+    if (this.gun.kind === "knife" && this.inspectK < 0 && this.drawK <= 0 && this.knifeThrowK <= 0) {
+      this.inspectK = 0;
+      this.inspectKind = (this.inspectKind + 1) % 3;
+    }
   }
 
-  /** Fırlatma animasyonu (el bombası veya bıçak). */
-  throwAnim(): void {
-    this.throwK = 1;
+  /** Bıçak rakibe değdi: el kısa bir an geri teper (vuruş hissi). */
+  knifeHit(): void {
+    if (this.gun.kind === "knife") this.knifeHitK = 1;
+  }
+
+  /** Fırlatma animasyonu: el bombasında boş el, bıçakta elindeki bıçak atılır. */
+  throwAnim(knife = false): void {
     this.inspectK = -1;
+    if (knife && this.gun.kind === "knife") { this.knifeThrowK = 1; return; }
+    this.throwK = 1;
   }
 
   land(): void {
@@ -524,7 +583,10 @@ export class ViewModel {
     this.kickSide += (0 - this.kickSide) * Math.min(1, dt * 10);
     this.landK += (0 - this.landK) * Math.min(1, dt * 7);
     this.drawK = Math.max(0, this.drawK - dt / 0.4);
-    this.slashK = Math.max(0, this.slashK - dt / 0.32);
+    this.clock += dt;
+    this.slashK = Math.max(0, this.slashK - dt / (this.slashKind === 1 ? 0.42 : 0.34));
+    this.knifeHitK = Math.max(0, this.knifeHitK - dt / 0.18);
+    this.knifeThrowK = Math.max(0, this.knifeThrowK - dt / 0.85);
     this.throwK = Math.max(0, this.throwK - dt / 0.55);
     this.slideK = Math.max(0, this.slideK - dt / 0.08);
     if (this.cycleDelay > 0) {
@@ -533,7 +595,7 @@ export class ViewModel {
     }
     this.cycleK = Math.max(0, this.cycleK - dt / 0.45);
     if (this.inspectK >= 0) {
-      this.inspectK += dt / 1.3;
+      this.inspectK += dt / (this.inspectKind === 1 ? 1.5 : 1.4);
       if (this.inspectK >= 1) this.inspectK = -1;
     }
 
@@ -557,23 +619,7 @@ export class ViewModel {
     );
 
     // Bıçak: savurma (çapraz kesik) ve gösteri (elde çevirme)
-    if (g.kind === "knife" && g.slide) {
-      const s = Math.sin((1 - this.slashK) * Math.PI) * (this.slashK > 0 ? 1 : 0);
-      const knife = g.slide;
-      knife.position.set(-s * 0.08 * this.slashDir, s * 0.03, -s * 0.12);
-      knife.rotation.set(0.35 - s * 0.9, s * 0.8 * this.slashDir, 0.2 + s * 1.2 * this.slashDir);
-      const blade = knife.userData.blade as THREE.Group;
-      blade.rotation.set(0, 0, 0);
-      if (this.inspectK >= 0) {
-        const t = this.inspectK;
-        const up = Math.sin(t * Math.PI);
-        // El ekranın ortasına kalkar, bileği döner; bıçak elde iki tur çevrilir
-        knife.position.set(-0.07 * up, 0.05 * up, -0.02 * up);
-        knife.rotation.set(0.35 + 0.25 * up, -0.5 * up, 0.2 - 0.9 * up);
-        const spin = t < 0.15 ? 0 : t > 0.85 ? 1 : (t - 0.15) / 0.7;
-        blade.rotation.z = (1 - Math.cos(spin * Math.PI)) * Math.PI * 2; // yumuşak başla-dur, 2 tur
-      }
-    }
+    if (g.kind === "knife" && g.slide) this.animateKnife(g.slide, d);
     if (g.kind === "pistol" && g.slide) g.slide.position.z = this.slideK * 0.035;
     if (g.cycle && g.slide && g.kind === "long") {
       const c = Math.sin(this.cycleK * Math.PI);
@@ -604,5 +650,114 @@ export class ViewModel {
     const fOn = this.flashT > 0 && this.rig.visible;
     this.flash.visible = fOn;
     this.flashLight.intensity = fOn ? 6 : 0;
+    if (fOn) {
+      g.muzzle.getWorldPosition(this.lightPos);
+      this.flashLight.position.copy(this.camera.worldToLocal(this.lightPos));
+    }
+  }
+
+  private lightPos = new THREE.Vector3();
+
+  /**
+   * Bıçak animasyonları (öncelik sırasıyla): fırlatma, savurma/saplama, gösteri,
+   * çekme sırasında elde çevirme, boşta hafif nefes salınımı.
+   * @param draw çekme ilerlemesi (1 → 0, karesi alınmış)
+   */
+  private animateKnife(knife: THREE.Object3D, draw: number): void {
+    const blade = knife.userData.blade as THREE.Group;
+    const P = knife.position, Rt = knife.rotation;
+    // Dinlenme duruşu + nefes (çok hafif)
+    const br = Math.sin(this.clock * 1.6);
+    P.set(0, br * 0.002, 0);
+    Rt.set(0.35 + br * 0.015, 0, 0.2);
+    blade.rotation.set(0, 0, 0);
+    blade.visible = true;
+
+    if (this.knifeThrowK > 0) {
+      // Fırlatma: geriye kurulma (omuz üstü) → öne savurma, bıçak elden çıkar;
+      // ardından yeni bıçak aşağıdan gelir
+      const t = 1 - this.knifeThrowK;
+      if (t < 0.22) {
+        const w = easeOut(t / 0.22);
+        P.set(0.03 * w, 0.09 * w, 0.06 * w);
+        Rt.set(0.35 + 1.3 * w, 0.2 * w, 0.2 - 0.3 * w);
+      } else if (t < 0.4) {
+        const f = easeIn((t - 0.22) / 0.18);
+        P.set(0.03 - 0.06 * f, 0.09 - 0.07 * f, 0.06 - 0.22 * f);
+        Rt.set(1.65 - 2.2 * f, 0.2, -0.1);
+        blade.visible = f < 0.6; // bıçak elden çıktı
+      } else {
+        // Boş el aşağı iner, yeni bıçak yukarı gelir
+        const r = (t - 0.4) / 0.6;
+        const down = r < 0.4 ? easeIn(r / 0.4) : 1 - easeOut((r - 0.4) / 0.6);
+        P.set(-0.03 * (1 - r), -0.3 * down, -0.16 * (1 - r));
+        Rt.set(-0.55 * (1 - r) + 0.35 * r - 0.6 * down, 0, 0.2);
+        blade.visible = r >= 0.4;
+      }
+    } else if (this.slashK > 0) {
+      const t = 1 - this.slashK;
+      if (this.slashKind === 1) {
+        // Saplama: kısa geri çekme → hızlı ileri itme → geri dönüş
+        const back = t < 0.2 ? easeOut(t / 0.2) : 0;
+        const thrust = t < 0.2 ? 0 : t < 0.45 ? easeOut((t - 0.2) / 0.25) : 1 - easeInOut((t - 0.45) / 0.55);
+        P.set(-0.04 * thrust, 0.02 * thrust - 0.01 * back, 0.05 * back - 0.2 * thrust);
+        Rt.set(0.35 - 0.5 * thrust + 0.2 * back, 0.15 * thrust, 0.2 - 1.5 * thrust);
+      } else {
+        // Kesik: hazırlık (karşı yöne kurulma) → hızlı çapraz kesik → takip ve dönüş
+        const dir = this.slashDir;
+        let u: number; // -1 kurulma ... +1 kesik sonu
+        if (t < 0.18) u = -easeOut(t / 0.18) * 0.6;
+        else if (t < 0.42) u = -0.6 + 1.6 * easeIn((t - 0.18) / 0.24);
+        else u = 1 - easeInOut((t - 0.42) / 0.58);
+        const arc = Math.sin(Math.min(1, Math.max(0, (u + 0.6) / 1.6)) * Math.PI); // kesiğin ortasında en önde
+        P.set(-u * 0.11 * dir, u * 0.04 - arc * 0.01, -arc * 0.11);
+        Rt.set(0.35 - arc * 0.7 + u * 0.15, u * 0.7 * dir, 0.2 + u * 1.25 * dir);
+      }
+    } else if (this.inspectK >= 0) {
+      const t = this.inspectK;
+      const up = easeInOut(Math.min(1, t / 0.2)) * (1 - easeInOut(Math.max(0, (t - 0.82) / 0.18)));
+      if (this.inspectKind === 0) {
+        // Elde çevirme: el ortaya kalkar, bıçak iki tur döner
+        P.set(-0.07 * up, 0.05 * up, -0.02 * up);
+        Rt.set(0.35 + 0.25 * up, -0.5 * up, 0.2 - 0.9 * up);
+        const spin = t < 0.15 ? 0 : t > 0.85 ? 1 : (t - 0.15) / 0.7;
+        blade.rotation.z = (1 - Math.cos(spin * Math.PI)) * Math.PI * 2;
+      } else if (this.inspectKind === 1) {
+        // Havaya atıp yakalama: bıçak yukarı uçar, takla atar, ele düşer
+        P.set(-0.05 * up, 0.03 * up, 0);
+        Rt.set(0.35 + 0.1 * up, -0.2 * up, 0.2 - 0.3 * up);
+        if (t > 0.25 && t < 0.75) {
+          const f = (t - 0.25) / 0.5;
+          blade.position.set(0, 0.16 * 4 * f * (1 - f), 0); // parabol
+          blade.rotation.x = -f * Math.PI * 2;               // tam takla
+        } else blade.position.set(0, 0, 0);
+        // Yakalarken el hafifçe aşağı iner
+        if (t > 0.72 && t < 0.85) P.y -= Math.sin(((t - 0.72) / 0.13) * Math.PI) * 0.02;
+      } else {
+        // Ağzı inceleme: bıçağı yüze yaklaştırır, bileği çevirip iki yüzünü gösterir
+        const turn = t < 0.25 ? 0 : t > 0.8 ? 1 : (t - 0.25) / 0.55;
+        P.set(-0.09 * up, 0.06 * up, 0.04 * up);
+        Rt.set(0.35 + 0.1 * up, -1.1 * up + Math.sin(turn * Math.PI * 2) * 0.5 * up, 0.2 + 1.2 * up);
+        blade.rotation.z = Math.sin(turn * Math.PI) * Math.PI * up;
+      }
+      blade.position.y = this.inspectKind === 1 ? blade.position.y : 0;
+    } else if (draw > 0) {
+      // Çekme: bıçak ters tutuştan elde bir tur dönerek gelir
+      blade.rotation.x = draw * Math.PI * 2;
+    }
+    if (this.inspectK < 0 || this.inspectKind !== 1) blade.position.set(0, 0, 0);
+    // İsabet: el kısa geri teper
+    if (this.knifeHitK > 0) {
+      const h = Math.sin(this.knifeHitK * Math.PI);
+      P.z += h * 0.025;
+      Rt.x += h * 0.12;
+    }
   }
 }
+
+/** Bıçak kombosunda vuruşlar arası en fazla süre (sn). */
+const KNIFE_COMBO_GAP = 0.75;
+
+const easeIn = (x: number) => x * x;
+const easeOut = (x: number) => 1 - (1 - x) * (1 - x);
+const easeInOut = (x: number) => (x < 0.5 ? 2 * x * x : 1 - 2 * (1 - x) * (1 - x));

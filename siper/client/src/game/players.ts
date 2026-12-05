@@ -10,6 +10,7 @@
  * Ortak: isim etiketi, elindeki silahın modeli, doğuş korumasında yanıp sönme.
  */
 import * as THREE from "three";
+import { mergeStatic } from "./merge.ts";
 import { PLAYER_HEIGHT } from "@siper/shared/constants";
 import { unpackLook } from "@siper/shared/look";
 import { characterLib, SHIRT_COLORS, SkinnedBody } from "./character.ts";
@@ -195,6 +196,20 @@ export class Avatar {
   private name = "";
   private friend = false;
   private gunHolder = new THREE.Group();
+  /** Bıçak savurma (1 → 0) ve yönü: diğer oyuncular da bıçaklayanın kolunu savrulurken görür. */
+  private meleeT = 0;
+  private meleeDir = 1;
+
+  /** Ekranda görünmüyor mu (Game her kare belirler): animasyon üç karede bir güncellenir. */
+  offscreen = false;
+  private skipN = 0;
+  private skipDt = 0;
+
+  /** Bıçak vuruşu (sunucudan gelen atış efektiyle çağrılır). */
+  melee(): void {
+    this.meleeT = 1;
+    this.meleeDir = -this.meleeDir;
+  }
   private weaponId = -1;
 
   /**
@@ -205,6 +220,11 @@ export class Avatar {
     if (id === this.weaponId || !shared) return;
     this.weaponId = id;
     const s = shared;
+    // Birleştirilmiş eski silah geometrisi bu avatara özel: belleği boşalt
+    for (const c of this.gunHolder.children) {
+      const g = (c as THREE.Mesh).geometry;
+      if (g && g !== s.unit && g !== s.scopeGeo) g.dispose();
+    }
     this.gunHolder.clear();
     // [genişlik, yükseklik, uzunluk, x, y, z, malzeme] parçaları
     const P: Record<number, Array<[number, number, number, number, number, number, THREE.Material]>> = {
@@ -220,6 +240,8 @@ export class Avatar {
       m.scale.set(w, h, d);
     }
     if (id === 4) part(s.scopeGeo, s.gun, this.gunHolder, 0, 0.08, -0.05);
+    // Aynı malzemeli parçalar tek mesh (daha az çizim çağrısı; görüntü aynı)
+    mergeStatic(this.gunHolder);
     const tip: Record<number, number> = { 0: -0.34, 1: -0.24, 2: -0.27, 3: -0.45, 4: -0.85, 5: -0.27 };
     this.muzzle.position.set(0, 0.02, tip[id] ?? -0.34);
     this.gunHolder.add(this.muzzle);
@@ -275,6 +297,13 @@ export class Avatar {
     this.root.rotation.y = yaw;
     if (!alive) this.nameSprite.visible = false;
 
+    // Bıçak savurma: silah tutucusu çapraz yay çizer (eller IK ile takip eder)
+    if (this.meleeT > 0) {
+      this.meleeT = Math.max(0, this.meleeT - dt / 0.35);
+      const s = Math.sin((1 - this.meleeT) * Math.PI);
+      this.gunHolder.rotation.set(-s * 0.9, s * 0.8 * this.meleeDir, s * 0.6 * this.meleeDir);
+    } else this.gunHolder.rotation.set(0, 0, 0);
+
     if (this.body) this.updateSkinned(dt, yaw, pitch, crouch, alive);
     else this.updateBlocks(dt, y, pitch, crouch, alive);
 
@@ -288,6 +317,15 @@ export class Avatar {
   /** Modelli karakter: animasyon karışımı + silah omuz hizasında, eller IK ile silahta. */
   private updateSkinned(dt: number, yaw: number, pitch: number, crouch: number, alive: boolean): void {
     const body = this.body!;
+    // Ekran dışında: biriken süreyle üç karede bir (gölgesi yine doğru yerde kalır)
+    if (this.offscreen && alive) {
+      this.skipDt += dt;
+      if (++this.skipN % 3 !== 0) return;
+      dt = this.skipDt;
+    } else if (this.skipDt > 0) {
+      dt += this.skipDt;
+    }
+    this.skipDt = 0;
     let ang = this.moveYaw - yaw;
     while (ang > Math.PI) ang -= Math.PI * 2;
     while (ang < -Math.PI) ang += Math.PI * 2;

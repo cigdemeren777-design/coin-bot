@@ -16,6 +16,7 @@ Telefon tarayıcısında oynanan, çok oyunculu, gerçekçi görünümlü 3D FPS
 - [x] Paket E: düğme düzeni düzenleyici, nişan hassasiyeti, otomatik ateş, sol el modu, ayrı efekt/müzik sesi, menü müziği, oyunda "Davet et" düğmesi, sunucu sürüm kontrolü
 - [x] Paket F: hazır mesajlar (8 mesaj, iki dilde), sesli konuşma (bas-konuş varsayılan, açık mikrofon seçeneği)
 - [x] Paket G: oyun modları (Herkes Tek, Takım Maçı, Silah Oyunu, Sadece Bıçak), nişan yardımı
+- [x] Paket H: yeni bıçak animasyonları (3'lü kombo, saplama, 3 çeşit inceleme, fırlatma), daha az takılma (ön ısıtma, ~%20 daha az çizim çağrısı)
 - [ ] Aşama 4: Gerçekçi asset'ler, animasyonlar, efektler, sesler
 - [ ] Aşama 5: Tüm silahlar, bombalar, modlar, haritalar
 - [ ] Aşama 6: İlerleme sistemi, hesaplar, görevler
@@ -65,6 +66,11 @@ Three.js (WebGL2) · TypeScript · Vite · Node.js 22 · Colyseus 0.18 · Render
   infilak eder (el bombası gibi hasar, yakındaki variller zincirleme patlar; 40 sn sonra yerine yenisi gelir).
   Kapılar yaklaşınca kendiliğinden açılır, kimse kalmayınca kapanır. El merdivenine doğru ileri bas = tırman,
   aşağı bakıp ileri bas veya geri bas = in. Rampalardan yürüyerek çıkılır.
+- **Bıçak:** Art arda vuruşlar sağa/sola savurur, 3. hızlı vuruş öne saplamadır. Şarjör (R) düğmesi bıçağı inceletir
+  (her basışta başka hareket: çevirme, havaya atıp tutma, ağzına bakma). Fırlatınca yenisi elinde belirir.
+- **Akıcılık:** Harita yüklenirken tüm efektler, silahlar ve karakterler önceden hazırlanır; ilk el bombasında, ilk silah
+  değiştirmede veya ilk rakip görüldüğünde takılma olmaz. Silah parçaları ve harita gölgesi birleştirilerek ekran kartına
+  giden iş azaltıldı; ekranda görünmeyen karakterlerin animasyonu daha seyrek hesaplanır. Görüntü kalitesi değişmedi.
 - **Can:** 5 saniye hasar almazsan can saniyede 12 dolmaya başlar.
 - **Kontrol ayarları:** Ayarlar → "Düğme düzenini değiştir": düğmeleri parmakla sürükle, seçili düğmeyi kaydırıcıyla büyüt/küçült,
   "Kaydet" (Sıfırla = varsayılan yerler). "Sol el modu" joystick'i sağa alır, düğmeleri aynalar. "Nişan alırken hassasiyet"

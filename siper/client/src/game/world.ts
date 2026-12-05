@@ -11,6 +11,9 @@ import { Mat, type MapDef, type MapTheme } from "@siper/shared/maps/index";
 import { PropsView } from "./props.ts";
 import type { MaterialSet } from "./materials.ts";
 
+/** Yalnız gölge haritasına çizilen nesnelerin katmanı (ana kamera görmez). */
+const SHADOW_LAYER = 1;
+
 export interface QualityProfile {
   shadows: boolean;
   shadowSize: number;
@@ -72,12 +75,31 @@ function buildMapMeshes(map: MapDef, mats: MaterialSet): THREE.Mesh[] {
     // Normal haritası için teğet vektörleri
     g.computeTangents();
     const mesh = new THREE.Mesh(g, mats.byMat.get(mat));
-    mesh.castShadow = true;
+    // Gölgeyi bu mesh değil, aşağıdaki tek parça "gölge gövdesi" düşürür
+    mesh.castShadow = false;
     mesh.receiveShadow = true;
     mesh.matrixAutoUpdate = false;
     mesh.updateMatrix();
     meshes.push(mesh);
   }
+  // Gölge gövdesi: haritanın tüm kutuları tek geometride. Gölge haritası her karede
+  // malzeme sayısı kadar değil tek çizimle hazırlanır; gölgeler birebir aynıdır.
+  // Yalnız gölge katmanında (SHADOW_LAYER) durur: ekranda çizilmez.
+  const pos: number[] = [], idx: number[] = [];
+  for (const b of bufs.values()) {
+    const base = pos.length / 3;
+    for (let i = 0; i < b.pos.length; i++) pos.push(b.pos[i]);
+    for (const i of b.idx) idx.push(base + i);
+  }
+  const cg = new THREE.BufferGeometry();
+  cg.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+  cg.setIndex(idx);
+  cg.computeBoundingSphere();
+  const caster = new THREE.Mesh(cg, new THREE.MeshBasicMaterial());
+  caster.castShadow = true;
+  caster.layers.set(SHADOW_LAYER);
+  caster.matrixAutoUpdate = false;
+  meshes.push(caster);
   return meshes;
 }
 
@@ -244,6 +266,7 @@ export function buildWorld(
   sun.target.position.set(0, 0, 0);
   root.add(sun, sun.target);
   const cam = sun.shadow.camera;
+  cam.layers.enable(SHADOW_LAYER); // harita gölge gövdesi
   const [minX, minZ, maxX, maxZ] = map.bounds;
   const ext = Math.hypot(maxX - minX, maxZ - minZ) * 0.5 + 4;
   cam.left = -ext; cam.right = ext; cam.top = ext; cam.bottom = -ext;

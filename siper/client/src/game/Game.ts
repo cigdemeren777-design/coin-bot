@@ -30,6 +30,7 @@ import { preloadCharacter } from "./character.ts";
 import { ViewModel } from "./viewmodel.ts";
 import { Effects } from "./effects.ts";
 import { WeatherView } from "./weather.ts";
+import { prewarmScene } from "./prewarm.ts";
 import { PickupView, ProjectileView } from "./projectiles.ts";
 import { mountWeaponPick, shortWeaponName } from "../ui/weaponPick.ts";
 import { GameAudio } from "./audio.ts";
@@ -158,6 +159,10 @@ export class Game {
   private fovNow = BASE_FOV;
   /** Nişangah görünen bir rakibin üstünde ve silah menzilinde mi? (otomatik ateş için, önceki kareden) */
   private aimOnEnemy = false;
+  /** Ekran dışı karakter testi için. */
+  private frustum = new THREE.Frustum();
+  private projScreen = new THREE.Matrix4();
+  private cullSphere = new THREE.Sphere(new THREE.Vector3(), 1.6);
   /** Nişan yardımı: nişangaha yakın rakibin yönü (yoksa null). */
   private assist: { yaw: number; pitch: number; on: boolean } | null = null;
   /** Silah Oyunu: son görülen silah (değişince duyuru). */
@@ -316,8 +321,35 @@ export class Game {
     this.pickView.setPoints(map.pickups);
     this.hud.buildMinimap(map);
     this.resize();
-    // Gölge haritası ve shader'lar şimdi derlensin (oyun başında takılmasın)
-    this.renderer.compile(this.scene, this.camera);
+    // Gölge haritası, shader'lar ve dokular şimdi hazırlansın (oyun sırasında takılmasın)
+    await this.prewarm();
+  }
+
+  /**
+   * Ön ısıtma: haritada henüz görünmeyen her şey (efektler, bomba/bıçak, karakter,
+   * tüm silah modelleri) bir kez derlenir. Görüntüye etkisi yok; ilk kez görülen
+   * şeylerdeki kısa donmaları (kasma) önler.
+   */
+  private async prewarm(): Promise<void> {
+    const extra = new THREE.Group();
+    extra.add(...this.projView.samples());
+    const doll = new Avatar("", 0);
+    extra.add(doll.root);
+    extra.position.copy(this.camera.position);
+    this.scene.add(extra);
+    const unstage = this.vm.stageAllForPrewarm();
+    try {
+      await Promise.all([
+        prewarmScene(this.renderer, this.scene, this.camera),
+        prewarmScene(this.renderer, this.vm.scene, this.vm.camera),
+      ]);
+    } catch (e) {
+      console.warn("ön ısıtma yapılamadı", e);
+    } finally {
+      unstage();
+      this.scene.remove(extra);
+      doll.dispose();
+    }
   }
 
   /**
@@ -426,6 +458,7 @@ export class Game {
     room.onMessage(MSG.shot, (m: ShotFx) => this.onRemoteShot(m));
     room.onMessage(MSG.hit, (m: HitConfirm) => {
       this.hud.hitMarker(m.h, m.k);
+      this.vm.knifeHit();
       this.audio.hit(m.h, m.k);
       this.controls.vibrate(m.k ? 45 : 12);
     });
@@ -678,7 +711,7 @@ export class Game {
     }
     if (ev & EV_THROW) {
       this.projView.spawn(`${this.mySid}:${out.throwId}`, this.mySid, out.throwKind, out.tx, out.ty, out.tz, out.tvx, out.tvy, out.tvz);
-      this.vm.throwAnim();
+      this.vm.throwAnim(out.throwKind !== THROW_GRENADE);
       this.audio.throwSound();
     }
     if (ev & EV_SWITCH) this.audio.draw();
@@ -761,6 +794,7 @@ export class Game {
       sx = this.tmpV.x; sy = this.tmpV.y; sz = this.tmpV.z;
     }
     const melee = m.w === KNIFE_ID;
+    if (melee) av?.melee();
     if (!melee) this.lastSeenShot.set(m.s, this.time);
     this.audio.gunshot({ x: sx, y: sy, z: sz }, cam, m.w);
     if (!melee) this.effects.muzzleLight(sx, sy, sz);
@@ -958,6 +992,10 @@ export class Game {
     const serverNow = room.clock.serverNow();
     this.losCheck = (this.losCheck + 1) % 6;
     let idx = 0;
+    // Ekran dışındaki karakterlerin animasyonu daha seyrek güncellenir (görünmedikleri için fark edilmez)
+    this.camera.updateMatrixWorld();
+    this.projScreen.multiplyMatrices(this.camera.projectionMatrix, this.camera.matrixWorldInverse);
+    this.frustum.setFromProjectionMatrix(this.projScreen);
     st.players.forEach((p: Player, sid: string) => {
       if (sid === this.mySid) return;
       const av = this.avatars.get(sid);
@@ -971,6 +1009,8 @@ export class Game {
       av.setColor(teams ? (p.color & ~7) | teamShirt(p.team) : p.color);
       av.setWeapon(p.weapon);
       av.setFriend(teams ? this.isMate(p) : !!st.code);
+      this.cullSphere.center.set(x, y + 0.9, z);
+      av.offscreen = !this.frustum.intersectsSphere(this.cullSphere);
       av.update(dt, x, y, z, predict.value(p, "yaw"), predict.value(p, "pitch"), c, p.alive, serverNow < p.protUntil, this.time);
       // Adım sesi
       if (p.alive && p.grounded) {

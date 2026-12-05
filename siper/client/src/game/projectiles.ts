@@ -60,6 +60,11 @@ export class ProjectileView {
   }
 
   /** Yeni cisim (kendi atışımız veya sunucudan gelen başkasının atışı). */
+  /** Ön ısıtma için örnek modeller (el bombası, bıçak). */
+  samples(): THREE.Object3D[] {
+    return [this.grenadeGeo.clone(), this.knifeGeo.clone()];
+  }
+
   spawn(id: string, owner: string, kind: number, x: number, y: number, z: number, vx: number, vy: number, vz: number): void {
     if (this.items.has(id)) return;
     const p = newProjectile(id, owner, kind, x, y, z, vx, vy, vz);
