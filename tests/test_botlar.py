@@ -532,6 +532,17 @@ class BotTestleri(unittest.TestCase):
         self.assertTrue(kesin.kosullar({}, k, 1e9, 0.05, kural, None))  # BTC verisi yoksa verilmez
         self.assertTrue(any("BTC" in c for c in kesin.kriterler(kural)))
 
+    def test_kesin_teyit(self):
+        """Teyitli Kesin AL: düşen bıçak (24 saatin dibinde) ve yalnızca 'aşırı düştü' botları yetmez."""
+        from botlar import kesin
+        kural = {"al": {"secilen": "agirlikli", "esik": 0.5},
+                 "kesin": {"secilen": "agirlikli", "esik": 1.0, "teyit": True}}
+        k = ("AL", 20, 0, 5.0)
+        self.assertEqual(kesin.kosullar({12: "U", 22: "U"}, k, 1e9, 0.05, kural, None, 2.0), [])  # trend botu 12
+        self.assertIn("dibinden", " ".join(kesin.kosullar({12: "U"}, k, 1e9, 0.05, kural, None, 0.2)))
+        self.assertIn("teyidi yok", " ".join(kesin.kosullar({22: "U"}, k, 1e9, 0.05, kural, None, 2.0)))
+        self.assertIn("Düşen bıçak", " ".join(kesin.kriterler(kural)))
+
 
 if __name__ == "__main__":
     unittest.main()
