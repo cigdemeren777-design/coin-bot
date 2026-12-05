@@ -19,9 +19,9 @@ import {
   EV_DRY, EV_FIRE, EV_JUMP, EV_LAND, EV_RELOAD, EV_SWITCH, EV_THROW, THROW_GRENADE, curAmmo, curReserve,
   currentSpread, eyeHeight, forwardFromAngles, newStepOut, stepPlayer, type StepOut,
 } from "@siper/shared/sim";
-import { getMap, Surface, surfaceOf, type MapDef } from "@siper/shared/maps/index";
+import { getMap, mapVariant, Surface, surfaceOf, type MapDef } from "@siper/shared/maps/index";
 import { GRENADE_ID, KNIFE_ID, recoilOffset, slotWeapon, THROWN_KNIFE_ID, weaponById, weaponName } from "@siper/shared/weapons";
-import { MSG, type HitConfirm, type Hurt, type KillFeed, type ProjEnd, type ShotFx, type ThrowFx } from "@siper/shared/messages";
+import { KICK_CODE, MSG, type HitConfirm, type Hurt, type KillFeed, type ProjEnd, type ShotFx, type ThrowFx } from "@siper/shared/messages";
 import { AXIS_MAX, INTERP_DELAY_MS, PITCH_LIMIT } from "@siper/shared/constants";
 import { createMaterials, type MaterialSet } from "./materials.ts";
 import { buildWorld, mapMaterials, type WorldView } from "./world.ts";
@@ -35,6 +35,8 @@ import { Controls, isTouchDevice } from "../input/controls.ts";
 import { Hud, type MinimapDot, type ScoreRow } from "../ui/hud.ts";
 import { getLang, t } from "../ui/i18n.ts";
 import { settings, type Quality } from "../settings.ts";
+import type { RoomSettings } from "@siper/shared/servers";
+import type { Medal } from "@siper/shared/medals";
 
 /** Normal (nişansız) dikey görüş açısı (derece). */
 const BASE_FOV = 62;
@@ -60,8 +62,8 @@ function wrapAngle(a: number): number {
 /** Hangi odaya girilecek. */
 export type JoinTarget =
   | { kind: "public"; serverId: number }
-  | { kind: "create"; map?: string }
-  | { kind: "room"; roomId: string };
+  | { kind: "create"; settings: RoomSettings }
+  | { kind: "room"; roomId: string; password?: string };
 
 export interface RoomInfo {
   serverId: number;
@@ -173,6 +175,8 @@ export class Game {
     mountWeaponPick(document.querySelector<HTMLElement>("#loadout .lo-pick")!, (id) => {
       this.room?.send(MSG.loadout, { p: id });
     });
+    // Maç sonu "Rövanş" düğmesi (yalnız özel odanın sahibine görünür)
+    document.getElementById("rematch-btn")!.addEventListener("click", () => this.rematch());
   }
 
   /** Ayardaki kaliteyi (veya otomatik seçimi) çözer. */
@@ -241,9 +245,10 @@ export class Game {
   }
 
   /** Haritayı kurar (dokular yüklenir, eski harita kaldırılır). Aynı haritaysa bir şey yapmaz. */
-  async setMap(id: string, onProgress?: (k: number) => void): Promise<void> {
-    const map = getMap(id);
-    if (this.worldView && this.map.id === map.id) { onProgress?.(1); return; }
+  async setMap(id: string, onProgress?: (k: number) => void, night = false): Promise<void> {
+    // Gece: aynı harita, karanlık gökyüzü ve ay ışığı
+    const map = mapVariant(id, night);
+    if (this.worldView && this.map === map) { onProgress?.(1); return; }
     await this.mats.ensure(mapMaterials(map), onProgress);
     this.worldView?.dispose();
     this.map = map;
@@ -287,8 +292,8 @@ export class Game {
     const room = target.kind === "public"
       ? await client.joinOrCreate("match", { serverId: target.serverId, name, primary }, MatchState)
       : target.kind === "create"
-        ? await client.create("private", { name, map: target.map, primary }, MatchState)
-        : await client.joinById(target.roomId, { name, primary }, MatchState);
+        ? await client.create("private", { name, primary, ...target.settings }, MatchState)
+        : await client.joinById(target.roomId, { name, primary, password: target.password ?? "" }, MatchState);
     this.room = room;
     this.mySid = room.sessionId;
     this.leaving = false;
@@ -331,14 +336,38 @@ export class Game {
     room.onDrop(() => this.events.onStatus(t("reconnecting")));
     room.onReconnect(() => this.events.onStatus(""));
     room.onLeave((code) => {
-      if (!this.leaving) this.events.onExit(`${t("disconnected")} (${code})`);
+      // Oda sahibi attıysa açık mesaj; değilse bağlantı koptu
+      if (!this.leaving) this.events.onExit(code === KICK_CODE ? t("kicked") : `${t("disconnected")} (${code})`);
       this.cleanupRoom();
     });
 
     // Odanın arenası ilk durumla gelir; harita kurulmadan oyun başlamaz
     const t0 = performance.now();
     while (!room.state.mapId && performance.now() - t0 < 5000) await new Promise((r) => setTimeout(r, 30));
-    await this.setMap(room.state.mapId || "depo");
+    await this.setMap(room.state.mapId || "depo", undefined, room.state.night);
+  }
+
+  /** Bu odanın sahibi miyiz? (yalnız özel odalarda anlamlı) */
+  isHost(): boolean {
+    const st = this.room?.state;
+    return !!st && !!st.code && st.host === this.mySid;
+  }
+
+  /** Odadaki diğer oyuncular (oda sahibinin "at" listesi için). */
+  otherPlayers(): { sid: string; name: string }[] {
+    const out: { sid: string; name: string }[] = [];
+    this.room?.state.players.forEach((p: Player, sid: string) => { if (sid !== this.mySid) out.push({ sid, name: p.name }); });
+    return out;
+  }
+
+  /** Oda sahibi: oyuncuyu odadan atar. */
+  kick(sid: string): void {
+    this.room?.send(MSG.kick, { s: sid });
+  }
+
+  /** Oda sahibi: maç bitince rövanşı hemen başlatır. */
+  rematch(): void {
+    this.room?.send(MSG.rematch);
   }
 
   /** Bulunulan odanın bilgisi (ilk durum geldikten sonra dolu). */
@@ -404,6 +433,8 @@ export class Game {
   }
 
   private cleanupRoom(): void {
+    document.body.classList.remove("match-ended");
+    this.hud.setRematch(false);
     for (const u of this.unsubs) u();
     this.unsubs = [];
     for (const a of this.avatars.values()) a.dispose();
@@ -793,8 +824,15 @@ export class Game {
     rows.sort((a, b) => b.kills - a.kills || a.deaths - b.deaths);
     const ended = st.phase === 1;
     const sbTitle = ended ? `${t("matchOver")} — ${t("winner", { name: st.winner })}` : t("scoreboard");
-    const sbFooter = ended ? t("nextMatch", { s: Math.max(0, Math.ceil((st.phaseEndsAt - serverNow) / 1000)) }) : "";
+    const secs = Math.max(0, Math.ceil((st.phaseEndsAt - serverNow) / 1000));
+    // Özel odada yeni maçı oda sahibi başlatır (süre dolarsa kendiliğinden başlar)
+    const priv = !!st.code;
+    const host = this.isHost();
+    const sbFooter = !ended ? "" : !priv ? t("nextMatch", { s: secs }) : host ? t("rematchHint", { s: secs }) : t("waitHost", { s: secs });
     hud.setScoreboard(ended || holdScore, rows, sbTitle, sbFooter);
+    hud.setMedals(ended ? this.parseMedals(st.medals) : []);
+    hud.setRematch(ended && host);
+    document.body.classList.toggle("match-ended", ended);
 
     // Ölüm ekranı
     hud.setDeath(!alive && !ended, this.deathBy, (mp.respawnAt - serverNow) / 1000);
@@ -809,6 +847,16 @@ export class Game {
       else if (radar) dots.push({ x: p.x, z: p.z, kind: "radar" });
     });
     hud.drawMinimap(c.x, c.z, this.lookYaw, dots);
+  }
+
+  /** Sunucunun JSON olarak gönderdiği madalya listesi (son çözüm önbellekte). */
+  private medalCache: { raw: string; list: Medal[] } = { raw: "", list: [] };
+  private parseMedals(raw: string): Medal[] {
+    if (raw === this.medalCache.raw) return this.medalCache.list;
+    let list: Medal[] = [];
+    try { list = raw ? (JSON.parse(raw) as Medal[]) : []; } catch { /* bozuk veri: madalya gösterme */ }
+    this.medalCache = { raw, list };
+    return list;
   }
 
   private render(showViewModel = true): void {

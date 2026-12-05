@@ -78,3 +78,44 @@ export function randomCode(rand: () => number = Math.random): string {
   for (let i = 0; i < CODE_LENGTH; i++) s += CODE_ALPHABET[Math.floor(rand() * CODE_ALPHABET.length)];
   return s;
 }
+
+// ---------------------------------------------------------------------------
+// Özel oda ayarları (oda kuran seçer)
+// ---------------------------------------------------------------------------
+
+/** Maç süresi seçenekleri (dakika). */
+export const ROOM_TIMES = [5, 10, 15] as const;
+/** Öldürme hedefi seçenekleri. */
+export const ROOM_KILLS = [20, 30, 50] as const;
+/** Oyuncu sınırı seçenekleri. */
+export const ROOM_SIZES = [2, 4, 6, 8, 10, 12] as const;
+/** Şifrenin en fazla uzunluğu. */
+export const PASSWORD_MAX = 16;
+
+export interface RoomSettings {
+  map: string;
+  /** Dakika. */
+  time: number;
+  kills: number;
+  max: number;
+  night: boolean;
+  /** "" = şifresiz. */
+  password: string;
+}
+
+/**
+ * İstemciden gelen oda ayarlarını doğrular: listede olmayan değer varsayılana döner
+ * (hileli/bozuk istek oyunu bozamaz).
+ */
+export function cleanRoomSettings(o: Partial<Record<keyof RoomSettings, unknown>> | undefined, validMaps: readonly string[]): RoomSettings {
+  const pick = <T extends number>(list: readonly T[], v: unknown, def: T): T => (list as readonly number[]).includes(Number(v)) ? Number(v) as T : def;
+  const pw = typeof o?.password === "string" ? o.password.replace(/[\u0000-\u001f\u007f]/g, "").trim().slice(0, PASSWORD_MAX) : "";
+  return {
+    map: typeof o?.map === "string" && validMaps.includes(o.map) ? o.map : "depo",
+    time: pick(ROOM_TIMES, o?.time, 10),
+    kills: pick(ROOM_KILLS, o?.kills, 30),
+    max: pick(ROOM_SIZES, o?.max, 12),
+    night: o?.night === true,
+    password: pw,
+  };
+}

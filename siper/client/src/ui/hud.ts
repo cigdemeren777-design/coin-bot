@@ -5,7 +5,8 @@
  * DOM'a sadece değer değişince yazılır (her kare yazmak telefonda pahalı).
  */
 import type { MapDef } from "@siper/shared/maps/index";
-import { t } from "./i18n.ts";
+import { t, type I18nKey } from "./i18n.ts";
+import type { Medal } from "@siper/shared/medals";
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 
@@ -226,6 +227,37 @@ export class Hud {
     });
   }
 
+  /**
+   * Maç sonu madalyaları (skor tablosunun yanında). Boş liste = gizle.
+   * Her madalya: renkli rozet + adı + kazanan oyuncu + değer.
+   */
+  setMedals(medals: Medal[]): void {
+    const key = medals.map((m) => `${m.id}|${m.name}|${m.value}`).join(";");
+    if (this.cache.get("medals") === key) return;
+    this.cache.set("medals", key);
+    const box = $("sb-medals");
+    box.textContent = "";
+    box.classList.toggle("hidden", medals.length === 0);
+    for (const m of medals) {
+      const row = document.createElement("div");
+      row.className = `medal medal-${m.id}`;
+      row.innerHTML = MEDAL_SVG;
+      const txt = document.createElement("div");
+      const title = document.createElement("b");
+      title.textContent = t(`medal_${m.id}` as I18nKey);
+      const who = document.createElement("span");
+      who.textContent = `${m.name} · ${t(`medalVal_${m.id}` as I18nKey, { n: Math.round(m.value) })}`;
+      txt.append(title, who);
+      row.appendChild(txt);
+      box.appendChild(row);
+    }
+  }
+
+  /** Özel odada maç bitince: oda sahibine "Rövanş" düğmesi. */
+  setRematch(visible: boolean): void {
+    this.toggle("rematch", "hidden", !visible);
+  }
+
   /** Mini harita için haritanın üstten görünüşünü bir kez çizer. */
   buildMinimap(map: MapDef): void {
     const [minX, minZ, maxX, maxZ] = map.bounds;
@@ -311,3 +343,9 @@ export class Hud {
     }
   }
 }
+
+/** Madalya rozeti (rengi CSS'teki `--mc` ile verilir). */
+const MEDAL_SVG = `<svg class="medal-ico" viewBox="0 0 24 24" aria-hidden="true">
+<path d="M7 1h4l2 6H9zM13 1h4l-2 6h-4z" fill="var(--mc2)"/>
+<circle cx="12" cy="15" r="7.5" fill="var(--mc)" stroke="rgba(0,0,0,.35)" stroke-width="1"/>
+<path d="M12 10.5l1.4 2.9 3.1.4-2.3 2.2.6 3.1-2.8-1.5-2.8 1.5.6-3.1-2.3-2.2 3.1-.4z" fill="rgba(255,255,255,.85)"/></svg>`;

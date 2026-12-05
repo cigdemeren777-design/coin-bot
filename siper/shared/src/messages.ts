@@ -79,6 +79,13 @@ export const MSG = {
   throw: "throw",
   projEnd: "projEnd",
   loadout: "loadout",
+  /** İstemci → sunucu (oda sahibi): oyuncuyu at { s: oturum kimliği }. */
+  kick: "kick",
+  /** İstemci → sunucu (oda sahibi): maç bitince rövanşı hemen başlat. */
+  rematch: "rematch",
   /** İstemci → sunucu: hızlı sohbet (ileride). */
   chat: "chat",
 } as const;
+
+/** Oda sahibi bir oyuncuyu attığında bağlantının kapanma kodu. */
+export const KICK_CODE = 4001;

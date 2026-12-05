@@ -38,4 +38,6 @@ Kural: Sadece lisansı açık olanlar (tercihen **CC0**) kullanılır. Gerçek m
 - itch.io "Free CC0 Guns & Explosives Pack" (https://3dmodelscc0.itch.io/free-cc0-guns-explosives-pack): CC0
 - OpenGameArt (https://opengameart.org): yalnızca CC0 etiketli modeller ve sesler
 
+Arena önizleme resimleri (`client/public/maps/*.jpg`) oyunun kendi motoruyla, kendi haritalarımızdan çekildi.
+
 Dokuları yeniden indirmek için: `python3 -I tools/fetch_textures.py <indirme-klasörü> client/public/tex` (kaynak ve yazarlar `client/public/tex/textures.json` dosyasına da yazılır).

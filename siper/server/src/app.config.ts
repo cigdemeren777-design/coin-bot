@@ -66,9 +66,10 @@ const server = defineServer({
       const rooms = await matchMaker.query({ name: ROOM_PRIVATE });
       const r = rooms.find((x) => (x.metadata as MatchMetadata | undefined)?.code === code);
       if (!r) { res.status(404).json({ error: "not_found" }); return; }
-      if (r.clients >= MAX_PLAYERS) { res.status(409).json({ error: "full" }); return; }
+      const max = r.maxClients || MAX_PLAYERS;
+      if (r.clients >= max) { res.status(409).json({ error: "full" }); return; }
       const meta = r.metadata as MatchMetadata | undefined;
-      res.json({ roomId: r.roomId, players: r.clients, max: MAX_PLAYERS, map: meta?.map ?? "depo" });
+      res.json({ roomId: r.roomId, players: r.clients, max, map: meta?.map ?? "depo", locked: meta?.locked === true });
     });
 
     const dist = findClientDist();

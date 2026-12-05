@@ -11,6 +11,7 @@ Telefon tarayıcısında oynanan, çok oyunculu, gerçekçi görünümlü 3D FPS
 - [x] Aşama 3: 10 sunuculu liste, özel oda
 - [x] Paket A: 3 arena (Depo, Şehir, Çöl), Sunucu 1–10, can yenilenmesi, keskinlik ayarı, kalıcı ad
 - [x] Paket C: 5 silah + bıçak, el bombası, bıçak fırlatma, arkadan bıçak, zırh yeleği, 5'li seri radarı
+- [x] Paket B: özel oda ayarları (arena önizlemesi, gündüz/gece, 5/10/15 dk, 20/30/50 öldürme, 2–12 kişi, şifre), oda sahibi oyuncu atar, rövanş, maç sonu madalyaları
 - [ ] Aşama 4: Gerçekçi asset'ler, animasyonlar, efektler, sesler
 - [ ] Aşama 5: Tüm silahlar, bombalar, modlar, haritalar
 - [ ] Aşama 6: İlerleme sistemi, hesaplar, görevler
@@ -27,6 +28,12 @@ Three.js (WebGL2) · TypeScript · Vite · Node.js 22 · Colyseus 0.18 · Render
 - **Özel oda:** "Özel Oda" ekranında arenayı seç, "ODA KUR" 5 haneli bir kod verir. Özel odada arkadaşların adı yeşil görünür. Oyunda sağ üstteki menü butonundan
   "Davet linkini paylaş" ile linki WhatsApp vb. ile gönder. Linke tıklayan arkadaş doğrudan katılma ekranına gelir;
   istersen kodu elle de yazabilir. Özel odalar sunucu listesinde görünmez.
+  Odayı kurarken seçilenler: arena (resimli), gündüz/gece, maç süresi (5/10/15 dk), öldürme hedefi (20/30/50),
+  kişi sınırı (2–12) ve isteğe bağlı şifre. Şifreli odaya katılan arkadaşa şifre kutusu çıkar.
+  Odayı kuran "oda sahibi"dir: menüdeki oyuncu listesinden birini "At" ile çıkarabilir (atılan aynı maça geri dönemez,
+  yeni bir girişle katılabilir); oda sahibi çıkarsa sahiplik sıradaki oyuncuya geçer.
+  Maç bitince madalyalar dağıtılır (Maçın Yıldızı, Keskin Göz, Durdurulamaz, Bombacı, Bıçak Ustası, Yıkım Makinesi,
+  Hayatta Kalan); oda sahibi "RÖVANŞ" ile yeni maçı hemen başlatır (basmazsa 60 sn sonra kendiliğinden başlar).
 - **Telefon:** Sol başparmak = hareket (dokunduğun yerde joystick çıkar), sağ taraf = sürükleyerek bakış.
   Kırmızı büyük buton ateş eder (basılıyken sürükleyerek nişan düzeltebilirsin), solda ikinci ateş butonu var.
   Nişangah butonu = nişan alma (ADS), oklar = zıpla / eğil, dönen ok = şarjör.

@@ -132,6 +132,14 @@ export const MatchState = schema({
   winner: t.string().default(""),
   /** Öldürme hedefi. */
   killLimit: t.uint16().default(0),
+  /** Gece mi? (özel odada oda kuran seçer) */
+  night: t.boolean().default(false),
+  /** Oda sahibinin oturum kimliği (özel oda; açık sunucuda ""). */
+  host: t.string().default(""),
+  /** Maç sonu madalyaları (JSON: Medal[]). */
+  medals: t.string().default(""),
+  /** Oda şifreli mi? */
+  locked: t.boolean().default(false),
 }, "MatchState");
 export type MatchState = SchemaType<typeof MatchState>;
 

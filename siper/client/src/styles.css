@@ -218,6 +218,23 @@ button.small-primary { font-size: 16px; letter-spacing: 0; }
 #scoreboard th { color: var(--muted); font-weight: 600; text-align: left; padding: 4px 6px; border-bottom: 1px solid var(--line); }
 #scoreboard td { padding: 4px 6px; }
 #scoreboard tr.me td { color: var(--accent); font-weight: 700; }
+#scoreboard { max-height: 94vh; overflow-y: auto; }
+.sb-wrap { display: flex; gap: 16px; align-items: flex-start; }
+.sb-wrap table { flex: 1; }
+#sb-medals { display: flex; flex-direction: column; gap: 6px; min-width: 170px; }
+#sb-medals.hidden { display: none; }
+.medal { display: flex; align-items: center; gap: 8px; font-size: 12px; line-height: 1.2; --mc: #d9a43a; --mc2: #b33a3a; }
+.medal b { display: block; font-size: 13px; }
+.medal span { color: var(--muted); }
+.medal-ico { width: 26px; height: 26px; flex: none; }
+.medal-sharp { --mc: #c9ced6; --mc2: #3a6db3; }
+.medal-streak { --mc: #e0762f; --mc2: #6b2f9a; }
+.medal-bomber { --mc: #6f8b3c; --mc2: #3d4a2c; }
+.medal-blade { --mc: #b8c0c9; --mc2: #2a2826; }
+.medal-damage { --mc: #c4483b; --mc2: #7a1f1f; }
+.medal-survivor { --mc: #4fa3a0; --mc2: #2d5f5c; }
+#rematch { position: fixed; z-index: 7; right: calc(16px + var(--sa-r)); bottom: calc(16px + var(--sa-b)); }
+#rematch button { padding: 10px 28px; font-size: 16px; }
 #sb-footer { text-align: center; color: var(--muted); font-size: 13px; margin-top: 8px; }
 
 /* ---------- Dokunmatik kontroller ---------- */
@@ -318,3 +335,36 @@ button.close-x {
 .seg { display: flex; gap: 6px; }
 .seg button { flex: 1; min-height: 42px; padding: 6px 8px; font-size: 14px; font-weight: 600; }
 .seg button.on { background: var(--accent); color: #1a1205; border-color: var(--accent); }
+
+/* ---------- Özel oda ayarları ---------- */
+.private-card { width: min(780px, 100%); }
+.pv-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 20px; }
+.pv-col { display: flex; flex-direction: column; gap: 9px; }
+.map-cards { display: flex; gap: 6px; }
+.map-cards button { flex: 1; padding: 0; overflow: hidden; display: flex; flex-direction: column; min-height: 0; border-width: 2px; }
+.map-cards img { width: 100%; aspect-ratio: 16 / 9; object-fit: cover; display: block; background: #1b2027; }
+.map-cards span { font-size: 12px; padding: 4px 2px; font-weight: 600; }
+.map-cards button.on { border-color: var(--accent); }
+.map-cards button.on span { background: var(--accent); color: #1a1205; }
+#pick-max button, #pick-time button, #pick-kills button { padding: 6px 2px; min-height: 36px; }
+#private .seg button { min-height: 36px; }
+#join-password { width: 110px; flex: none; }
+/* Dar/dikey ekranda tek sütun */
+@media (max-width: 620px) { .pv-grid { grid-template-columns: 1fr; } }
+
+/* Oda sahibi: oyuncu atma listesi */
+#host-box { margin-top: 8px; border-top: 1px solid var(--line); padding-top: 8px; }
+.hb-title { font-size: 12px; color: var(--muted); margin-bottom: 4px; }
+#host-list { display: flex; flex-direction: column; gap: 4px; max-height: 150px; overflow-y: auto; }
+.hb-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 14px; }
+.hb-row button.small { min-height: 0; padding: 4px 12px; font-size: 13px; }
+.room-box { flex-wrap: wrap; }
+#host-box { flex-basis: 100%; }
+/* Maç bitince oyun düğmeleri gizlenir (skor tablosu ve madalyalar görünsün); menü kalır */
+body.match-ended #touch > *:not(#btn-menu) { display: none; }
+/* Yatay telefonda özel oda ekranı tek ekrana sığsın */
+@media (max-height: 500px) {
+  .private-card .hint { display: none; }
+  .private-card input { padding-top: 8px; padding-bottom: 8px; }
+  .private-card .pv-col { gap: 6px; }
+}

@@ -6,8 +6,8 @@ import { Game } from "./game/Game.ts";
 import { wakeServer } from "./net/connection.ts";
 import { fetchServers, lookupPrivate, measurePing, pickQuickServer } from "./net/lobby.ts";
 import type { JoinTarget, RoomInfo } from "./game/Game.ts";
-import { MAX_PLAYERS, MODES, normalizeCode, PUBLIC_SERVERS, type ServerListEntry } from "@siper/shared/servers";
-import { getMap } from "@siper/shared/maps/index";
+import { cleanRoomSettings, MAX_PLAYERS, MODES, normalizeCode, PUBLIC_SERVERS, ROOM_KILLS, ROOM_SIZES, ROOM_TIMES, type RoomSettings, type ServerListEntry } from "@siper/shared/servers";
+import { getMap, MAP_IDS } from "@siper/shared/maps/index";
 import { isTouchDevice } from "./input/controls.ts";
 import { applyI18n, getLang, setLang, t } from "./ui/i18n.ts";
 import { mountWeaponPick, renderAll as renderWeaponPicks } from "./ui/weaponPick.ts";
@@ -63,7 +63,8 @@ if (game && camParam) {
   const [x, y, z, yaw, pitch] = camParam.split(",").map(Number);
   menu.classList.add("hidden");
   const camMap = new URLSearchParams(location.search).get("map") ?? "depo";
-  void game.load(() => {}, camMap).then(() => game!.setMap(camMap)).then(() => {
+  const camNight = new URLSearchParams(location.search).get("night") === "1";
+  void game.load(() => {}, camMap).then(() => game!.setMap(camMap, undefined, camNight)).then(() => {
     const draw = () => { game!.debugView(x, y, z, yaw || 0, pitch || 0); requestAnimationFrame(draw); };
     draw();
     document.body.dataset.ready = "1";
@@ -81,6 +82,7 @@ $("lang-btn").addEventListener("click", () => {
   setLang(getLang() === "tr" ? "en" : "tr");
   $("lang-btn").textContent = getLang() === "tr" ? "English" : "Türkçe";
   showPickedMap();
+  for (const show of roomPickers) show();
   renderWeaponPicks();
 });
 
@@ -91,7 +93,7 @@ $("play-btn").addEventListener("click", () => void enter({ kind: "quick" }, stat
 nameInput.addEventListener("keydown", (e) => { if (e.key === "Enter") void enter({ kind: "quick" }, status); });
 
 /** Menüden seçilen hedef: oyun içi hedeflere ek olarak "hızlı oyun" ve "koda katıl". */
-type MenuTarget = JoinTarget | { kind: "quick" } | { kind: "code"; code: string };
+type MenuTarget = JoinTarget | { kind: "quick" } | { kind: "code"; code: string; password: string };
 
 /** Uyanmış ve cevap veren sunucu adresi (bir kez bulunur, sonra tekrar kullanılır). */
 let serverUrl = "";
@@ -119,6 +121,7 @@ async function ensureServer(signal: AbortSignal, from: number, to: number): Prom
 function errorText(e: unknown): string {
   const msg = (e as Error)?.message ?? String(e);
   if (msg === "timeout") return t("serverDown");
+  if (msg === "password") return t("wrongPassword");
   if (/dolu|full|locked/i.test(msg)) return t("serverFull");
   return `${t("joinFailed")}: ${msg}`;
 }
@@ -138,7 +141,7 @@ async function enter(target: MenuTarget, statusEl: HTMLElement): Promise<void> {
   try {
     // Hangi arenaya girileceği biliniyorsa onun dokularını şimdiden indir
     const guessMap = target.kind === "public" ? (PUBLIC_SERVERS.find((s) => s.id === target.serverId)?.map ?? "depo")
-      : target.kind === "create" ? (target.map ?? "depo") : "depo";
+      : target.kind === "create" ? target.settings.map : "depo";
     const [, url] = await Promise.all([
       game.load((k) => setProgress(k * 0.5), guessMap),
       ensureServer(signal, 0.5, 0.9),
@@ -161,7 +164,16 @@ async function enter(target: MenuTarget, statusEl: HTMLElement): Promise<void> {
         statusEl.textContent = r.reason === "full" ? t("roomFull") : r.reason === "network" ? t("serverDown") : r.reason === "bad_code" ? t("codeInvalid") : t("codeNotFound");
         return;
       }
-      jt = { kind: "room", roomId: r.roomId };
+      // Şifreli oda: şifre yazılmadıysa önce kutuyu göster
+      if (r.locked && !target.password) {
+        hideLoading();
+        joinPassword.classList.remove("hidden");
+        joinPassword.focus();
+        statusEl.textContent = t("needPassword");
+        statusEl.scrollIntoView({ block: "nearest" });
+        return;
+      }
+      jt = { kind: "room", roomId: r.roomId, password: target.password };
     } else {
       jt = target;
     }
@@ -273,28 +285,83 @@ privateName.value = nameInput.value;
 
 $("private-btn").addEventListener("click", () => { privateStatus.textContent = ""; showScreen(privateEl); });
 $("private-back").addEventListener("click", () => showScreen(menu));
-// Arena seçici: seçilen arena hatırlanır, oda kurulurken sunucuya gönderilir
-let pickedMap = localStorage.getItem("siper.map") ?? "depo";
+// --- Oda ayarları: seçimler hatırlanır, oda kurulurken sunucuya gönderilir ---
+/** Kayıtlı oda ayarları (şifre kaydedilmez). */
+function loadRoomSettings(): RoomSettings {
+  let saved: Partial<RoomSettings> = {};
+  try { saved = JSON.parse(localStorage.getItem("siper.room") ?? "{}") as Partial<RoomSettings>; } catch { /* yok say */ }
+  // Eski sürümde yalnız arena saklanıyordu
+  saved.map ??= localStorage.getItem("siper.map") ?? undefined;
+  return cleanRoomSettings(saved, MAP_IDS);
+}
+const roomCfg = loadRoomSettings();
+function saveRoomSettings(): void {
+  const { password: _pw, ...rest } = roomCfg;
+  localStorage.setItem("siper.room", JSON.stringify(rest));
+}
+
 const mapButtons = Array.from(document.querySelectorAll<HTMLButtonElement>("#map-pick button"));
 function showPickedMap(): void {
   for (const btn of mapButtons) {
-    btn.classList.toggle("on", btn.dataset.map === pickedMap);
-    btn.textContent = getMap(btn.dataset.map!).name[getLang()];
+    btn.classList.toggle("on", btn.dataset.map === roomCfg.map);
+    btn.querySelector("span")!.textContent = getMap(btn.dataset.map!).name[getLang()];
   }
 }
 for (const btn of mapButtons) btn.addEventListener("click", () => {
-  pickedMap = btn.dataset.map!;
-  localStorage.setItem("siper.map", pickedMap);
+  roomCfg.map = btn.dataset.map!;
+  saveRoomSettings();
   showPickedMap();
 });
 showPickedMap();
-$("private-create").addEventListener("click", () => void enter({ kind: "create", map: pickedMap }, privateStatus));
+
+/**
+ * Seçenek düğme grubu (ör. 5/10/15 dk). `values` boşsa HTML'deki düğmeler
+ * kullanılır (data-v). Seçilen değer `on` sınıfıyla işaretlenir.
+ */
+function segPicker(id: string, values: readonly number[], label: (v: number) => string, get: () => number, set: (v: number) => void): () => void {
+  const box = $(id);
+  if (values.length) {
+    box.textContent = "";
+    for (const v of values) {
+      const b = document.createElement("button");
+      b.dataset.v = String(v);
+      box.appendChild(b);
+    }
+  }
+  const btns = Array.from(box.querySelectorAll<HTMLButtonElement>("button"));
+  const show = () => {
+    for (const b of btns) {
+      const v = Number(b.dataset.v);
+      b.classList.toggle("on", v === get());
+      if (values.length) b.textContent = label(v);
+    }
+  };
+  for (const b of btns) b.addEventListener("click", () => { set(Number(b.dataset.v)); saveRoomSettings(); show(); });
+  show();
+  return show;
+}
+const roomPickers = [
+  segPicker("pick-night", [], String, () => (roomCfg.night ? 1 : 0), (v) => { roomCfg.night = v === 1; }),
+  segPicker("pick-time", ROOM_TIMES, (v) => `${v} ${t("minutes")}`, () => roomCfg.time, (v) => { roomCfg.time = v; }),
+  segPicker("pick-kills", ROOM_KILLS, String, () => roomCfg.kills, (v) => { roomCfg.kills = v; }),
+  segPicker("pick-max", ROOM_SIZES, String, () => roomCfg.max, (v) => { roomCfg.max = v; }),
+];
+const roomPassword = $<HTMLInputElement>("room-password");
+
+$("private-create").addEventListener("click", () => {
+  void enter({ kind: "create", settings: { ...roomCfg, password: roomPassword.value.trim() } }, privateStatus);
+});
+
+// Şifreli odaya katılırken: şifre kutusu ancak gerekince görünür
+const joinPassword = $<HTMLInputElement>("join-password");
 const joinByCode = () => {
   const code = normalizeCode(codeInput.value);
   if (!code) { privateStatus.textContent = t("codeInvalid"); return; }
   codeInput.value = code;
-  void enter({ kind: "code", code }, privateStatus);
+  void enter({ kind: "code", code, password: joinPassword.value.trim() }, privateStatus);
 };
+joinPassword.addEventListener("keydown", (e) => { if (e.key === "Enter") joinByCode(); });
+codeInput.addEventListener("input", () => joinPassword.classList.add("hidden"));
 $("private-join").addEventListener("click", joinByCode);
 codeInput.addEventListener("keydown", (e) => { if (e.key === "Enter") joinByCode(); });
 
@@ -460,8 +527,41 @@ function fillSettings(): void {
   showSharp();
 }
 
+/** Oda sahibine: odadaki oyuncular ve "At" düğmeleri (ayarlar açılınca çizilir). */
+function renderHostBox(): void {
+  const box = $("host-box");
+  const host = inGame && !!game?.isHost();
+  box.classList.toggle("hidden", !host);
+  if (!host || !game) return;
+  const list = $("host-list");
+  list.textContent = "";
+  const others = game.otherPlayers();
+  if (others.length === 0) {
+    const p = document.createElement("div");
+    p.className = "hint";
+    p.textContent = t("noOthers");
+    list.appendChild(p);
+  }
+  for (const o of others) {
+    const row = document.createElement("div");
+    row.className = "hb-row";
+    const name = document.createElement("span");
+    name.textContent = o.name;
+    const btn = document.createElement("button");
+    btn.className = "danger small";
+    btn.textContent = t("kick");
+    btn.addEventListener("click", () => {
+      game?.kick(o.sid);
+      row.remove();
+    });
+    row.append(name, btn);
+    list.appendChild(row);
+  }
+}
+
 function openSettings(): void {
   fillSettings();
+  renderHostBox();
   $("leave-btn").classList.toggle("hidden", !inGame);
   settingsEl.classList.remove("hidden");
   if (inGame) game?.setPaused(true);

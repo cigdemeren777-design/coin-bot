@@ -49,10 +49,16 @@
     </div>
     <div id="scoreboard" class="hidden">
       <div id="sb-title"></div>
-      <table><thead><tr><th>#</th><th data-i18n="player">Oyuncu</th><th>K</th><th>D</th></tr></thead><tbody id="sb-body"></tbody></table>
+      <div class="sb-wrap">
+        <table><thead><tr><th>#</th><th data-i18n="player">Oyuncu</th><th>K</th><th>D</th></tr></thead><tbody id="sb-body"></tbody></table>
+        <div id="sb-medals" class="hidden"></div>
+      </div>
       <div id="sb-footer"></div>
     </div>
   </div>
+
+  <!-- Özel odada maç bitince oda sahibine: hemen yeni maç -->
+  <div id="rematch" class="hidden"><button id="rematch-btn" class="primary" data-i18n="rematch">RÖVANŞ</button></div>
 
   <!-- Ölünce: bir sonraki doğuş için ana silah seçimi -->
   <div id="loadout" class="hidden">
@@ -119,24 +125,45 @@
 
   <!-- Özel oda -->
   <div id="private" class="screen hidden">
-    <div class="menu-card">
+    <div class="menu-card private-card">
       <h2 data-i18n="privateRoom">Özel Oda</h2>
-      <p class="hint" data-i18n="privateHint">Oda kur, çıkan kodu veya linki arkadaşlarına gönder. En fazla 12 kişi.</p>
-      <label class="field">
-        <span data-i18n="yourName">Adın</span>
-        <input id="private-name" maxlength="16" autocomplete="off" spellcheck="false" />
-      </label>
-      <div class="field"><span data-i18n="arena">Arena</span>
-        <div id="map-pick" class="seg">
-          <button data-map="depo" class="on">İstanbul Depo</button>
-          <button data-map="sehir">Şehir Meydanı</button>
-          <button data-map="col">Çöl Kalesi</button>
+      <p class="hint" data-i18n="privateHint">Oda kur, çıkan kodu veya linki arkadaşlarına gönder.</p>
+      <div class="pv-grid">
+        <div class="pv-col">
+          <label class="field">
+            <span data-i18n="yourName">Adın</span>
+            <input id="private-name" maxlength="16" autocomplete="off" spellcheck="false" />
+          </label>
+          <!-- Arena kartları: önizleme resmi + ad (resimler oyunun kendi motoruyla çekildi) -->
+          <div class="field"><span data-i18n="arena">Arena</span>
+            <div id="map-pick" class="map-cards">
+              <button data-map="depo"><img src="maps/depo.jpg" alt="" /><span></span></button>
+              <button data-map="sehir"><img src="maps/sehir.jpg" alt="" /><span></span></button>
+              <button data-map="col"><img src="maps/col.jpg" alt="" /><span></span></button>
+            </div>
+          </div>
+          <div class="field"><span data-i18n="timeOfDay">Zaman</span>
+            <div id="pick-night" class="seg">
+              <button data-v="0" data-i18n="day">Gündüz</button>
+              <button data-v="1" data-i18n="night">Gece</button>
+            </div>
+          </div>
+          <label class="field">
+            <span data-i18n="roomPassword">Şifre</span>
+            <input id="room-password" maxlength="16" autocomplete="off" spellcheck="false" data-i18n-ph="passwordPh" placeholder="isteğe bağlı" />
+          </label>
+        </div>
+        <div class="pv-col">
+          <div class="field"><span data-i18n="matchTime">Süre</span><div id="pick-time" class="seg"></div></div>
+          <div class="field"><span data-i18n="killTarget">Hedef</span><div id="pick-kills" class="seg"></div></div>
+          <div class="field"><span data-i18n="maxPlayers">Kişi</span><div id="pick-max" class="seg"></div></div>
+          <button id="private-create" class="primary" data-i18n="createRoom">ODA KUR</button>
         </div>
       </div>
-      <button id="private-create" class="primary" data-i18n="createRoom">ODA KUR</button>
       <div class="divider"><span data-i18n="orJoin">veya koda katıl</span></div>
       <div class="menu-row">
         <input id="code-input" maxlength="7" autocomplete="off" spellcheck="false" autocapitalize="characters" placeholder="ABCDE" />
+        <input id="join-password" class="hidden" maxlength="16" autocomplete="off" spellcheck="false" data-i18n-ph="roomPassword" placeholder="Şifre" />
         <button id="private-join" data-i18n="join">Katıl</button>
       </div>
       <p id="private-status" class="status"></p>
@@ -154,6 +181,11 @@
       <div id="room-box" class="room-box hidden">
         <div><span data-i18n="roomCode">Oda kodu</span>: <b id="room-code"></b></div>
         <button id="share-btn" class="primary small-primary" data-i18n="shareInvite">Davet linkini paylaş</button>
+        <!-- Yalnız oda sahibine: oyuncu atma listesi -->
+        <div id="host-box" class="hidden">
+          <div class="hb-title" data-i18n="roomPlayers">Odadaki oyuncular</div>
+          <div id="host-list"></div>
+        </div>
       </div>
       <label class="field"><span data-i18n="sensitivity">Bakış hassasiyeti</span>
         <input type="range" id="set-sens" min="0.3" max="3" step="0.05" /><output id="set-sens-val"></output></label>
