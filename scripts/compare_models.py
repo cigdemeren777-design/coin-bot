@@ -37,11 +37,11 @@ def compare(points, numbers, start, end, costs=(10.0, 5.0, 5.0)):
         raise ValueError("Sınama başlangıcı bitişten önce olmalı")
     ordered = sorted(points, key=lambda x: (x["T"], x["s"]))
     dev = g.olgun(ordered, start, g.VADE)
-    exit_dev = g.olgun(dev, start, g.kesin_cikis_vadesi())
+    exit_dev = [x for x in g.olgun(dev, start, g.kesin_cikis_vadesi()) if all(k for k, _ in x["kc"])]
     # Keep identical rows across all four methods; do not require a held-out
     # outcome to leak past the declared end. Exit metric has its own common mask.
     held = g.olgun([x for x in ordered if start <= x["T"] < end], end, g.VADE)
-    held_exit = g.olgun(held, end, g.kesin_cikis_vadesi())
+    held_exit = [x for x in g.olgun(held, end, g.kesin_cikis_vadesi()) if all(k for k, _ in x["kc"])]
     if len(dev) < 200 or not held:
         raise ValueError("Öğrenme veya bağımsız sınama için yeterli gözlem yok")
     model = g.model_ogren(dev, numbers)

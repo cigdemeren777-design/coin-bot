@@ -234,7 +234,8 @@ _G = {}  # iş parçacıklarına (fork) aktarılan veri
 def _kesin_sonuc(m, j, fiyat, atr, hedef_atr=kesin.HEDEF_ATR, stop_atr=kesin.STOP_ATR, vade=KESIN_VADE):
     """j. mumun kapanışında girilen Kesin AL'ın sonucu: (sonuç, getiri %) ya da (None, None).
     hedef_atr 0 ise izleyen stop: stop, o ana kadarki en yüksek fiyatın stop_atr ATR altındadır (canlıdaki gibi)."""
-    if j + vade >= len(m):
+    if j + vade >= len(m) or m[j+vade].t != m[j].t + vade * SAAT:
+        # A missing hourly candle otherwise extends the measured holding time.
         return None, None
     tepe = fiyat
     hedef = fiyat + hedef_atr * atr if hedef_atr else math.inf
@@ -257,7 +258,8 @@ def coin_noktalari(sembol):
     out = []
     for T in anlar:
         j = bisect.bisect_right(tz, T - SAAT) - 1  # T anında kapanmış son mum
-        if j < ISINMA - 1 or j + VADE >= len(m) or m[j].t != T - SAAT:
+        if (j < ISINMA - 1 or j + VADE >= len(m) or m[j].t != T - SAAT
+                or m[j + VADE].t != m[j].t + VADE * SAAT):
             continue
         genel.an(T)
         v = genel.veri(sembol)
