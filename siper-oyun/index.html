@@ -14,8 +14,8 @@
   <link rel="icon" type="image/png" href="./icons/icon-192.png" />
   <link rel="apple-touch-icon" href="./icons/icon-180.png" />
   <title>Siper</title>
-  <script type="module" crossorigin src="./assets/index-TK-hYS6Z.js"></script>
-  <link rel="stylesheet" crossorigin href="./assets/index-CLJszpBH.css">
+  <script type="module" crossorigin src="./assets/index-zaiWrGTJ.js"></script>
+  <link rel="stylesheet" crossorigin href="./assets/index-BMbU7rYL.css">
 </head>
 <body>
   <!-- 3D sahne -->
@@ -114,6 +114,13 @@
         <span data-i18n="yourName">Adın</span>
         <input id="private-name" maxlength="16" autocomplete="off" spellcheck="false" />
       </label>
+      <div class="field"><span data-i18n="arena">Arena</span>
+        <div id="map-pick" class="seg">
+          <button data-map="depo" class="on">İstanbul Depo</button>
+          <button data-map="sehir">Şehir Meydanı</button>
+          <button data-map="col">Çöl Kalesi</button>
+        </div>
+      </div>
       <button id="private-create" class="primary" data-i18n="createRoom">ODA KUR</button>
       <div class="divider"><span data-i18n="orJoin">veya koda katıl</span></div>
       <div class="menu-row">
@@ -145,6 +152,8 @@
           <option value="medium" data-i18n="qMedium">Orta</option>
           <option value="high" data-i18n="qHigh">Yüksek</option>
         </select></label>
+      <label class="field"><span data-i18n="sharpness">Keskinlik</span>
+        <input type="range" id="set-sharp" min="45" max="100" step="5" /><output id="set-sharp-val"></output></label>
       <label class="check"><input type="checkbox" id="set-vibrate" /><span data-i18n="vibration">Titreşim</span></label>
       <label class="check"><input type="checkbox" id="set-blood" /><span data-i18n="blood">Kan efekti</span></label>
       <label class="check"><input type="checkbox" id="set-adshold" /><span data-i18n="adsHold">Nişanı basılı tut (kapalıysa dokun-aç/kapa)</span></label>
