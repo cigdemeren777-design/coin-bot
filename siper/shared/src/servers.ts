@@ -14,10 +14,10 @@ import { validWeather, WEATHER_CLEAR, WEATHER_RAIN, WEATHER_SAND, type Weather }
 /** Bir odadaki en fazla oyuncu. */
 export const MAX_PLAYERS = 12;
 
-/** Oyun modları. Şimdilik sadece FFA oynanabilir; diğerleri 5. aşamada gelecek. */
+/** Oyun modları (kuralları: modes.ts). */
 export const MODES = {
   ffa: { tr: "Herkes Tek", en: "Free for All" },
-  tdm: { tr: "Takım Ölüm Maçı", en: "Team Deathmatch" },
+  tdm: { tr: "Takım Maçı", en: "Team Match" },
   gungame: { tr: "Silah Oyunu", en: "Gun Game" },
   knife: { tr: "Sadece Bıçak", en: "Knife Only" },
 } as const;
@@ -36,12 +36,15 @@ export interface ServerDef {
 /** Sunuculara sırayla dağıtılan arenalar (1: Depo, 2: Şehir, 3: Çöl, 4: Depo ...). */
 const MAP_ROTATION = ["depo", "sehir", "col"] as const;
 
+/** Sunucuların modları: 1–6 Herkes Tek / Takım sırayla, 7 ve 9 Silah Oyunu, 8 Sadece Bıçak, 10 Herkes Tek. */
+const SERVER_MODES: readonly ModeId[] = ["ffa", "tdm", "ffa", "tdm", "ffa", "tdm", "gungame", "knife", "gungame", "ffa"];
+
 /** Sabit 10 açık sunucu: "Sunucu 1" ... "Sunucu 10". Arena/mod buradan değiştirilir. */
 export const PUBLIC_SERVERS: readonly ServerDef[] = Array.from({ length: 10 }, (_, i) => ({
   id: i + 1,
   name: { tr: `Sunucu ${i + 1}`, en: `Server ${i + 1}` },
   map: MAP_ROTATION[i % MAP_ROTATION.length],
-  mode: "ffa" as const,
+  mode: SERVER_MODES[i],
   // Birkaç sunucuda değişik hava: 5 (Şehir) ve 7 (Depo) yağmurlu, 6 (Çöl) kum fırtınalı
   weather: (i === 4 || i === 6 ? WEATHER_RAIN : i === 5 ? WEATHER_SAND : WEATHER_CLEAR) as Weather,
 }));
@@ -108,6 +111,8 @@ export interface RoomSettings {
   weather: Weather;
   /** "" = şifresiz. */
   password: string;
+  /** Oyun modu. */
+  mode: ModeId;
 }
 
 /**
@@ -125,5 +130,6 @@ export function cleanRoomSettings(o: Partial<Record<keyof RoomSettings, unknown>
     night: o?.night === true,
     weather: validWeather(o?.weather),
     password: pw,
+    mode: typeof o?.mode === "string" && o.mode in MODES ? o.mode as ModeId : "ffa",
   };
 }

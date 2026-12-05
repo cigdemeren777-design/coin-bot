@@ -26,6 +26,8 @@ export interface Settings {
   adsSens: number;
   /** Otomatik ateş: nişangah görünen bir rakibin üstündeyken kendiliğinden ateş eder. */
   autoFire: boolean;
+  /** Nişan yardımı (dokunmatik): rakip nişangaha yakınken bakış yavaşlar ve hafifçe çekilir. */
+  aimAssist: boolean;
   /** Sol el modu: joystick sağda, bakış solda, düğmeler aynalanır. */
   leftHand: boolean;
   /** Ses düzeyleri (0..1): efektler (silah, adım, hava...) ve müzik (menü). */
@@ -62,6 +64,7 @@ const DEFAULTS: Settings = {
   skin: 0,
   adsSens: 1,
   autoFire: false,
+  aimAssist: true,
   leftHand: false,
   sfxVol: 0.8,
   musicVol: 0.5,

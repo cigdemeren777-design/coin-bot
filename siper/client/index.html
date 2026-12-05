@@ -177,10 +177,11 @@
               </div>
             </div>
           </div>
+          <div class="field"><span data-i18n="mode">Mod</span><div id="pick-mode" class="seg"></div></div>
         </div>
         <div class="pv-col">
           <div class="field"><span data-i18n="matchTime">Süre</span><div id="pick-time" class="seg"></div></div>
-          <div class="field"><span data-i18n="killTarget">Hedef</span><div id="pick-kills" class="seg"></div></div>
+          <div class="field" id="kills-field"><span data-i18n="killTarget">Hedef</span><div id="pick-kills" class="seg"></div></div>
           <div class="field"><span data-i18n="maxPlayers">Kişi</span><div id="pick-max" class="seg"></div></div>
           <label class="field">
             <span data-i18n="roomPassword">Şifre</span>
@@ -245,6 +246,7 @@
       <label class="check"><input type="checkbox" id="set-blood" /><span data-i18n="blood">Kan efekti</span></label>
       <label class="check"><input type="checkbox" id="set-adshold" /><span data-i18n="adsHold">Nişanı basılı tut (kapalıysa dokun-aç/kapa)</span></label>
       <label class="check"><input type="checkbox" id="set-autofire" /><span data-i18n="autoFire">Otomatik ateş (nişangah rakibin üstündeyken kendiliğinden ateş eder)</span></label>
+      <label class="check touch-only"><input type="checkbox" id="set-aimassist" /><span data-i18n="aimAssist">Nişan yardımı</span></label>
       <label class="check"><input type="checkbox" id="set-lefthand" /><span data-i18n="leftHand">Sol el modu (joystick sağda, düğmeler aynalı)</span></label>
       <button id="layout-btn" class="touch-only" data-i18n="editLayout">Düğme düzenini değiştir</button>
       <div class="menu-row">

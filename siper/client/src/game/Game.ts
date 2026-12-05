@@ -35,6 +35,7 @@ import { mountWeaponPick, shortWeaponName } from "../ui/weaponPick.ts";
 import { GameAudio } from "./audio.ts";
 import { VoiceChat } from "./voice.ts";
 import { ChatUI } from "../ui/chat.ts";
+import { modeRules, TEAM_BLUE, teamShirt } from "@siper/shared/modes";
 import { Controls, isTouchDevice } from "../input/controls.ts";
 import { Hud, type MinimapDot, type ScoreRow } from "../ui/hud.ts";
 import { getLang, t } from "../ui/i18n.ts";
@@ -83,6 +84,20 @@ export interface GameEvents {
   onExit(reason: string): void;
   /** Bağlantı durumu (yeniden bağlanıyor…). */
   onStatus(text: string): void;
+}
+
+/** Nişan yardımı: rakip nişangahtayken bakış hızı çarpanı (sürtünme). */
+const ASSIST_FRICTION = 0.6;
+/** Nişan yardımı: yardımın devreye girdiği açı (radyan, ~4°). */
+const ASSIST_CONE = 0.07;
+/** Nişan yardımı: çekim hızı (saniyede hatanın bu oranı; hafif). */
+const ASSIST_PULL = 2.2;
+
+/** Maç sonu kazanan: takım maçında "team:N", yoksa oyuncu adı. */
+function winnerText(w: string): string {
+  if (w === "team:0") return t("draw");
+  if (w.startsWith("team:")) return t("teamWins", { team: t(w === "team:1" ? "teamBlue" : "teamRed") });
+  return t("winner", { name: w });
 }
 
 export class Game {
@@ -143,6 +158,10 @@ export class Game {
   private fovNow = BASE_FOV;
   /** Nişangah görünen bir rakibin üstünde ve silah menzilinde mi? (otomatik ateş için, önceki kareden) */
   private aimOnEnemy = false;
+  /** Nişan yardımı: nişangaha yakın rakibin yönü (yoksa null). */
+  private assist: { yaw: number; pitch: number; on: boolean } | null = null;
+  /** Silah Oyunu: son görülen silah (değişince duyuru). */
+  private lastModeWeapon = -1;
   /** Son uygulanan eşya durum dizgesi (MatchState.props). */
   private propsSeen = "";
 
@@ -463,6 +482,8 @@ export class Game {
     while (!room.state.mapId && performance.now() - t0 < 5000) await new Promise((r) => setTimeout(r, 30));
     await this.setMap(room.state.mapId || "depo", undefined, room.state.night, room.state.weather);
     this.audio.ambient(room.state.weather);
+    // Mod: kilitli silahlı modlarda silah değiştirme/seçme ve bomba düğmeleri gizlenir (CSS)
+    document.body.dataset.mode = room.state.mode || "ffa";
   }
 
   /** Bu odanın sahibi miyiz? (yalnız özel odalarda anlamlı) */
@@ -509,6 +530,11 @@ export class Game {
   /** Kendi oyuncumuz: tahmin (reconciler) kurulumu. */
   private setupLocalPlayer(p: Player): void {
     this.myPlayer = p;
+    this.lastModeWeapon = -1;
+    // Maça girerken modun kısa açıklaması (takım maçında hangi takımda olduğun)
+    const mode = this.room!.state.mode;
+    const intro = modeRules(mode).teams ? t(p.team === TEAM_BLUE ? "youBlue" : "youRed") : mode === "gungame" ? t("ggIntro") : mode === "knife" ? t("knifeIntro") : "";
+    if (intro) setTimeout(() => this.hud.announce(intro), 1500);
     this.lookYaw = p.yaw;
     this.lookPitch = 0;
     this.me = this.predict!.reconciler(p, {
@@ -584,6 +610,7 @@ export class Game {
   }
 
   private cleanupRoom(): void {
+    delete document.body.dataset.mode;
     this.voice?.stop();
     this.voice = null;
     this.iceServers = null;
@@ -717,7 +744,7 @@ export class Game {
     if (!st || !pr) return -1;
     let best = -1, bestT = maxT;
     st.players.forEach((p: Player, sid: string) => {
-      if (sid === this.mySid || !p.alive) return;
+      if (sid === this.mySid || !p.alive || this.isMate(p)) return;
       const x = pr.value(p, "x"), y = pr.value(p, "y"), z = pr.value(p, "z"), c = pr.value(p, "crouch");
       if (rayPlayer(ox, oy, oz, dx, dy, dz, x, y, z, c, bestT, this.pHit)) { bestT = this.pHit.t; best = bestT; }
     });
@@ -839,6 +866,7 @@ export class Game {
     if (this.controls.enabled && alive) {
       this.lookYaw = wrapAngle(this.lookYaw - cs.lookDX);
       this.lookPitch = Math.max(-PITCH_LIMIT, Math.min(PITCH_LIMIT, this.lookPitch - cs.lookDY));
+      this.applyAimAssist(dt, cs.lookDX !== 0 || cs.lookDY !== 0 || cs.moveF !== 0 || cs.moveR !== 0);
     }
     const lookDX = cs.lookDX, lookDY = cs.lookDY;
     cs.lookDX = 0; cs.lookDY = 0;
@@ -923,7 +951,8 @@ export class Game {
       this.weatherView?.setScale(window.innerHeight * this.pixelRatio, this.fovNow);
     }
     // Nişan alınca bakış FOV oranında yavaşlar; ayrıca oyuncunun "nişan hassasiyeti" çarpanı
-    this.controls.lookScale = Math.tan((this.fovNow * Math.PI) / 360) / Math.tan((BASE_FOV * Math.PI) / 360) * (ads ? settings.adsSens : 1);
+    this.controls.lookScale = Math.tan((this.fovNow * Math.PI) / 360) / Math.tan((BASE_FOV * Math.PI) / 360) * (ads ? settings.adsSens : 1)
+      * (this.assist?.on ? ASSIST_FRICTION : 1);
 
     // 4) Diğer oyuncular
     const serverNow = room.clock.serverNow();
@@ -936,10 +965,12 @@ export class Game {
       const x = predict.value(p, "x"), y = predict.value(p, "y"), z = predict.value(p, "z");
       const c = predict.value(p, "crouch");
       const prevX = av.root.position.x, prevZ = av.root.position.z;
-      av.setColor(p.color);
+      // Takım maçında forma takım renginde; takım arkadaşlarının adı yeşil.
+      // Takımsız özel odada davetle gelen herkes arkadaş: adı yeşil.
+      const teams = modeRules(st.mode).teams;
+      av.setColor(teams ? (p.color & ~7) | teamShirt(p.team) : p.color);
       av.setWeapon(p.weapon);
-      // Özel odadakiler davetle gelen arkadaşlar: isimleri yeşil
-      av.setFriend(this.room?.state.code !== "" && this.room?.state.code !== undefined);
+      av.setFriend(teams ? this.isMate(p) : !!st.code);
       av.update(dt, x, y, z, predict.value(p, "yaw"), predict.value(p, "pitch"), c, p.alive, serverNow < p.protUntil, this.time);
       // Adım sesi
       if (p.alive && p.grounded) {
@@ -1014,8 +1045,10 @@ export class Game {
       const enemyT = this.rayRemotePlayers(c.x, c.y, c.z, this.fwd.x, this.fwd.y, this.fwd.z, wallT);
       onEnemy = enemyT >= 0;
       this.aimOnEnemy = onEnemy && enemyT <= w.range;
+      this.findAssistTarget(w.melee ? 3 : Math.min(w.range, 60), onEnemy);
     } else {
       this.aimOnEnemy = false;
+      this.assist = null;
     }
     hud.setCrosshair(gap, ads || !alive || w.melee === true, onEnemy);
 
@@ -1024,13 +1057,26 @@ export class Game {
     const rows: ScoreRow[] = [];
     st.players.forEach((p: Player, sid: string) => {
       if (!leader || p.kills > leader.kills) leader = p;
-      rows.push({ name: p.name, kills: p.kills, deaths: p.deaths, me: sid === this.mySid });
+      rows.push({ name: p.name, kills: p.kills, deaths: p.deaths, me: sid === this.mySid, team: p.team });
     });
     const ld = leader as Player | null;
-    hud.setScore(mp.kills, st.killLimit, ld?.name ?? "", ld?.kills ?? 0, ld === mp || (ld?.kills ?? 0) === mp.kills);
-    rows.sort((a, b) => b.kills - a.kills || a.deaths - b.deaths);
+    const rules = modeRules(st.mode);
+    if (rules.teams) {
+      const mine = mp.team === TEAM_BLUE ? st.score1 : st.score2, theirs = mp.team === TEAM_BLUE ? st.score2 : st.score1;
+      hud.setTeamScore(mine, theirs, mp.team, st.killLimit);
+      // Takımlar ayrı: önce benim takımım
+      rows.sort((a, b) => (a.team === mp.team ? 0 : 1) - (b.team === mp.team ? 0 : 1) || b.kills - a.kills || a.deaths - b.deaths);
+    } else {
+      hud.setScore(mp.kills, st.killLimit, ld?.name ?? "", ld?.kills ?? 0, ld === mp || (ld?.kills ?? 0) === mp.kills);
+      rows.sort((a, b) => b.kills - a.kills || a.deaths - b.deaths);
+    }
+    // Silah Oyunu: yeni silah gelince duyuru
+    if (st.mode === "gungame" && alive && mp.weapon !== this.lastModeWeapon) {
+      if (this.lastModeWeapon >= 0) { this.hud.announce(t("newWeapon", { w: weaponName(mp.weapon, getLang()) })); this.audio.pickup(); }
+      this.lastModeWeapon = mp.weapon;
+    }
     const ended = st.phase === 1;
-    const sbTitle = ended ? `${t("matchOver")} — ${t("winner", { name: st.winner })}` : t("scoreboard");
+    const sbTitle = ended ? `${t("matchOver")} — ${winnerText(st.winner)}` : t("scoreboard");
     const secs = Math.max(0, Math.ceil((st.phaseEndsAt - serverNow) / 1000));
     // Özel odada yeni maçı oda sahibi başlatır (süre dolarsa kendiliğinden başlar)
     const priv = !!st.code;
@@ -1049,11 +1095,54 @@ export class Game {
     const radar = alive && radarLeft > 0;
     st.players.forEach((p: Player, sid: string) => {
       if (sid === this.mySid || !p.alive) return;
+      if (this.isMate(p)) { dots.push({ x: p.x, z: p.z, kind: "mate" }); return; }
       const shot = this.lastSeenShot.get(sid);
       if (shot !== undefined && this.time - shot < 2) dots.push({ x: p.x, z: p.z, kind: "enemy" });
       else if (radar) dots.push({ x: p.x, z: p.z, kind: "radar" });
     });
     hud.drawMinimap(c.x, c.z, this.lookYaw, dots);
+  }
+
+  /** Takım maçında benim takım arkadaşım mı? */
+  private isMate(p: Player): boolean {
+    const st = this.room?.state, mp = this.myPlayer;
+    return !!st && !!mp && p !== mp && modeRules(st.mode).teams && p.team !== 0 && p.team === mp.team;
+  }
+
+  /**
+   * Nişan yardımı hedefi: nişangaha ASSIST_CONE açısından yakın, görünen en yakın rakip
+   * (gövde ortası). Yalnız dokunmatikte ve ayar açıksa.
+   */
+  private findAssistTarget(range: number, onEnemy: boolean): void {
+    this.assist = null;
+    const st = this.room?.state, pr = this.predict;
+    if (!settings.aimAssist || !isTouchDevice || !st || !pr) return;
+    const c = this.camera.position;
+    const aimYaw = this.lookYaw - this.recoil.yaw, aimPitch = this.lookPitch + this.recoil.pitch;
+    let best = ASSIST_CONE;
+    st.players.forEach((p: Player, sid: string) => {
+      if (sid === this.mySid || !p.alive || this.isMate(p)) return;
+      const dx = pr.value(p, "x") - c.x, dz = pr.value(p, "z") - c.z;
+      const dy = pr.value(p, "y") + 1.15 - pr.value(p, "crouch") * 0.35 - c.y;
+      const dist = Math.hypot(dx, dy, dz);
+      if (dist > range || dist < 0.5) return;
+      const yaw = Math.atan2(-dx, -dz), pitch = Math.asin(dy / dist);
+      const err = Math.hypot(wrapAngle(yaw - aimYaw), pitch - aimPitch);
+      if (err >= best) return;
+      // Duvar arkasındaki rakibe yardım yok
+      if (this.world.raycast(c.x, c.y, c.z, dx / dist, dy / dist, dz / dist, dist, this.ray)) return;
+      best = err;
+      this.assist = { yaw, pitch, on: onEnemy };
+    });
+  }
+
+  /** Nişan yardımı: oyuncu bakarken/yürürken nişangah rakibe doğru hafifçe çekilir. */
+  private applyAimAssist(dt: number, active: boolean): void {
+    const a = this.assist;
+    if (!a || !active) return;
+    const k = Math.min(1, ASSIST_PULL * dt);
+    this.lookYaw = wrapAngle(this.lookYaw + wrapAngle(a.yaw + this.recoil.yaw - this.lookYaw) * k);
+    this.lookPitch = Math.max(-PITCH_LIMIT, Math.min(PITCH_LIMIT, this.lookPitch + (a.pitch - this.recoil.pitch - this.lookPitch) * k));
   }
 
   /** Sunucunun JSON olarak gönderdiği madalya listesi (son çözüm önbellekte). */

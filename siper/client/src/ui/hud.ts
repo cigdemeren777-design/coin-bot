@@ -14,6 +14,8 @@ export interface ScoreRow {
   name: string;
   kills: number;
   deaths: number;
+  /** Takım (0 = takımsız, 1 mavi, 2 kırmızı). */
+  team?: number;
   me: boolean;
 }
 
@@ -21,7 +23,7 @@ export interface MinimapDot {
   x: number;
   z: number;
   /** "me" | "enemy" (ateş eden) | "radar" (seri ödülüyle görünen) */
-  kind: "me" | "enemy" | "radar";
+  kind: "me" | "enemy" | "radar" | "mate";
 }
 
 export class Hud {
@@ -115,7 +117,21 @@ export class Hud {
     this.text("timer", `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`);
   }
 
+  /** Takım maçı: üstte kendi takımımın skoru, altında iki takımın durumu (renkli). */
+  setTeamScore(mine: number, theirs: number, myTeam: number, limit: number): void {
+    this.text("score-me", String(mine));
+    this.text("score-limit", `/ ${limit}`);
+    const blue = myTeam === 1 ? mine : theirs, red = myTeam === 1 ? theirs : mine;
+    const key = `${blue}|${red}|${myTeam}`;
+    if (this.cache.get("team") === key) return;
+    this.cache.set("team", key);
+    const el = $("leader");
+    el.innerHTML = `<span class="t1">${t("teamBlue")} ${blue}</span> – <span class="t2">${red} ${t("teamRed")}</span>`;
+    $("score").className = myTeam === 1 ? "t1" : "t2";
+  }
+
   setScore(mine: number, limit: number, leaderName: string, leaderKills: number, iLead: boolean): void {
+    if (this.cache.has("team")) { this.cache.delete("team"); $("score").className = ""; }
     this.text("score-me", String(mine));
     this.text("score-limit", `/ ${limit}`);
     this.text("leader", iLead ? (mine > 0 ? t("youLead") : "") : t("leader", { name: leaderName, k: leaderKills }));
@@ -210,14 +226,14 @@ export class Hud {
     if (!visible) return;
     this.text("sb-title", title);
     this.text("sb-footer", footer);
-    const key = rows.map((r) => `${r.name}|${r.kills}|${r.deaths}|${r.me}`).join(";");
+    const key = rows.map((r) => `${r.name}|${r.kills}|${r.deaths}|${r.me}|${r.team}`).join(";");
     if (this.cache.get("sb") === key) return;
     this.cache.set("sb", key);
     const body = $("sb-body");
     body.textContent = "";
     rows.forEach((r, i) => {
       const tr = document.createElement("tr");
-      if (r.me) tr.className = "me";
+      tr.className = `${r.me ? "me" : ""} ${r.team ? `t${r.team}` : ""}`.trim();
       for (const v of [String(i + 1), r.name, String(r.kills), String(r.deaths)]) {
         const td = document.createElement("td");
         td.textContent = v;
@@ -303,7 +319,7 @@ export class Hud {
     }
     for (const d of dots) {
       if (d.kind === "me") continue;
-      g.fillStyle = d.kind === "radar" ? "#ff8a3d" : "#ff4b4b";
+      g.fillStyle = d.kind === "mate" ? "#4da3ff" : d.kind === "radar" ? "#ff8a3d" : "#ff4b4b";
       g.beginPath();
       g.arc((d.x - meX) * k, (d.z - meZ) * k, 4, 0, Math.PI * 2);
       g.fill();

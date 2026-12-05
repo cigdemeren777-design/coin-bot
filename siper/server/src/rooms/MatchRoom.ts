@@ -6,8 +6,8 @@
  * - Atışlarda hedefler, atan oyuncunun ekranında gördüğü ana geri sarılır
  *   (gecikme telafisi), sonra ışın testi yapılır. Hasar, ölüm ve skor kararını
  *   yalnızca sunucu verir.
- * - Prototip modu: Herkes Tek (FFA). 6 dakika veya 30 öldürme; sonra 10 sn skor
- *   tablosu ve yeni maç.
+ * - Modlar (bkz. modes.ts): Herkes Tek, Takım Ölüm Maçı, Silah Oyunu, Sadece Bıçak.
+ *   Süre dolunca veya öldürme hedefine ulaşılınca skor tablosu ve yeni maç.
  * - Fırlatılan cisimler (el bombası, bıçak) paylaşılan `stepProjectile` ile
  *   sunucuda simüle edilir; patlama ve isabet kararını sunucu verir.
  * - Zırh yelekleri haritada belirli noktalarda durur, alınınca 25 sn sonra geri gelir.
@@ -22,7 +22,7 @@ import {
 } from "@siper/shared/projectile";
 import { getMap, MAP_IDS, Mat, PropKind, Surface, surfaceOf } from "@siper/shared/maps/index";
 import {
-  BACKSTAB_DAMAGE, GRENADE_ID, KNIFE_ID, GRENADES_PER_LIFE, PISTOL_ID, SLOT_PRIMARY, THROWN_KNIFE_DAMAGE, THROWN_KNIFE_ID,
+  BACKSTAB_DAMAGE, GRENADE_ID, KNIFE_ID, GRENADES_PER_LIFE, PISTOL_ID, SLOT_KNIFE, SLOT_PRIMARY, SWITCH_TIME, THROWN_KNIFE_DAMAGE, THROWN_KNIFE_ID,
   validPrimary, weaponById,
 } from "@siper/shared/weapons";
 import { computeDamage, pickSpawn } from "@siper/shared/combat";
@@ -45,6 +45,8 @@ export interface MatchOptions {
   max?: number;
   night?: boolean;
   password?: string;
+  /** Özel oda: oyun modu. */
+  mode?: string;
 }
 
 /** Odanın listede/arayüzde görünen bilgileri (matchMaker sorgularında kullanılır). */
@@ -76,6 +78,7 @@ export { KICK_CODE } from "@siper/shared/messages";
 import { KICK_CODE } from "@siper/shared/messages";
 import { packLook, SHIRT_COUNT, validLook } from "@siper/shared/look";
 import { CHAT_COOLDOWN_MS, DEFAULT_ICE, RTC_MAX_LEN, validChat } from "@siper/shared/chat";
+import { balanceTeam, GUN_LADDER, gunLevelWeapon, modeRules, TEAM_BLUE, TEAM_NONE, TEAM_RED, teamWinner, modeMaxPlayers, type ModeRules } from "@siper/shared/modes";
 
 /**
  * Ses için ağ sunucuları: varsayılan herkese açık STUN; ortam değişkenleriyle
@@ -161,6 +164,8 @@ export class MatchRoom extends Room<{ state: MatchState; input: PlayerInput }> {
   private matchMs = MATCH_MS;
   /** Özel oda şifresi ("" = yok). Ağa gönderilmez. */
   private password = "";
+  /** Bu odanın mod kuralları. */
+  private rules: ModeRules = modeRules("ffa");
   /** Maç istatistikleri (madalyalar için; oturum kimliği → istatistik). */
   private stats = new Map<string, MatchStats>();
 
@@ -184,6 +189,7 @@ export class MatchRoom extends Room<{ state: MatchState; input: PlayerInput }> {
       this.state.weather = rs.weather;
       this.state.locked = rs.password !== "";
       this.state.killLimit = rs.kills;
+      mode = rs.mode;
     } else {
       // Açık sunucu: bilgiler istemciden değil, sabit listeden alınır
       const def = serverById(Number(options.serverId));
@@ -200,6 +206,7 @@ export class MatchRoom extends Room<{ state: MatchState; input: PlayerInput }> {
       this.state.weather = def.weather;
     }
 
+    this.rules = modeRules(mode);
     const map = getMap(mapId);
     this.world = new CollisionWorld(map);
     this.patchRate = PATCH_INTERVAL_MS;
@@ -210,7 +217,10 @@ export class MatchRoom extends Room<{ state: MatchState; input: PlayerInput }> {
     this.state.serverName = serverName;
     this.state.serverId = serverId;
     this.state.code = code;
-    if (!isPrivate) this.state.killLimit = 30;
+    if (!isPrivate) this.state.killLimit = mode === "tdm" ? 50 : 30;
+    if (this.rules.fixedKills) this.state.killLimit = this.rules.fixedKills;
+    // Takım maçı en fazla 5'e 5
+    this.maxClients = modeMaxPlayers(mode, this.maxClients);
 
     for (const pt of map.pickups) {
       const pk = new Pickup();
@@ -289,7 +299,7 @@ export class MatchRoom extends Room<{ state: MatchState; input: PlayerInput }> {
     p.name = cleanName(options.name);
     // Oyuncunun seçtiği görünüm; seçmediyse sırayla farklı forma rengi
     p.color = validLook(options.look) ? packLook(options.look) : packLook({ shirt: this.colorCounter++ % SHIRT_COUNT, skin: 0 });
-    p.team = 0;
+    p.team = this.rules.teams ? this.pickTeam() : TEAM_NONE;
     p.seed = Math.floor(Math.random() * 65536);
     this.wantPrimary.set(client.sessionId, validPrimary(options.primary));
     p.primary = validPrimary(options.primary);
@@ -300,6 +310,20 @@ export class MatchRoom extends Room<{ state: MatchState; input: PlayerInput }> {
     this.spawn(p);
     client.send(MSG.iceCfg, { servers: iceServers() });
     console.log(`[${this.roomId}] ${p.name} katıldı (${this.clients.length} oyuncu)`);
+  }
+
+  /** Takımlı modda yeni gelenin takımı: kalabalık olmayan taraf. */
+  private pickTeam(): number {
+    let blue = 0, red = 0;
+    for (const [, o] of this.state.players) { if (o.team === TEAM_BLUE) blue++; else if (o.team === TEAM_RED) red++; }
+    return balanceTeam(blue, red);
+  }
+
+  /** İki oyuncu takım arkadaşı mı? (takımsız modda hiç kimse) */
+  private mates(a: string, b: string): boolean {
+    if (!this.rules.teams || a === b) return false;
+    const pa = this.state.players.get(a), pb = this.state.players.get(b);
+    return !!pa && !!pb && pa.team !== TEAM_NONE && pa.team === pb.team;
   }
 
   /** Son hızlı sohbet anı (oyuncu başına). */
@@ -357,6 +381,8 @@ export class MatchRoom extends Room<{ state: MatchState; input: PlayerInput }> {
     this.state.winner = "";
     this.state.phaseEndsAt = this.now() + this.matchMs;
     this.state.medals = "";
+    this.state.score1 = 0;
+    this.state.score2 = 0;
     this.resetProps();
     for (const [sid, p] of this.state.players) this.stats.set(sid, newStats(sid, p.name));
     for (const [, p] of this.state.players) {
@@ -377,7 +403,7 @@ export class MatchRoom extends Room<{ state: MatchState; input: PlayerInput }> {
       if (!best || p.kills > best.kills || (p.kills === best.kills && p.deaths < best.deaths)) best = p;
     }
     this.state.phase = 1;
-    this.state.winner = best?.name ?? "";
+    this.state.winner = this.rules.teams ? teamWinner(this.state.score1, this.state.score2) : best?.name ?? "";
     this.state.phaseEndsAt = this.now() + (this.state.code ? PRIVATE_END_MS : END_MS);
     // Madalyalar: skor tablosundaki öldürme/ölüm ile maç boyu toplanan istatistikler
     const list: MatchStats[] = [];
@@ -406,13 +432,33 @@ export class MatchRoom extends Room<{ state: MatchState; input: PlayerInput }> {
     p.weapon = w.id;
     p.ammoP = w.mag; p.resP = w.reserve;
     p.ammoS = pistol.mag; p.resS = pistol.reserve;
-    p.gren = GRENADES_PER_LIFE;
+    p.gren = this.rules.grenades ? GRENADES_PER_LIFE : 0;
     p.knifeCd = 0;
+    p.lock = this.rules.lockWeapon;
     p.armor = 0;
     p.reloadT = 0; p.fireCd = 0; p.spray = 0; p.trig = false; p.ads = false;
     p.hp = MAX_HP;
     p.alive = true;
+    // Mod silahı: Silah Oyunu seviyedeki silah, Sadece Bıçak bıçak
+    if (this.state.mode === "gungame") this.giveWeapon(p, gunLevelWeapon(p.kills));
+    else if (this.state.mode === "knife") this.giveWeapon(p, KNIFE_ID);
     p.protUntil = this.now() + SPAWN_PROTECTION_SECONDS * 1000;
+  }
+
+  /** Elde tek silah (kilitli modlar): bıçaksa bıçak yuvası, değilse ana yuva; mermi dolu. */
+  private giveWeapon(p: Player, id: number) {
+    const w = weaponById(id);
+    p.reloadT = 0; p.spray = 0; p.ads = false;
+    if (id === KNIFE_ID) {
+      p.slot = SLOT_KNIFE;
+      p.ammoP = 0; p.resP = 0;
+    } else {
+      p.slot = SLOT_PRIMARY;
+      p.primary = id;
+      p.ammoP = w.mag; p.resP = w.reserve;
+    }
+    p.ammoS = 0; p.resS = 0;
+    p.weapon = id;
   }
 
   // -------------------------------------------------------------------------
@@ -488,7 +534,8 @@ export class MatchRoom extends Room<{ state: MatchState; input: PlayerInput }> {
       let victimId = "";
       let part: HitPart = HitPart.None;
       for (const [vid, v] of this.state.players) {
-        if (vid === shooterId || !v.alive) continue;
+        // Takım arkadaşı mermiyi durdurmaz (içinden geçer)
+        if (vid === shooterId || !v.alive || this.mates(shooterId, vid)) continue;
         const vx = seen.value(v, "x"), vy = seen.value(v, "y"), vz = seen.value(v, "z"), vc = seen.value(v, "crouch");
         if (rayPlayer(out.ox, out.oy, out.oz, dx, dy, dz, vx, vy, vz, vc, bestT, this.playerHit)) {
           bestT = this.playerHit.t;
@@ -631,6 +678,7 @@ export class MatchRoom extends Room<{ state: MatchState; input: PlayerInput }> {
     const v = this.state.players.get(vid);
     if (!v || !v.alive || dmg <= 0) return;
     if (now < v.protUntil) return; // doğuş koruması
+    if (this.mates(attackerId, vid)) return; // takım arkadaşına hasar yok
     const absorbed = Math.min(v.armor, dmg);
     if (attackerId && attackerId !== vid) {
       const st = this.stats.get(attackerId);
@@ -658,7 +706,7 @@ export class MatchRoom extends Room<{ state: MatchState; input: PlayerInput }> {
     const fl = Math.hypot(fx, fz) || 1;
     let best: { id: string; dist: number } | null = null;
     for (const [vid, v] of this.state.players) {
-      if (vid === shooterId || !v.alive) continue;
+      if (vid === shooterId || !v.alive || this.mates(shooterId, vid)) continue;
       const vx = seen.value(v, "x"), vy = seen.value(v, "y"), vz = seen.value(v, "z");
       const dx = vx - shooter.x, dz = vz - shooter.z;
       const d = Math.hypot(dx, dz);
@@ -718,7 +766,7 @@ export class MatchRoom extends Room<{ state: MatchState; input: PlayerInput }> {
     let best = "", bestT = len;
     for (const [vid, v] of this.state.players) {
       // Atıştan hemen sonra atanın kendi gövdesine çarpmasın
-      if (!v.alive || (vid === pr.owner && pr.age < 0.3)) continue;
+      if (!v.alive || (vid === pr.owner && pr.age < 0.3) || this.mates(pr.owner, vid)) continue;
       if (rayPlayer(px, py, pz, dx / len, dy / len, dz / len, v.x, v.y, v.z, v.crouch, bestT, this.playerHit)) {
         bestT = this.playerHit.t;
         best = vid;
@@ -808,7 +856,17 @@ export class MatchRoom extends Room<{ state: MatchState; input: PlayerInput }> {
         if (weapon === THROWN_KNIFE_ID || weapon === KNIFE_ID) st.knifeKills += 1;
       }
       if (streak % RADAR_STREAK === 0) killer.radarUntil = now + RADAR_MS;
-      if (this.state.phase === 0 && killer.kills >= this.state.killLimit) this.endMatch();
+      if (this.rules.teams) {
+        // Takım skoru; hedefe ulaşan takım kazanır
+        if (killer.team === TEAM_BLUE) this.state.score1 += 1; else if (killer.team === TEAM_RED) this.state.score2 += 1;
+        if (this.state.phase === 0 && Math.max(this.state.score1, this.state.score2) >= this.state.killLimit) this.endMatch();
+      } else if (this.state.phase === 0 && killer.kills >= this.state.killLimit) {
+        this.endMatch();
+      } else if (this.state.mode === "gungame" && killer.alive) {
+        // Silah Oyunu: sıradaki silah hemen ele gelir
+        this.giveWeapon(killer, gunLevelWeapon(killer.kills));
+        killer.fireCd = SWITCH_TIME;
+      }
     }
     const feed: KillFeed = { k: killerId, v: victimId, w: weapon, h: head, st: streak, b: backstab };
     this.broadcast(MSG.kill, feed);

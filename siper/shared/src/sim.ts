@@ -35,6 +35,8 @@ export interface SimPlayer {
   trig: boolean; ads: boolean;
   alive: boolean;
   seed: number;
+  /** Silah değiştirilemez (mod kuralı). */
+  lock: boolean;
 }
 
 /** Simülasyonun okuduğu girdi alanları (PlayerInput şemasıyla aynı). */
@@ -324,7 +326,7 @@ function weaponStep(p: SimPlayer, w: WeaponDef, cmd: SimInput, dt: number, out: 
  * çekme süresi boyunca ateş edilemez.
  */
 function switchStep(p: SimPlayer, cmd: SimInput, out: StepOut): void {
-  if (cmd.sel <= 0) return;
+  if (cmd.sel <= 0 || p.lock) return;
   const target = cmd.sel === 1 ? (p.slot + 1) % 3 : cmd.sel - 2;
   if (target < 0 || target > 2 || target === p.slot) return;
   p.slot = target;

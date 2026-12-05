@@ -97,6 +97,8 @@ export const Player = schema({
   // --- skor ---
   kills: t.uint16().default(0),
   deaths: t.uint16().default(0),
+  /** Silah kilitli mi (Silah Oyunu / Sadece Bıçak: silah değiştirilemez). */
+  lock: t.boolean().default(false),
   /** Ölmeden üst üste öldürme (seri). */
   streak: t.uint8().default(0),
 }, "Player");
@@ -144,6 +146,9 @@ export const MatchState = schema({
   props: t.string().default(""),
   /** Hava: 0 açık, 1 yağmur, 2 kum fırtınası (bkz. weather.ts). */
   weather: t.uint8().default(0),
+  /** Takım Ölüm Maçı: Mavi (1) ve Kırmızı (2) takımın öldürmeleri. */
+  score1: t.uint16().default(0),
+  score2: t.uint16().default(0),
 }, "MatchState");
 export type MatchState = SchemaType<typeof MatchState>;
 
@@ -154,7 +159,7 @@ export type MatchState = SchemaType<typeof MatchState>;
 export const PREDICTED_FIELDS = [
   "x", "y", "z", "vx", "vy", "vz", "grounded", "crouch", "yaw", "pitch",
   "weapon", "slot", "primary", "ammoP", "resP", "ammoS", "resS", "gren", "knifeCd", "reloadT", "fireCd", "spray", "shots", "trig", "ads",
-  "alive", "seed",
+  "alive", "seed", "lock",
 ] as const;
 
 /** Gecikme telafisi için geçmişi tutulan alanlar (hitbox konumu). */

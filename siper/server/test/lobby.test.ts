@@ -21,7 +21,7 @@ describe("Lobi", () => {
   it("sunucu listesi her zaman 10 satır, oyuncu sayısı doğru", async () => {
     const empty = (await colyseus.http.get("/api/servers")).data as ServerListEntry[];
     assert.equal(empty.length, 10);
-    assert.ok(empty.every((s) => s.players === 0 && s.max === MAX_PLAYERS));
+    assert.ok(empty.every((s) => s.players === 0 && s.max === (s.mode === "tdm" ? 10 : MAX_PLAYERS)), "takım sunucuları 10, diğerleri 12 kişilik");
 
     const a = await colyseus.sdk.joinOrCreate("match", { serverId: 3, name: "A" }, MatchState);
     const b = await colyseus.sdk.joinOrCreate("match", { serverId: 3, name: "B" }, MatchState);

@@ -1,6 +1,7 @@
 /**
  * Sunucu yapılandırması: odalar, sağlık kontrolü ve (varsa) istemci dosyaları.
  */
+import { modeMaxPlayers } from "@siper/shared/modes";
 import fs from "node:fs";
 import { PROTOCOL } from "@siper/shared/version";
 import path from "node:path";
@@ -53,7 +54,7 @@ const server = defineServer({
       const running = await matchMaker.query({ name: ROOM_PUBLIC });
       const list: ServerListEntry[] = PUBLIC_SERVERS.map((s) => {
         const r = running.find((x) => (x.metadata as MatchMetadata | undefined)?.serverId === s.id);
-        return { id: s.id, name: s.name, map: s.map, mode: s.mode, weather: s.weather, players: r?.clients ?? 0, max: MAX_PLAYERS };
+        return { id: s.id, name: s.name, map: s.map, mode: s.mode, weather: s.weather, players: r?.clients ?? 0, max: modeMaxPlayers(s.mode, MAX_PLAYERS) };
       });
       res.json(list);
     });

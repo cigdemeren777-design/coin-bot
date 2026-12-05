@@ -7,6 +7,7 @@ import { noteHealth, serverProtocol, wakeServer } from "./net/connection.ts";
 import { PROTOCOL } from "@siper/shared/version";
 import { fetchServers, lookupPrivate, measurePing, pickQuickServer } from "./net/lobby.ts";
 import type { JoinTarget, RoomInfo } from "./game/Game.ts";
+import { MODE_IDS } from "@siper/shared/modes";
 import { cleanRoomSettings, MAX_PLAYERS, MODES, normalizeCode, PUBLIC_SERVERS, ROOM_KILLS, ROOM_SIZES, ROOM_TIMES, type RoomSettings, type ServerListEntry } from "@siper/shared/servers";
 import { getMap, MAP_IDS } from "@siper/shared/maps/index";
 import { validWeather } from "@siper/shared/weather";
@@ -377,13 +378,21 @@ function segPicker(id: string, values: readonly number[], label: (v: number) => 
   show();
   return show;
 }
+/** Mod düğmeleri: kısa adlar (sıra MODE_IDS). Silah Oyunu'nda hedef sabit (6 silah): hedef seçimi soluklaşır. */
+const MODE_SHORT = ["mFfa", "mTdm", "mGg", "mKnife"] as const;
+function showModeExtras(): void {
+  $("kills-field").classList.toggle("dim", roomCfg.mode === "gungame");
+}
 const roomPickers = [
+  segPicker("pick-mode", MODE_IDS.map((_, i) => i), (i) => t(MODE_SHORT[i]), () => MODE_IDS.indexOf(roomCfg.mode),
+    (i) => { roomCfg.mode = MODE_IDS[i] ?? "ffa"; showModeExtras(); }),
   segPicker("pick-night", [], String, () => (roomCfg.night ? 1 : 0), (v) => { roomCfg.night = v === 1; }),
   segPicker("pick-weather", [], String, () => roomCfg.weather, (v) => { roomCfg.weather = validWeather(v); }),
   segPicker("pick-time", ROOM_TIMES, (v) => `${v} ${t("minutes")}`, () => roomCfg.time, (v) => { roomCfg.time = v; }),
   segPicker("pick-kills", ROOM_KILLS, String, () => roomCfg.kills, (v) => { roomCfg.kills = v; }),
   segPicker("pick-max", ROOM_SIZES, String, () => roomCfg.max, (v) => { roomCfg.max = v; }),
 ];
+showModeExtras();
 const roomPassword = $<HTMLInputElement>("room-password");
 
 $("private-create").addEventListener("click", () => {
@@ -557,6 +566,7 @@ const sharp = $<HTMLInputElement>("set-sharp");
 const sharpVal = $<HTMLOutputElement>("set-sharp-val");
 const autoFire = $<HTMLInputElement>("set-autofire");
 const leftHand = $<HTMLInputElement>("set-lefthand");
+const aimAssist = $<HTMLInputElement>("set-aimassist");
 /** Kaydırıcı + değer etiketi (yüzde veya ondalık) bağlar. */
 function rangeSetting(id: string, key: "adsSens" | "sfxVol" | "musicVol" | "voiceVol", fmt: (v: number) => string): () => void {
   const input = $<HTMLInputElement>(id);
@@ -592,6 +602,7 @@ function fillSettings(): void {
   adsHold.checked = settings.adsHold;
   autoFire.checked = settings.autoFire;
   leftHand.checked = settings.leftHand;
+  aimAssist.checked = settings.aimAssist;
   voiceSel.value = settings.voiceMode;
   for (const f of rangeShows) f();
   sharp.value = String(settings.sharp >= 50 ? settings.sharp : 45);
@@ -661,7 +672,7 @@ quality.addEventListener("change", () => {
   saveSettings();
   game?.applySettings();
 });
-for (const [el, key] of [[vibrate, "vibrate"], [blood, "blood"], [adsHold, "adsHold"], [autoFire, "autoFire"], [leftHand, "leftHand"]] as const) {
+for (const [el, key] of [[vibrate, "vibrate"], [blood, "blood"], [adsHold, "adsHold"], [autoFire, "autoFire"], [leftHand, "leftHand"], [aimAssist, "aimAssist"]] as const) {
   el.addEventListener("change", () => {
     settings[key] = el.checked;
     saveSettings();

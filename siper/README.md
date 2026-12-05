@@ -15,6 +15,7 @@ Telefon tarayıcısında oynanan, çok oyunculu, gerçekçi görünümlü 3D FPS
 - [x] Paket D: animasyonlu karakter (CC0), forma/ten rengi, yağmur ve kum fırtınası, kırılan cam, patlayan varil, otomatik kapı, el merdiveni ve rampalar, yeni efekt/sesler
 - [x] Paket E: düğme düzeni düzenleyici, nişan hassasiyeti, otomatik ateş, sol el modu, ayrı efekt/müzik sesi, menü müziği, oyunda "Davet et" düğmesi, sunucu sürüm kontrolü
 - [x] Paket F: hazır mesajlar (8 mesaj, iki dilde), sesli konuşma (bas-konuş varsayılan, açık mikrofon seçeneği)
+- [x] Paket G: oyun modları (Herkes Tek, Takım Maçı, Silah Oyunu, Sadece Bıçak), nişan yardımı
 - [ ] Aşama 4: Gerçekçi asset'ler, animasyonlar, efektler, sesler
 - [ ] Aşama 5: Tüm silahlar, bombalar, modlar, haritalar
 - [ ] Aşama 6: İlerleme sistemi, hesaplar, görevler
@@ -40,6 +41,16 @@ Three.js (WebGL2) · TypeScript · Vite · Node.js 22 · Colyseus 0.18 · Render
 - **Telefon:** Sol başparmak = hareket (dokunduğun yerde joystick çıkar), sağ taraf = sürükleyerek bakış.
   Kırmızı büyük buton ateş eder (basılıyken sürükleyerek nişan düzeltebilirsin), solda ikinci ateş butonu var.
   Nişangah butonu = nişan alma (ADS), oklar = zıpla / eğil, dönen ok = şarjör.
+- **Modlar:** Sunucu listesinde her sunucunun modu yazar; özel odada "Mod" seçilir.
+  - *Herkes Tek:* herkes herkese karşı, öldürme hedefine ilk ulaşan kazanır.
+  - *Takım Maçı:* Mavi ve Kırmızı takım (en fazla 5'e 5). Formalar takım renginde, takım arkadaşlarının adı yeşil ve
+    mini haritada mavi nokta. Takım arkadaşına hasar yok (mermi içinden geçer). Takımların öldürmeleri toplanır.
+  - *Silah Oyunu:* her öldürmede sıradaki silah: tüfek → makineli → pompalı → keskin nişancı → tabanca → bıçak.
+    Bıçakla öldüren maçı kazanır. Silah seçimi ve el bombası yok.
+  - *Sadece Bıçak:* herkes yalnız bıçakla; nişan düğmesi bıçak fırlatır.
+  Açık sunucular: 1, 3, 5, 10 Herkes Tek · 2, 4, 6 Takım Maçı · 7, 9 Silah Oyunu · 8 Sadece Bıçak.
+- **Nişan yardımı (telefonda):** nişangah bir rakibe yakınken bakış biraz yavaşlar ve nişangah rakibe hafifçe çekilir
+  (yalnız sen bakarken/yürürken; duvar arkasındakine yardım etmez). Ayarlardan kapatılabilir.
 - **Silahlar:** Menüde (veya ölünce) ana silahını seç: Taarruz Tüfeği, Hafif Makineli, Pompalı, Keskin Nişancı.
   Herkeste ayrıca tabanca, bıçak ve 2 el bombası var. Değiştir düğmesi (⇄) sırayla ana silah → tabanca → bıçak.
   Bıçaktayken: ateş = bıçakla vur (arkadan tek vuruş), nişan düğmesi = bıçak fırlat (6 sn'de bir),

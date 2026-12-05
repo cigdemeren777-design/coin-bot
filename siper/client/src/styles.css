@@ -129,6 +129,20 @@ button.small-primary { font-size: 16px; letter-spacing: 0; }
 #score { font-size: 15px; color: var(--accent); font-weight: 700; }
 #score small { color: var(--muted); margin-left: 3px; }
 #leader { font-size: 12px; color: var(--muted); }
+/* Özel oda: Silah Oyunu'nda öldürme hedefi seçilmez */
+.field.dim { opacity: 0.35; pointer-events: none; }
+/* Takım renkleri (skor, tablo) */
+.t1 { color: #5aa9ff; }
+.t2 { color: #ff6b5e; }
+#score.t1, #score.t2 { font-weight: 800; }
+#score.t1 #score-me { color: #5aa9ff; }
+#score.t2 #score-me { color: #ff6b5e; }
+#sb-body tr.t1 td:nth-child(2) { color: #8cc4ff; }
+#sb-body tr.t2 td:nth-child(2) { color: #ff9a90; }
+/* Silahı kilitli modlar (Silah Oyunu, Sadece Bıçak): değiştirme, bomba ve silah seçimi yok */
+body[data-mode="gungame"] #btn-switch, body[data-mode="knife"] #btn-switch,
+body[data-mode="gungame"] #btn-grenade, body[data-mode="knife"] #btn-grenade,
+body[data-mode="gungame"] #loadout, body[data-mode="knife"] #loadout { display: none !important; }
 #netinfo { position: absolute; top: calc(8px + var(--sa-t)); right: calc(62px + var(--sa-r)); font-size: 11px; color: var(--muted); }
 #killfeed { position: absolute; top: calc(30px + var(--sa-t)); right: calc(10px + var(--sa-r)); display: flex; flex-direction: column; align-items: flex-end; gap: 3px; }
 .kf { background: rgba(0,0,0,0.45); padding: 3px 8px; border-radius: 6px; font-size: 13px; animation: kfIn 0.2s ease-out; }

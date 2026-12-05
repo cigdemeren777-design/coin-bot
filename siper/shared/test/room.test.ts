@@ -7,10 +7,10 @@ import { mapVariant, getMap } from "../src/maps/index.ts";
 
 test("oda ayarları doğrulanır", () => {
   const maps = ["depo", "sehir", "col"];
-  assert.deepEqual(cleanRoomSettings({ map: "sehir", time: 15, kills: 50, max: 4, night: true, password: "  abc  ", weather: 2 }, maps),
-    { map: "sehir", time: 15, kills: 50, max: 4, night: true, password: "abc", weather: 2 });
-  assert.deepEqual(cleanRoomSettings({ map: "x", time: 3, kills: 1, max: 99, night: 1 as unknown as boolean, password: 5 as unknown as string, weather: 9 }, maps),
-    { map: "depo", time: 10, kills: 30, max: 12, night: false, password: "", weather: 0 });
+  assert.deepEqual(cleanRoomSettings({ map: "sehir", time: 15, kills: 50, max: 4, night: true, password: "  abc  ", weather: 2, mode: "gungame" }, maps),
+    { map: "sehir", time: 15, kills: 50, max: 4, night: true, password: "abc", weather: 2, mode: "gungame" });
+  assert.deepEqual(cleanRoomSettings({ map: "x", time: 3, kills: 1, max: 99, night: 1 as unknown as boolean, password: 5 as unknown as string, weather: 9, mode: "x" }, maps),
+    { map: "depo", time: 10, kills: 30, max: 12, night: false, password: "", weather: 0, mode: "ffa" });
   assert.equal(cleanRoomSettings({ password: "a".repeat(40) }, maps).password.length, 16);
 });
 

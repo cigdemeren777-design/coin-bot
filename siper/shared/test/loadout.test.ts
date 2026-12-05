@@ -21,7 +21,7 @@ function makePlayer(primary = 0): SimPlayer {
   return {
     x: -28, y: 0, z: 0, vx: 0, vy: 0, vz: 0, grounded: true, crouch: 0, yaw: -Math.PI / 2, pitch: 0,
     weapon: primary, slot: 0, primary, ammoP: w.mag, resP: w.reserve, ammoS: 12, resS: 48, gren: 2, knifeCd: 0,
-    reloadT: 0, fireCd: 0, spray: 0, shots: 0, trig: false, ads: false, alive: true, seed: 77,
+    reloadT: 0, fireCd: 0, spray: 0, shots: 0, trig: false, ads: false, alive: true, seed: 77, lock: false,
   };
 }
 
