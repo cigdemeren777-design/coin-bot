@@ -30,6 +30,7 @@ import { worldGun } from "./guns/world.ts";
 import { camoMaterial } from "./guns/camo.ts";
 import { CAMO_COUNT } from "@siper/shared/look";
 import { activeCamo, record } from "../progress.ts";
+import { screenHz } from "../refresh.ts";
 import { CAMOS, MISSIONS, type ProgressEvent } from "@siper/shared/progress";
 import { DEATH_BLAST, DEATH_HEAD, DEATH_MELEE, DEATH_NORMAL, DroppedGuns, freeFallDir, knockOf, type DeathInfo } from "./deaths.ts";
 import { preloadCharacter } from "./character.ts";
@@ -221,6 +222,8 @@ export class Game {
   private fpsAcc = 0;
   private fpsFrames = 0;
   private fps = 60;
+  /** FPS sınırı için sıradaki karenin en erken zamanı (ms). */
+  private nextFrameAt = 0;
   private quality: QualityLevel;
   private pixelRatio = 1;
   private prBlockUntil = 0;
@@ -1110,6 +1113,7 @@ export class Game {
     this.controls.enabled = true;
     this.hud.show(true);
     this.lastFrame = performance.now();
+    this.nextFrameAt = 0;
     requestAnimationFrame(this.frame);
   }
 
@@ -1128,6 +1132,11 @@ export class Game {
   private frame = (now: number): void => {
     if (!this.running) return;
     requestAnimationFrame(this.frame);
+    // FPS sınırı: ekran daha hızlıysa bazı kareler atlanır. "Sıradaki kare zamanı"
+    // tutulur ki 120 Hz ekranda 90 FPS gibi tam bölünmeyen hızlar da ortalamada tutsun.
+    const interval = 1000 / (settings.fps || 120);
+    if (now < this.nextFrameAt - 1) return;
+    this.nextFrameAt = Math.max(this.nextFrameAt + interval, now);
     const dt = Math.min(0.1, Math.max(0, (now - this.lastFrame) / 1000));
     this.frameDt = dt;
     this.lastFrame = now;
@@ -1560,12 +1569,14 @@ export class Game {
     // Kalite veya keskinlik elle seçildiyse çözünürlüğe dokunma
     if (settings.quality !== "auto" || settings.sharp >= 50) return;
     const maxPR = Math.min(window.devicePixelRatio || 1, this.quality.pixelRatio);
-    if (this.fps < 45 && this.pixelRatio > 0.6) {
+    // Hedef: seçilen FPS ile ekranın hızından küçüğü (60 Hz ekranda 120 seçilse de hedef 60)
+    const target = Math.min(settings.fps || 120, screenHz() || 60);
+    if (this.fps < target * 0.75 && this.pixelRatio > 0.6) {
       this.pixelRatio = Math.max(0.6, this.pixelRatio - 0.15);
       this.prBlockUntil = now + 10000;
       this.goodSeconds = 0;
       this.resize();
-    } else if (this.fps > 57 && this.pixelRatio < maxPR && now > this.prBlockUntil) {
+    } else if (this.fps > target * 0.95 && this.pixelRatio < maxPR && now > this.prBlockUntil) {
       if (++this.goodSeconds >= 3) {
         this.pixelRatio = Math.min(maxPR, this.pixelRatio + 0.1);
         this.goodSeconds = 0;

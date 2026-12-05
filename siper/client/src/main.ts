@@ -14,6 +14,7 @@ import { validWeather } from "@siper/shared/weather";
 import { isTouchDevice } from "./input/controls.ts";
 import { applyI18n, getLang, setLang, t } from "./ui/i18n.ts";
 import { mountProfile, updateLevelChip } from "./ui/profile.ts";
+import { measureScreenHz, screenHz } from "./refresh.ts";
 import { mountWeaponPick, renderAll as renderWeaponPicks } from "./ui/weaponPick.ts";
 import { mountLookPick } from "./ui/lookPick.ts";
 import { applyLayout, openLayoutEditor } from "./input/layout.ts";
@@ -613,6 +614,8 @@ function fillSettings(): void {
   sens.value = String(settings.sens);
   sensVal.textContent = settings.sens.toFixed(2);
   quality.value = settings.quality;
+  showFps();
+  if (!screenHz()) void measureScreenHz().then(showFps);
   vibrate.checked = settings.vibrate;
   blood.checked = settings.blood;
   adsHold.checked = settings.adsHold;
@@ -683,6 +686,16 @@ sharp.addEventListener("input", () => {
   saveSettings();
   game?.applySettings();
 });
+// FPS sınırı: 60 / 90 / 120 (ekranın ölçülen hızı altında yazılır)
+const fpsBtns = Array.from(document.querySelectorAll<HTMLButtonElement>("#set-fps button"));
+function showFps(): void {
+  for (const b of fpsBtns) b.classList.toggle("on", Number(b.dataset.v) === settings.fps);
+  const hz = screenHz();
+  $("set-fps-hz").textContent = hz ? t("screenHz", { n: hz }) : t("screenHzMeasuring");
+}
+for (const b of fpsBtns) b.addEventListener("click", () => { settings.fps = Number(b.dataset.v); saveSettings(); showFps(); });
+void measureScreenHz().then(showFps);
+showFps();
 quality.addEventListener("change", () => {
   settings.quality = quality.value as Quality;
   saveSettings();

@@ -23,6 +23,7 @@ Telefon tarayıcısında oynanan, çok oyunculu, gerçekçi görünümlü 3D FPS
 - [x] Paket L: gerçekçi silah modelleri (profilden kesilmiş parçalar, dokular, eldivenli eller; uzaktaki oyuncularda da)
 - [x] Paket M: İstanbul Depo büyüdü (88×64 m → 108×80 m alan): ambara 2. kat (asma kattan merdivenle, korkuluklu, pencereli), tren hattı ve vagonlar, el merdivenli su kulesi, iki katlı ofis, yakıt tankları ve jeneratör odası, güney yükleme sundurması
 - [x] Paket N: ilerleme sistemi (XP ve 50 seviye, her gün 3 günlük görev, istatistikler, Profil ekranı, seviyeyle açılan 7 silah kaplaması; diğer oyuncular da görür). Telefonda saklanır, hesap gerekmez, yalnız görünüş ödülü
+- [x] Ayarlar: FPS sınırı 60 / 90 / 120 (ekranın ölçülen yenileme hızı altında yazılır; ekran sınırı aşılamaz)
 - [ ] Aşama 4: Gerçekçi asset'ler, animasyonlar, efektler, sesler
 - [ ] Aşama 5: Tüm silahlar, bombalar, modlar, haritalar
 - [ ] Aşama 6: İlerleme sistemi, hesaplar, görevler

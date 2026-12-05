@@ -8,6 +8,8 @@ export interface Settings {
   /** Bakış hassasiyeti çarpanı. */
   sens: number;
   quality: Quality;
+  /** Kare hızı sınırı (FPS): 60, 90 veya 120. Ekranın yenileme hızından fazlası olamaz. */
+  fps: number;
   vibrate: boolean;
   blood: boolean;
   /** true: nişan butonu basılı tutulur; false: dokun-aç/kapa. */
@@ -57,6 +59,7 @@ const DEFAULTS: Settings = {
   name: "",
   sens: 1,
   quality: "auto",
+  fps: 60,
   vibrate: true,
   blood: true,
   adsHold: false,
@@ -87,6 +90,8 @@ function load(): Settings {
 }
 
 export const settings: Settings = load();
+// Geçersiz FPS seçimi (eski/bozuk kayıt) → 60
+if (![60, 90, 120].includes(settings.fps)) settings.fps = 60;
 // İlk açılışta rastgele forma rengi (herkes aynı renkte başlamasın)
 if (!(settings.shirt >= 0 && settings.shirt < 8)) {
   settings.shirt = Math.floor(Math.random() * 8);
