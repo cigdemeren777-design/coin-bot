@@ -260,7 +260,7 @@ export class Game {
     await this.mats.ensure(mapMaterials(map), onProgress);
     this.worldView?.dispose();
     this.weatherView?.dispose();
-    this.weatherView = new WeatherView(this.scene, weather, settings.quality === "low");
+    this.weatherView = new WeatherView(this.scene, weather, settings.quality === "low", map);
     this.weatherView.setScale(window.innerHeight * this.pixelRatio, this.fovNow);
     this.map = map;
     this.world = new CollisionWorld(map);
