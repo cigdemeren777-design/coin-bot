@@ -77,7 +77,7 @@ def json_gonder(url, govde, deneme=3):
                 return json.load(resp)
         except Exception as e:
             son_hata = e
-            time.sleep(1.5 * (i + 1))
+            time.sleep((10 if "429" in str(e) else 1.5) * (i + 1))  # 429: istek sınırı, daha uzun bekle
     raise VeriYok(f"{url}: {son_hata}")
 
 
@@ -128,7 +128,8 @@ def _fonlama_hl(sembol, bas_ms, bit_ms):
         out, t = [], bas_ms
         try:
             while t < bit_ms:
-                d = json_gonder(HL, {"type": "fundingHistory", "coin": ad, "startTime": t, "endTime": bit_ms}, deneme=2)
+                d = json_gonder(HL, {"type": "fundingHistory", "coin": ad, "startTime": t, "endTime": bit_ms},
+                                deneme=2 if bit_ms - bas_ms < 7 * 86_400_000 else 6)  # uzun geçmişte istek sınırına takılabilir
                 if not d:
                     break
                 out += [(int(x["time"]), float(x["fundingRate"])) for x in d]
@@ -155,7 +156,7 @@ def fonlama_gecmisi(sembol, bas_ms, bit_ms=None):
             return out
         except VeriYok as e:
             hatalar.append(f"{ad}: {e}")
-            if any(k in str(e) for k in ("451", "403", "timed out", "Name or service", "Tunnel")):
+            if any(k in str(e) for k in ("451", "403", "Name or service", "Tunnel")):  # zaman aşımı / 429 geçicidir
                 KAYNAK_DURUMU[ad] = False  # bölge engeli / erişim yok: diğer coinlerde tekrar deneme
     raise VeriYok("fonlama verisi yok (" + "; ".join(hatalar) + ")")
 

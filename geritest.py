@@ -39,6 +39,9 @@ import os
 import pathlib
 import sys
 import time
+import urllib.request
+import zipfile
+import io
 
 from botlar import tum_botlar, GENEL_BOTLAR, karne, kesin, bot_karne
 from botlar.ortak import Genel, Veri, Mum, VeriYok, binance, json_getir, atr_seri, evren, fonlama_gecmisi, KAYNAK_DURUMU
@@ -98,6 +101,58 @@ def korku_cek():
     return sorted((int(x["timestamp"]), int(x["value"])) for x in d)
 
 
+ARSIV = "https://data.binance.vision/data/futures/um/monthly/fundingRate"
+
+
+def _arsiv_ay(sembol, yil, ay):
+    """Binance'in herkese açık aylık fonlama arşivi (zip içinde CSV): [(t_ms, 8 saatlik eşdeğer %)]."""
+    url = f"{ARSIV}/{sembol}/{sembol}-fundingRate-{yil}-{ay:02d}.zip"
+    son = None
+    for i in range(3):
+        try:
+            with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "coin-bot"}), timeout=30) as r:
+                z = zipfile.ZipFile(io.BytesIO(r.read()))
+            break
+        except Exception as e:
+            son = e
+            if "404" in str(e):
+                raise VeriYok(f"arşivde yok: {sembol} {yil}-{ay:02d}")
+            time.sleep(2 * (i + 1))
+    else:
+        raise VeriYok(f"{url}: {son}")
+    out = []
+    for satir in z.read(z.namelist()[0]).decode().splitlines():
+        p = satir.split(",")
+        if len(p) >= 3 and p[0].strip().isdigit():
+            saat = float(p[1] or 8) or 8.0
+            out.append((int(p[0]), float(p[2]) * 100 * 8 / saat))
+    return out
+
+
+def fonlama_arsivden(sembol, bas_ms):
+    """Geri test için fonlama geçmişi: önce Binance aylık arşivi (hızlı, istek sınırı yok), arşivde henüz olmayan
+    son günler Hyperliquid'den. Arşivde coin yoksa tamamen Hyperliquid."""
+    simdi = datetime.datetime.now(datetime.timezone.utc)
+    t = datetime.datetime.fromtimestamp(bas_ms / 1000, datetime.timezone.utc).replace(day=1)
+    out = []
+    while (t.year, t.month) < (simdi.year, simdi.month):
+        for ad in (sembol, "1000" + sembol):
+            try:
+                out += _arsiv_ay(ad, t.year, t.month)
+                break
+            except VeriYok:
+                continue
+        t = (t + datetime.timedelta(days=32)).replace(day=1)
+    out = sorted(x for x in out if x[0] >= bas_ms)
+    kalan = out[-1][0] + 1 if out else bas_ms
+    try:
+        out += [x for x in fonlama_gecmisi(sembol, kalan) if x[0] >= kalan]
+    except VeriYok:
+        if not out:
+            raise
+    return out
+
+
 def veri_cek(coin_sayisi, saat_sayisi):
     from concurrent.futures import ThreadPoolExecutor
     g = Genel()
@@ -111,7 +166,7 @@ def veri_cek(coin_sayisi, saat_sayisi):
             print(f"  {s}: {e}", file=sys.stderr)
             return s, None
         try:  # vadeli işlem fonlama geçmişi (yoksa fonlama botları bu coinde test edilmez)
-            d["fonlama"] = fonlama_gecmisi(s, d["1h"][0].t)
+            d["fonlama"] = fonlama_arsivden(s, d["1h"][0].t)
         except VeriYok as e:
             print(f"  {s}: fonlama yok ({str(e)[:120]})", file=sys.stderr)
             d["fonlama"] = []
