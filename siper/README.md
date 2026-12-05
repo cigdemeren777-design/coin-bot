@@ -13,6 +13,7 @@ Telefon tarayıcısında oynanan, çok oyunculu, gerçekçi görünümlü 3D FPS
 - [x] Paket C: 5 silah + bıçak, el bombası, bıçak fırlatma, arkadan bıçak, zırh yeleği, 5'li seri radarı
 - [x] Paket B: özel oda ayarları (arena önizlemesi, gündüz/gece, 5/10/15 dk, 20/30/50 öldürme, 2–12 kişi, şifre), oda sahibi oyuncu atar, rövanş, maç sonu madalyaları
 - [x] Paket D: animasyonlu karakter (CC0), forma/ten rengi, yağmur ve kum fırtınası, kırılan cam, patlayan varil, otomatik kapı, el merdiveni ve rampalar, yeni efekt/sesler
+- [x] Paket E: düğme düzeni düzenleyici, nişan hassasiyeti, otomatik ateş, sol el modu, ayrı efekt/müzik sesi, menü müziği, oyunda "Davet et" düğmesi, sunucu sürüm kontrolü
 - [ ] Aşama 4: Gerçekçi asset'ler, animasyonlar, efektler, sesler
 - [ ] Aşama 5: Tüm silahlar, bombalar, modlar, haritalar
 - [ ] Aşama 6: İlerleme sistemi, hesaplar, görevler
@@ -53,6 +54,11 @@ Three.js (WebGL2) · TypeScript · Vite · Node.js 22 · Colyseus 0.18 · Render
   Kapılar yaklaşınca kendiliğinden açılır, kimse kalmayınca kapanır. El merdivenine doğru ileri bas = tırman,
   aşağı bakıp ileri bas veya geri bas = in. Rampalardan yürüyerek çıkılır.
 - **Can:** 5 saniye hasar almazsan can saniyede 12 dolmaya başlar.
+- **Kontrol ayarları:** Ayarlar → "Düğme düzenini değiştir": düğmeleri parmakla sürükle, seçili düğmeyi kaydırıcıyla büyüt/küçült,
+  "Kaydet" (Sıfırla = varsayılan yerler). "Sol el modu" joystick'i sağa alır, düğmeleri aynalar. "Nişan alırken hassasiyet"
+  nişan modundaki bakış hızını ayrıca ayarlar. "Otomatik ateş" açıksa nişangah görünen bir rakibin üstündeyken silah kendiliğinden ateş eder.
+  Efekt sesi ve müzik sesi ayrı ayarlanır (müzik menüde çalar).
+- **Davet:** Özel odada ekrandaki "Davet et" düğmesi linki telefonun paylaş menüsüyle gönderir (yoksa panoya kopyalar).
 - **Ayarlar:** Keskinlik (görüntü netliği) "Otomatik" ya da %50–100; yüksek değer daha net ama telefonu daha çok yorar. Adın telefonda saklanır (Safari'nin "Özel" modunda saklanamaz).
 - **Bilgisayar:** WASD hareket, fare bakış (ekrana tıkla), sol tık ateş, sağ tık nişan (bıçakta fırlat), Boşluk zıpla,
   C / Ctrl eğil, R şarjör, Q sıradaki silah, 1/2/3 silah seç, G el bombası, Tab skor tablosu, Esc menü.

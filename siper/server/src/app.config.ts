@@ -2,6 +2,7 @@
  * Sunucu yapılandırması: odalar, sağlık kontrolü ve (varsa) istemci dosyaları.
  */
 import fs from "node:fs";
+import { PROTOCOL } from "@siper/shared/version";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import express from "express";
@@ -42,7 +43,7 @@ const server = defineServer({
         rooms = list.length;
         players = list.reduce((n, r) => n + r.clients, 0);
       } catch { /* boş */ }
-      res.json({ ok: true, rooms, players, uptime: Math.round((Date.now() - startedAt) / 1000) });
+      res.json({ ok: true, protocol: PROTOCOL, rooms, players, uptime: Math.round((Date.now() - startedAt) / 1000) });
     });
 
     // Sunucu listesi: her zaman 10 satır; çalışan odaların oyuncu sayısı eklenir.

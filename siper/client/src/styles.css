@@ -115,6 +115,15 @@ button.small { min-height: 38px; padding: 6px 14px; font-size: 20px; }
 button.small-primary { font-size: 16px; letter-spacing: 0; }
 #roomlabel { position: absolute; left: calc(10px + var(--sa-l)); top: calc(132px + var(--sa-t)); width: 118px; text-align: center; font-size: 11px; color: var(--muted); }
 #roomlabel b { color: var(--accent); letter-spacing: 2px; }
+#invite-btn {
+  position: fixed; left: calc(19px + var(--sa-l)); top: calc(150px + var(--sa-t)); width: 100px; min-height: 30px;
+  padding: 3px 6px; font-size: 13px; font-weight: 700; z-index: 8;
+  background: rgba(240, 178, 50, 0.85); color: #1a1205; border: none; border-radius: 10px;
+}
+#invite-btn.hidden { display: none; }
+body.match-ended #invite-btn { top: auto; bottom: calc(14px + var(--sa-b)); }
+/* Sol el modunda sol taraf düğmelerle dolu: davet düğmesi sağ üstte */
+body.left-hand #invite-btn { left: auto; right: calc(14px + var(--sa-r)); top: calc(56px + var(--sa-t)); }
 
 /* ---------- HUD ---------- */
 #hud { position: fixed; inset: 0; pointer-events: none; z-index: 5; font-variant-numeric: tabular-nums; text-shadow: 0 1px 2px rgba(0,0,0,0.8); }
@@ -286,6 +295,7 @@ button.small-primary { font-size: 16px; letter-spacing: 0; }
   .tbtn { transform: scale(0.88); }
   #minimap { width: 96px; height: 96px; }
   #roomlabel { top: calc(110px + var(--sa-t)); width: 96px; }
+  #invite-btn { top: calc(126px + var(--sa-t)); left: calc(14px + var(--sa-l)); width: 88px; }
   #btn-fire { right: calc(104px + var(--sa-r)); bottom: calc(86px + var(--sa-b)); }
   #radar { top: calc(126px + var(--sa-t)); width: 96px; }
   #loadout { top: calc(32% + 104px); }
@@ -380,3 +390,23 @@ body.match-ended #touch > *:not(#btn-menu) { display: none; }
 .swatch { width: 40px; height: 40px; min-height: 0; padding: 0; border-radius: 50%; border: 2px solid rgba(255,255,255,0.25); }
 .swatch.on { border: 3px solid var(--accent); box-shadow: 0 0 0 2px rgba(0,0,0,0.5) inset; }
 @media (max-width: 560px) { .look-card { flex-direction: column; } }
+
+/* --- Sol el modu: joystick sağda (düğme yerleri layout.ts'te aynalanır) --- */
+body.left-hand #stick-zone { left: auto; right: 0; }
+
+/* --- Düğme düzeni düzenleyicisi --- */
+#layout-bar {
+  position: fixed; top: calc(6px + var(--sa-t)); left: 50%; transform: translateX(-50%); z-index: 30;
+  display: flex; align-items: center; gap: 8px; padding: 6px 10px; border-radius: 12px;
+  background: rgba(12, 14, 18, 0.92); border: 1px solid rgba(255,255,255,0.15); max-width: 96vw;
+}
+#layout-bar.hidden { display: none; }
+#layout-bar .lb-hint { font-size: 12px; color: var(--muted); white-space: nowrap; }
+#layout-bar input[type=range] { width: 110px; }
+#layout-bar button { min-height: 34px; padding: 4px 10px; font-size: 13px; }
+body.editing-layout #touch { background: rgba(0, 0, 0, 0.45); z-index: 25; }
+body.editing-layout #stick-zone, body.editing-layout #btn-score, body.editing-layout #btn-menu { display: none; }
+body.editing-layout .tbtn { outline: 2px dashed rgba(255,255,255,0.35); outline-offset: 3px; }
+body.editing-layout .tbtn.selected { outline: 3px solid var(--accent); }
+body.desktop .touch-only { display: none; }
+@media (max-height: 360px) { #layout-bar .lb-hint { display: none; } }

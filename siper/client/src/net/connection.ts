@@ -50,6 +50,8 @@ export function serverCandidates(): string[] {
 
 interface HealthReply {
   ok: boolean;
+  /** Sunucunun ağ protokolü sürümü (eski sunucularda yok). */
+  protocol?: number;
   rooms?: number;
   players?: number;
 }
@@ -64,6 +66,14 @@ async function probe(base: string, signal: AbortSignal): Promise<HealthReply | n
   } catch {
     return null;
   }
+}
+
+/** Son uyandırılan sunucunun protokol sürümü (yoksa 0: çok eski sunucu). */
+export let serverProtocol = 0;
+
+/** Elle yapılan /health isteğinin cevabından protokol sürümünü kaydet. */
+export function noteHealth(h: unknown): void {
+  serverProtocol = (h as HealthReply | null)?.protocol ?? 0;
 }
 
 /**
@@ -91,7 +101,7 @@ export async function wakeServer(
       let pending = candidates.length;
       for (const c of candidates) {
         probe(c, ctrl.signal).then((r) => {
-          if (r) resolve(c);
+          if (r) { serverProtocol = r.protocol ?? 0; resolve(c); }
           else if (--pending === 0) resolve(null);
         });
       }

@@ -10,6 +10,19 @@
  * bu yüzden `unlock()` OYNA butonunda çağrılır.
  */
 import { Surface } from "@siper/shared/maps/index";
+import { settings } from "../settings.ts";
+
+/**
+ * Menü müziği: Am – F – C – G döngüsü (her akor 2.4 sn). Yumuşak pad + seyrek arpej.
+ * Frekanslar Hz; kodla çalınır, dosya yok.
+ */
+const CHORDS: number[][] = [
+  [220.0, 261.63, 329.63],   // Am
+  [174.61, 220.0, 261.63],   // F
+  [196.0, 261.63, 329.63],   // C (G-C-E)
+  [196.0, 246.94, 293.66],   // G
+];
+const CHORD_SEC = 2.4;
 
 type Vec3 = { x: number; y: number; z: number };
 
@@ -25,6 +38,12 @@ export class GameAudio {
   /** Hava ortam sesi: istenen tür ve çalan düğümler. */
   private ambientKind = 0;
   private ambientNodes: { src: AudioScheduledSourceNode[]; gain: GainNode } | null = null;
+  /** Müzik çıkışı (efektlerden ayrı ses düzeyi) ve zamanlayıcı. */
+  private musicOut!: GainNode;
+  private musicOn = false;
+  private musicTimer = 0;
+  private musicNext = 0;
+  private musicStep = 0;
 
   /** İlk dokunuşta çağrılmalı. */
   unlock(): void {
@@ -37,8 +56,11 @@ export class GameAudio {
     comp.threshold.value = -14;
     comp.ratio.value = 6;
     this.master = ctx.createGain();
-    this.master.gain.value = 0.8;
+    this.master.gain.value = settings.sfxVol;
     this.master.connect(comp).connect(ctx.destination);
+    this.musicOut = ctx.createGain();
+    this.musicOut.gain.value = settings.musicVol * 0.5;
+    this.musicOut.connect(ctx.destination);
 
     // 1 sn beyaz gürültü (tüm patlama/adım seslerinin hammaddesi)
     const len = ctx.sampleRate;
@@ -61,6 +83,7 @@ export class GameAudio {
     void ctx.resume();
     // Ses açılmadan önce istenen hava sesi şimdi başlasın
     if (this.ambientKind) { const k = this.ambientKind; this.ambientKind = 0; this.ambient(k); }
+    if (this.musicOn) { this.musicOn = false; this.music(true); }
   }
 
   get ready(): boolean {
@@ -251,6 +274,78 @@ export class GameAudio {
       src.push(lfo);
     }
     this.ambientNodes = { src, gain };
+  }
+
+  /** Ayarlardan gelen ses düzeyleri (0..1). */
+  setVolumes(sfx: number, music: number): void {
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime;
+    this.master.gain.setTargetAtTime(sfx, t, 0.05);
+    this.musicOut.gain.setTargetAtTime(music * 0.5, t, 0.05);
+  }
+
+  /** Menü müziği aç/kapa (maça girince kapanır). Ses açılmadan istenirse sonra başlar. */
+  music(on: boolean): void {
+    if (on === this.musicOn) return;
+    this.musicOn = on;
+    clearInterval(this.musicTimer);
+    this.musicTimer = 0;
+    if (!on || !this.ctx) return;
+    this.musicNext = this.ctx.currentTime + 0.1;
+    // Önden çalma: her 0.5 sn'de, 1 sn ileriye kadar olan akorları zamanla
+    const tick = () => {
+      const ctx = this.ctx!;
+      while (this.musicNext < ctx.currentTime + 1) {
+        this.playChord(this.musicNext, CHORDS[this.musicStep % CHORDS.length]);
+        this.musicStep++;
+        this.musicNext += CHORD_SEC;
+      }
+    };
+    tick();
+    this.musicTimer = window.setInterval(tick, 500);
+  }
+
+  /** Bir akor: yumuşak pad (yavaş giriş/çıkış) + iki arpej notası. */
+  private playChord(t: number, notes: number[]): void {
+    const ctx = this.ctx!;
+    const lp = ctx.createBiquadFilter();
+    lp.type = "lowpass";
+    lp.frequency.value = 1200;
+    lp.connect(this.musicOut);
+    for (const f of notes) {
+      for (const det of [-4, 4]) {
+        const o = ctx.createOscillator();
+        o.type = "triangle";
+        o.frequency.value = f;
+        o.detune.value = det;
+        const g = ctx.createGain();
+        g.gain.setValueAtTime(0, t);
+        g.gain.linearRampToValueAtTime(0.05, t + 0.8);
+        g.gain.linearRampToValueAtTime(0, t + CHORD_SEC + 0.6);
+        o.connect(g).connect(lp);
+        o.start(t);
+        o.stop(t + CHORD_SEC + 0.7);
+      }
+    }
+    // Bas notası (bir oktav aşağı)
+    this.musicNote(lp, t, notes[0] / 2, 0.09, CHORD_SEC);
+    // Arpej: üst notalar, yarım ve bir buçuk vuruşta
+    this.musicNote(lp, t + 0.6, notes[2] * 2, 0.03, 0.9);
+    this.musicNote(lp, t + 1.8, notes[1] * 2, 0.025, 0.9);
+  }
+
+  private musicNote(dest: AudioNode, t: number, f: number, gain: number, len: number): void {
+    const ctx = this.ctx!;
+    const o = ctx.createOscillator();
+    o.type = "sine";
+    o.frequency.value = f;
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0, t);
+    g.gain.linearRampToValueAtTime(gain, t + 0.04);
+    g.gain.exponentialRampToValueAtTime(0.0005, t + len);
+    o.connect(g).connect(dest);
+    o.start(t);
+    o.stop(t + len + 0.05);
   }
 
   /** Cam kırılması: tiz şangırtı + dağılan kırıntı çınlamaları. */

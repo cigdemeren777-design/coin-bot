@@ -133,6 +133,8 @@ export class Game {
   private myStepDist = 0;
   private shakeT = 0;
   private fovNow = BASE_FOV;
+  /** Nişangah görünen bir rakibin üstünde ve silah menzilinde mi? (otomatik ateş için, önceki kareden) */
+  private aimOnEnemy = false;
   /** Son uygulanan eşya durum dizgesi (MatchState.props). */
   private propsSeen = "";
 
@@ -200,6 +202,7 @@ export class Game {
     this.resize();
     this.worldView?.setShadows(this.quality.shadows, this.quality.shadowSize);
     if (this.effects) this.effects.blood = settings.blood;
+    this.audio.setVolumes(settings.sfxVol, settings.musicVol);
   }
 
   /**
@@ -779,7 +782,8 @@ export class Game {
       d.mr = active ? Math.round(cs.moveR * AXIS_MAX) : 0;
       d.yaw = this.lookYaw;
       d.pitch = this.lookPitch;
-      d.fire = active && cs.fire && playing;
+      // Otomatik ateş (ayar): nişangah rakibin üstündeyse düğmeye basılmasa da ateş (bıçakta değil)
+      d.fire = active && playing && (cs.fire || (settings.autoFire && this.aimOnEnemy && !knifeInHand));
       d.ads = active && cs.ads && !knifeInHand;
       // Silah seçimi tek adımlık; fırlatma birkaç adım tekrar denenir (atış arasına denk gelirse)
       d.sel = active ? this.switchReq : 0;
@@ -837,7 +841,8 @@ export class Game {
       this.effects.setScale(window.innerHeight * this.pixelRatio, this.fovNow);
       this.weatherView?.setScale(window.innerHeight * this.pixelRatio, this.fovNow);
     }
-    this.controls.lookScale = Math.tan((this.fovNow * Math.PI) / 360) / Math.tan((BASE_FOV * Math.PI) / 360);
+    // Nişan alınca bakış FOV oranında yavaşlar; ayrıca oyuncunun "nişan hassasiyeti" çarpanı
+    this.controls.lookScale = Math.tan((this.fovNow * Math.PI) / 360) / Math.tan((BASE_FOV * Math.PI) / 360) * (ads ? settings.adsSens : 1);
 
     // 4) Diğer oyuncular
     const serverNow = room.clock.serverNow();
@@ -925,7 +930,11 @@ export class Game {
     let onEnemy = false;
     if (alive) {
       const wallT = this.world.raycast(c.x, c.y, c.z, this.fwd.x, this.fwd.y, this.fwd.z, 120, this.ray) ? this.ray.t : 120;
-      onEnemy = this.rayRemotePlayers(c.x, c.y, c.z, this.fwd.x, this.fwd.y, this.fwd.z, wallT) >= 0;
+      const enemyT = this.rayRemotePlayers(c.x, c.y, c.z, this.fwd.x, this.fwd.y, this.fwd.z, wallT);
+      onEnemy = enemyT >= 0;
+      this.aimOnEnemy = onEnemy && enemyT <= w.range;
+    } else {
+      this.aimOnEnemy = false;
     }
     hud.setCrosshair(gap, ads || !alive || w.melee === true, onEnemy);
 

@@ -22,6 +22,23 @@ export interface Settings {
   /** Karakter: forma rengi (0..7) ve ten rengi (0..2). */
   shirt: number;
   skin: number;
+  /** Nişan alırken (ADS) bakış hassasiyeti çarpanı (normal hassasiyetin üstüne). */
+  adsSens: number;
+  /** Otomatik ateş: nişangah görünen bir rakibin üstündeyken kendiliğinden ateş eder. */
+  autoFire: boolean;
+  /** Sol el modu: joystick sağda, bakış solda, düğmeler aynalanır. */
+  leftHand: boolean;
+  /** Ses düzeyleri (0..1): efektler (silah, adım, hava...) ve müzik (menü). */
+  sfxVol: number;
+  musicVol: number;
+  /** Düğme düzeni: düğme kimliği → merkez (ekranın oranı, 0..1) ve boyut çarpanı. Boş = varsayılan. */
+  layout: Record<string, ButtonPos>;
+}
+
+export interface ButtonPos {
+  x: number;
+  y: number;
+  s: number;
 }
 
 const KEY = "siper.settings";
@@ -37,6 +54,12 @@ const DEFAULTS: Settings = {
   primary: 0,
   shirt: -1,
   skin: 0,
+  adsSens: 1,
+  autoFire: false,
+  leftHand: false,
+  sfxVol: 0.8,
+  musicVol: 0.5,
+  layout: {},
 };
 
 function load(): Settings {

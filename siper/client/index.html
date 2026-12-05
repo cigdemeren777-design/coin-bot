@@ -213,6 +213,12 @@
       </div>
       <label class="field"><span data-i18n="sensitivity">Bakış hassasiyeti</span>
         <input type="range" id="set-sens" min="0.3" max="3" step="0.05" /><output id="set-sens-val"></output></label>
+      <label class="field"><span data-i18n="adsSens">Nişan alırken hassasiyet</span>
+        <input type="range" id="set-adssens" min="0.3" max="1.5" step="0.05" /><output id="set-adssens-val"></output></label>
+      <label class="field"><span data-i18n="sfxVol">Efekt sesi</span>
+        <input type="range" id="set-sfx" min="0" max="1" step="0.05" /><output id="set-sfx-val"></output></label>
+      <label class="field"><span data-i18n="musicVol">Müzik sesi</span>
+        <input type="range" id="set-music" min="0" max="1" step="0.05" /><output id="set-music-val"></output></label>
       <label class="field"><span data-i18n="quality">Grafik kalitesi</span>
         <select id="set-quality">
           <option value="auto" data-i18n="qAuto">Otomatik</option>
@@ -225,12 +231,27 @@
       <label class="check"><input type="checkbox" id="set-vibrate" /><span data-i18n="vibration">Titreşim</span></label>
       <label class="check"><input type="checkbox" id="set-blood" /><span data-i18n="blood">Kan efekti</span></label>
       <label class="check"><input type="checkbox" id="set-adshold" /><span data-i18n="adsHold">Nişanı basılı tut (kapalıysa dokun-aç/kapa)</span></label>
+      <label class="check"><input type="checkbox" id="set-autofire" /><span data-i18n="autoFire">Otomatik ateş (nişangah rakibin üstündeyken kendiliğinden ateş eder)</span></label>
+      <label class="check"><input type="checkbox" id="set-lefthand" /><span data-i18n="leftHand">Sol el modu (joystick sağda, düğmeler aynalı)</span></label>
+      <button id="layout-btn" class="touch-only" data-i18n="editLayout">Düğme düzenini değiştir</button>
       <div class="menu-row">
         <button id="settings-close" class="primary" data-i18n="ok">Tamam</button>
         <button id="leave-btn" class="danger hidden" data-i18n="leave">Maçtan çık</button>
       </div>
       <p class="hint build-tag"></p>
     </div>
+  </div>
+
+  <!-- Özel odada: arkadaş davet düğmesi (oyun katmanlarının üstünde; linki paylaşır / kopyalar) -->
+  <button id="invite-btn" class="hidden" data-i18n="invite">Davet et</button>
+
+  <!-- Düğme düzeni düzenleyicisi: üst şerit (düğmeler oyunun kendi dokunmatik katmanında sürüklenir) -->
+  <div id="layout-bar" class="hidden">
+    <span class="lb-hint" data-i18n="layoutHint">Düğmeleri sürükle. Seçili düğmenin boyutu:</span>
+    <input type="range" id="layout-size" min="0.6" max="1.6" step="0.05" />
+    <button id="layout-reset" class="small" data-i18n="reset">Sıfırla</button>
+    <button id="layout-cancel" class="small" data-i18n="cancel">Vazgeç</button>
+    <button id="layout-save" class="primary small-primary" data-i18n="save">Kaydet</button>
   </div>
 
   <!-- Yükleniyor / sunucu uyanıyor -->

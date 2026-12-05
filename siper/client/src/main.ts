@@ -3,7 +3,8 @@
  */
 import "./styles.css";
 import { Game } from "./game/Game.ts";
-import { wakeServer } from "./net/connection.ts";
+import { noteHealth, serverProtocol, wakeServer } from "./net/connection.ts";
+import { PROTOCOL } from "@siper/shared/version";
 import { fetchServers, lookupPrivate, measurePing, pickQuickServer } from "./net/lobby.ts";
 import type { JoinTarget, RoomInfo } from "./game/Game.ts";
 import { cleanRoomSettings, MAX_PLAYERS, MODES, normalizeCode, PUBLIC_SERVERS, ROOM_KILLS, ROOM_SIZES, ROOM_TIMES, type RoomSettings, type ServerListEntry } from "@siper/shared/servers";
@@ -13,6 +14,7 @@ import { isTouchDevice } from "./input/controls.ts";
 import { applyI18n, getLang, setLang, t } from "./ui/i18n.ts";
 import { mountWeaponPick, renderAll as renderWeaponPicks } from "./ui/weaponPick.ts";
 import { mountLookPick } from "./ui/lookPick.ts";
+import { applyLayout, openLayoutEditor } from "./input/layout.ts";
 import { saveSettings, settings, type Quality } from "./settings.ts";
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -81,6 +83,15 @@ if (game && camParam) {
   });
 }
 
+// Menü müziği: tarayıcı sesi ancak ilk dokunuştan sonra açar
+if (game && !camParam) {
+  const first = () => {
+    game!.audio.unlock();
+    if (!inGame) game!.audio.music(true);
+  };
+  document.addEventListener("pointerdown", first, { once: true });
+}
+
 // Test ve hata ayıklama için (tarayıcı konsolundan erişim)
 (window as unknown as { __siper: unknown }).__siper = { get game() { return game; } };
 
@@ -120,7 +131,7 @@ async function ensureServer(signal: AbortSignal, from: number, to: number): Prom
     // Hâlâ ayakta mı? (Uzun süre menüde kalınırsa ücretsiz sunucu uyumuş olabilir)
     try {
       const r = await fetch(`${serverUrl}/health`, { cache: "no-store", signal: AbortSignal.timeout(4000) });
-      if (r.ok) return serverUrl;
+      if (r.ok) { noteHealth(await r.json()); return serverUrl; }
     } catch { /* yeniden uyandır */ }
   }
   serverUrl = await wakeServer((sec) => {
@@ -163,6 +174,13 @@ async function enter(target: MenuTarget, statusEl: HTMLElement): Promise<void> {
       ensureServer(signal, 0.5, 0.9),
     ]);
     if (signal.aborted) throw new Error("aborted");
+    // Sunucu ile sayfa farklı sürümdeyse bozuk ekran yerine açık uyarı
+    if (serverProtocol !== PROTOCOL) {
+      hideLoading();
+      statusEl.textContent = serverProtocol < PROTOCOL ? t("serverOld") : t("clientOld");
+      statusEl.scrollIntoView({ block: "nearest" });
+      return;
+    }
     $("loading-title").textContent = t("connecting");
     $("loading-detail").textContent = "";
     setProgress(0.95);
@@ -406,12 +424,14 @@ function inviteLink(code: string): string {
 function showRoomInfo(info: RoomInfo | null): void {
   const label = $("roomlabel");
   const box = $("room-box");
+  $("invite-btn").classList.add("hidden");
   if (!info) { label.textContent = ""; box.classList.add("hidden"); return; }
   if (info.code) {
     label.innerHTML = `${t("privateLabel")}: <b></b>`;
     (label.querySelector("b") as HTMLElement).textContent = info.code;
     $("room-code").textContent = info.code;
     box.classList.remove("hidden");
+    $("invite-btn").classList.remove("hidden");
     setRoomParam(info.code);
   } else {
     const def = PUBLIC_SERVERS.find((s) => s.id === info.serverId);
@@ -422,7 +442,8 @@ function showRoomInfo(info: RoomInfo | null): void {
   }
 }
 
-$("share-btn").addEventListener("click", async () => {
+/** Davet linkini paylaş (telefonun paylaş menüsü) ya da panoya kopyala. */
+async function shareInvite(): Promise<void> {
   const code = game?.roomInfo()?.code;
   if (!code) return;
   const url = inviteLink(code);
@@ -436,7 +457,11 @@ $("share-btn").addEventListener("click", async () => {
   } catch {
     showToast(url);
   }
-});
+}
+$("share-btn").addEventListener("click", () => void shareInvite());
+$("invite-btn").addEventListener("click", () => void shareInvite());
+// Oyun alanındaki dokunuş işleyicileri tıklamayı yutmasın
+$("invite-btn").addEventListener("touchstart", (e) => e.stopPropagation(), { passive: true });
 
 // Davet linkiyle gelindiyse: özel oda ekranı, kod hazır
 {
@@ -459,6 +484,9 @@ function startGame(): void {
   serversEl.classList.add("hidden");
   privateEl.classList.add("hidden");
   touch.classList.toggle("hidden", !isTouchDevice);
+  // Kayıtlı düğme düzeni / sol el modu (katman görünürken ölçülür)
+  if (isTouchDevice) applyLayout();
+  game!.audio.music(false);
   inGame = true;
   game!.start();
   checkOrientation();
@@ -466,6 +494,7 @@ function startGame(): void {
 
 function exitToMenu(reason = ""): void {
   inGame = false;
+  game?.audio.music(true);
   showRoomInfo(null);
   setRoomParam("");
   showScreen(menu);
@@ -531,6 +560,27 @@ const blood = $<HTMLInputElement>("set-blood");
 const adsHold = $<HTMLInputElement>("set-adshold");
 const sharp = $<HTMLInputElement>("set-sharp");
 const sharpVal = $<HTMLOutputElement>("set-sharp-val");
+const autoFire = $<HTMLInputElement>("set-autofire");
+const leftHand = $<HTMLInputElement>("set-lefthand");
+/** Kaydırıcı + değer etiketi (yüzde veya ondalık) bağlar. */
+function rangeSetting(id: string, key: "adsSens" | "sfxVol" | "musicVol", fmt: (v: number) => string): () => void {
+  const input = $<HTMLInputElement>(id);
+  const out = $<HTMLOutputElement>(`${id}-val`);
+  const show = () => { input.value = String(settings[key]); out.textContent = fmt(settings[key]); };
+  input.addEventListener("input", () => {
+    settings[key] = Number(input.value);
+    out.textContent = fmt(settings[key]);
+    saveSettings();
+    game?.applySettings();
+  });
+  return show;
+}
+const pct = (v: number) => `%${Math.round(v * 100)}`;
+const rangeShows = [
+  rangeSetting("set-adssens", "adsSens", (v) => v.toFixed(2)),
+  rangeSetting("set-sfx", "sfxVol", pct),
+  rangeSetting("set-music", "musicVol", pct),
+];
 /** Keskinlik kaydırıcısı: en sol (45) = otomatik, 50..100 = gerçek çözünürlüğün yüzdesi. */
 function showSharp(): void {
   sharpVal.textContent = settings.sharp >= 50 ? `%${settings.sharp}` : t("qAuto");
@@ -543,6 +593,9 @@ function fillSettings(): void {
   vibrate.checked = settings.vibrate;
   blood.checked = settings.blood;
   adsHold.checked = settings.adsHold;
+  autoFire.checked = settings.autoFire;
+  leftHand.checked = settings.leftHand;
+  for (const f of rangeShows) f();
   sharp.value = String(settings.sharp >= 50 ? settings.sharp : 45);
   showSharp();
 }
@@ -610,13 +663,19 @@ quality.addEventListener("change", () => {
   saveSettings();
   game?.applySettings();
 });
-for (const [el, key] of [[vibrate, "vibrate"], [blood, "blood"], [adsHold, "adsHold"]] as const) {
+for (const [el, key] of [[vibrate, "vibrate"], [blood, "blood"], [adsHold, "adsHold"], [autoFire, "autoFire"], [leftHand, "leftHand"]] as const) {
   el.addEventListener("change", () => {
     settings[key] = el.checked;
     saveSettings();
     game?.applySettings();
+    if (key === "leftHand" && !touch.classList.contains("hidden")) applyLayout();
   });
 }
+// Düğme düzeni: ayarlar kapanır, düzenleyici açılır; bitince ayarlara dönülür
+$("layout-btn").addEventListener("click", () => {
+  settingsEl.classList.add("hidden");
+  openLayoutEditor(() => settingsEl.classList.remove("hidden"));
+});
 
 $("settings-btn").addEventListener("click", openSettings);
 $("settings-close").addEventListener("click", closeSettings);

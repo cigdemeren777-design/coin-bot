@@ -112,7 +112,8 @@ export class Controls {
       for (const t of Array.from(e.changedTouches)) {
         if (this.look.id !== -1) break;
         // Sol taraftaki dokunuşlar joystick alanına düşer; burası sağ taraf
-        if (t.clientX < window.innerWidth * 0.42) continue;
+        // (sol el modunda tersi: joystick sağda, bakış solda)
+        if (settings.leftHand ? t.clientX > window.innerWidth * 0.58 : t.clientX < window.innerWidth * 0.42) continue;
         this.look.id = t.identifier;
         this.look.x = t.clientX;
         this.look.y = t.clientY;
