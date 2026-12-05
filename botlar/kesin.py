@@ -17,7 +17,9 @@ Fiyatlar (günlük ATR = ortalama günlük fiyat aralığı):
   Giriş         = güncel fiyat
   Hedef (SAT)   = giriş + 1 × günlük ATR
   Zarar-durdur  = giriş − 0.5 × günlük ATR   (kazanç/risk oranı 2)
-Sonuç: 72 saat içinde önce hedefe değerse ✓, önce stopa değerse ✗, ikisi de olmazsa süre dolar.
+Sonuç: süre (72 ya da 24 saat) içinde önce hedefe değerse ✓, önce stopa değerse ✗, ikisi de olmazsa süre dolar.
+Çıkış geri testte seçilir; 'izleyen stop' seçilirse hedef yoktur, zarar-durdur fiyat yükseldikçe yukarı taşınır.
+Geri test isterse bir BTC filtresi de seçer: BTC son 24 saatte belirgin düştüyse Kesin AL verilmez.
 """
 from .ortak import atr_seri, VeriYok
 from .sohbet import kategori
@@ -50,6 +52,9 @@ def kriterler(kural=None):
         bas = [f"Karar AL, yükseliş payı en az %{int(EN_AZ_ORAN * 100)} ve yükseliş puanı en az {EN_AZ_PUAN}",
                f"Yükseliş görüşü en az {EN_AZ_KATEGORI} farklı bot kategorisinden geliyor",
                "Hacim teyidi: hacim, para akışı veya agresif alım botlarından en az biri yükseliş diyor"]
+    if kk.get("secilen") == "agirlikli" and kk.get("btc_min") is not None:
+        bas.append(f"Piyasa çökmüyor: BTC son 24 saatte %{-kk['btc_min']:.0f}'den fazla düşmemiş "
+                   "(geri testte bu filtre sinyallerin ortalama getirisini artırdığı için seçildi)")
     return bas + ["Aşırı ısınma yok: günlük RSI 75'in üstünde değil",
                   f"Likidite: 24 saatlik hacim en az {EN_AZ_HACIM_USD // 1_000_000} milyon $",
                   "Fiyat gerçekten oynuyor ama aşırı değil: günlük ortalama aralık fiyatın %0,5'i ile %10'u arasında "
@@ -59,7 +64,7 @@ def kriterler(kural=None):
 KRITERLER = kriterler()
 
 
-def kosullar(kodlar, karar, hacim, atr_oran, kural=None):
+def kosullar(kodlar, karar, hacim, atr_oran, kural=None, btc24=None):
     """
     Kesin AL kriterleri. kodlar: {no: 'U'/'u'/'D'/'d'} coin botlarının görüşleri; karar: karne.karar() çıktısı.
     Canlı çalışma ve geri test aynı fonksiyonu kullanır. Dönüş: eksik kriterler (boş liste = Kesin AL).
@@ -92,6 +97,12 @@ def kosullar(kodlar, karar, hacim, atr_oran, kural=None):
         eksik.append(f"aşırı oynak: günlük ortalama aralık fiyatın %{atr_oran * 100:.0f}'i")
     if hacim < EN_AZ_HACIM_USD:
         eksik.append(f"hacim {hacim / 1e6:.1f}M $")
+    b = kk.get("btc_min")
+    if b is not None and kk.get("secilen") == "agirlikli":
+        if btc24 is None:
+            eksik.append("BTC'nin 24 saatlik değişimi alınamadı")
+        elif btc24 < b:
+            eksik.append(f"BTC 24 saatte %{btc24:+.1f} (piyasa düşerken Kesin AL verilmez, sınır %{b:+.0f})")
     return eksik
 
 
@@ -117,7 +128,11 @@ def degerlendir(v, gecerli, karar, adlar, kural=None, piyasa=None):
     if not atr or not fiyat:
         return None, ["veri yok: ATR hesaplanamadı"]
     kodlar = {n: kod(s) for n, s in gecerli.items() if kod(s)}
-    eksik = kosullar(kodlar, karar, hacim, atr / fiyat, kural)
+    try:
+        btc = v.genel.goreli().get("BTCUSDT")
+    except Exception:
+        btc = None
+    eksik = kosullar(kodlar, karar, hacim, atr / fiyat, kural, btc[1] if btc else None)
     if eksik:
         return None, eksik
     yukari = {n: s for n, s in gecerli.items() if n != 70 and s.gorus == "yukari"}
@@ -131,13 +146,16 @@ def degerlendir(v, gecerli, karar, adlar, kural=None, piyasa=None):
         return [{"no": n, "ad": adlar[n], "mesaj": s.mesaj, "uyari": s.uyari} for n, s in sorted(d.items())]
     kk = (kural or {}).get("kesin") or {}
     hedef_atr, stop_atr = kk.get("hedef_atr", HEDEF_ATR), kk.get("stop_atr", STOP_ATR)
-    hedef, stop = fiyat + hedef_atr * atr, fiyat - stop_atr * atr
+    iz = not hedef_atr  # hedef yok: izleyen zarar-durdur
+    hedef, stop = (None if iz else fiyat + hedef_atr * atr), fiyat - stop_atr * atr
     return {
         "sembol": v.sembol,
         "giris": yuvarla(fiyat),
-        "hedef": yuvarla(hedef),
+        "hedef": yuvarla(hedef) if hedef else None,
         "stop": yuvarla(stop),
-        "hedef_yuzde": round((hedef - fiyat) / fiyat * 100, 2),
+        "vade_saat": kk.get("vade_saat", VADE_SN // 3600),
+        **({"iz": stop_atr * atr} if iz else {}),
+        "hedef_yuzde": round((hedef - fiyat) / fiyat * 100, 2) if hedef else None,
         "stop_yuzde": round((stop - fiyat) / fiyat * 100, 2),
         "yukari": y, "asagi": a, "oran": round(y / (y + a) * 100) if y + a else 0,
         "skor": sk,
@@ -156,7 +174,9 @@ def kaydet(kayitlar, sinyal, simdi, tarih):
     if any(k["sembol"] == sinyal["sembol"] and k["sonuc"] is None for k in kayitlar):
         return False
     kayitlar.append({"sembol": sinyal["sembol"], "giris": sinyal["giris"], "hedef": sinyal["hedef"],
-                     "stop": sinyal["stop"], "zaman": simdi, "tarih": tarih, "sonuc": None})
+                     "stop": sinyal["stop"], "zaman": simdi, "tarih": tarih, "sonuc": None,
+                     "vade_saat": sinyal.get("vade_saat", VADE_SN // 3600),
+                     **({"iz": sinyal["iz"], "stop0": sinyal["stop"]} if sinyal.get("iz") else {})})
     del kayitlar[:-5000]
     return True
 
@@ -171,17 +191,25 @@ def takip(kayitlar, genel, simdi):
             mumlar = genel.veri(k["sembol"]).mumlar("1h")
         except VeriYok:
             continue
-        for m in mumlar:
-            if m.t < k["zaman"] * 1000:
+        vade = k.get("vade_saat", VADE_SN // 3600)
+        bitis_ms = (k["zaman"] + vade * 3600) * 1000
+        son, stop, tepe = None, k.get("stop0", k["stop"]), k["giris"]
+        for m in mumlar:  # her çalışmada baştan: izleyen stop geçmiş mumlara geriye dönük uygulanmasın
+            if m.t < k["zaman"] * 1000 or m.t >= bitis_ms:
                 continue
-            if m.l <= k["stop"]:  # aynı mumda ikisi de olduysa temkinli davran: stop say
-                k.update(sonuc="STOP", cikis=k["stop"])
+            son = m
+            if m.l <= stop:  # aynı mumda ikisi de olduysa temkinli davran: stop say
+                k.update(sonuc="STOP", cikis=stop)
                 break
-            if m.h >= k["hedef"]:
+            if k.get("hedef") and m.h >= k["hedef"]:
                 k.update(sonuc="HEDEF", cikis=k["hedef"])
                 break
-        if k["sonuc"] is None and simdi - k["zaman"] >= VADE_SN:
-            k.update(sonuc="SURE", cikis=mumlar[-1].c)
+            if k.get("iz") and m.h > tepe:  # izleyen stop: tepe yükseldikçe zarar-durdur da yükselir
+                tepe = m.h
+                stop = max(stop, tepe - k["iz"])
+        k["stop"] = stop
+        if k["sonuc"] is None and simdi - k["zaman"] >= vade * 3600:
+            k.update(sonuc="SURE", cikis=(son or mumlar[-1]).c)
         if k["sonuc"]:
             k["getiri"] = round((k["cikis"] - k["giris"]) / k["giris"] * 100, 2)
             k["bitis"] = simdi
