@@ -26,6 +26,7 @@ import { AXIS_MAX, INTERP_DELAY_MS, PITCH_LIMIT } from "@siper/shared/constants"
 import { createMaterials, type MaterialSet } from "./materials.ts";
 import { buildWorld, mapMaterials, type WorldView } from "./world.ts";
 import { Avatar, avatarHooks } from "./players.ts";
+import { worldGun } from "./guns/world.ts";
 import { DEATH_BLAST, DEATH_HEAD, DEATH_MELEE, DEATH_NORMAL, DroppedGuns, freeFallDir, knockOf, type DeathInfo } from "./deaths.ts";
 import { preloadCharacter } from "./character.ts";
 import { ViewModel } from "./viewmodel.ts";
@@ -371,6 +372,8 @@ export class Game {
     extra.add(...this.projView.samples());
     const doll = new Avatar("", 0);
     extra.add(doll.root);
+    // Diğer oyuncuların silahları: modeller şimdi kurulsun, malzemeleri derlensin
+    for (let id = 0; id <= 5; id++) for (const m of worldGun(id).meshes) extra.add(m.clone());
     extra.position.copy(this.camera.position);
     this.scene.add(extra);
     const unstage = this.vm.stageAllForPrewarm();

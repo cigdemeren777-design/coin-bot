@@ -20,6 +20,7 @@ Telefon tarayıcısında oynanan, çok oyunculu, gerçekçi görünümlü 3D FPS
 - [x] Paket I: sis bombası (16 sn görüşü kesen duman) ve flaş bombası (göz kamaştırma + kulak çınlaması)
 - [x] Paket J: gerçekçi ölüm (vurulduğu yönden uzağa düşme, savrulma, kafadan vuruşta anında yığılma, elden düşen silah, ölüm kamerası)
 - [x] Paket K: bomba kurma/imha modu (rauntlu, A/B noktaları, kurma 3,2 sn, imha 5 sn, 40 sn sayaç, ölünce arkadaşı izleme)
+- [x] Paket L: gerçekçi silah modelleri (profilden kesilmiş parçalar, dokular, eldivenli eller; uzaktaki oyuncularda da)
 - [ ] Aşama 4: Gerçekçi asset'ler, animasyonlar, efektler, sesler
 - [ ] Aşama 5: Tüm silahlar, bombalar, modlar, haritalar
 - [ ] Aşama 6: İlerleme sistemi, hesaplar, görevler
@@ -92,6 +93,12 @@ Three.js (WebGL2) · TypeScript · Vite · Node.js 22 · Colyseus 0.18 · Render
   (başı geriye savrulur); pompalı ve keskin nişancı daha çok iter; el bombası/varil patlaması havaya kaldırıp savurur.
   Arkası duvarsa duvarın içine değil boş yana düşer. Elindeki silah yere düşer, seker ve birkaç saniye yerde kalır.
   Kendin ölünce bakışın yere düşer, başın yana yatar ve kamera yavaşça seni vurana döner.
+- **Silah görünümü:** Silahlar dışarıdan model dosyası kullanılmadan kodla çizilir; gerçek silah türlerinin çizgilerini
+  izler ama hiçbir markanın modelini, logosunu ya da yazısını taşımaz. Parçalar yandan görünüşten kesilir, kenarları
+  yuvarlatılır; ray dişleri, el koruyucu yuvaları, kovan penceresi, tetik korkuluğu, kumlamalı kabza, ahşap damarı,
+  dürbün kuleleri gibi ayrıntılar vardır. Tüfekte kırmızı noktalı tüp nişangah, hafif makinelide pencereli nişangah,
+  tabancada yeşil noktalı gez-arpacık, pompalıda boncuk arpacık. Eller eldivenli: parmaklar kabzayı sarar, işaret parmağı
+  tetikte, sol el el koruyucuyu alttan kavrar. Diğer oyuncuların elinde aynı silahların hafifletilmiş hâli görünür.
 - **Bıçak:** Art arda vuruşlar sağa/sola savurur, 3. hızlı vuruş öne saplamadır. Şarjör (R) düğmesi bıçağı inceletir
   (her basışta başka hareket: çevirme, havaya atıp tutma, ağzına bakma). Fırlatınca yenisi elinde belirir.
 - **Akıcılık:** Harita yüklenirken tüm efektler, silahlar ve karakterler önceden hazırlanır; ilk el bombasında, ilk silah

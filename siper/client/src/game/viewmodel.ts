@@ -6,8 +6,8 @@
  * silah aynı boyutta kalır.
  *
  * Silahlar: taarruz tüfeği, tabanca, hafif makineli, pompalı, keskin nişancı,
- * bıçak. Hepsi kodla üretilen orijinal tasarımlar (gerçek marka/model kopyası
- * değil). 4. aşamada CC0 modellerle değişebilir.
+ * bıçak. Modeller guns/ klasöründe kodla çizilir (orijinal tasarım, marka/model
+ * kopyası değil); burada eldivenli eller ve kollarla birleştirilir.
  *
  * Hareketler (hepsi sadece görsel, oyun mantığını etkilemez):
  * - sway / bob / ADS / geri tepme / şarjör değiştirme
@@ -17,6 +17,10 @@
  */
 import * as THREE from "three";
 import { mergeStatic } from "./merge.ts";
+import type { GunMats } from "./guns/kit.ts";
+import { sharedGunMats } from "./guns/world.ts";
+import { MODELS, buildModel } from "./guns/models.ts";
+import { forearm, gripHand, pistolSupport, supportHand } from "./guns/hands.ts";
 
 /** Namlu ağzı ateşi dokusu (tuvalde üretilir: yıldız biçimli parlama). */
 function flashTexture(): THREE.Texture {
@@ -47,29 +51,14 @@ function flashTexture(): THREE.Texture {
   return t;
 }
 
-/** Ortak malzemeler (tüm silah modelleri paylaşır). */
-class Mats {
-  metal = new THREE.MeshStandardMaterial({ color: 0x2b2e33, roughness: 0.38, metalness: 0.85 });
-  poly = new THREE.MeshStandardMaterial({ color: 0x3b3a34, roughness: 0.75, metalness: 0.05 });
-  dark = new THREE.MeshStandardMaterial({ color: 0x15161a, roughness: 0.5, metalness: 0.6 });
-  tan = new THREE.MeshStandardMaterial({ color: 0x8a7a5a, roughness: 0.8, metalness: 0.05 });
-  wood = new THREE.MeshStandardMaterial({ color: 0x6b4126, roughness: 0.6, metalness: 0.05 });
-  steel = new THREE.MeshStandardMaterial({ color: 0xc8ccd2, roughness: 0.18, metalness: 1 });
-  lens = new THREE.MeshStandardMaterial({ color: 0x0a1a2a, roughness: 0.05, metalness: 0.9 });
-  sleeve = new THREE.MeshStandardMaterial({ color: 0x4e5d3a, roughness: 0.9 });
-  glove = new THREE.MeshStandardMaterial({ color: 0x23211e, roughness: 0.8 });
-  red = new THREE.MeshBasicMaterial({ color: 0xff2020 });
-  glass = new THREE.MeshBasicMaterial({ color: 0x88aacc, transparent: true, opacity: 0.12, depthWrite: false });
-}
-
-/** Bir silah modelinin görünüm bilgileri. */
+/** Bir silah modelinin görünüm bilgileri (model + eller + tutuş konumları). */
 interface GunView {
   root: THREE.Group;
-  /** Namlu ucu (ateş ve iz mermisi başlangıcı). Bıçakta yok. */
+  /** Namlu ucu (ateş ve iz mermisi başlangıcı). Bıçakta bıçak ucu. */
   muzzle: THREE.Object3D;
   /** Şarjör (değiştirirken hareket eder). */
   mag: THREE.Group | null;
-  /** Atışta geri giden parça (tabanca kızağı, pompalı kolu). */
+  /** Atışta geri giden parça (tabanca kızağı, pompa kolu, sürgü; bıçakta el + bıçak). */
   slide: THREE.Object3D | null;
   /** Kalçadan ve nişanlı tutuş konumu (kameraya göre). */
   hip: THREE.Vector3;
@@ -79,6 +68,9 @@ interface GunView {
   scope: boolean;
   /** Atış sonrası pompa/sürgü hareketi (pompalı, keskin nişancı). */
   cycle: boolean;
+  /** Kalçadan tutarken silahın yana dönüklüğü (sağ yüzü görünsün) ve yatıklığı (rad). */
+  yaw: number;
+  roll: number;
 }
 
 type AddFn = (geo: THREE.BufferGeometry, mat: THREE.Material, x: number, y: number, z: number, parent?: THREE.Object3D) => THREE.Mesh;
@@ -92,277 +84,84 @@ function adder(root: THREE.Object3D): AddFn {
   };
 }
 
-const box = (w: number, h: number, d: number) => new THREE.BoxGeometry(w, h, d);
-/** Z ekseni boyunca uzanan silindir (namlu, boru). */
-function tube(r: number, len: number, seg = 10): THREE.BufferGeometry {
-  const g = new THREE.CylinderGeometry(r, r, len, seg);
-  g.rotateX(Math.PI / 2);
-  return g;
+/**
+ * Her silah için elin yeri: kabza (sağ el) ve destek (sol el).
+ * grip: [kabza üstünün merkezi (x,y,z), kabzanın geriye eğimi (rad), genişlik, derinlik]
+ * support: [el koruyucu merkezi, yarım genişlik] (null: tek el / tabancada iki el kabzada)
+ * hip / adsZ: kameraya göre tutuş konumu.
+ */
+interface HandSetup {
+  grip: [THREE.Vector3, number, number, number];
+  support: [THREE.Vector3, number] | null;
+  hip: THREE.Vector3;
+  adsZ: number;
+  kind: GunView["kind"];
+  scope?: boolean;
+  cycle?: boolean;
+  yaw?: number;
+  roll?: number;
 }
-
-/** Kırmızı nokta nişangah (tüfek ve hafif makineli). */
-function redDot(m: Mats, parent: THREE.Object3D, y: number, z: number, size = 1): void {
-  const sight = new THREE.Group();
-  sight.position.set(0, y, z);
-  sight.scale.setScalar(size);
-  parent.add(sight);
-  const add = adder(sight);
-  add(box(0.036, 0.012, 0.07), m.dark, 0, -0.018, 0);
-  const ring = new THREE.Mesh(new THREE.TorusGeometry(0.02, 0.0045, 6, 18), m.dark);
-  ring.position.set(0, 0.004, -0.02);
-  sight.add(ring);
-  const glass = new THREE.Mesh(new THREE.CircleGeometry(0.018, 18), m.glass);
-  glass.position.set(0, 0.004, -0.02);
-  sight.add(glass);
-  const dot = new THREE.Mesh(new THREE.CircleGeometry(0.0014 / size, 10), m.red);
-  dot.position.set(0, 0.004, -0.021);
-  sight.add(dot);
-}
-
-/** Kollar: iki elle tutulan silahlar (sağ el kabzada, sol el kundakta). */
-function longArms(m: Mats, root: THREE.Object3D, rightZ: number, leftZ: number, leftY = -0.045): void {
-  const add = adder(root);
-  const rHand = add(box(0.05, 0.07, 0.09), m.glove, 0.012, -0.095, rightZ);
-  rHand.rotation.x = 0.3;
-  const rArm = add(new THREE.CylinderGeometry(0.035, 0.042, 0.4, 10), m.sleeve, 0.05, -0.17, rightZ + 0.185);
-  rArm.rotation.set(1.05, 0, 0.18);
-  add(box(0.06, 0.05, 0.1), m.glove, -0.012, leftY, leftZ);
-  const lArm = add(new THREE.CylinderGeometry(0.035, 0.042, 0.42, 10), m.sleeve, -0.11, leftY - 0.085, leftZ + 0.18);
-  lArm.rotation.set(1.2, 0, -0.85);
-}
-
-// ---------------------------------------------------------------------------
-// Silah modelleri
-// ---------------------------------------------------------------------------
-
-function buildRifle(m: Mats): GunView {
-  const root = new THREE.Group();
-  const add = adder(root);
-  add(box(0.05, 0.05, 0.3), m.metal, 0, 0, 0);
-  add(box(0.046, 0.04, 0.24), m.metal, 0, -0.042, 0.01);
-  add(box(0.026, 0.012, 0.3), m.dark, 0, 0.031, -0.02);
-  for (let i = 0; i < 9; i++) add(box(0.03, 0.006, 0.012), m.dark, 0, 0.04, -0.15 + i * 0.03);
-  add(box(0.056, 0.058, 0.24), m.poly, 0, -0.008, -0.27);
-  for (let i = 0; i < 5; i++) add(box(0.058, 0.01, 0.025), m.dark, 0, 0.004, -0.37 + i * 0.045);
-  add(tube(0.011, 0.2), m.dark, 0, 0, -0.48);
-  add(tube(0.016, 0.055, 8), m.dark, 0, 0, -0.6);
-  const muzzle = new THREE.Object3D();
-  muzzle.position.set(0, 0, -0.64);
-  root.add(muzzle);
-  const grip = add(box(0.036, 0.1, 0.045), m.poly, 0, -0.1, 0.07);
-  grip.rotation.x = 0.32;
-  add(box(0.008, 0.006, 0.07), m.dark, 0, -0.07, 0.01);
-  add(box(0.03, 0.03, 0.12), m.dark, 0, -0.01, 0.2);
-  const stock = add(box(0.042, 0.075, 0.13), m.poly, 0, -0.02, 0.3);
-  stock.rotation.x = -0.05;
-  const mag = new THREE.Group();
-  mag.position.set(0, -0.06, -0.06);
-  root.add(mag);
-  add(box(0.032, 0.15, 0.07), m.metal, 0, -0.07, 0, mag).rotation.x = -0.22;
-  redDot(m, root, 0.058, -0.02);
-  longArms(m, root, 0.075, -0.3);
-  return {
-    root, muzzle, mag, slide: null, kind: "long", scope: false, cycle: false,
-    hip: new THREE.Vector3(0.14, -0.145, -0.34), ads: new THREE.Vector3(0, -0.062, -0.2),
-  };
-}
-
-function buildSmg(m: Mats): GunView {
-  const root = new THREE.Group();
-  const add = adder(root);
-  // Kısa, köşeli gövde + kısa namlu, önde dikey şarjör
-  add(box(0.05, 0.065, 0.26), m.dark, 0, -0.005, -0.04);
-  add(box(0.024, 0.01, 0.2), m.metal, 0, 0.032, -0.05);
-  add(box(0.054, 0.04, 0.12), m.poly, 0, -0.012, -0.2);
-  add(tube(0.012, 0.09), m.dark, 0, 0, -0.3);
-  add(tube(0.017, 0.05, 8), m.metal, 0, 0, -0.36);
-  const muzzle = new THREE.Object3D();
-  muzzle.position.set(0, 0, -0.39);
-  root.add(muzzle);
-  const grip = add(box(0.034, 0.095, 0.042), m.poly, 0, -0.085, 0.06);
-  grip.rotation.x = 0.28;
-  // Önde tutamak
-  add(box(0.03, 0.07, 0.03), m.poly, 0, -0.06, -0.2);
-  // Tel dipçik (katlanmış)
-  add(box(0.006, 0.006, 0.18), m.metal, 0.018, -0.005, 0.17);
-  add(box(0.006, 0.006, 0.18), m.metal, -0.018, -0.005, 0.17);
-  add(box(0.042, 0.05, 0.012), m.metal, 0, -0.01, 0.26);
-  const mag = new THREE.Group();
-  mag.position.set(0, -0.04, -0.07);
-  root.add(mag);
-  add(box(0.028, 0.16, 0.04), m.metal, 0, -0.08, 0, mag).rotation.x = -0.08;
-  redDot(m, root, 0.052, -0.03, 0.85);
-  longArms(m, root, 0.06, -0.2, -0.06);
-  return {
-    root, muzzle, mag, slide: null, kind: "long", scope: false, cycle: false,
-    hip: new THREE.Vector3(0.13, -0.14, -0.32), ads: new THREE.Vector3(0, -0.055, -0.19),
-  };
-}
-
-function buildShotgun(m: Mats): GunView {
-  const root = new THREE.Group();
-  const add = adder(root);
-  add(box(0.048, 0.06, 0.22), m.metal, 0, -0.01, 0);
-  add(tube(0.014, 0.52), m.dark, 0, 0.01, -0.36);
-  add(tube(0.012, 0.42), m.dark, 0, -0.022, -0.31);
-  // Arpacık (boncuk nişangah)
-  add(new THREE.SphereGeometry(0.004, 8, 6), m.steel, 0, 0.028, -0.6);
-  add(box(0.01, 0.008, 0.03), m.dark, 0, 0.025, 0.06);
-  const muzzle = new THREE.Object3D();
-  muzzle.position.set(0, 0.01, -0.63);
-  root.add(muzzle);
-  // Pompa kolu (atıştan sonra geri-ileri gider)
-  const pump = new THREE.Group();
-  pump.position.set(0, -0.022, -0.27);
-  root.add(pump);
-  add(box(0.05, 0.045, 0.15), m.wood, 0, 0, 0, pump);
-  for (let i = 0; i < 4; i++) add(box(0.052, 0.006, 0.012), m.dark, 0, 0.0, -0.05 + i * 0.033, pump);
-  const grip = add(box(0.036, 0.1, 0.05), m.wood, 0, -0.09, 0.09);
-  grip.rotation.x = 0.4;
-  const stock = add(box(0.045, 0.08, 0.24), m.wood, 0, -0.04, 0.27);
-  stock.rotation.x = -0.12;
-  add(box(0.008, 0.006, 0.07), m.dark, 0, -0.05, 0.03);
-  // Sol el pompada
-  const rHand = add(box(0.05, 0.07, 0.09), m.glove, 0.012, -0.095, 0.095);
-  rHand.rotation.x = 0.35;
-  const rArm = add(new THREE.CylinderGeometry(0.035, 0.042, 0.4, 10), m.sleeve, 0.05, -0.17, 0.28);
-  rArm.rotation.set(1.05, 0, 0.18);
-  add(box(0.06, 0.05, 0.1), m.glove, -0.01, -0.045, 0, pump);
-  const lArm = add(new THREE.CylinderGeometry(0.035, 0.042, 0.42, 10), m.sleeve, -0.11, -0.12, 0.18, pump);
-  lArm.rotation.set(1.2, 0, -0.85);
-  return {
-    root, muzzle, mag: null, slide: pump, kind: "long", scope: false, cycle: true,
-    hip: new THREE.Vector3(0.14, -0.14, -0.33), ads: new THREE.Vector3(0, -0.032, -0.22),
-  };
-}
-
-function buildSniper(m: Mats): GunView {
-  const root = new THREE.Group();
-  const add = adder(root);
-  add(box(0.05, 0.055, 0.3), m.tan, 0, -0.01, 0);
-  add(box(0.056, 0.06, 0.3), m.tan, 0, -0.012, -0.3);
-  add(tube(0.012, 0.42), m.dark, 0, 0, -0.62);
-  add(tube(0.02, 0.07, 8), m.dark, 0, 0, -0.85);
-  const muzzle = new THREE.Object3D();
-  muzzle.position.set(0, 0, -0.89);
-  root.add(muzzle);
-  // Dürbün: gövde + iki objektif + ayaklar
-  add(tube(0.017, 0.28, 14), m.dark, 0, 0.065, -0.02);
-  add(tube(0.024, 0.06, 14), m.dark, 0, 0.065, -0.18);
-  add(tube(0.021, 0.04, 14), m.dark, 0, 0.065, 0.13);
-  const lensF = add(new THREE.CircleGeometry(0.021, 16), m.lens, 0, 0.065, -0.211);
-  lensF.rotation.y = Math.PI;
-  add(box(0.014, 0.025, 0.02), m.dark, 0, 0.04, -0.1);
-  add(box(0.014, 0.025, 0.02), m.dark, 0, 0.04, 0.06);
-  add(tube(0.01, 0.02), m.dark, 0.02, 0.065, -0.02).rotation.y = Math.PI / 2;
-  // Sürgü kolu (atıştan sonra hareket eder)
-  const bolt = new THREE.Group();
-  bolt.position.set(0.03, 0.005, 0.07);
-  root.add(bolt);
-  add(new THREE.CylinderGeometry(0.005, 0.005, 0.05, 6), m.steel, 0.02, -0.01, 0, bolt).rotation.z = Math.PI / 2.6;
-  add(new THREE.SphereGeometry(0.01, 8, 6), m.steel, 0.04, -0.02, 0, bolt);
-  const grip = add(box(0.036, 0.1, 0.045), m.tan, 0, -0.09, 0.15);
-  grip.rotation.x = 0.35;
-  const stock = add(box(0.046, 0.09, 0.26), m.tan, 0, -0.035, 0.36);
-  stock.rotation.x = -0.06;
-  add(box(0.03, 0.03, 0.14), m.tan, 0, 0.025, 0.34);
-  add(box(0.008, 0.006, 0.07), m.dark, 0, -0.05, 0.09);
-  const mag = new THREE.Group();
-  mag.position.set(0, -0.04, 0.0);
-  root.add(mag);
-  add(box(0.03, 0.06, 0.08), m.dark, 0, -0.03, 0, mag);
-  longArms(m, root, 0.155, -0.33);
-  return {
-    root, muzzle, mag, slide: bolt, kind: "long", scope: true, cycle: true,
-    hip: new THREE.Vector3(0.16, -0.16, -0.46), ads: new THREE.Vector3(0, -0.065, -0.2),
-  };
-}
-
-function buildPistol(m: Mats): GunView {
-  const root = new THREE.Group();
-  const add = adder(root);
-  const slide = new THREE.Group();
-  root.add(slide);
-  add(box(0.032, 0.034, 0.19), m.metal, 0, 0.01, -0.06, slide);
-  for (let i = 0; i < 6; i++) add(box(0.034, 0.024, 0.004), m.dark, 0, 0.012, 0.0 + i * 0.006, slide);
-  add(box(0.006, 0.008, 0.006), m.dark, 0, 0.031, -0.145, slide);
-  add(box(0.016, 0.008, 0.006), m.dark, 0, 0.031, 0.025, slide);
-  add(box(0.03, 0.026, 0.16), m.poly, 0, -0.018, -0.05);
-  add(tube(0.006, 0.02), m.dark, 0, 0.008, -0.16);
-  const muzzle = new THREE.Object3D();
-  muzzle.position.set(0, 0.008, -0.17);
-  root.add(muzzle);
-  const grip = add(box(0.03, 0.11, 0.046), m.poly, 0, -0.075, 0.0);
-  grip.rotation.x = 0.22;
-  add(box(0.006, 0.005, 0.045), m.dark, 0, -0.036, -0.045);
-  const mag = new THREE.Group();
-  mag.position.set(0, -0.03, 0.005);
-  root.add(mag);
-  add(box(0.024, 0.1, 0.034), m.metal, 0, -0.06, 0, mag).rotation.x = 0.22;
-  // İki el kabzada
-  const rHand = add(box(0.048, 0.075, 0.07), m.glove, 0.012, -0.075, 0.01);
-  rHand.rotation.x = 0.22;
-  add(box(0.04, 0.06, 0.07), m.glove, -0.02, -0.08, 0.0).rotation.set(0.22, 0, 0.3);
-  const rArm = add(new THREE.CylinderGeometry(0.034, 0.04, 0.42, 10), m.sleeve, 0.06, -0.15, 0.2);
-  rArm.rotation.set(1.15, 0, 0.25);
-  const lArm = add(new THREE.CylinderGeometry(0.034, 0.04, 0.42, 10), m.sleeve, -0.08, -0.15, 0.2);
-  lArm.rotation.set(1.15, 0, -0.35);
-  return {
-    root, muzzle, mag, slide, kind: "pistol", scope: false, cycle: false,
-    hip: new THREE.Vector3(0.12, -0.13, -0.33), ads: new THREE.Vector3(0, -0.034, -0.3),
-  };
-}
-
-function buildKnife(m: Mats): GunView {
-  const root = new THREE.Group();
-  const add = adder(root);
-  // Bıçak ileri ve biraz yukarı bakar; sap elde
-  const knife = new THREE.Group();
-  knife.rotation.set(0.35, 0, 0.2);
-  root.add(knife);
-  // Sap + ağız ayrı grupta: gösteri animasyonunda el sabit kalır, bıçak elde döner
-  const blade = new THREE.Group();
-  knife.add(blade);
-  knife.userData.blade = blade;
-  const kadd = adder(blade);
-  kadd(box(0.026, 0.03, 0.11), m.poly, 0, 0, 0.02);
-  for (let i = 0; i < 4; i++) kadd(box(0.028, 0.032, 0.006), m.dark, 0, 0, -0.01 + i * 0.022);
-  kadd(box(0.05, 0.012, 0.012), m.dark, 0, 0, -0.04);
-  // Ağız: geniş gövde + sivri uç (döndürülmüş kutu) + sırt dişleri
-  kadd(box(0.004, 0.032, 0.15), m.steel, 0, 0.002, -0.12);
-  const tip = kadd(box(0.004, 0.024, 0.024), m.steel, 0, 0.0, -0.198);
-  tip.rotation.x = Math.PI / 4;
-  for (let i = 0; i < 4; i++) kadd(box(0.005, 0.006, 0.008), m.steel, 0, 0.019, -0.08 - i * 0.014);
-  const muzzle = new THREE.Object3D();
-  muzzle.position.set(0, 0, -0.2);
-  knife.add(muzzle);
-  adder(knife)(box(0.05, 0.065, 0.08), m.glove, 0.005, -0.005, 0.03);
-  const rArm = add(new THREE.CylinderGeometry(0.035, 0.042, 0.42, 10), m.sleeve, 0.05, -0.12, 0.2);
-  rArm.rotation.set(1.1, 0, 0.2);
-  return {
-    root, muzzle, mag: null, slide: knife, kind: "knife", scope: false, cycle: false,
-    hip: new THREE.Vector3(0.15, -0.16, -0.32), ads: new THREE.Vector3(0.15, -0.16, -0.32),
-  };
-}
-
-/** Modeli kurar ve hareketsiz parçalarını birleştirir (daha az çizim çağrısı, görüntü aynı). */
-function buildGun(id: number, m: Mats): GunView {
-  const view = (BUILDERS[id] ?? buildRifle)(m);
-  mergeStatic(view.root, new Set([view.mag, view.slide, view.muzzle].filter((o): o is THREE.Object3D => !!o)));
-  return view;
-}
-
-/** Silah kimliği → model üretici. */
-const BUILDERS: Record<number, (m: Mats) => GunView> = {
-  0: buildRifle, 1: buildPistol, 2: buildSmg, 3: buildShotgun, 4: buildSniper, 5: buildKnife,
+const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
+const SETUP: Record<number, HandSetup> = {
+  0: { grip: [V(0, -0.036, 0.086), -0.31, 0.03, 0.036], support: [V(0, 0, -0.3), 0.023], hip: V(0.12, -0.105, -0.28), adsZ: -0.2, kind: "long" },
+  2: { grip: [V(0, -0.036, 0.059), -0.25, 0.037, 0.032], support: [V(0, 0, -0.19), 0.021], hip: V(0.115, -0.1, -0.26), adsZ: -0.19, kind: "long" },
+  3: { grip: [V(0, -0.04, 0.142), -0.38, 0.042, 0.044], support: [V(0, -0.006, 0), 0.026], hip: V(0.125, -0.1, -0.28), adsZ: -0.27, kind: "long", cycle: true },
+  4: { grip: [V(0, -0.05, 0.132), -0.28, 0.05, 0.044], support: [V(0, -0.022, -0.3), 0.026], hip: V(0.13, -0.13, -0.48), adsZ: -0.2, kind: "long", scope: true, cycle: true },
+  1: { grip: [V(0, -0.02, 0.024), -0.2, 0.03, 0.046], support: null, hip: V(0.07, -0.082, -0.26), adsZ: -0.3, kind: "pistol" },
+  5: { grip: [V(0, 0, -0.03), 0, 0.025, 0.03], support: null, hip: V(0.12, -0.105, -0.26), adsZ: -0.32, kind: "knife" },
 };
+
+/** Elin bilek noktası (el modelinin yerel düzeninde) → kolun başladığı yer. */
+const WRIST_GRIP = (gw: number, gd: number) => V(gw / 2 + 0.006, -0.078, gd / 2 + 0.018);
+
+/** Modeli kurar, elleri ve kolları yerleştirir, hareketsiz parçaları birleştirir. */
+function buildGun(id: number, m: GunMats): GunView {
+  const model = buildModel(id, m);
+  const st = SETUP[id] ?? SETUP[0];
+  const root = model.root;
+  const [gp, tilt, gw, gd] = st.grip;
+  // Sağ el: kabzada (bıçakta sap yatay olduğu için el yan yatırılır)
+  const hand = gripHand(m, gw, gd, { trigger: st.kind !== "knife" });
+  const handParent = st.kind === "knife" && model.slide ? model.slide : root;
+  hand.position.copy(gp);
+  if (st.kind === "knife") hand.rotation.set(-Math.PI / 2, 0, 0);
+  else hand.rotation.set(tilt, 0, 0);
+  handParent.add(hand);
+  hand.updateMatrix();
+  const wrist = WRIST_GRIP(gw, gd).applyMatrix4(hand.matrix);
+  forearm(m, handParent, wrist, st.kind === "knife" ? V(0.07, -0.21, 0.4) : V(0.12, -0.27, 0.4));
+  if (st.kind === "pistol") {
+    // Tabanca: sol el sağ eli sarar, kol sol alttan gelir
+    const sup = pistolSupport(m, gw, gd);
+    sup.position.copy(gp);
+    sup.rotation.set(tilt, 0, 0);
+    root.add(sup);
+    sup.updateMatrix();
+    forearm(m, root, V(-gw / 2 - 0.022, -0.085, gd / 2 + 0.01).applyMatrix4(sup.matrix), V(-0.2, -0.26, 0.36));
+  }
+  if (st.support) {
+    // Sol el: el koruyucuyu alttan tutar (pompalıda pompa koluyla birlikte kayar)
+    const [sp, r] = st.support;
+    const parent = id === 3 && model.slide ? model.slide : root;
+    const sh = supportHand(m, r);
+    sh.position.copy(sp);
+    parent.add(sh);
+    forearm(m, parent, V(sp.x - r * 0.4, sp.y - r - 0.024, sp.z + 0.05), V(sp.x - 0.24, sp.y - 0.26, sp.z + 0.34));
+  }
+  mergeStatic(root, new Set([model.mag, model.slide, model.muzzle].filter((o): o is THREE.Object3D => !!o)));
+  return {
+    root, muzzle: model.muzzle, mag: model.mag, slide: model.slide, kind: st.kind,
+    scope: !!st.scope, cycle: !!st.cycle, yaw: st.yaw ?? 0.1, roll: st.roll ?? 0.03,
+    hip: st.hip.clone(), ads: st.kind === "knife" ? st.hip.clone() : V(0, -model.sightY, st.adsZ),
+  };
+}
 
 export class ViewModel {
   readonly scene = new THREE.Scene();
-  readonly camera = new THREE.PerspectiveCamera(54, 1, 0.01, 10);
+  readonly camera = new THREE.PerspectiveCamera(42, 1, 0.01, 10);
   /** Kamera önündeki taşıyıcı: tüm hareketler bunun üzerinde. */
   private rig = new THREE.Group();
-  private mats = new Mats();
+  private mats = sharedGunMats();
   private models = new Map<number, GunView>();
   private gun!: GunView;
   private weaponId = -1;
@@ -432,9 +231,12 @@ export class ViewModel {
     // Atış eli: eldiven + yeşil bomba
     const m = this.mats;
     const add = adder(this.throwHand);
-    add(box(0.055, 0.06, 0.08), m.glove, 0, 0, 0);
-    add(new THREE.SphereGeometry(0.032, 12, 10), new THREE.MeshStandardMaterial({ color: 0x3d4a2c, roughness: 0.7 }), 0, 0.045, -0.02);
-    add(new THREE.CylinderGeometry(0.035, 0.042, 0.4, 10), m.sleeve, -0.02, -0.08, 0.2).rotation.set(1.1, 0, -0.3);
+    const fist = gripHand(m, 0.03, 0.03, { trigger: false });
+    fist.rotation.set(-0.4, 0, Math.PI);
+    fist.position.set(0, 0.0, 0.0);
+    this.throwHand.add(fist);
+    add(new THREE.SphereGeometry(0.032, 12, 10), new THREE.MeshStandardMaterial({ color: 0x3d4a2c, roughness: 0.7 }), -0.012, 0.045, -0.02);
+    forearm(m, this.throwHand, new THREE.Vector3(-0.005, -0.075, 0.02), new THREE.Vector3(-0.03, -0.32, 0.12));
     this.throwHand.visible = false;
     this.camera.add(this.throwHand);
 
@@ -471,7 +273,7 @@ export class ViewModel {
    */
   stageAllForPrewarm(): () => void {
     const added: THREE.Object3D[] = [];
-    for (const id of Object.keys(BUILDERS).map(Number)) {
+    for (const id of Object.keys(MODELS).map(Number)) {
       let view = this.models.get(id);
       if (!view) { view = buildGun(id, this.mats); this.models.set(id, view); }
       if (view !== this.gun) { this.rig.add(view.root); added.push(view.root); }
@@ -614,8 +416,8 @@ export class ViewModel {
     pos.z += this.kick * (1 - a * 0.5);
     this.rig.rotation.set(
       this.kickRot * (1 - a * 0.6) + r * 0.35 + this.swayY * 2 - d * 0.9,
-      this.swayX * 2 + this.kickSide,
-      r * 0.6 + bx * 2 + (1 - a) * 0.02 + d * 0.4,
+      this.swayX * 2 + this.kickSide + g.yaw * (1 - a),
+      r * 0.6 + bx * 2 + (1 - a) * g.roll + d * 0.4,
     );
 
     // Bıçak: savurma (çapraz kesik) ve gösteri (elde çevirme)

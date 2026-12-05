@@ -10,7 +10,7 @@
  * Ortak: isim etiketi, elindeki silahın modeli, doğuş korumasında yanıp sönme.
  */
 import * as THREE from "three";
-import { mergeStatic } from "./merge.ts";
+import { worldGun } from "./guns/world.ts";
 import { PLAYER_HEIGHT } from "@siper/shared/constants";
 import { unpackLook } from "@siper/shared/look";
 import { characterLib, SHIRT_COLORS, SkinnedBody } from "./character.ts";
@@ -48,17 +48,10 @@ class Shared {
   head = new THREE.SphereGeometry(0.12, 16, 12);
   helmet = new THREE.SphereGeometry(0.145, 16, 10, 0, Math.PI * 2, 0, Math.PI * 0.55);
   goggles = new THREE.BoxGeometry(0.17, 0.045, 0.05);
-  /** Birim kutu: silah parçaları ölçeklenerek bundan yapılır. */
-  unit = new THREE.BoxGeometry(1, 1, 1);
-  scopeGeo = new THREE.CylinderGeometry(0.03, 0.03, 0.26, 10).rotateX(Math.PI / 2);
   skin = new THREE.MeshStandardMaterial({ color: SKIN, roughness: 0.75 });
   dark = new THREE.MeshStandardMaterial({ color: 0x23262a, roughness: 0.6, metalness: 0.3 });
   boots = new THREE.MeshStandardMaterial({ color: 0x2a2520, roughness: 0.9 });
-  gun = new THREE.MeshStandardMaterial({ color: 0x1b1d20, roughness: 0.45, metalness: 0.6 });
   lens = new THREE.MeshStandardMaterial({ color: 0x111111, roughness: 0.15, metalness: 0.8 });
-  wood = new THREE.MeshStandardMaterial({ color: 0x6b4126, roughness: 0.6 });
-  tan = new THREE.MeshStandardMaterial({ color: 0x8a7a5a, roughness: 0.8 });
-  steel = new THREE.MeshStandardMaterial({ color: 0xc8ccd2, roughness: 0.2, metalness: 1 });
   uniforms = PLAYER_COLORS.map((c) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.85 }));
   vests = PLAYER_COLORS.map((c) => new THREE.MeshStandardMaterial({ color: new THREE.Color(c).multiplyScalar(0.55), roughness: 0.8 }));
 }
@@ -88,15 +81,8 @@ class Leg {
   }
 }
 
-/** Silahların tutma noktaları (silah tutucuya göre, metre): [sağ el, sol el (yoksa null)]. */
-const GRIPS: Record<number, [[number, number, number], [number, number, number] | null]> = {
-  0: [[0, -0.09, -0.06], [0, -0.05, -0.27]],
-  1: [[0, -0.06, -0.05], [0.015, -0.07, -0.03]],
-  2: [[0, -0.1, -0.09], [0, -0.04, -0.22]],
-  3: [[0, -0.04, 0.12], [0, -0.04, -0.2]],
-  4: [[0, -0.05, 0.06], [0, -0.04, -0.3]],
-  5: [[0, 0, -0.02], null],
-};
+/** Tabancada sol el (silah modelinde destek noktası yok: iki el kabzada). */
+const PISTOL_LEFT = new THREE.Vector3(0.015, -0.07, -0.03);
 
 export class Avatar {
   readonly root = new THREE.Group();
@@ -275,43 +261,28 @@ export class Avatar {
   private weaponId = -1;
 
   /**
-   * Elindeki silahın modelini değiştirir (uzaktan görünen basit modeller).
+   * Elindeki silahın modelini değiştirir (birinci şahıstaki modelin düşük ayrıntılı hâli).
    * Namlu ucu ve tutma noktaları da silaha göre taşınır.
    */
   setWeapon(id: number): void {
     if (id === this.weaponId || !shared) return;
     this.weaponId = id;
     const s = shared;
-    // Birleştirilmiş eski silah geometrisi bu avatara özel: belleği boşalt
-    for (const c of this.gunHolder.children) {
-      const g = (c as THREE.Mesh).geometry;
-      if (g && g !== s.unit && g !== s.scopeGeo) g.dispose();
-    }
+    // Paylaşılan model (geometri tüm oyuncularda ortak, burada silinmez)
     this.gunHolder.clear();
-    // [genişlik, yükseklik, uzunluk, x, y, z, malzeme] parçaları
-    const P: Record<number, Array<[number, number, number, number, number, number, THREE.Material]>> = {
-      0: [[0.06, 0.09, 0.62, 0, 0, 0, s.gun], [0.04, 0.16, 0.07, 0, -0.1, -0.08, s.gun]],
-      1: [[0.04, 0.05, 0.2, 0, 0.02, -0.12, s.gun], [0.035, 0.12, 0.05, 0, -0.05, -0.04, s.gun]],
-      2: [[0.06, 0.09, 0.42, 0, 0, -0.04, s.gun], [0.035, 0.18, 0.05, 0, -0.12, -0.1, s.gun]],
-      3: [[0.05, 0.05, 0.75, 0, 0.02, -0.06, s.gun], [0.06, 0.06, 0.2, 0, -0.03, -0.18, s.wood], [0.05, 0.09, 0.26, 0, -0.02, 0.24, s.wood]],
-      4: [[0.06, 0.08, 0.95, 0, 0, -0.1, s.tan], [0.03, 0.03, 0.3, 0, 0, -0.68, s.gun]],
-      5: [[0.01, 0.04, 0.17, 0, 0.05, -0.18, s.steel], [0.03, 0.035, 0.11, 0, 0.0, -0.06, s.gun]],
-    };
-    for (const [w, h, d, x, y, z, mat] of P[id] ?? P[0]) {
-      const m = part(s.unit, mat, this.gunHolder, x, y, z);
-      m.scale.set(w, h, d);
+    const gun = worldGun(id);
+    for (const m of gun.meshes) {
+      const c = m.clone();
+      c.castShadow = true;
+      this.gunHolder.add(c);
     }
-    if (id === 4) part(s.scopeGeo, s.gun, this.gunHolder, 0, 0.08, -0.05);
-    // Aynı malzemeli parçalar tek mesh (daha az çizim çağrısı; görüntü aynı)
-    mergeStatic(this.gunHolder);
-    const tip: Record<number, number> = { 0: -0.34, 1: -0.24, 2: -0.27, 3: -0.45, 4: -0.85, 5: -0.27 };
-    this.muzzle.position.set(0, 0.02, tip[id] ?? -0.34);
+    this.muzzle.position.copy(gun.muzzle);
     this.gunHolder.add(this.muzzle);
-    // Tutma noktaları (modelli karakterde eller buraya uzanır)
-    const [r, l] = GRIPS[id] ?? GRIPS[0];
-    this.gripR.position.set(...r);
-    this.hasGripL = !!l;
-    if (l) this.gripL.position.set(...l);
+    // Tutma noktaları (modelli karakterde eller buraya uzanır). Tabancada sol el de kabzaya.
+    this.gripR.position.copy(gun.gripR);
+    const left = gun.gripL ?? (id === 1 ? PISTOL_LEFT : null);
+    this.hasGripL = !!left;
+    if (left) this.gripL.position.copy(left);
     this.gunHolder.add(this.gripR, this.gripL);
     // Tabanca ve bıçak gövdeye daha yakın tutulur
     if (this.body) this.gunHolder.position.set(0.13, -0.1, id === 1 ? -0.42 : id === 5 ? -0.3 : -0.34);
