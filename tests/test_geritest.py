@@ -101,6 +101,25 @@ class GeriTestTestleri(unittest.TestCase):
         self.assertAlmostEqual(_normallestir([(0, 0.0000125), (SAAT, 0.0000125)])[0][1], 0.01)
         self.assertAlmostEqual(_normallestir([(0, 0.0001), (8 * SAAT, 0.0001)])[0][1], 0.01)
 
+    def test_fonlama_arsivi_ve_kalan_gunler(self):
+        """Aylık arşiv + arşivde olmayan son günler Hyperliquid'den; çakışan kayıt iki kez sayılmaz."""
+        import datetime as dt
+        eski_ay, eski_hl = geritest._arsiv_ay, geritest.fonlama_gecmisi
+        simdi = int(time.time() * 1000)
+        bas = simdi - 70 * GUN
+        try:
+            geritest._arsiv_ay = lambda s, y, a: [(int(dt.datetime(y, a, 1, tzinfo=dt.timezone.utc).timestamp() * 1000)
+                                                   + i * 8 * SAAT, 0.01) for i in range(10)]
+            geritest.fonlama_gecmisi = lambda s, b: [(b - SAAT, 9.9), (b + SAAT, 0.02)]
+            f = geritest.fonlama_arsivden("XUSDT", bas)
+        finally:
+            geritest._arsiv_ay, geritest.fonlama_gecmisi = eski_ay, eski_hl
+        t = [x[0] for x in f]
+        self.assertEqual(t, sorted(t))
+        self.assertTrue(all(x >= bas for x in t))
+        self.assertNotIn(9.9, [x[1] for x in f])
+        self.assertEqual(f[-1][1], 0.02)
+
     def test_kesin_sonucu(self):
         def mum(h, lo, c=100):
             return Mum([0, c, h, lo, c, 1, 0, 1, 1, 0.5])
