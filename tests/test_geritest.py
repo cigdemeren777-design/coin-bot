@@ -226,9 +226,13 @@ class GeriTestTestleri(unittest.TestCase):
         self.assertGreater(r["kural"]["agirlik"]["5"]["U"], 0)
         self.assertLess(r["kural"]["agirlik"]["22"]["U"], 0)  # "aşırı satım → yükseliş" dediğinde fiyat düşmüş
         for ad in ("al", "kesin"):
-            self.assertEqual(r["kural"][ad]["secilen"], r["karsilastirma"][ad]["secilen"])
+            self.assertEqual(r["kural"][ad].get("aday", r["kural"][ad]["secilen"]), r["karsilastirma"][ad]["secilen"])
             self.assertIsInstance(r["kural"][ad]["esik"], float)
-        self.assertIn(r["kural"]["kesin"]["secilen"], ("esit", "agirlikli", "yok"))
+        self.assertIn(r["kural"]["kesin"]["secilen"], ("esit", "agirlikli", "yok"))  # canlı kesin.kosullar'ın anladığı
+        self.assertEqual(r["kural"]["kesin"].get("teyit", False), r["karsilastirma"]["kesin"]["secilen"] in ("teyitli", "genis"))
+        sd = r["karsilastirma"]["skor_dilimleri"]  # AL kararları skora göre 10 dilim, skor sırasıyla
+        self.assertEqual(len(sd), 10)
+        self.assertEqual([x["skor_alt"] for x in sd], sorted(x["skor_alt"] for x in sd))
         al = r["karsilastirma"]["al"]
         self.assertGreater(al["esit"]["isabet"], al["esit"]["taban"])  # gizli sinyal gerçekten kazandırıyor
         # Dönem dönem sınav: geçmiş başarıya göre ağırlıklandırma her dönemde eşit oydan iyi çıkmalı ve seçilmeli
