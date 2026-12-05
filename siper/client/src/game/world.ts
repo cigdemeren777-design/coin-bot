@@ -7,7 +7,7 @@
  * gerçek ölçüsünde döşenir ve komşu kutularda kesintisiz devam eder.
  */
 import * as THREE from "three";
-import { Mat as MatId, type MapDef, type Mat } from "@siper/shared/maps/index";
+import { type MapDef, type MapTheme, type Mat } from "@siper/shared/maps/index";
 import type { MaterialSet } from "./materials.ts";
 
 export interface QualityProfile {
@@ -79,18 +79,18 @@ function buildMapMeshes(map: MapDef, mats: MaterialSet): THREE.Mesh[] {
 }
 
 /** Gökyüzü: yukarısı mavi, ufukta pus, güneş çevresinde parlama. */
-function buildSky(sunDir: THREE.Vector3): THREE.Mesh {
+function buildSky(sunDir: THREE.Vector3, th: MapTheme): THREE.Mesh {
   const geo = new THREE.SphereGeometry(450, 32, 16);
   const mat = new THREE.ShaderMaterial({
     side: THREE.BackSide,
     depthWrite: false,
     fog: false,
     uniforms: {
-      zenith: { value: new THREE.Color(0x3f78c4) },
-      horizon: { value: new THREE.Color(0xdbe5ea) },
-      ground: { value: new THREE.Color(0x9a9a92) },
+      zenith: { value: new THREE.Color(th.zenith) },
+      horizon: { value: new THREE.Color(th.horizon) },
+      ground: { value: new THREE.Color(th.ground) },
       sunDir: { value: sunDir.clone().normalize() },
-      sunColor: { value: new THREE.Color(0xfff2d6) },
+      sunColor: { value: new THREE.Color(th.sun) },
     },
     vertexShader: /* glsl */ `
       varying vec3 vDir;
@@ -119,33 +119,49 @@ function buildSky(sunDir: THREE.Vector3): THREE.Mesh {
   return mesh;
 }
 
-/** Uzaktaki şehir siluetleri (sadece görüntü; çarpışma yok). */
+/**
+ * Uzak arka plan (sadece görüntü; çarpışma yok):
+ * "city" = şehir siluetleri, "mesa" = alçak geniş kayalık tepeler.
+ */
 function buildBackdrop(map: MapDef, mats: MaterialSet): THREE.Mesh {
   const [minX, minZ, maxX, maxZ] = map.bounds;
+  const th = map.theme;
   const geos: THREE.BufferGeometry[] = [];
   // Deterministik "rastgele": her açılışta aynı silüet
   let seed = 1234;
   const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
-  for (let i = 0; i < 46; i++) {
-    const ang = (i / 46) * Math.PI * 2 + rnd() * 0.08;
-    const r = 75 + rnd() * 70;
-    const cx = Math.cos(ang) * r * ((maxX - minX) / 64);
-    const cz = Math.sin(ang) * r * ((maxZ - minZ) / 48);
-    const w = 12 + rnd() * 16, d = 10 + rnd() * 14, h = 10 + rnd() * 32;
+  const sx = (maxX - minX) / 64, sz = (maxZ - minZ) / 48;
+  const mesa = th.backdrop === "mesa";
+  const n = mesa ? 30 : 46;
+  for (let i = 0; i < n; i++) {
+    const ang = (i / n) * Math.PI * 2 + rnd() * 0.08;
+    const r = (mesa ? 80 : 75) + rnd() * 70;
+    const cx = Math.cos(ang) * r * sx, cz = Math.sin(ang) * r * sz;
+    const w = mesa ? 30 + rnd() * 40 : 12 + rnd() * 16;
+    const d = mesa ? 24 + rnd() * 30 : 10 + rnd() * 14;
+    const h = mesa ? 8 + rnd() * 22 : 10 + rnd() * 32;
     const g = new THREE.BoxGeometry(w, h, d);
-    g.translate(cx, h / 2, cz);
+    g.translate(cx, h / 2 - (mesa ? 1 : 0), cz);
     geos.push(g);
+    if (mesa) {
+      // Tepenin üstünde daha dar ikinci kat: basamaklı yayla görünümü
+      const g2 = new THREE.BoxGeometry(w * 0.55, h * 0.4, d * 0.6);
+      g2.translate(cx + (rnd() - 0.5) * w * 0.3, h + h * 0.2 - 1, cz + (rnd() - 0.5) * d * 0.3);
+      geos.push(g2);
+    }
   }
-  // Tek geometri
-  const merged = mergeBoxes(geos);
-  const mat = new THREE.MeshStandardMaterial({ color: new THREE.Color(1.5, 1.47, 1.42), roughness: 1, map: mats.byMat.get(MatId.ConcreteWall)?.map ?? null });
+  const merged = mergeBoxes(geos, mesa ? 10 : 6);
+  const mat = new THREE.MeshStandardMaterial({
+    color: new THREE.Color(...th.backdropColor), roughness: 1,
+    map: mats.byMat.get(th.backdropMat)?.map ?? null,
+  });
   const mesh = new THREE.Mesh(merged, mat);
   mesh.matrixAutoUpdate = false;
   return mesh;
 }
 
 /** BoxGeometry'leri tek geometride birleştirir (yalnız konum/normal/uv). */
-function mergeBoxes(geos: THREE.BufferGeometry[]): THREE.BufferGeometry {
+function mergeBoxes(geos: THREE.BufferGeometry[], texM: number): THREE.BufferGeometry {
   const pos: number[] = [], nrm: number[] = [], uv: number[] = [], idx: number[] = [];
   for (const g of geos) {
     const base = pos.length / 3;
@@ -153,9 +169,9 @@ function mergeBoxes(geos: THREE.BufferGeometry[]): THREE.BufferGeometry {
     for (let i = 0; i < p.count; i++) {
       pos.push(p.getX(i), p.getY(i), p.getZ(i));
       nrm.push(n.getX(i), n.getY(i), n.getZ(i));
-      // Binalar büyük: dokuyu 6 m'de bir tekrarla
+      // Binalar/tepeler büyük: dokuyu texM metrede bir tekrarla
       const ax = Math.abs(n.getX(i)) > 0.5 ? p.getZ(i) : p.getX(i);
-      uv.push(ax / 6, p.getY(i) / 6);
+      uv.push(ax / texM, p.getY(i) / texM);
     }
     const ind = g.getIndex()!;
     for (let i = 0; i < ind.count; i++) idx.push(base + ind.getX(i));
@@ -171,9 +187,20 @@ function mergeBoxes(geos: THREE.BufferGeometry[]): THREE.BufferGeometry {
 }
 
 export interface WorldView {
+  /** Haritaya ait her şey bu grupta (harita değişince topluca kaldırılır). */
+  root: THREE.Group;
   sun: THREE.DirectionalLight;
   /** Kaliteyi değiştirince gölgeleri aç/kapa. */
   setShadows(on: boolean, size: number): void;
+  /** Sahneden kaldır ve GPU belleğini boşalt (malzemeler paylaşımlı, kalır). */
+  dispose(): void;
+}
+
+/** Haritanın kullandığı malzemeler (dokuları önceden yüklemek için). */
+export function mapMaterials(map: MapDef): Mat[] {
+  const set = new Set<Mat>(map.boxes.map((b) => b.mat));
+  set.add(map.theme.backdropMat);
+  return [...set];
 }
 
 /** Sahneye haritayı, ışıkları ve gökyüzünü ekler. */
@@ -184,41 +211,46 @@ export function buildWorld(
   mats: MaterialSet,
   q: QualityProfile,
 ): WorldView {
+  const th = map.theme;
   const sunDir = new THREE.Vector3(...map.sunDir).normalize();
+  const root = new THREE.Group();
+  root.name = `map:${map.id}`;
 
   // Gökyüzü + ondan üretilen ortam ışığı (IBL): metal ve beton yüzeyler
   // gökyüzünü yansıtır, gölgede kalan yerler de tamamen kararmaz.
-  const sky = buildSky(sunDir);
+  const sky = buildSky(sunDir, th);
   const envScene = new THREE.Scene();
-  envScene.add(buildSky(sunDir));
+  envScene.add(buildSky(sunDir, th));
   const pmrem = new THREE.PMREMGenerator(renderer);
-  const env = pmrem.fromScene(envScene, 0.02).texture;
+  const envRT = pmrem.fromScene(envScene, 0.02);
   pmrem.dispose();
-  scene.environment = env;
-  scene.environmentIntensity = 0.9;
-  scene.add(sky);
-  scene.fog = new THREE.Fog(0xcfd9df, 50, 210);
+  scene.environment = envRT.texture;
+  scene.environmentIntensity = th.env;
+  root.add(sky);
+  scene.fog = new THREE.Fog(th.fog, th.fogNear, th.fogFar);
 
   // Güneş
-  const sun = new THREE.DirectionalLight(0xfff0d8, 2.7);
-  sun.position.copy(sunDir).multiplyScalar(80);
+  const sun = new THREE.DirectionalLight(th.sun, th.sunIntensity);
+  sun.position.copy(sunDir).multiplyScalar(90);
   sun.target.position.set(0, 0, 0);
-  scene.add(sun, sun.target);
+  root.add(sun, sun.target);
   const cam = sun.shadow.camera;
   const [minX, minZ, maxX, maxZ] = map.bounds;
-  const ext = Math.max(maxX - minX, maxZ - minZ) * 0.62;
+  const ext = Math.hypot(maxX - minX, maxZ - minZ) * 0.5 + 4;
   cam.left = -ext; cam.right = ext; cam.top = ext; cam.bottom = -ext;
-  cam.near = 10; cam.far = 180;
+  cam.near = 10; cam.far = 200;
   sun.shadow.bias = -0.0005;
   sun.shadow.normalBias = 0.03;
 
   // Gölgeden gelen yumuşak dolgu ışığı
-  scene.add(new THREE.HemisphereLight(0xcfe0ff, 0x6b6152, 0.8));
+  root.add(new THREE.HemisphereLight(th.hemiSky, th.hemiGround, th.hemiIntensity));
 
-  for (const m of buildMapMeshes(map, mats)) scene.add(m);
-  if (q.backdrop) scene.add(buildBackdrop(map, mats));
+  for (const m of buildMapMeshes(map, mats)) root.add(m);
+  if (q.backdrop) root.add(buildBackdrop(map, mats));
+  scene.add(root);
 
   const view: WorldView = {
+    root,
     sun,
     setShadows(on, size) {
       renderer.shadowMap.enabled = on;
@@ -233,6 +265,18 @@ export function buildWorld(
         const m = (o as THREE.Mesh).material as THREE.Material | undefined;
         if (m) m.needsUpdate = true;
       });
+    },
+    dispose() {
+      scene.remove(root);
+      root.traverse((o) => {
+        const mesh = o as THREE.Mesh;
+        mesh.geometry?.dispose();
+        // Gökyüzü ve arka plan malzemeleri haritaya özel: onları da sil
+        const m = mesh.material as THREE.Material | undefined;
+        if (m && !Array.from(mats.byMat.values()).includes(m as THREE.MeshStandardMaterial)) m.dispose();
+      });
+      sun.shadow.map?.dispose();
+      envRT.dispose();
     },
   };
   view.setShadows(q.shadows, q.shadowSize);

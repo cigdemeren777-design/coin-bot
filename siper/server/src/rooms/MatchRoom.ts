@@ -13,19 +13,21 @@ import { matchMaker, Room, type Client, type CloseCode, type StepContext } from 
 import { MatchState, Player, PlayerInput, REWIND_FIELDS } from "@siper/shared/schema";
 import { CollisionWorld, HitPart, newRayHit, rayPlayer, type PlayerHit } from "@siper/shared/physics";
 import { EV_FIRE, newStepOut, stepPlayer } from "@siper/shared/sim";
-import { getMap, Surface, surfaceOf } from "@siper/shared/maps/index";
+import { getMap, MAPS, Surface, surfaceOf } from "@siper/shared/maps/index";
 import { DEFAULT_WEAPON, weaponById } from "@siper/shared/weapons";
 import { computeDamage, pickSpawn } from "@siper/shared/combat";
 import { MAX_PLAYERS, randomCode, serverById } from "@siper/shared/servers";
 import { MSG, type HitConfirm, type Hurt, type KillFeed, type ShotFx } from "@siper/shared/messages";
 import {
-  AXIS_MAX, MAX_HP, MAX_REWIND_MS, PATCH_INTERVAL_MS, PITCH_LIMIT, RESPAWN_SECONDS,
+  AXIS_MAX, MAX_HP, MAX_REWIND_MS, PATCH_INTERVAL_MS, PITCH_LIMIT, REGEN_DELAY_SECONDS, REGEN_PER_SECOND, RESPAWN_SECONDS,
   SPAWN_PROTECTION_SECONDS, TICK_RATE,
 } from "@siper/shared/constants";
 
 export interface MatchOptions {
   /** Sunucu listesindeki numara 1..10 (aynı numaralı istekler aynı odaya düşer). */
   serverId?: number;
+  /** Özel oda: oda kuranın seçtiği arena ("depo" | "sehir" | "col"). */
+  map?: string;
 }
 
 /** Odanın listede/arayüzde görünen bilgileri (matchMaker sorgularında kullanılır). */
@@ -81,6 +83,10 @@ export class MatchRoom extends Room<{ state: MatchState; input: PlayerInput }> {
   private rayHit = newRayHit();
   private playerHit: PlayerHit = { t: 0, part: HitPart.None };
   private colorCounter = 0;
+  /** Oyuncunun son hasar aldığı an (can yenilenmesi için; ağa gönderilmez). */
+  private lastHurt = new Map<Player, number>();
+  /** Can yenilenmesinin kesirli birikimi (can tam sayı). */
+  private regenAcc = new Map<Player, number>();
 
   async onCreate(options: MatchOptions = {}) {
     const isPrivate = this.roomName === ROOM_PRIVATE;
@@ -92,6 +98,7 @@ export class MatchRoom extends Room<{ state: MatchState; input: PlayerInput }> {
       do { code = randomCode(); } while (taken.has(code));
       await this.setPrivate(true);
       serverName = code;
+      if (typeof options.map === "string" && MAPS[options.map]) mapId = options.map;
     } else {
       // Açık sunucu: bilgiler istemciden değil, sabit listeden alınır
       const def = serverById(Number(options.serverId));
@@ -149,7 +156,11 @@ export class MatchRoom extends Room<{ state: MatchState; input: PlayerInput }> {
 
   onLeave(client: Client, _code: CloseCode) {
     const p = this.state.players.get(client.sessionId);
-    if (p) console.log(`[${this.roomId}] ${p.name} ayrıldı`);
+    if (p) {
+      console.log(`[${this.roomId}] ${p.name} ayrıldı`);
+      this.lastHurt.delete(p);
+      this.regenAcc.delete(p);
+    }
     this.state.players.delete(client.sessionId);
   }
 
@@ -225,6 +236,13 @@ export class MatchRoom extends Room<{ state: MatchState; input: PlayerInput }> {
       if (p.alive && p.y < KILL_Y) this.kill(p, sid, "", 0, false, now);
       // Yeniden doğma
       if (!p.alive && playing && now >= p.respawnAt) this.spawn(p);
+      // Can yenilenmesi: son hasardan REGEN_DELAY sn sonra yavaşça dolar
+      if (p.alive && p.hp < MAX_HP && now - (this.lastHurt.get(p) ?? -Infinity) >= REGEN_DELAY_SECONDS * 1000) {
+        const acc = (this.regenAcc.get(p) ?? 0) + REGEN_PER_SECOND * ctx.dt;
+        const whole = Math.floor(acc);
+        if (whole > 0) p.hp = Math.min(MAX_HP, p.hp + whole);
+        this.regenAcc.set(p, acc - whole);
+      }
     }
 
     // Maç zamanlayıcısı
@@ -295,6 +313,8 @@ export class MatchRoom extends Room<{ state: MatchState; input: PlayerInput }> {
       if (now < v.protUntil) continue; // doğuş koruması
       const killed = dmg >= v.hp;
       v.hp = killed ? 0 : v.hp - dmg;
+      this.lastHurt.set(v, now);
+      this.regenAcc.set(v, 0);
       const confirm: HitConfirm = { d: dmg, h: head, k: killed };
       shooterClient?.send(MSG.hit, confirm);
       const hurt: Hurt = { d: dmg, x: round2(shooter.x), z: round2(shooter.z) };

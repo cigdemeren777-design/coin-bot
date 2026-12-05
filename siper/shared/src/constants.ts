@@ -53,6 +53,10 @@ export const PITCH_LIMIT = 1.5;
 
 /** Can. */
 export const MAX_HP = 100;
+/** Hasar almadan bu kadar saniye geçince can kendiliğinden dolmaya başlar. */
+export const REGEN_DELAY_SECONDS = 5;
+/** Can dolma hızı (can/sn). Boştan tam cana ~8 sn. */
+export const REGEN_PER_SECOND = 12;
 /** Ölünce yeniden doğma süresi (sn). */
 export const RESPAWN_SECONDS = 3;
 /** Doğunca hasar almama süresi (sn). */

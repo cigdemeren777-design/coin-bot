@@ -33,7 +33,17 @@ let loadAbort: AbortController | null = null;
 if (!isTouchDevice) document.body.classList.add("desktop");
 applyI18n();
 $("lang-btn").textContent = getLang() === "tr" ? "English" : "Türkçe";
-nameInput.value = settings.name || `Asker${Math.floor(Math.random() * 900 + 100)}`;
+// Ad kalıcı: ilk açılışta rastgele bir ad verilir ve hemen kaydedilir; sonra
+// oyuncu her değiştirdiğinde (harf harf) kaydedilir. Bir dahaki açılışta aynı ad gelir.
+if (!settings.name) { settings.name = `Asker${Math.floor(Math.random() * 900 + 100)}`; saveSettings(); }
+nameInput.value = settings.name;
+/** Ad kutularından biri değişince kaydet (boş bırakılırsa eski ad korunur). */
+function saveName(raw: string): void {
+  const v = raw.trim().slice(0, 16);
+  if (v && v !== settings.name) { settings.name = v; saveSettings(); }
+}
+nameInput.addEventListener("input", () => saveName(nameInput.value));
+nameInput.addEventListener("blur", () => { if (!nameInput.value.trim()) nameInput.value = settings.name; });
 
 try {
   game = new Game($<HTMLCanvasElement>("game"), {
@@ -51,7 +61,8 @@ const camParam = new URLSearchParams(location.search).get("cam");
 if (game && camParam) {
   const [x, y, z, yaw, pitch] = camParam.split(",").map(Number);
   menu.classList.add("hidden");
-  void game.load(() => {}).then(() => {
+  const camMap = new URLSearchParams(location.search).get("map") ?? "depo";
+  void game.load(() => {}, camMap).then(() => game!.setMap(camMap)).then(() => {
     const draw = () => { game!.debugView(x, y, z, yaw || 0, pitch || 0); requestAnimationFrame(draw); };
     draw();
     document.body.dataset.ready = "1";
@@ -68,6 +79,7 @@ if (game && camParam) {
 $("lang-btn").addEventListener("click", () => {
   setLang(getLang() === "tr" ? "en" : "tr");
   $("lang-btn").textContent = getLang() === "tr" ? "English" : "Türkçe";
+  showPickedMap();
 });
 
 $("play-btn").addEventListener("click", () => void enter({ kind: "quick" }, status));
@@ -109,9 +121,8 @@ function errorText(e: unknown): string {
 /** Odaya gir: dokular + sunucu uyandırma paralel, sonra katılım. */
 async function enter(target: MenuTarget, statusEl: HTMLElement): Promise<void> {
   if (!game || inGame) return;
-  const name = nameInput.value.trim().slice(0, 16);
-  settings.name = name;
-  saveSettings();
+  saveName(nameInput.value);
+  const name = settings.name;
   statusEl.textContent = "";
   game.audio.unlock();
   enterFullscreen();
@@ -120,8 +131,11 @@ async function enter(target: MenuTarget, statusEl: HTMLElement): Promise<void> {
   const signal = loadAbort.signal;
   showLoading(t("loadingAssets"), 0, "");
   try {
+    // Hangi arenaya girileceği biliniyorsa onun dokularını şimdiden indir
+    const guessMap = target.kind === "public" ? (PUBLIC_SERVERS.find((s) => s.id === target.serverId)?.map ?? "depo")
+      : target.kind === "create" ? (target.map ?? "depo") : "depo";
     const [, url] = await Promise.all([
-      game.load((k) => setProgress(k * 0.5)),
+      game.load((k) => setProgress(k * 0.5), guessMap),
       ensureServer(signal, 0.5, 0.9),
     ]);
     if (signal.aborted) throw new Error("aborted");
@@ -186,7 +200,7 @@ function renderServers(list: ServerListEntry[] | null): void {
     b.disabled = full || s.players < 0;
     const mapName = getMap(s.map).name[lang];
     const pingCls = lastPing < 0 ? "" : lastPing < 80 ? "ping-good" : lastPing < 150 ? "ping-mid" : "ping-bad";
-    b.innerHTML = `<span><small>#${s.id}</small><b></b></span><span class="mm"></span>` +
+    b.innerHTML = `<span><b></b></span><span class="mm"></span>` +
       `<span class="pl ${full ? "full" : s.players > 0 ? "some" : ""}"></span><span class="${pingCls}"></span>`;
     (b.querySelector("b") as HTMLElement).textContent = s.name[lang];
     (b.querySelector(".mm") as HTMLElement).textContent = `${mapName} · ${MODES[s.mode][lang]}`;
@@ -248,13 +262,28 @@ const privateStatus = $("private-status");
 const codeInput = $<HTMLInputElement>("code-input");
 // Davet linkiyle gelen arkadaş ana menüyü görmeden adını buradan yazabilsin
 const privateName = $<HTMLInputElement>("private-name");
-privateName.addEventListener("input", () => { nameInput.value = privateName.value; });
+privateName.addEventListener("input", () => { nameInput.value = privateName.value; saveName(privateName.value); });
 nameInput.addEventListener("input", () => { privateName.value = nameInput.value; });
 privateName.value = nameInput.value;
 
 $("private-btn").addEventListener("click", () => { privateStatus.textContent = ""; showScreen(privateEl); });
 $("private-back").addEventListener("click", () => showScreen(menu));
-$("private-create").addEventListener("click", () => void enter({ kind: "create" }, privateStatus));
+// Arena seçici: seçilen arena hatırlanır, oda kurulurken sunucuya gönderilir
+let pickedMap = localStorage.getItem("siper.map") ?? "depo";
+const mapButtons = Array.from(document.querySelectorAll<HTMLButtonElement>("#map-pick button"));
+function showPickedMap(): void {
+  for (const btn of mapButtons) {
+    btn.classList.toggle("on", btn.dataset.map === pickedMap);
+    btn.textContent = getMap(btn.dataset.map!).name[getLang()];
+  }
+}
+for (const btn of mapButtons) btn.addEventListener("click", () => {
+  pickedMap = btn.dataset.map!;
+  localStorage.setItem("siper.map", pickedMap);
+  showPickedMap();
+});
+showPickedMap();
+$("private-create").addEventListener("click", () => void enter({ kind: "create", map: pickedMap }, privateStatus));
 const joinByCode = () => {
   const code = normalizeCode(codeInput.value);
   if (!code) { privateStatus.textContent = t("codeInvalid"); return; }
@@ -295,7 +324,7 @@ function showRoomInfo(info: RoomInfo | null): void {
   } else {
     const def = PUBLIC_SERVERS.find((s) => s.id === info.serverId);
     const mode = MODES[(info.mode as keyof typeof MODES)] ?? MODES.ffa;
-    label.textContent = `${def ? def.name[getLang()] : info.serverName} · ${mode[getLang()]}`;
+    label.textContent = `${def ? def.name[getLang()] : info.serverName} · ${getMap(info.map).name[getLang()]}`;
     box.classList.add("hidden");
     setRoomParam("");
   }
@@ -408,6 +437,12 @@ const quality = $<HTMLSelectElement>("set-quality");
 const vibrate = $<HTMLInputElement>("set-vibrate");
 const blood = $<HTMLInputElement>("set-blood");
 const adsHold = $<HTMLInputElement>("set-adshold");
+const sharp = $<HTMLInputElement>("set-sharp");
+const sharpVal = $<HTMLOutputElement>("set-sharp-val");
+/** Keskinlik kaydırıcısı: en sol (45) = otomatik, 50..100 = gerçek çözünürlüğün yüzdesi. */
+function showSharp(): void {
+  sharpVal.textContent = settings.sharp >= 50 ? `%${settings.sharp}` : t("qAuto");
+}
 
 function fillSettings(): void {
   sens.value = String(settings.sens);
@@ -416,6 +451,8 @@ function fillSettings(): void {
   vibrate.checked = settings.vibrate;
   blood.checked = settings.blood;
   adsHold.checked = settings.adsHold;
+  sharp.value = String(settings.sharp >= 50 ? settings.sharp : 45);
+  showSharp();
 }
 
 function openSettings(): void {
@@ -435,6 +472,13 @@ sens.addEventListener("input", () => {
   settings.sens = Number(sens.value);
   sensVal.textContent = settings.sens.toFixed(2);
   saveSettings();
+});
+sharp.addEventListener("input", () => {
+  const v = Number(sharp.value);
+  settings.sharp = v >= 50 ? v : 0;
+  showSharp();
+  saveSettings();
+  game?.applySettings();
 });
 quality.addEventListener("change", () => {
   settings.quality = quality.value as Quality;

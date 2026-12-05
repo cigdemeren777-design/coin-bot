@@ -129,7 +129,8 @@ export class Avatar {
     gun.add(this.muzzle);
 
     // İsim etiketi
-    this.nameSprite = makeNameSprite(name);
+    this.nameSprite = makeNameSprite(name, false);
+    this.name = name;
     this.nameSprite.position.set(0, PLAYER_HEIGHT + 0.32, 0);
     this.root.add(this.nameSprite);
 
@@ -152,9 +153,20 @@ export class Avatar {
     this.colorIndex = i;
   }
 
+  private name = "";
+  private friend = false;
+
+  /** Özel odada arkadaşlar: isim etiketi yeşil. */
+  setFriend(friend: boolean): void {
+    if (friend === this.friend) return;
+    this.friend = friend;
+    this.setName(this.name);
+  }
+
   setName(name: string): void {
+    this.name = name;
     const old = this.nameSprite;
-    this.nameSprite = makeNameSprite(name);
+    this.nameSprite = makeNameSprite(name, this.friend);
     this.nameSprite.position.copy(old.position);
     this.root.remove(old);
     (old.material as THREE.SpriteMaterial).map?.dispose();
@@ -224,8 +236,8 @@ export class Avatar {
   }
 }
 
-/** İsim etiketi: tuval üzerine yazı → sprite (ekranda sabit boyut). */
-function makeNameSprite(name: string): THREE.Sprite {
+/** İsim etiketi: tuval üzerine yazı → sprite (ekranda sabit boyut). friend: yeşil. */
+function makeNameSprite(name: string, friend: boolean): THREE.Sprite {
   const c = document.createElement("canvas");
   c.width = 256; c.height = 64;
   const g = c.getContext("2d")!;
@@ -237,7 +249,12 @@ function makeNameSprite(name: string): THREE.Sprite {
   g.beginPath();
   g.roundRect(128 - w / 2, 12, w, 40, 10);
   g.fill();
-  g.fillStyle = "#ffffff";
+  if (friend) {
+    g.strokeStyle = "rgba(94,224,122,0.9)";
+    g.lineWidth = 3;
+    g.stroke();
+  }
+  g.fillStyle = friend ? "#6dff8a" : "#ffffff";
   g.fillText(name, 128, 33);
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;

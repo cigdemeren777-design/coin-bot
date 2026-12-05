@@ -30,6 +30,12 @@ TEXTURES = [
     ("container_side", "container", 1024, True),
     ("brushed_concrete", "barrier", 512, False),
     ("metal_plate", "metal", 512, False),
+    # Şehir ve Çöl arenaları
+    ("red_brick_03", "brick", 512, False),
+    ("white_plaster_02", "plaster", 512, True),
+    ("aerial_sand", "sand", 1024, False),
+    ("sandstone_blocks_08", "sandstone", 512, False),
+    ("sandstone_cracks", "rock", 512, False),
 ]
 NORMAL_SIZE = 512
 ARM_SIZE = 256

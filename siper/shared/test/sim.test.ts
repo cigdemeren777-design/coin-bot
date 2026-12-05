@@ -36,23 +36,14 @@ function run(p: SimPlayer, cmd: SimInput, steps: number): number {
   return events;
 }
 
-test("doğuş noktaları boş ve yerde", () => {
-  for (const s of DEPO.spawns) {
-    const hw = PLAYER_HALF_WIDTH;
-    assert.equal(world.overlaps(s.x - hw, s.y, s.z - hw, s.x + hw, s.y + PLAYER_HEIGHT, s.z + hw), false, `doğuş (${s.x},${s.z}) bir kutunun içinde`);
-    const p = makePlayer(s.x, s.z, s.y);
-    run(p, input(), 30);
-    assert.ok(Math.abs(p.y) < 1e-3, `doğuş (${s.x},${s.z}) yere oturmadı: y=${p.y}`);
-    assert.equal(p.grounded, true);
-  }
-});
+// Doğuş noktası testleri: maps.test.ts (tüm haritalar için)
 
 test("koşarak duvarın içinden geçilemez", () => {
-  // Kuzey çevre duvarı z = -24. Kuzeye (yaw 0) 5 saniye koş.
-  const p = makePlayer(-20, -21);
+  // Kuzey çevre duvarı z = -32. Kuzeye (yaw 0) 5 saniye koş.
+  const p = makePlayer(-36, -29);
   run(p, input({ mf: 100 }), 150);
-  assert.ok(p.z >= -24 + PLAYER_HALF_WIDTH - 1e-3, `duvarı geçti: z=${p.z}`);
-  assert.ok(p.z < -23, `duvara ulaşmadı: z=${p.z}`);
+  assert.ok(p.z >= -32 + PLAYER_HALF_WIDTH - 1e-3, `duvarı geçti: z=${p.z}`);
+  assert.ok(p.z < -31, `duvara ulaşmadı: z=${p.z}`);
 });
 
 test("tam hıza yaklaşık 0.1-0.2 saniyede çıkılır", () => {
@@ -131,8 +122,8 @@ test("aynı girdiler aynı sonucu verir (determinizm)", () => {
 
 test("ışın duvara doğru mesafede çarpar", () => {
   const hit = newRayHit();
-  // (−20, 1, −20)'den kuzeye: duvar z = −24 → mesafe 4
-  assert.ok(world.raycast(-20, 1, -20, 0, 0, -1, 100, hit));
+  // (−36, 1, −28)'den kuzeye: duvar z = −32 → mesafe 4
+  assert.ok(world.raycast(-36, 1, -28, 0, 0, -1, 100, hit));
   assert.ok(Math.abs(hit.t - 4) < 1e-6, `t=${hit.t}`);
   assert.equal(hit.nz, 1);
 });
@@ -154,9 +145,11 @@ test("kafa ve gövde vuruşları ayırt edilir", () => {
   assert.equal(rayPlayer(0, 1.63, 0, 0, 0, -1, 0, 0, -10, 1, 100, out), false);
 });
 
-test("hasar: kafa vuruşu yakında tek atış, uzakta azalır", () => {
+test("hasar: tüfekle gövdeye 6, kafaya 2 mermi; uzakta azalır", () => {
   const rifle = WEAPONS[0];
-  assert.ok(computeDamage(rifle, HitPart.Head, 10) >= 100);
-  assert.equal(computeDamage(rifle, HitPart.Body, 10), 28);
-  assert.ok(computeDamage(rifle, HitPart.Body, 140) < 28);
+  const body = computeDamage(rifle, HitPart.Body, 10);
+  const head = computeDamage(rifle, HitPart.Head, 10);
+  assert.equal(Math.ceil(100 / body), 6);
+  assert.equal(Math.ceil(100 / head), 2);
+  assert.ok(computeDamage(rifle, HitPart.Body, 140) < body);
 });

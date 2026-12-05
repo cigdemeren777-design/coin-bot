@@ -12,6 +12,11 @@ export interface Settings {
   blood: boolean;
   /** true: nişan butonu basılı tutulur; false: dokun-aç/kapa. */
   adsHold: boolean;
+  /**
+   * Keskinlik: çizim çözünürlüğü, telefonun gerçek çözünürlüğünün yüzdesi (50..100).
+   * 0 = otomatik (FPS düşerse kendiliğinden azaltılır).
+   */
+  sharp: number;
 }
 
 const KEY = "siper.settings";
@@ -23,6 +28,7 @@ const DEFAULTS: Settings = {
   vibrate: true,
   blood: true,
   adsHold: false,
+  sharp: 0,
 };
 
 function load(): Settings {

@@ -67,7 +67,8 @@ const server = defineServer({
       const r = rooms.find((x) => (x.metadata as MatchMetadata | undefined)?.code === code);
       if (!r) { res.status(404).json({ error: "not_found" }); return; }
       if (r.clients >= MAX_PLAYERS) { res.status(409).json({ error: "full" }); return; }
-      res.json({ roomId: r.roomId, players: r.clients, max: MAX_PLAYERS });
+      const meta = r.metadata as MatchMetadata | undefined;
+      res.json({ roomId: r.roomId, players: r.clients, max: MAX_PLAYERS, map: meta?.map ?? "depo" });
     });
 
     const dist = findClientDist();

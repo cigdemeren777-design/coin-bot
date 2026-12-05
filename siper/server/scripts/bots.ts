@@ -12,6 +12,7 @@ import { Client, type Room } from "@colyseus/sdk";
 import { MatchState, PlayerInput, type Player } from "@siper/shared/schema";
 import { CollisionWorld, newRayHit } from "@siper/shared/physics";
 import { getMap } from "@siper/shared/maps/index";
+import { serverById } from "@siper/shared/servers";
 import { eyeHeight } from "@siper/shared/sim";
 import { TICK_RATE } from "@siper/shared/constants";
 import { MSG, type HitConfirm, type KillFeed } from "@siper/shared/messages";
@@ -22,7 +23,8 @@ const seconds = Number(process.argv[4] ?? 30);
 const serverId = Number(process.env.SERVER_ID ?? 1);
 
 const NAMES = ["Kartal", "Bozkurt", "Şahin", "Atmaca", "Doğan", "Pars", "Kaplan", "Aslan", "Yıldırım", "Fırtına"];
-const world = new CollisionWorld(getMap("depo"));
+// Botlar girdikleri sunucunun arenasında dolaşır
+const world = new CollisionWorld(getMap(serverById(serverId)?.map ?? "depo"));
 const ray = newRayHit();
 
 interface Stats { hits: number; kills: number; deaths: number; }

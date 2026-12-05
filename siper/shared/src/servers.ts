@@ -30,19 +30,16 @@ export interface ServerDef {
   mode: ModeId;
 }
 
-/** Sabit 10 açık sunucu. Harita/mod çeşitlendikçe (5. aşama) buradan değiştirilir. */
-export const PUBLIC_SERVERS: readonly ServerDef[] = [
-  { id: 1, name: { tr: "Galata", en: "Galata" }, map: "depo", mode: "ffa" },
-  { id: 2, name: { tr: "Kadıköy", en: "Kadikoy" }, map: "depo", mode: "ffa" },
-  { id: 3, name: { tr: "Kapadokya", en: "Cappadocia" }, map: "depo", mode: "ffa" },
-  { id: 4, name: { tr: "Efes", en: "Ephesus" }, map: "depo", mode: "ffa" },
-  { id: 5, name: { tr: "Ankara", en: "Ankara" }, map: "depo", mode: "ffa" },
-  { id: 6, name: { tr: "İzmir", en: "Izmir" }, map: "depo", mode: "ffa" },
-  { id: 7, name: { tr: "Trabzon", en: "Trabzon" }, map: "depo", mode: "ffa" },
-  { id: 8, name: { tr: "Antalya", en: "Antalya" }, map: "depo", mode: "ffa" },
-  { id: 9, name: { tr: "Bursa", en: "Bursa" }, map: "depo", mode: "ffa" },
-  { id: 10, name: { tr: "Konya", en: "Konya" }, map: "depo", mode: "ffa" },
-];
+/** Sunuculara sırayla dağıtılan arenalar (1: Depo, 2: Şehir, 3: Çöl, 4: Depo ...). */
+const MAP_ROTATION = ["depo", "sehir", "col"] as const;
+
+/** Sabit 10 açık sunucu: "Sunucu 1" ... "Sunucu 10". Arena/mod buradan değiştirilir. */
+export const PUBLIC_SERVERS: readonly ServerDef[] = Array.from({ length: 10 }, (_, i) => ({
+  id: i + 1,
+  name: { tr: `Sunucu ${i + 1}`, en: `Server ${i + 1}` },
+  map: MAP_ROTATION[i % MAP_ROTATION.length],
+  mode: "ffa" as const,
+}));
 
 export function serverById(id: number): ServerDef | undefined {
   return PUBLIC_SERVERS.find((s) => s.id === id);

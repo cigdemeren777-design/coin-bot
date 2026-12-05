@@ -38,13 +38,13 @@ export async function measurePing(base: string): Promise<number> {
 }
 
 export type PrivateLookup =
-  | { ok: true; roomId: string; players: number; max: number }
+  | { ok: true; roomId: string; players: number; max: number; map: string }
   | { ok: false; reason: "not_found" | "full" | "bad_code" | "network" };
 
 /** Özel oda kodunu oda kimliğine çevirir. */
 export async function lookupPrivate(base: string, code: string): Promise<PrivateLookup> {
   try {
-    const r = await getJson<{ roomId: string; players: number; max: number }>(`${base}/api/private/${encodeURIComponent(code)}`);
+    const r = await getJson<{ roomId: string; players: number; max: number; map: string }>(`${base}/api/private/${encodeURIComponent(code)}`);
     return { ok: true, ...r };
   } catch (e) {
     const status = (e as { status?: number }).status;

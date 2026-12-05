@@ -13,6 +13,11 @@ Kural: Sadece lisansı açık olanlar (tercihen **CC0**) kullanılır. Gerçek m
 | Container Side (doku) | `client/public/tex/container_*.jpg` | [polyhaven.com/a/container_side](https://polyhaven.com/a/container_side) | Dimitrios Savva | CC0 1.0 | 1k JPG indirildi, telefona göre küçültüldü (renk 512-1024, normal 512, ARM 256 px); renk dokusu gri tonlandı (oyunda kırmızı/mavi/yeşil boyanıyor) |
 | Brushed Concrete  (doku) | `client/public/tex/barrier_*.jpg` | [polyhaven.com/a/brushed_concrete](https://polyhaven.com/a/brushed_concrete) | Dario Barresi, Dimitrios Savva | CC0 1.0 | 1k JPG indirildi, telefona göre küçültüldü (renk 512-1024, normal 512, ARM 256 px) |
 | Metal Plate (doku) | `client/public/tex/metal_*.jpg` | [polyhaven.com/a/metal_plate](https://polyhaven.com/a/metal_plate) | Rob Tuytel | CC0 1.0 | 1k JPG indirildi, telefona göre küçültüldü (renk 512-1024, normal 512, ARM 256 px) |
+| Red Brick 03 (doku) | `client/public/tex/brick_*.jpg` | [polyhaven.com/a/red_brick_03](https://polyhaven.com/a/red_brick_03) | Rob Tuytel | CC0 1.0 | 1k JPG indirildi, telefona göre küçültüldü |
+| White Plaster 02 (doku) | `client/public/tex/plaster_*.jpg` | [polyhaven.com/a/white_plaster_02](https://polyhaven.com/a/white_plaster_02) | Rob Tuytel | CC0 1.0 | 1k JPG indirildi, telefona göre küçültüldü; renk dokusu gri tonlandı (oyunda sıva renklerine boyanıyor) |
+| Aerial Sand (doku) | `client/public/tex/sand_*.jpg` | [polyhaven.com/a/aerial_sand](https://polyhaven.com/a/aerial_sand) | Rob Tuytel | CC0 1.0 | 1k JPG indirildi, telefona göre küçültüldü |
+| Sandstone Blocks 08 (doku) | `client/public/tex/sandstone_*.jpg` | [polyhaven.com/a/sandstone_blocks_08](https://polyhaven.com/a/sandstone_blocks_08) | Rob Tuytel | CC0 1.0 | 1k JPG indirildi, telefona göre küçültüldü |
+| Sandstone Cracks (doku) | `client/public/tex/rock_*.jpg` | [polyhaven.com/a/sandstone_cracks](https://polyhaven.com/a/sandstone_cracks) | Rob Tuytel | CC0 1.0 | 1k JPG indirildi, telefona göre küçültüldü; oyunda kaya rengine boyanıyor |
 | Silah, karakter, efekt ve sesler | (kodla üretiliyor) | Bu projede yazıldı | SİPER | Proje kodu | Prototip: Aşama 4'te CC0 modellerle değişecek |
 | Uygulama simgesi | `client/public/icons/*` | Bu projede çizildi (`PIL` ile) | SİPER | Proje kodu | – |
 

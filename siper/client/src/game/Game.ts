@@ -23,8 +23,8 @@ import { getMap, Surface, surfaceOf, type MapDef } from "@siper/shared/maps/inde
 import { recoilOffset, weaponById } from "@siper/shared/weapons";
 import { MSG, type HitConfirm, type Hurt, type KillFeed, type ShotFx } from "@siper/shared/messages";
 import { AXIS_MAX, INTERP_DELAY_MS, PITCH_LIMIT } from "@siper/shared/constants";
-import { loadMaterials } from "./materials.ts";
-import { buildWorld, type WorldView } from "./world.ts";
+import { createMaterials, type MaterialSet } from "./materials.ts";
+import { buildWorld, mapMaterials, type WorldView } from "./world.ts";
 import { Avatar } from "./players.ts";
 import { ViewModel } from "./viewmodel.ts";
 import { Effects } from "./effects.ts";
@@ -58,13 +58,15 @@ function wrapAngle(a: number): number {
 /** Hangi odaya girilecek. */
 export type JoinTarget =
   | { kind: "public"; serverId: number }
-  | { kind: "create" }
+  | { kind: "create"; map?: string }
   | { kind: "room"; roomId: string };
 
 export interface RoomInfo {
   serverId: number;
   serverName: string;
   code: string;
+  /** Arena kimliği ("depo" | "sehir" | "col"). */
+  map: string;
   mode: string;
 }
 
@@ -84,7 +86,8 @@ export class Game {
   private vm = new ViewModel();
   private hud = new Hud();
   private effects!: Effects;
-  private worldView!: WorldView;
+  private worldView: WorldView | null = null;
+  private mats!: MaterialSet;
   private map: MapDef;
   private world: CollisionWorld;
   private loaded = false;
@@ -169,15 +172,26 @@ export class Game {
   /** Ayarlar değişince (kalite) uygula. */
   applySettings(): void {
     this.quality = this.resolveQuality();
-    this.pixelRatio = Math.min(window.devicePixelRatio || 1, this.quality.pixelRatio);
+    this.pixelRatio = this.basePixelRatio();
     this.resize();
-    if (this.loaded) this.worldView.setShadows(this.quality.shadows, this.quality.shadowSize);
+    this.worldView?.setShadows(this.quality.shadows, this.quality.shadowSize);
     if (this.effects) this.effects.blood = settings.blood;
+  }
+
+  /**
+   * Çizim çözünürlüğü (CSS pikseli başına gerçek piksel).
+   * Keskinlik ayarı elle seçildiyse: telefonun çözünürlüğünün yüzdesi.
+   * Otomatikse: kalite profilinin üst sınırı (sonra FPS'e göre ayarlanır).
+   */
+  private basePixelRatio(): number {
+    const dpr = window.devicePixelRatio || 1;
+    if (settings.sharp >= 50) return Math.max(0.5, dpr * settings.sharp / 100);
+    return Math.min(dpr, this.quality.pixelRatio);
   }
 
   private resize(): void {
     const w = window.innerWidth, h = window.innerHeight;
-    if (!this.pixelRatio) this.pixelRatio = Math.min(window.devicePixelRatio || 1, this.quality.pixelRatio);
+    if (!this.pixelRatio) this.pixelRatio = this.basePixelRatio();
     this.renderer.setPixelRatio(this.pixelRatio);
     this.renderer.setSize(w, h, false);
     this.camera.aspect = w / h;
@@ -186,24 +200,47 @@ export class Game {
     this.effects?.setScale(h * this.pixelRatio, this.camera.fov);
   }
 
-  /** Dokuları yükler ve haritayı kurar (bir kez). */
-  async load(onProgress: (k: number) => void): Promise<void> {
-    if (this.loaded) { onProgress(1); return; }
+  /**
+   * Hazırlık (bir kez): malzeme kütüphanesi ve efektler. Dokular `setMap` ile,
+   * yalnız oynanacak haritanınkiler yüklenir. `preloadMap`: menüdeyken
+   * en olası haritanın dokularını önceden indirmek için.
+   */
+  async load(onProgress: (k: number) => void, preloadMap = "depo"): Promise<void> {
+    if (!this.loaded) {
+      this.mats = createMaterials(this.renderer, settings.quality === "low");
+      this.effects = new Effects(this.scene, this.world);
+      this.effects.blood = settings.blood;
+      this.vm.scene.environment = this.scene.environment;
+      this.loaded = true;
+    }
+    await this.mats.ensure(mapMaterials(getMap(preloadMap)), onProgress);
+  }
+
+  /** Şu an kurulu harita. */
+  get mapId(): string {
+    return this.worldView ? this.map.id : "";
+  }
+
+  /** Haritayı kurar (dokular yüklenir, eski harita kaldırılır). Aynı haritaysa bir şey yapmaz. */
+  async setMap(id: string, onProgress?: (k: number) => void): Promise<void> {
+    const map = getMap(id);
+    if (this.worldView && this.map.id === map.id) { onProgress?.(1); return; }
+    await this.mats.ensure(mapMaterials(map), onProgress);
+    this.worldView?.dispose();
+    this.map = map;
+    this.world = new CollisionWorld(map);
     const low = settings.quality === "low";
-    const mats = await loadMaterials(this.renderer, low, onProgress);
-    this.worldView = buildWorld(this.scene, this.renderer, this.map, mats, {
+    this.worldView = buildWorld(this.scene, this.renderer, map, this.mats, {
       shadows: this.quality.shadows,
       shadowSize: this.quality.shadowSize,
       backdrop: !low,
     });
     this.vm.scene.environment = this.scene.environment;
-    this.effects = new Effects(this.scene, this.world);
-    this.effects.blood = settings.blood;
-    this.hud.buildMinimap(this.map);
+    this.effects.setWorld(this.world);
+    this.hud.buildMinimap(map);
     this.resize();
-    // Gölge haritası ve shader'lar ilk karede derlensin (oyun başında takılmasın)
+    // Gölge haritası ve shader'lar şimdi derlensin (oyun başında takılmasın)
     this.renderer.compile(this.scene, this.camera);
-    this.loaded = true;
   }
 
   /**
@@ -228,7 +265,7 @@ export class Game {
     const room = target.kind === "public"
       ? await client.joinOrCreate("match", { serverId: target.serverId, name }, MatchState)
       : target.kind === "create"
-        ? await client.create("private", { name }, MatchState)
+        ? await client.create("private", { name, map: target.map }, MatchState)
         : await client.joinById(target.roomId, { name }, MatchState);
     this.room = room;
     this.mySid = room.sessionId;
@@ -270,13 +307,18 @@ export class Game {
       if (!this.leaving) this.events.onExit(`${t("disconnected")} (${code})`);
       this.cleanupRoom();
     });
+
+    // Odanın arenası ilk durumla gelir; harita kurulmadan oyun başlamaz
+    const t0 = performance.now();
+    while (!room.state.mapId && performance.now() - t0 < 5000) await new Promise((r) => setTimeout(r, 30));
+    await this.setMap(room.state.mapId || "depo");
   }
 
   /** Bulunulan odanın bilgisi (ilk durum geldikten sonra dolu). */
   roomInfo(): RoomInfo | null {
     const st = this.room?.state;
     if (!st) return null;
-    return { serverId: st.serverId, serverName: st.serverName, code: st.code, mode: st.mode };
+    return { serverId: st.serverId, serverName: st.serverName, code: st.code, mode: st.mode, map: st.mapId };
   }
 
   /** Oda bilgisi sunucudan gelene kadar bekler (özel oda kodu için). */
@@ -592,6 +634,8 @@ export class Game {
       const c = predict.value(p, "crouch");
       const prevX = av.root.position.x, prevZ = av.root.position.z;
       av.setColor(p.color);
+      // Özel odadakiler davetle gelen arkadaşlar: isimleri yeşil
+      av.setFriend(this.room?.state.code !== "" && this.room?.state.code !== undefined);
       av.update(dt, x, y, z, predict.value(p, "yaw"), predict.value(p, "pitch"), c, p.alive, serverNow < p.protUntil, this.time);
       // Adım sesi
       if (p.alive && p.grounded) {
@@ -697,7 +741,8 @@ export class Game {
     this.fps = this.fpsFrames / this.fpsAcc;
     this.fpsAcc = 0;
     this.fpsFrames = 0;
-    if (settings.quality !== "auto") return;
+    // Kalite veya keskinlik elle seçildiyse çözünürlüğe dokunma
+    if (settings.quality !== "auto" || settings.sharp >= 50) return;
     const maxPR = Math.min(window.devicePixelRatio || 1, this.quality.pixelRatio);
     if (this.fps < 45 && this.pixelRatio > 0.6) {
       this.pixelRatio = Math.max(0.6, this.pixelRatio - 0.15);

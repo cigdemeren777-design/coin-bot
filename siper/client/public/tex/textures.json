@@ -54,5 +54,40 @@
     "source": "https://polyhaven.com/a/metal_plate",
     "author": "Rob Tuytel",
     "license": "CC0 1.0"
+  },
+  {
+    "file": "tex/brick_*.jpg",
+    "name": "Red Brick 03",
+    "source": "https://polyhaven.com/a/red_brick_03",
+    "author": "Rob Tuytel",
+    "license": "CC0 1.0"
+  },
+  {
+    "file": "tex/plaster_*.jpg",
+    "name": "White Plaster 02",
+    "source": "https://polyhaven.com/a/white_plaster_02",
+    "author": "Rob Tuytel",
+    "license": "CC0 1.0"
+  },
+  {
+    "file": "tex/sand_*.jpg",
+    "name": "Aerial Sand",
+    "source": "https://polyhaven.com/a/aerial_sand",
+    "author": "Rob Tuytel",
+    "license": "CC0 1.0"
+  },
+  {
+    "file": "tex/sandstone_*.jpg",
+    "name": "Sandstone Blocks 08",
+    "source": "https://polyhaven.com/a/sandstone_blocks_08",
+    "author": "Rob Tuytel",
+    "license": "CC0 1.0"
+  },
+  {
+    "file": "tex/rock_*.jpg",
+    "name": "Sandstone Cracks",
+    "source": "https://polyhaven.com/a/sandstone_cracks",
+    "author": "Rob Tuytel",
+    "license": "CC0 1.0"
   }
 ]

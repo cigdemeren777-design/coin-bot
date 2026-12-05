@@ -9,6 +9,7 @@ Telefon tarayıcısında oynanan, çok oyunculu, gerçekçi görünümlü 3D FPS
 - [x] Aşama 1: Araştırma ve plan
 - [x] Aşama 2: Prototip (tek harita, tek silah, telefon kontrolleri, çok oyunculu)
 - [x] Aşama 3: 10 sunuculu liste, özel oda
+- [x] Paket A: 3 arena (Depo, Şehir, Çöl), Sunucu 1–10, can yenilenmesi, keskinlik ayarı, kalıcı ad
 - [ ] Aşama 4: Gerçekçi asset'ler, animasyonlar, efektler, sesler
 - [ ] Aşama 5: Tüm silahlar, bombalar, modlar, haritalar
 - [ ] Aşama 6: İlerleme sistemi, hesaplar, görevler
@@ -20,14 +21,16 @@ Three.js (WebGL2) · TypeScript · Vite · Node.js 22 · Colyseus 0.18 · Render
 
 ## Nasıl oynanır
 - **Hızlı oyna:** OYNA'ya dokun; en kalabalık (dolu olmayan) sunucuya girersin.
-- **Sunucular:** 10 sunucunun adı, haritası, modu, oyuncu sayısı ve ping'i. Birine dokunup girersin.
+- **Sunucular:** Sunucu 1–10; her birinde arena (İstanbul Depo, Şehir Meydanı, Çöl Kalesi), mod, oyuncu sayısı ve ping yazar. Birine dokunup girersin.
   Boş sunucuya ilk giren için yeni maç açılır; son oyuncu çıkınca sunucu sıfırlanır. Odada en fazla 12 kişi.
-- **Özel oda:** "Özel Oda → ODA KUR" 5 haneli bir kod verir. Oyunda sağ üstteki menü butonundan
+- **Özel oda:** "Özel Oda" ekranında arenayı seç, "ODA KUR" 5 haneli bir kod verir. Özel odada arkadaşların adı yeşil görünür. Oyunda sağ üstteki menü butonundan
   "Davet linkini paylaş" ile linki WhatsApp vb. ile gönder. Linke tıklayan arkadaş doğrudan katılma ekranına gelir;
   istersen kodu elle de yazabilir. Özel odalar sunucu listesinde görünmez.
 - **Telefon:** Sol başparmak = hareket (dokunduğun yerde joystick çıkar), sağ taraf = sürükleyerek bakış.
   Kırmızı büyük buton ateş eder (basılıyken sürükleyerek nişan düzeltebilirsin), solda ikinci ateş butonu var.
   Nişangah butonu = nişan alma (ADS), oklar = zıpla / eğil, dönen ok = şarjör.
+- **Can:** 5 saniye hasar almazsan can saniyede 12 dolmaya başlar.
+- **Ayarlar:** Keskinlik (görüntü netliği) "Otomatik" ya da %50–100; yüksek değer daha net ama telefonu daha çok yorar. Adın telefonda saklanır (Safari'nin "Özel" modunda saklanamaz).
 - **Bilgisayar:** WASD hareket, fare bakış (ekrana tıkla), sol tık ateş, sağ tık nişan, Boşluk zıpla,
   C / Ctrl eğil, R şarjör, Tab skor tablosu, Esc menü.
 

@@ -249,6 +249,12 @@ export class Effects {
     scene.add(this.flashLight);
   }
 
+  /** Harita değişince: yeni çarpışma dünyası, eski mermi delikleri silinir. */
+  setWorld(world: CollisionWorld): void {
+    this.world = world;
+    this.decals.count = 0;
+  }
+
   /** Ekran yüksekliği / FOV değişince parçacık boyut ölçeği. */
   setScale(heightPx: number, fovDeg: number): void {
     const k = heightPx / (2 * Math.tan((fovDeg * Math.PI) / 360));

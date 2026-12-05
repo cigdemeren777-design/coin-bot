@@ -5,6 +5,9 @@
  * değiştirmek yeterli; sunucu ve istemci aynı değerleri kullanır.
  *
  * Açılar radyan cinsindendir (1° ≈ 0.01745 rad).
+ *
+ * Denge notu: hasarlar oyuncu isteğiyle ~%33 düşürüldü (can daha yavaş bitsin).
+ * Taarruz tüfeği: gövdeye 6 mermi (eskiden 4), kafaya 2 mermi.
  */
 
 export interface WeaponDef {
@@ -74,7 +77,7 @@ const DEG = Math.PI / 180;
 export const WEAPONS: readonly WeaponDef[] = [
   {
     id: 0, key: "rifle", name: { tr: "Taarruz Tüfeği", en: "Assault Rifle" },
-    damage: 28, headMult: 3.6, legMult: 0.75, rpm: 600, auto: true, pellets: 1,
+    damage: 19, headMult: 3.6, legMult: 0.75, rpm: 600, auto: true, pellets: 1,
     mag: 30, reserve: 90, reloadTime: 2.2,
     range: 150, falloffStart: 35, falloffMin: 0.65,
     spreadHip: 2.2 * DEG, spreadAds: 0.15 * DEG, spreadMove: 2.4 * DEG, spreadAir: 6 * DEG,
@@ -83,7 +86,7 @@ export const WEAPONS: readonly WeaponDef[] = [
   },
   {
     id: 1, key: "pistol", name: { tr: "Tabanca", en: "Pistol" },
-    damage: 26, headMult: 3.2, legMult: 0.75, rpm: 380, auto: false, pellets: 1,
+    damage: 18, headMult: 3.2, legMult: 0.75, rpm: 380, auto: false, pellets: 1,
     mag: 12, reserve: 48, reloadTime: 1.6,
     range: 80, falloffStart: 18, falloffMin: 0.55,
     spreadHip: 1.4 * DEG, spreadAds: 0.25 * DEG, spreadMove: 1.6 * DEG, spreadAir: 5 * DEG,
@@ -92,7 +95,7 @@ export const WEAPONS: readonly WeaponDef[] = [
   },
   {
     id: 2, key: "smg", name: { tr: "Hafif Makineli", en: "SMG" },
-    damage: 21, headMult: 2.6, legMult: 0.8, rpm: 900, auto: true, pellets: 1,
+    damage: 14, headMult: 2.6, legMult: 0.8, rpm: 900, auto: true, pellets: 1,
     mag: 32, reserve: 128, reloadTime: 2.0,
     range: 90, falloffStart: 15, falloffMin: 0.5,
     spreadHip: 2.6 * DEG, spreadAds: 0.6 * DEG, spreadMove: 1.2 * DEG, spreadAir: 5 * DEG,
@@ -101,7 +104,7 @@ export const WEAPONS: readonly WeaponDef[] = [
   },
   {
     id: 3, key: "shotgun", name: { tr: "Pompalı", en: "Shotgun" },
-    damage: 16, headMult: 1.6, legMult: 0.8, rpm: 70, auto: false, pellets: 9,
+    damage: 12, headMult: 1.6, legMult: 0.8, rpm: 70, auto: false, pellets: 9,
     mag: 7, reserve: 28, reloadTime: 2.8,
     range: 40, falloffStart: 7, falloffMin: 0.2,
     spreadHip: 5.5 * DEG, spreadAds: 4 * DEG, spreadMove: 1 * DEG, spreadAir: 3 * DEG,
@@ -110,7 +113,7 @@ export const WEAPONS: readonly WeaponDef[] = [
   },
   {
     id: 4, key: "sniper", name: { tr: "Keskin Nişancı Tüfeği", en: "Sniper Rifle" },
-    damage: 95, headMult: 2.5, legMult: 0.8, rpm: 45, auto: false, pellets: 1,
+    damage: 85, headMult: 2.5, legMult: 0.8, rpm: 45, auto: false, pellets: 1,
     mag: 5, reserve: 20, reloadTime: 3.2,
     range: 400, falloffStart: 400, falloffMin: 1,
     spreadHip: 6 * DEG, spreadAds: 0, spreadMove: 4 * DEG, spreadAir: 10 * DEG,
@@ -119,7 +122,7 @@ export const WEAPONS: readonly WeaponDef[] = [
   },
   {
     id: 5, key: "knife", name: { tr: "Bıçak", en: "Knife" }, melee: true,
-    damage: 50, headMult: 1, legMult: 1, rpm: 120, auto: true, pellets: 1,
+    damage: 45, headMult: 1, legMult: 1, rpm: 120, auto: true, pellets: 1,
     mag: 0, reserve: 0, reloadTime: 0,
     range: 1.8, falloffStart: 1.8, falloffMin: 1,
     spreadHip: 0, spreadAds: 0, spreadMove: 0, spreadAir: 0,

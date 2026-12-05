@@ -19,6 +19,19 @@ export const Mat = {
   Barrier: 8,
   Metal: 9,
   Roof: 10,
+  // --- Şehir / Çöl (4. sürüm) ---
+  Brick: 11,
+  PlasterWhite: 12,
+  PlasterOchre: 13,
+  PlasterTerra: 14,
+  Sand: 15,
+  Sandstone: 16,
+  Rock: 17,
+  CarWhite: 18,
+  CarYellow: 19,
+  CarRed: 20,
+  Dark: 21,
+  Window: 22,
 } as const;
 export type Mat = (typeof Mat)[keyof typeof Mat];
 
@@ -39,6 +52,11 @@ export function surfaceOf(mat: Mat): Surface {
     case Mat.ContainerGreen:
     case Mat.Metal:
     case Mat.Roof:
+    case Mat.CarWhite:
+    case Mat.CarYellow:
+    case Mat.CarRed:
+    case Mat.Dark:
+    case Mat.Window:
       return Surface.Metal;
     case Mat.Wood:
       return Surface.Wood;
@@ -67,6 +85,30 @@ export interface SpawnPoint {
   team: 0 | 1 | 2;
 }
 
+/**
+ * Haritanın havası: gökyüzü, sis, güneş ve uzak arka plan.
+ * Renkler 0xRRGGBB. (Gece/gündüz gibi varyasyonlar bunun üzerinden yapılır.)
+ */
+export interface MapTheme {
+  zenith: number;
+  horizon: number;
+  ground: number;
+  fog: number;
+  fogNear: number;
+  fogFar: number;
+  sun: number;
+  sunIntensity: number;
+  hemiSky: number;
+  hemiGround: number;
+  hemiIntensity: number;
+  /** Gökyüzünden gelen ortam ışığının şiddeti. */
+  env: number;
+  /** Uzak arka plan: "city" (binalar) veya "mesa" (kayalık tepeler). */
+  backdrop: "city" | "mesa";
+  backdropMat: Mat;
+  backdropColor: [number, number, number];
+}
+
 export interface MapDef {
   id: string;
   name: { tr: string; en: string };
@@ -76,4 +118,5 @@ export interface MapDef {
   spawns: SpawnPoint[];
   /** Güneş yönü (ışığın geldiği yöne doğru birim vektör). */
   sunDir: [number, number, number];
+  theme: MapTheme;
 }
