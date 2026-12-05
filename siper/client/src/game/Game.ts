@@ -25,7 +25,8 @@ import { KICK_CODE, MSG, type Blast, type HitConfirm, type Hurt, type KillFeed, 
 import { AXIS_MAX, INTERP_DELAY_MS, PITCH_LIMIT } from "@siper/shared/constants";
 import { createMaterials, type MaterialSet } from "./materials.ts";
 import { buildWorld, mapMaterials, type WorldView } from "./world.ts";
-import { Avatar } from "./players.ts";
+import { Avatar, avatarHooks } from "./players.ts";
+import { DEATH_BLAST, DEATH_HEAD, DEATH_MELEE, DEATH_NORMAL, DroppedGuns, freeFallDir, knockOf, type DeathInfo } from "./deaths.ts";
 import { preloadCharacter } from "./character.ts";
 import { ViewModel } from "./viewmodel.ts";
 import { Effects } from "./effects.ts";
@@ -154,6 +155,14 @@ export class Game {
   /** Seçili bomba türü (BOMB_KINDS içindeki sıra: 0 el bombası, 1 sis, 2 flaş). */
   private bombSel = 0;
   private smokeView!: SmokeView;
+  private drops!: DroppedGuns;
+  /** Son patlamanın yeri/zamanı (patlamayla ölenler patlamadan uzağa savrulsun). */
+  private lastBlast = { x: 0, y: 0, z: 0, t: -99 };
+  /** Kendi ölümümüz: öldüren, düşüş bilgisi, ölümden beri geçen süre, ölüm anındaki göz yüksekliği. */
+  private killerSid = "";
+  private myDeath: DeathInfo | null = null;
+  private myDeadAge = 0;
+  private myDeathEye = 1.6;
   private throwBuffer = 0;
   private lastArmor = 0;
   private radarWasOn = false;
@@ -290,6 +299,8 @@ export class Game {
       });
       this.pickView = new PickupView(this.scene);
       this.smokeView = new SmokeView(this.scene, settings.quality === "low");
+      this.drops = new DroppedGuns(this.scene, this.world);
+      avatarHooks.gunDrop = (g, dx, dz, kind) => this.drops.add(g, dx, dz, kind);
       this.loaded = true;
     }
     // Dokular ve karakter modeli birlikte iner (model inemezse basit karakter çizilir)
@@ -326,6 +337,7 @@ export class Game {
     this.projView.setWorld(this.world);
     this.pickView.setPoints(map.pickups);
     this.smokeView.clear();
+    this.drops.setWorld(this.world);
     this.smokeView.setLook(night, low);
     this.hud.buildMinimap(map);
     this.resize();
@@ -479,6 +491,7 @@ export class Game {
     room.onMessage(MSG.projEnd, (m: ProjEnd) => this.onProjEnd(m));
     // Varil patlaması: el bombası gibi efekt + daha büyük ateş
     room.onMessage(MSG.blast, (m: Blast) => {
+      this.lastBlast = { x: m.x, y: m.y, z: m.z, t: this.time };
       this.effects.explosion(m.x, m.y, m.z, true);
       this.audio.explosion({ x: m.x, y: m.y, z: m.z }, this.camera.position);
       this.blastShake(m.x, m.y, m.z);
@@ -597,6 +610,8 @@ export class Game {
         this.lookPitch = 0;
         this.controls.resetToggles();
         this.deathBy = "";
+        this.myDeath = null;
+        this.killerSid = "";
       }
       if (!alive) this.controls.resetToggles();
     }));
@@ -838,6 +853,11 @@ export class Game {
     const vName = m.v === this.mySid ? t("you") : st.players.get(m.v)?.name ?? "?";
     const wName = m.k ? weaponName(m.w, getLang()) + (m.b ? " ↩" : "") : t("fell");
     this.hud.killFeed(kName, vName, wName, m.h, m.k === this.mySid, m.v === this.mySid);
+    const info = this.deathInfo(m);
+    if (info) {
+      if (m.v === this.mySid) { this.myDeath = info; this.killerSid = m.k !== this.mySid ? m.k : ""; }
+      else this.avatars.get(m.v)?.die(info);
+    }
     if (m.v === this.mySid) {
       this.deathBy = m.k && m.k !== this.mySid ? t("killedBy", { name: st.players.get(m.k)?.name ?? "?" }) : t("fell");
       this.controls.vibrate(80);
@@ -847,6 +867,39 @@ export class Game {
         : m.b ? t("backstab") : m.w === GRENADE_ID ? t("grenadeKill") : m.w === THROWN_KNIFE_ID ? t("knifeKill") : m.h ? t("headshot") : "";
       if (ann) this.hud.announce(ann);
     }
+  }
+
+  /**
+   * Ölen nasıl düşecek: öldürenden (patlamada patlamadan) uzağa, duvar varsa boş yana;
+   * kafadan vuruşta yığılır, patlamada savrulur, ağır silahlar daha çok iter.
+   */
+  private deathInfo(m: KillFeed): DeathInfo | null {
+    const st = this.room?.state, pr = this.predict;
+    const v = st?.players.get(m.v);
+    if (!st || !pr || !v) return null;
+    const isMe = m.v === this.mySid;
+    const vx = isMe ? this.camera.position.x : pr.value(v, "x"), vz = isMe ? this.camera.position.z : pr.value(v, "z");
+    const vy = pr.value(v, "y");
+    const blast = m.w === GRENADE_ID && this.time - this.lastBlast.t < 0.6;
+    const kind = blast ? DEATH_BLAST : m.h ? DEATH_HEAD : m.w === KNIFE_ID || m.w === THROWN_KNIFE_ID ? DEATH_MELEE : DEATH_NORMAL;
+    let sx = NaN, sz = NaN;
+    if (blast) { sx = this.lastBlast.x; sz = this.lastBlast.z; }
+    else {
+      const k = m.k && m.k !== m.v ? st.players.get(m.k) : undefined;
+      if (k) {
+        sx = m.k === this.mySid ? this.camera.position.x : pr.value(k, "x");
+        sz = m.k === this.mySid ? this.camera.position.z : pr.value(k, "z");
+      }
+    }
+    let dx: number, dz: number;
+    if (Number.isFinite(sx) && Math.hypot(vx - sx, vz - sz) > 0.05) { dx = vx - sx; dz = vz - sz; }
+    else {
+      // Kaynağı bilinmiyor (düşme vb.): baktığı yöne yığılır
+      const yaw = isMe ? this.lookYaw : pr.value(v, "yaw");
+      dx = -Math.sin(yaw); dz = -Math.cos(yaw);
+    }
+    const [fx, fz] = freeFallDir(this.world, this.ray, vx, vy, vz, dx, dz);
+    return { dirX: fx, dirZ: fz, kind, knock: knockOf(kind, m.w === 3 || m.w === 4) };
   }
 
   /**
@@ -866,6 +919,46 @@ export class Game {
     if (dur > 1.5) this.hud.announce(t("flashed"));
   }
 
+  /**
+   * Ölüm kamerası: göz, yerçekimiyle hızlanarak yere düşer, darbe yönüne savrulur,
+   * baş yana yatar; sonra yavaşça öldürene doğru döner (kimin vurduğu görülsün).
+   */
+  private deathCamera(dt: number, mp: Player): void {
+    this.myDeadAge += dt;
+    const t = this.myDeadAge;
+    const d = this.myDeath;
+    const fall = Math.min(1, t / 0.55);
+    const h = this.myDeathEye + (0.32 - this.myDeathEye) * fall * fall;
+    const knock = d ? 1 - (1 - Math.min(1, t / 0.45)) ** 2 : 0;
+    const kx = d ? d.dirX * d.knock * knock : 0, kz = d ? d.dirZ * d.knock * knock : 0;
+    let x = mp.x + kx, z = mp.z + kz;
+    // Kamera duvarın içine girmesin
+    const kl = Math.hypot(kx, kz);
+    if (kl > 0.01 && this.world.raycast(mp.x, mp.y + h, mp.z, kx / kl, 0, kz / kl, kl + 0.25, this.ray)) {
+      const s = Math.max(0, this.ray.t - 0.25) / kl;
+      x = mp.x + kx * s; z = mp.z + kz * s;
+    }
+    this.camera.position.set(x, mp.y + h, z);
+    // Öldüreni izle (yarım saniye sonra başlar, yumuşakça)
+    const k = this.killerSid ? this.room?.state.players.get(this.killerSid) : undefined;
+    if (k && t > 0.5 && this.predict) {
+      const tx = this.predict.value(k, "x") - x, tz = this.predict.value(k, "z") - z;
+      const ty = this.predict.value(k, "y") + 1.3 - (mp.y + h);
+      const yaw = Math.atan2(-tx, -tz), pitch = Math.atan2(ty, Math.hypot(tx, tz));
+      const r = Math.min(1, dt * 2.2);
+      this.lookYaw = wrapAngle(this.lookYaw + wrapAngle(yaw - this.lookYaw) * r);
+      this.lookPitch += (Math.max(-0.6, Math.min(0.6, pitch)) - this.lookPitch) * r;
+    } else if (t < 0.55) {
+      // Düşerken baş öne/yana sallanır
+      this.lookPitch += (-0.25 - this.lookPitch) * Math.min(1, dt * 4);
+    }
+  }
+
+  /** Ölüyken başın yana yatışı (düşerken artar). */
+  private deathRoll(): number {
+    return 0.38 * Math.min(1, this.myDeadAge / 0.5);
+  }
+
   /** Bomba türünü değiştir: sıradaki, elinde olan türe geçer. */
   private cycleBomb(s: { gren: number; smoke: number; flash: number } | null): void {
     const counts = s ? [s.gren, s.smoke, s.flash] : [1, 1, 1];
@@ -881,6 +974,7 @@ export class Game {
     this.projView.remove(m.i);
     const cam = this.camera.position;
     if (m.k === THROW_GRENADE) {
+      this.lastBlast = { x: m.x, y: m.y, z: m.z, t: this.time };
       this.effects.explosion(m.x, m.y, m.z);
       this.audio.explosion({ x: m.x, y: m.y, z: m.z }, cam);
       this.blastShake(m.x, m.y, m.z);
@@ -1001,9 +1095,10 @@ export class Game {
       reloadK = s.reloadT > 0 ? 1 - s.reloadT / w.reloadTime : 0;
       if (alive) {
         this.camera.position.set(px, py + eyeHeight(crouch), pz);
+        this.myDeadAge = 0;
+        this.myDeathEye = eyeHeight(crouch);
       } else {
-        // Ölüm kamerası: yere düşmüş bakış
-        this.camera.position.set(mp.x, mp.y + 0.35, mp.z);
+        this.deathCamera(dt, mp);
       }
       // Yerel adım sesleri
       if (alive && grounded && speed > 1.5) {
@@ -1018,7 +1113,7 @@ export class Game {
     this.camera.rotation.set(
       this.lookPitch + this.recoil.pitch + (Math.random() - 0.5) * shake,
       this.lookYaw - this.recoil.yaw + (Math.random() - 0.5) * shake,
-      alive ? 0 : 0.35,
+      alive ? 0 : this.deathRoll(),
     );
     // Nişan alınca görüş daralır (yakınlaştırma)
     const fovTarget = ads && alive ? w.adsFov : BASE_FOV;
@@ -1076,6 +1171,7 @@ export class Game {
     this.effects.update(dt);
     this.projView.update(dt);
     this.smokeView.update(dt, this.time, this.camera.position);
+    this.drops.update(dt);
     this.pickView.update(this.time, (i) => st.pickups[i]?.active ?? false);
     forwardFromAngles(this.lookYaw, this.lookPitch, this.fwd);
     this.audio.setListener(this.camera.position, this.fwd);

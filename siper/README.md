@@ -18,6 +18,7 @@ Telefon tarayıcısında oynanan, çok oyunculu, gerçekçi görünümlü 3D FPS
 - [x] Paket G: oyun modları (Herkes Tek, Takım Maçı, Silah Oyunu, Sadece Bıçak), nişan yardımı
 - [x] Paket H: yeni bıçak animasyonları (3'lü kombo, saplama, 3 çeşit inceleme, fırlatma), daha az takılma (ön ısıtma, ~%20 daha az çizim çağrısı)
 - [x] Paket I: sis bombası (16 sn görüşü kesen duman) ve flaş bombası (göz kamaştırma + kulak çınlaması)
+- [x] Paket J: gerçekçi ölüm (vurulduğu yönden uzağa düşme, savrulma, kafadan vuruşta anında yığılma, elden düşen silah, ölüm kamerası)
 - [ ] Aşama 4: Gerçekçi asset'ler, animasyonlar, efektler, sesler
 - [ ] Aşama 5: Tüm silahlar, bombalar, modlar, haritalar
 - [ ] Aşama 6: İlerleme sistemi, hesaplar, görevler
@@ -75,6 +76,10 @@ Three.js (WebGL2) · TypeScript · Vite · Node.js 22 · Colyseus 0.18 · Render
   Flaş: patladığında ona bakan herkesin ekranı beyazlaşır (en çok ~3,5 sn), kulak çınlar, sesler boğuklaşır.
   Yakınsa ve doğrudan bakıyorsan daha uzun sürer; arkanı dönersen az etkiler; duvar arkasındakini etkilemez.
   Takım arkadaşını ve atanı da etkiler. Bilgisayarda G seçili bombayı atar, B türünü değiştirir.
+- **Ölüm:** Vurulan asker, vurulduğu yönün tersine düşer ve darbeyle biraz geriye savrulur. Kafadan vurulan anında yığılır
+  (başı geriye savrulur); pompalı ve keskin nişancı daha çok iter; el bombası/varil patlaması havaya kaldırıp savurur.
+  Arkası duvarsa duvarın içine değil boş yana düşer. Elindeki silah yere düşer, seker ve birkaç saniye yerde kalır.
+  Kendin ölünce bakışın yere düşer, başın yana yatar ve kamera yavaşça seni vurana döner.
 - **Bıçak:** Art arda vuruşlar sağa/sola savurur, 3. hızlı vuruş öne saplamadır. Şarjör (R) düğmesi bıçağı inceletir
   (her basışta başka hareket: çevirme, havaya atıp tutma, ağzına bakma). Fırlatınca yenisi elinde belirir.
 - **Akıcılık:** Harita yüklenirken tüm efektler, silahlar ve karakterler önceden hazırlanır; ilk el bombasında, ilk silah

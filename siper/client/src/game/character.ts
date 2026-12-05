@@ -166,6 +166,8 @@ export interface BodyPose {
   /** Yukarı-aşağı bakış (rad, + = yukarı). */
   pitch: number;
   alive: boolean;
+  /** Ölüm türü (deaths.ts: 0 normal, 1 kafadan, 2 patlama, 3 bıçak). */
+  deathKind?: number;
   /** Havada mı (zıplama). */
   air: boolean;
 }
@@ -332,12 +334,21 @@ export class SkinnedBody {
   update(dt: number, pose: BodyPose, gripR: THREE.Vector3 | null, gripL: THREE.Vector3 | null): void {
     // --- Ölüm: animasyon bir kez oynar ve yerde kalır ---
     if (!pose.alive) {
+      const kind = pose.deathKind ?? 0;
       if (this.wasAlive) {
+        // Kafadan vurulan bir anda yığılır, patlamada savrulur: animasyon hızı türe göre
+        // Animasyon: ~1 sn sendeleme, 1,3 sn'de dizler, 2,3 sn'de yerde. Kafadan vuruş ve
+        // patlamada sendeleme atlanır (anında yığılır); normal vuruşta kısa bir sendeleme kalır.
         this.death.reset().setEffectiveWeight(1).play();
+        this.death.time = kind === 1 ? 0.9 : kind === 2 ? 1.0 : kind === 3 ? 0.25 : 0.45;
+        this.death.timeScale = kind === 1 ? 1.6 : kind === 2 ? 1.5 : 1.3;
         for (const a of [this.idle, this.walk, this.run, this.jump]) a?.setEffectiveWeight(0);
+        this.deadAge = 0;
       }
       this.wasAlive = false;
+      this.deadAge += dt;
       this.mixer.update(dt);
+      this.deathKick(kind);
       return;
     }
     if (!this.wasAlive) {
@@ -408,6 +419,35 @@ export class SkinnedBody {
     // --- Kollar: silahı tutar ---
     this.reach(this.armR, gripR, 1);
     this.reach(this.armL, gripL, -1);
+  }
+
+  /** Ölümden beri geçen süre (darbe tepkisi için). */
+  private deadAge = 0;
+
+  /**
+   * Darbe tepkisi: animasyonun üstüne, ilk anlarda sönen ek dönüşler.
+   * Kafadan: baş sertçe geriye savrulur. Diğerleri: göğüs darbeyle geriye itilir,
+   * sonra animasyon öne yığılmayı sürdürür. Patlamada kollar açılır.
+   */
+  private deathKick(kind: number): void {
+    const t = this.deadAge;
+    const k = Math.exp(-t * 7) * Math.min(1, t * 30);
+    if (k < 0.01) return;
+    this.group.updateMatrixWorld(true);
+    this.group.getWorldDirection(this.fwd).negate().setY(0).normalize();
+    this.right.crossVectors(this.fwd, UP).normalize();
+    if (kind === 1) {
+      rotateBoneWorld(this.head, this.right, 0.9 * k);
+      rotateBoneWorld(this.spine[2], this.right, 0.25 * k);
+    } else {
+      const chest = kind === 2 ? 0.7 : kind === 3 ? 0.2 : 0.35;
+      for (const s of this.spine) rotateBoneWorld(s, this.right, (chest / 3) * k);
+      rotateBoneWorld(this.head, this.right, 0.3 * k);
+      if (kind === 2) {
+        rotateBoneWorld(this.armR[0], this.fwd, -0.9 * k);
+        rotateBoneWorld(this.armL[0], this.fwd, 0.9 * k);
+      }
+    }
   }
 
   private reach(arm: Arm, grip: THREE.Vector3 | null, side: number): void {

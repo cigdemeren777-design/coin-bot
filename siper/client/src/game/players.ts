@@ -14,6 +14,22 @@ import { mergeStatic } from "./merge.ts";
 import { PLAYER_HEIGHT } from "@siper/shared/constants";
 import { unpackLook } from "@siper/shared/look";
 import { characterLib, SHIRT_COLORS, SkinnedBody } from "./character.ts";
+import { DEATH_BLAST, DEATH_HEAD, DEATH_NORMAL, type DeathInfo } from "./deaths.ts";
+
+/**
+ * Ölünce elden düşen silahı alacak fonksiyon (Game kurar). Silahın bir kopyası
+ * dünya konumunda verilir; savrulma yönü ve ölüm türüyle.
+ */
+export const avatarHooks: { gunDrop: ((gun: THREE.Object3D, dirX: number, dirZ: number, kind: number) => void) | null } = { gunDrop: null };
+
+/** Açıyı -π..π aralığına getirir. */
+function wrap(a: number): number {
+  while (a > Math.PI) a -= Math.PI * 2;
+  while (a < -Math.PI) a += Math.PI * 2;
+  return a;
+}
+/** Ölünce gövde öldürenden uzağa dönerken en fazla bu kadar döner (rad): daha fazlası yapay görünür. */
+const MAX_DEATH_SPIN = 1.9;
 
 /** Basit karakterin forma renkleri (görünümdeki forma sırası). */
 export const PLAYER_COLORS = SHIRT_COLORS;
@@ -104,6 +120,15 @@ export class Avatar {
 
   private walkPhase = 0;
   private deathT = 0;
+  /** Ölüm: bilgisi (yön/tür), ölümden beri geçen süre, düşüş yönü (yaw) ve savrulma. */
+  private death: DeathInfo | null = null;
+  private deathInfoAt = -1;
+  private wasAlive = true;
+  private deadAge = 0;
+  private deathYaw = 0;
+  private deathYaw0 = 0;
+  private knockX = 0;
+  private knockZ = 0;
   private lastX = 0;
   private lastY = 0;
   private lastZ = 0;
@@ -205,6 +230,43 @@ export class Avatar {
   private skipN = 0;
   private skipDt = 0;
 
+  /**
+   * Öldürüldü: düşüş yönü (öldürenden uzağa), türü ve savrulma mesafesi.
+   * Sunucunun "öldü" bilgisiyle bu mesaj hangi sırayla gelirse gelsin çalışır.
+   */
+  die(info: DeathInfo): void {
+    this.death = info;
+    this.deathInfoAt = this.wasAlive ? 0 : this.deadAge;
+    if (!this.wasAlive && this.deadAge < 0.4) this.aimDeath(this.root.rotation.y);
+  }
+
+  /** Düşüş yönünü ve savrulmayı ölüm bilgisinden hesaplar. */
+  private aimDeath(yaw: number): void {
+    const d = this.death;
+    this.deathYaw0 = yaw;
+    if (!d) { this.deathYaw = yaw; this.knockX = this.knockZ = 0; return; }
+    // Modelli karakter öne düşer: yüzü düşüş yönüne; basit karakter geriye düşer: sırtı düşüş yönüne
+    const fwdYaw = Math.atan2(-d.dirX, -d.dirZ);
+    const target = this.body ? fwdYaw : wrap(fwdYaw + Math.PI);
+    const delta = Math.max(-MAX_DEATH_SPIN, Math.min(MAX_DEATH_SPIN, wrap(target - yaw)));
+    this.deathYaw = yaw + delta;
+    this.knockX = d.dirX * d.knock;
+    this.knockZ = d.dirZ * d.knock;
+  }
+
+  /** Elindeki silahın dünya konumundaki kopyası yere düşsün. */
+  private dropGun(): void {
+    const hook = avatarHooks.gunDrop;
+    if (!hook || !this.gunHolder.visible || !this.root.visible) return;
+    this.root.updateMatrixWorld(true);
+    const g = new THREE.Group();
+    for (const c of this.gunHolder.children) if ((c as THREE.Mesh).isMesh) g.add(c.clone());
+    if (!g.children.length) return;
+    this.gunHolder.matrixWorld.decompose(g.position, g.quaternion, g.scale);
+    const d = this.death;
+    hook(g, d?.dirX ?? 0, d?.dirZ ?? 0, d?.kind ?? DEATH_NORMAL);
+  }
+
   /** Bıçak vuruşu (sunucudan gelen atış efektiyle çağrılır). */
   melee(): void {
     this.meleeT = 1;
@@ -297,6 +359,31 @@ export class Avatar {
     this.root.rotation.y = yaw;
     if (!alive) this.nameSprite.visible = false;
 
+    // --- Ölüm: öldürenden uzağa dönerek düşer, darbeyle geriye savrulur, silah elden düşer ---
+    if (!alive && this.wasAlive) {
+      this.deadAge = 0;
+      // Ölüm bilgisi çok eskiyse (önceki ölümden kalmış) kullanma
+      if (this.death && this.deathInfoAt !== 0) this.death = null;
+      this.aimDeath(yaw);
+      this.dropGun();
+    }
+    if (alive && !this.wasAlive) { this.death = null; this.deathInfoAt = -1; }
+    this.wasAlive = alive;
+    let deathKind = DEATH_NORMAL;
+    if (!alive) {
+      this.deadAge += dt;
+      deathKind = this.death?.kind ?? DEATH_NORMAL;
+      // Dönüş ilk 0,25 sn'de (darbenin çevirmesi), savrulma 0,45 sn'de (patlamada daha uzun, havaya kalkarak)
+      const blast = deathKind === DEATH_BLAST;
+      const turnK = easeOut(Math.min(1, this.deadAge / 0.25));
+      const knockK = easeOut(Math.min(1, this.deadAge / (blast ? 0.6 : 0.45)));
+      this.root.rotation.y = this.deathYaw0 + (this.deathYaw - this.deathYaw0) * turnK;
+      this.root.position.x += this.knockX * knockK;
+      this.root.position.z += this.knockZ * knockK;
+      if (blast) this.root.position.y += Math.sin(Math.min(1, this.deadAge / 0.6) * Math.PI) * 0.45;
+    }
+    this.deathKind = deathKind;
+
     // Bıçak savurma: silah tutucusu çapraz yay çizer (eller IK ile takip eder)
     if (this.meleeT > 0) {
       this.meleeT = Math.max(0, this.meleeT - dt / 0.35);
@@ -313,6 +400,8 @@ export class Avatar {
 
   private gR = new THREE.Vector3();
   private gL = new THREE.Vector3();
+  /** Bu karedeki ölüm türü (gövde animasyonuna iletilir). */
+  private deathKind = DEATH_NORMAL;
 
   /** Modelli karakter: animasyon karışımı + silah omuz hizasında, eller IK ile silahta. */
   private updateSkinned(dt: number, yaw: number, pitch: number, crouch: number, alive: boolean): void {
@@ -337,7 +426,7 @@ export class Avatar {
     this.gripR.getWorldPosition(this.gR);
     this.gripL.getWorldPosition(this.gL);
     body.update(dt, {
-      speed: this.speed, moveAngle: ang, crouch, pitch, alive,
+      speed: this.speed, moveAngle: ang, crouch, pitch, alive, deathKind: this.deathKind,
       air: Math.abs(this.vy) > 1.2,
     }, alive ? this.gR : null, alive && this.hasGripL ? this.gL : null);
   }
@@ -346,10 +435,10 @@ export class Avatar {
   private updateBlocks(dt: number, y: number, pitch: number, crouch: number, alive: boolean): void {
     // Ölüm: geriye doğru yere yığılma
     if (!alive) {
-      this.deathT = Math.min(1, this.deathT + dt * 2.6);
+      this.deathT = Math.min(1, this.deathT + dt * (this.deathKind === DEATH_HEAD ? 3.6 : 2.6));
       const k = 1 - (1 - this.deathT) * (1 - this.deathT);
       this.root.rotation.x = k * 1.45;
-      this.root.position.y = y + 0.12 * k;
+      this.root.position.y += 0.12 * k;
     } else {
       this.deathT = 0;
       this.root.rotation.x = 0;
@@ -411,4 +500,9 @@ function makeNameSprite(name: string, friend: boolean): THREE.Sprite {
   s.scale.set(0.16, 0.04, 1);
   s.renderOrder = 10;
   return s;
+}
+
+/** Yavaşlayarak biten geçiş (0..1). */
+function easeOut(k: number): number {
+  return 1 - (1 - k) * (1 - k);
 }
