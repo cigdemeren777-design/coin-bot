@@ -7,7 +7,7 @@ Yalnızca izleme: API anahtarı yok, emir yok, gerçek para yok.
 Ayarlar (ortam değişkenleri):
   COIN_SEMBOLLER    Telegram'da bot bazında takip edilen coinler (varsayılan BTCUSDT,ETHUSDT)
   COIN_MIN_HACIM    analize girmek için en az 24s hacim, $ (varsayılan 5000000, geri testle aynı)
-  COIN_EN_FAZLA     en fazla kaç coin analiz edilir (varsayılan 60, geri testle aynı kapsam)
+  COIN_EN_FAZLA     en fazla kaç coin analiz edilir (varsayılan 100; aşırı oynaklar elenir)
   TELEGRAM_TOKEN    (isteğe bağlı) Telegram bot anahtarı
   TELEGRAM_CHAT_ID  (isteğe bağlı) mesajın gideceği sohbet
 Çıktı (veri/ klasörü, GitHub Actions bunu 'veri' dalına yayınlar):
@@ -130,7 +130,7 @@ def calistir(semboller=None, genel=None, simdi=None, izlenen=("BTCUSDT", "ETHUSD
     # 0) Coin evreni ve veri
     if semboller is None:
         semboller = evren(genel, float(os.environ.get("COIN_MIN_HACIM", 5_000_000)),
-                          int(os.environ.get("COIN_EN_FAZLA", 60)), ("BTCUSDT",) + tuple(izlenen))
+                          int(os.environ.get("COIN_EN_FAZLA", 100)), ("BTCUSDT",) + tuple(izlenen))
     genel.semboller = list(semboller)
     on_yukle(genel, semboller)
     print(f"{len(semboller)} coin, veri {time.time() - bas:.0f} sn")

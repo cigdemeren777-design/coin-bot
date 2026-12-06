@@ -456,8 +456,12 @@ STABIL = {"USDC", "FDUSD", "TUSD", "DAI", "USDP", "BUSD", "EUR", "EURI", "AEUR",
           "XUSD", "BFUSD", "RLUSD", "USDS", "GBP", "TRY", "BRL", "PAXG", "WBTC", "WBETH", "BNSOL"}
 
 
-def evren(genel, en_az_hacim=1_000_000, en_fazla=400, zorunlu=("BTCUSDT",)):
-    """Analiz edilecek USDT coinleri: stabil/kaldıraçlı/sarılmış olmayan, yeterli hacimli, hacme göre sıralı."""
+EN_FAZLA_ARALIK = 0.25  # son 24 saatte en yüksek − en düşük fiyat, fiyatın %25'inden büyükse aşırı oynak: taranmaz
+
+
+def evren(genel, en_az_hacim=1_000_000, en_fazla=400, zorunlu=("BTCUSDT",), en_fazla_aralik=EN_FAZLA_ARALIK):
+    """Analiz edilecek USDT coinleri: stabil/kaldıraçlı/sarılmış olmayan, yeterli hacimli, aşırı oynak olmayan
+    (24 saatlik fiyat aralığı fiyatın en fazla %25'i), hacme göre sıralı. Zorunlu coinler (BTC, izlenenler) her zaman."""
     simdi = time.time() * 1000
     adaylar = []
     for t in genel.tum_tickerlar():
@@ -470,6 +474,9 @@ def evren(genel, en_az_hacim=1_000_000, en_fazla=400, zorunlu=("BTCUSDT",)):
         if simdi - int(t.get("closeTime", 0)) > 2 * 86_400_000 or float(t.get("lastPrice", 0)) <= 0:
             continue  # işlem görmeyen / delist edilmiş
         hacim = float(t.get("quoteVolume", 0))
+        fiyat, yuksek, dusuk = float(t["lastPrice"]), float(t.get("highPrice") or 0), float(t.get("lowPrice") or 0)
+        if en_fazla_aralik and yuksek and (yuksek - dusuk) / fiyat > en_fazla_aralik:
+            continue  # aşırı oynak
         if hacim >= en_az_hacim:
             adaylar.append((hacim, s, t))
     adaylar.sort(reverse=True)

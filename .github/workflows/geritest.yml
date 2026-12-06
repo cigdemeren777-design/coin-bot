@@ -27,7 +27,7 @@ jobs:
           fi
       - name: Botları geçmiş veriyle sına (yalnızca okuma, anahtar/emir yok)
         env:
-          GERITEST_COIN: ${{ vars.GERITEST_COIN || '100' }}
+          GERITEST_COIN: ${{ vars.GERITEST_COIN || '150' }}
           GERITEST_SAAT: ${{ vars.GERITEST_SAAT || '17520' }}
         run: python geritest.py
       - name: Veriyi yayınla (yalnızca geritest.json; saatlik analizin son verisinin üstüne)

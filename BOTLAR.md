@@ -6,7 +6,7 @@ Her bot **tek bir görev** yapar: piyasayı izler, koşulu oluşursa uyarı veri
 ## Nasıl çalışır
 
 - GitHub Actions her saat (xx:07) `calistir.py` dosyasını çalıştırır (`.github/workflows/coin-botlari.yml`).
-- **Coin kapsamı:** Binance'teki USDT coinleri taranır. 24 saatlik hacmi 5 milyon $'ın altındaki coinler, stabil coinler ve kaldıraçlı tokenlar elenir. En hacimli 60 coin 80 botla analiz edilir (geri test daha geniş: en hacimli 100 coin).
+- **Coin kapsamı:** Binance'teki USDT coinleri taranır. 24 saatlik hacmi 5 milyon $'ın altındaki coinler, stabil coinler ve kaldıraçlı tokenlar elenir. Son 24 saatte fiyat aralığı fiyatın %25'inden büyük olan aşırı oynak coinler de taranmaz. En hacimli 100 coin 80 botla analiz edilir (geri test: en hacimli 150 coin, 2 yıllık geçmişi olanlar).
 - Sonuçlar repodaki **`veri` dalına** yazılır (`ozet.json`, `coin/<SEMBOL>.json`, `hafiza.json`, `geritest.json`). Bu dal her saat geçmişsiz olarak üzerine yazılır, böylece repo şişmez. `panel/botlar.html` veriyi bu daldan okur.
 - Bir uyarı **ilk oluştuğunda** "yeni uyarı" sayılır; aynı uyarı devam ettikçe tekrar bildirilmez.
 - Veri kaynakları: Binance herkese açık piyasa verisi (`data-api.binance.vision`), alternative.me, CoinGecko.
@@ -20,7 +20,7 @@ Her bot **tek bir görev** yapar: piyasayı izler, koşulu oluşursa uyarı veri
 | `COIN_EN_FAZLA` | Variable | En fazla kaç coin analiz edilir (varsayılan `60`: geri testte sınanan en hacimli coinlerle aynı kapsam; botların ağırlıkları ve Kesin AL kuralı bu coinlerde ölçüldüğü için sınanmamış küçük ve aşırı oynak coinlere karar verilmez) |
 | `TELEGRAM_TOKEN` | Secret | (İsteğe bağlı) Yeni uyarıları Telegram'a göndermek için bot anahtarı |
 | `TELEGRAM_CHAT_ID` | Secret | (İsteğe bağlı) Mesajların gideceği sohbet numarası |
-| `GERITEST_COIN` | Variable | Geri testte kullanılan coin sayısı (varsayılan `100`, en hacimliler) |
+| `GERITEST_COIN` | Variable | Geri testte kullanılan coin sayısı (varsayılan `150`, en hacimliler) |
 | `GERITEST_SAAT` | Variable | Geri testte coin başına saatlik mum sayısı (varsayılan `17520` ≈ 2 yıl) |
 
 ## Elle çalıştırma ve test
@@ -67,7 +67,7 @@ Sonuç her bot için **SAĞLAM / ŞÜPHELİ / ARIZALI** olarak verilir. **ARIZAL
 
 `geritest.py` haftada bir (pazar 03:23 UTC, `.github/workflows/geritest.yml`) ve istendiğinde elle çalışır:
 
-1. En hacimli 100 coinin son ~2 yıllık saatlik ve ~3 yıllık günlük mumları çekilir (yükselen ve düşen piyasaların ikisi de içinde olsun diye).
+1. En hacimli 150 coinin son ~2 yıllık saatlik ve ~3 yıllık günlük mumları çekilir (yükselen ve düşen piyasaların ikisi de içinde olsun diye).
 2. Geçmişte **her saat**, **o an şimdiymiş gibi** tüm botlar çalıştırılır. Botlar yalnızca o ana kadar kapanmış mumları görür, geleceği göremez (testlerde ayrıca doğrulanır). Eskiden ölçüm 4 saatte bir yapılıyordu; ölçüm saatleri 1 saat kayınca seçilen kural tersine dönebildiği için artık her saat ölçülür (`GERITEST_ADIM`).
 3. Her bot görüşünden sonra fiyatın **24 saatte** yükselip yükselmediği ölçülür. Botun isabeti genel yükselme oranından **anlamlı şekilde** farklıysa (aynı günlerin coinleri birlikte hareket ettiği için anlamlılık gün kümeleriyle hesaplanır) bot bir ağırlık alır:
    - **işe yarıyor:** dediği yönde isabet tabandan iyi → ağırlığı o yönde

@@ -532,6 +532,19 @@ class BotTestleri(unittest.TestCase):
         self.assertTrue(kesin.kosullar({}, k, 1e9, 0.05, kural, None))  # BTC verisi yoksa verilmez
         self.assertTrue(any("BTC" in c for c in kesin.kriterler(kural)))
 
+    def test_evren_asiri_oynak_coini_elemez_mi(self):
+        from botlar.ortak import evren
+        t = int(time.time() * 1000)
+        class G(Genel):
+            def tum_tickerlar(self):
+                return [{"symbol": "BTCUSDT", "lastPrice": "100", "highPrice": "160", "lowPrice": "90",
+                         "quoteVolume": "1e9", "closeTime": t},
+                        {"symbol": "SAKINUSDT", "lastPrice": "10", "highPrice": "10.5", "lowPrice": "9.6",
+                         "quoteVolume": "5e7", "closeTime": t},
+                        {"symbol": "OYNAKUSDT", "lastPrice": "10", "highPrice": "14", "lowPrice": "9",
+                         "quoteVolume": "9e7", "closeTime": t}]
+        self.assertEqual(evren(G(), 1e6, 10), ["BTCUSDT", "SAKINUSDT"])  # BTC zorunlu, oynak coin elenir
+
     def test_kesin_teyit(self):
         """Teyitli Kesin AL: düşen bıçak (24 saatin dibinde) ve yalnızca 'aşırı düştü' botları yetmez."""
         from botlar import kesin
