@@ -33,5 +33,17 @@ class StratejiTestleri(unittest.TestCase):
         self.assertLess(r["btc_trend"]["toplam"], 1.0)  # sıçrama gününde içeride değildi
 
 
+    def test_saglamlik_ve_canli_durum(self):
+        f = [100 * 1.005 ** i for i in range(400)] + [100 * 1.005 ** 400 * 0.99 ** i for i in range(1, 120)]
+        m = seri(f)["1d"]
+        g = strateji.btc_saglamlik(m)
+        for n in ("sma50", "sma100", "sma200"):  # düşüşte nakde geçen her ortalama al-tuttan az kaybeder
+            self.assertGreater(g[n]["toplam"], g["btc_tut"]["toplam"])
+        d = strateji.btc_trend_durumu(m)
+        self.assertFalse(d["ici"])  # son 120 gün düşüş: 50 günlük ortalamanın altında
+        self.assertTrue(strateji.btc_trend_durumu(m[:400])["ici"])
+        self.assertIsNone(strateji.btc_trend_durumu(m[:10]))
+
+
 if __name__ == "__main__":
     unittest.main()

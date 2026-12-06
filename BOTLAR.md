@@ -112,6 +112,17 @@ Panelin **📊 Karne** sekmesi isabet oranını, ortalama getiriyi ve son 30 sin
 
 > Kararlar test aşamasındadır. Gerçek parayla kullanmadan önce karnenin birkaç hafta boyunca yazı-turadan anlamlı şekilde iyi olduğunu görün.
 
+## 🐢 Seyrek işlem stratejileri ve BTC trend sinyali
+
+Sık alım satımda komisyon küçük tahmin gücünü yediği için günler / haftalar boyu tutan, parametreleri önceden
+sabitlenmiş stratejiler ayrıca sınanır (`strateji.py`, `strateji.yml`, her pazar; günlük veri, komisyon %0,1 / taraf):
+BTC trend (50 günlük ortalamanın üstündeyse BTC, altındaysa nakit), trend sepeti, haftalık momentum; kıyas olarak
+BTC ve tüm coinler al-tut. BTC trendi ayrıca Binance'teki tüm BTC geçmişinde 50 / 100 / 200 günlük ortalamalarla
+sağlamlık kontrolünden geçer (en iyisini seçmek için değil; sonuç tek bir ayara bağlı mı diye).
+
+**Canlı sinyal:** her saat BTC'nin son kapanmış günlük mumu 50 günlük ortalamayla kıyaslanır; durum değişince
+(AL ↔ NAKİTE GEÇ) panelde ve Telegram'da bildirilir.
+
 ## 📈 AL işlemleri ve risk yönetimi
 
 Panel ve Telegram, **güçlü** AL sinyalleri için işlem takibi yapar (gerçek emir yok; yalnızca bilgi):

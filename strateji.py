@@ -29,14 +29,46 @@ def _gunluk(veriler):
     return kap, gunler
 
 
-def _sma_ustu(seri, gunler, i):
-    """i. günün kapanışı son 50 günün ortalamasının üstünde mi (veri eksikse None)."""
-    if i < SMA - 1:
+def _sma_ustu(seri, gunler, i, n=SMA):
+    """i. günün kapanışı son n günün ortalamasının üstünde mi (veri eksikse None)."""
+    if i < n - 1:
         return None
-    son = [seri.get(g) for g in gunler[i - SMA + 1:i + 1]]
+    son = [seri.get(g) for g in gunler[i - n + 1:i + 1]]
     if any(x is None for x in son):
         return None
-    return son[-1] > sum(son) / SMA
+    return son[-1] > sum(son) / n
+
+
+SAGLAMLIK_SMA = (50, 100, 200)
+
+
+def btc_saglamlik(btc_gunluk):
+    """BTC trend stratejisinin uzun geçmişte (Binance'te 2017'den beri) farklı ortalamalarla sonucu. Amaç en iyisini
+    seçmek değil: sonuç tek bir ayara bağlıysa güvenilmez; 50 / 100 / 200 günün hepsi al-tuttan iyiyse sağlam."""
+    kap = {"BTCUSDT": {m.t // GUN * GUN: m.c for m in btc_gunluk}}
+    gunler = sorted(kap["BTCUSDT"])
+    bas = max(SAGLAMLIK_SMA)
+    if len(gunler) < bas + 60:
+        return None
+    out = {}
+    for n in SAGLAMLIK_SMA:
+        gunluk, devir = _calistir(kap, gunler, lambda i, n=n: {"BTCUSDT": 1.0} if _sma_ustu(kap["BTCUSDT"], gunler, i, n)
+                                  else {}, bas)
+        out[f"sma{n}"] = {**_ozet(gunluk, devir), "islem": round(devir / 2)}
+    out["btc_tut"] = _ozet(*_calistir(kap, gunler, lambda i: {"BTCUSDT": 1.0}, bas))
+    out["donem"] = {"bas": gunler[bas], "bit": gunler[-1]}
+    return out
+
+
+def btc_trend_durumu(btc_gunluk, n=SMA):
+    """Canlı sinyal: son kapanmış günlük mumun kapanışı n günlük ortalamanın üstünde mi.
+    Dönüş: {"ici": bool, "kapanis", "ortalama", "fark_yuzde", "gun"} ya da None."""
+    if len(btc_gunluk) < n:
+        return None
+    son = [m.c for m in btc_gunluk[-n:]]
+    ort = sum(son) / n
+    return {"ici": son[-1] > ort, "kapanis": son[-1], "ortalama": round(ort, 2),
+            "fark_yuzde": round((son[-1] / ort - 1) * 100, 2), "gun": btc_gunluk[-1].t}
 
 
 def _getiri(seri, g0, g1):
@@ -142,6 +174,10 @@ def calistir():
     with ThreadPoolExecutor(6) as ex:
         veriler = {s: d for s, d in ex.map(cek, semboller) if d and len(d["1d"]) > SMA}
     r = sina(veriler) or {}
+    try:
+        r["btc_saglamlik"] = btc_saglamlik(mumlar_cek("BTCUSDT", "1d", 4000))
+    except VeriYok as e:
+        print("BTC uzun geçmişi alınamadı:", e)
     r["guncelleme"] = time.strftime("%Y-%m-%dT%H:%M:%S+00:00", time.gmtime())
     r["sure_sn"] = round(time.time() - bas)
     yol = pathlib.Path("veri") / "strateji.json"

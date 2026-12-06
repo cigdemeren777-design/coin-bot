@@ -25,6 +25,7 @@ import traceback
 import urllib.parse
 import urllib.request
 
+import strateji  # noqa: E402
 from botlar import tum_botlar, GENEL_BOTLAR, denetci, sohbet, karne, kesin, bot_karne, islem
 from botlar.ortak import Genel, VeriYok, evren, on_yukle, atr_seri
 
@@ -285,6 +286,19 @@ def calistir(semboller=None, genel=None, simdi=None, izlenen=("BTCUSDT", "ETHUSD
         yaz(VERI / "coin" / f"{etiket}.json", {"sembol": etiket, "guncelleme": simdi, "karar": kararlar[etiket],
                                                 "sonuclar": sonuc, "sohbet": sohbetler[etiket]})
     hafiza["ONCEKI"] = yeni_onceki
+    # BTC trend sinyali (seyrek işlem stratejisi): son kapanmış günlük mum 50 günlük ortalamanın üstünde mi
+    try:
+        btc_trend = strateji.btc_trend_durumu(genel.veri("BTCUSDT").mumlar("1d"))
+    except VeriYok:
+        btc_trend = None
+    btc_trend_degisti = None
+    if btc_trend:
+        eski_bt = hafiza.get("BTC_TREND") or {}
+        if "ici" in eski_bt and eski_bt["ici"] != btc_trend["ici"]:
+            btc_trend_degisti = btc_trend["ici"]
+            eski_bt["degisim"] = simdi
+        hafiza["BTC_TREND"] = {"ici": btc_trend["ici"], "degisim": eski_bt.get("degisim")}
+        btc_trend["degisim"] = eski_bt.get("degisim")
     acik_islem = hafiza.setdefault("ISLEM", {})
     islem_gecmis = hafiza.setdefault("ISLEM_GECMIS", [])
     islem_acilan, islem_kapanan = islem.guncelle(acik_islem, islem_gecmis, islem_durum, genel, zaman_sn, simdi, kural)
@@ -299,6 +313,10 @@ def calistir(semboller=None, genel=None, simdi=None, izlenen=("BTCUSDT", "ETHUSD
                         "metin": f"KESİN AL — giriş {x['giris']:g}, " + (
                             f"hedef {x['hedef']:g} (%{x['hedef_yuzde']:+}), " if x.get("hedef") else "hedef yok (izleyen stop), ")
                         + f"stop {x['stop']:g} (%{x['stop_yuzde']:+}), en fazla {x.get('vade_saat', 72)} saat"})
+    if btc_trend_degisti is not None:
+        olaylar.append({"zaman": simdi, "tur": "btc_trend", "sembol": "BTCUSDT",
+                        "metin": ("BTC trend: AL — günlük kapanış 50 günlük ortalamanın üstüne çıktı" if btc_trend_degisti
+                                  else "BTC trend: NAKİTE GEÇ — günlük kapanış 50 günlük ortalamanın altına indi")})
     islem_ad = {"STOP": "⛔ acil zarar-durdur", "SURE": "⌛ 24 saat doldu", "AL_BITTI": "🔴 AL bitti"}
     for x in islem_acilan:
         olaylar.append({"zaman": simdi, "tur": "islem_ac", "sembol": x["sembol"],
@@ -336,6 +354,12 @@ def calistir(semboller=None, genel=None, simdi=None, izlenen=("BTCUSDT", "ETHUSD
                         + f"  Zarar-durdur: {tl(x['stop'], usdt_try)} (%{x['stop_yuzde']:+})\n"
                         f"  En fazla {x.get('vade_saat', 72)} saat tutulur\n"
                         f"  {kesin_gerekce(x)}")
+    if btc_trend_degisti is not None:
+        bildirim.append(("📈 BTC TREND: AL\n  BTC günlük kapanışı 50 günlük ortalamanın üstüne çıktı "
+                         f"({tl(btc_trend['kapanis'], usdt_try)}). Strateji: BTC tut, kapanış ortalamanın altına inene kadar."
+                         if btc_trend_degisti else
+                         "📉 BTC TREND: NAKİTE GEÇ\n  BTC günlük kapanışı 50 günlük ortalamanın altına indi "
+                         f"({tl(btc_trend['kapanis'], usdt_try)}). Strateji: BTC sat, nakitte bekle."))
     for x in islem_acilan:
         bildirim.append(f"🟢 AL {x['sembol']} (güçlü sinyal)\n  AL: {tl(x['giris'], usdt_try)}\n"
                         f"  Acil zarar-durdur: {tl(x['stop'], usdt_try)} (%{x['stop_yuzde']:+})\n"
@@ -370,6 +394,7 @@ def calistir(semboller=None, genel=None, simdi=None, izlenen=("BTCUSDT", "ETHUSD
         "botlar": [{"no": no, "ad": ad, "aciklama": ac, "genel": no in GENEL_BOTLAR} for no, ad, ac, _ in botlar],
         "coinler": coinler,
         "kesin_al": kesin_liste,
+        "btc_trend": btc_trend,
         "islemler": {"acik": sorted(acik_islem.values(), key=lambda x: -x["zaman"]),
                      "son": list(reversed(islem_gecmis[-40:])), "ist": islem.istatistik(islem_gecmis),
                      "ayar": islem.ayarlar(kural), "risk": islem.RISK},
