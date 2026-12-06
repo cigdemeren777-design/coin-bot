@@ -47,7 +47,10 @@ def kriterler(kural=None):
     if kk.get("secilen") == "agirlikli":
         al_k = ((kural or {}).get("al") or {}).get("secilen")
         on = {"rejimli": "BTC rejimine göre ", "ortak": "ortak modelin "}.get(al_k, "")
-        if kk.get("aday") == "genis":
+        if kk.get("aday") == "ust":
+            bas = [f"Karar AL ve {on}ağırlıklı skor en az {kk['esik']:+.1f}: AL kararlarının en güçlü %30'u "
+                   "(geri testte skoru yüksek AL'lar daha isabetli ve daha kazançlı çıktı)"]
+        elif kk.get("aday") == "genis":
             bas = [f"Karar AL ({on}ağırlıklı skor en az {kk['esik']:+.1f}; ayrıca en güçlü sinyaller beklenmez, "
                    "aşağıdaki teyitler aranır)"]
         else:
