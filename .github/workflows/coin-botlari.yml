@@ -31,7 +31,7 @@ jobs:
         env:
           COIN_SEMBOLLER: ${{ vars.COIN_SEMBOLLER || 'BTCUSDT,ETHUSDT' }}
           COIN_MIN_HACIM: ${{ vars.COIN_MIN_HACIM || '5000000' }}
-          COIN_EN_FAZLA: ${{ vars.COIN_EN_FAZLA || '60' }}
+          COIN_EN_FAZLA: ${{ vars.COIN_EN_FAZLA || '100' }}
           TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
         run: python calistir.py
