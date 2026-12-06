@@ -27,7 +27,7 @@ Nasıl çalışır?
 Emir defteri (51-60), 15 dakikalık mum (9) ve CoinGecko (63-64) botlarının geçmiş verisi olmadığından test
 edilemez; ağırlıklı kuralda etkileri sıfırdır. Bunları canlı bot karnesi (botlar/bot_karne.py) ölçer.
 
-Ayarlar: GERITEST_COIN (varsayılan 60), GERITEST_SAAT (saatlik mum sayısı, varsayılan 12000 ≈ 16 ay),
+Ayarlar: GERITEST_COIN (varsayılan 100), GERITEST_SAAT (saatlik mum sayısı, varsayılan 17520 ≈ 2 yıl),
 GERITEST_ADIM (kaç saatte bir ölçüm, varsayılan 1: her saat; böylece sonuç ölçümlerin hangi saatlere denk
 geldiğine bağlı kalmaz — 4 saatte bir ölçümle saat 1 kayınca seçilen kural değişebiliyordu).
 """
@@ -1087,8 +1087,8 @@ def calistir(veriler=None, korku=None, cikti=None, adim=ADIM, is_parcacigi=None,
     """hazir: önceden hesaplanmış (noktalar, nolar) — testlerde aynı hesabı iki kez yapmamak için."""
     bas = time.time()
     if veriler is None:
-        veriler, korku = veri_cek(int(os.environ.get("GERITEST_COIN", 60)),
-                                  int(os.environ.get("GERITEST_SAAT", 12000)))
+        veriler, korku = veri_cek(int(os.environ.get("GERITEST_COIN", 100)),
+                                  int(os.environ.get("GERITEST_SAAT", 17520)))
     print(f"{len(veriler)} coinin verisi hazır ({time.time() - bas:.0f} sn). Botlar geçmişte çalıştırılıyor…", flush=True)
     noktalar, nolar = hazir or noktalari_hesapla(veriler, korku or [], adim, is_parcacigi)
     if len(noktalar) < 200:
