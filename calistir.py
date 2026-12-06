@@ -70,6 +70,9 @@ def telegram(mesajlar):
             print("Telegram gönderilemedi:", e, file=sys.stderr)
 
 
+KESIN_ACIK = False
+
+
 def kesin_gerekce(x):
     """Kesin AL bildiriminde sinyalin dayanağı: ağırlıklı kuralda skoru oluşturan botlar, değilse görüş sayısı."""
     kt = x.get("katki")
@@ -201,7 +204,10 @@ def calistir(semboller=None, genel=None, simdi=None, izlenen=("BTCUSDT", "ETHUSD
             eski_k = karne.kaydet(kayitlar, etiket, k[0], fiyatlar[etiket], zaman_sn, simdi, al_kurali)
             if eski_k and eski_k != k[0] and etiket in izlenen:
                 karar_degisti.append((etiket, eski_k, k[0]))
-        sinyal, eksik = kesin.degerlendir(v, gecerli, k, adlar, kural, piyasa_gecerli)
+        # Kesin AL kaldırıldı: geri testte gerçek işlem gibi ölçülünce normal AL'dan iyi çıkmadı (ayrı bir "kesin"
+        # iddiası yanlış güven verirdi). Açık eski kayıtlar sonuçlanana kadar izlenir; yeni Kesin AL verilmez.
+        sinyal, eksik = (kesin.degerlendir(v, gecerli, k, adlar, kural, piyasa_gecerli) if KESIN_ACIK
+                         else (None, []))
         if sinyal:
             kesin_liste.append(sinyal)
             if kesin.kaydet(kesin_kayit, sinyal, zaman_sn, simdi):

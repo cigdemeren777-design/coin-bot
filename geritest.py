@@ -339,7 +339,7 @@ def coin_noktalari(sembol):
         out.append({"s": sembol, "T": T, "k": "".join(kodlar),
                     "r": (m[j + VADE].c / fiyat - 1) * 100,
                     "kc": kc, "b": btc[1] if btc else None,
-                    "dip": (fiyat / dip - 1) * 100 if dip else 0.0, "p24": (fiyat / m[j - 24].c - 1) * 100,
+                    "c": fiyat, "dip": (fiyat / dip - 1) * 100 if dip else 0.0, "p24": (fiyat / m[j - 24].c - 1) * 100,
                     "h": sum(x.qv for x in m[j - 23:j + 1]), "atr": atr / fiyat if fiyat else 0.0})
     return out
 
@@ -825,6 +825,52 @@ def bot_karari(ist_bot, no=None):
     return bot_karne.hukum(ist_bot, no, EN_AZ_N, EN_AZ_KUME, Z_ESIK)
 
 
+KOMISYON = 0.2  # %: alış + satış toplam (Binance spot %0,1 + %0,1)
+
+
+def islem_simulasyonu(noktalar, kural, giris_esigi=None):
+    """Gerçek işlem gibi: AL çıkınca al (giris_esigi verilirse yalnızca skor en az o kadarsa), AL bitince ya da
+    24 saat dolunca sat; bir coinde aynı anda tek işlem. Dönüş: [(brüt getiri %, giriş zamanı, tutma saati)]."""
+    anahtar, coinler, out = _anahtar(kural), {}, []
+    for x in noktalar:
+        coinler.setdefault(x["s"], []).append(x)
+    for liste in coinler.values():
+        liste.sort(key=lambda x: x["T"])
+        i, n = 0, len(liste)
+        while i < n:
+            x = liste[i]
+            if not (_al_karari(x, kural) and (giris_esigi is None or x[anahtar] >= giris_esigi)):
+                i += 1
+                continue
+            j, getiri = i + 1, None
+            while j < n and liste[j]["T"] - x["T"] < VADE * SAAT and liste[j]["T"] - liste[j - 1]["T"] == SAAT:
+                if not _al_karari(liste[j], kural):  # AL bitti: o saatin kapanışında sat
+                    getiri = (liste[j]["c"] / x["c"] - 1) * 100
+                    break
+                j += 1
+            if getiri is None:  # 24 saat doldu (ya da veri boşluğu): 24. saatin kapanışında sat
+                getiri = x["r"]
+                while j < n and liste[j]["T"] < x["T"] + VADE * SAAT:
+                    j += 1
+            out.append((getiri, x["T"], (liste[j]["T"] - x["T"]) / SAAT if j < n else VADE))
+            i = j + 1 if j < n and liste[j]["T"] == x["T"] + VADE * SAAT else j
+    return out
+
+
+def _islem_ozeti(islemler):
+    if not islemler:
+        return {"adet": 0, "kazanan": None, "ort_brut": None, "ort_net": None, "ss": None, "ort_saat": None}
+    g = [x[0] for x in islemler]
+    kume = {}
+    ort = sum(g) / len(g)
+    for x in islemler:
+        kume[x[1] // KUME] = kume.get(x[1] // KUME, 0.0) + x[0] - ort
+    return {"adet": len(g), "kazanan": round(sum(1 for v in g if v > KOMISYON) / len(g) * 100, 1),
+            "ort_brut": round(ort, 3), "ort_net": round(ort - KOMISYON, 3),
+            "ss": round(math.sqrt(sum(v * v for v in kume.values())) / len(g), 3),
+            "ort_saat": round(sum(x[2] for x in islemler) / len(g), 1), "gun": len({x[1] // GUN for x in islemler})}
+
+
 KESIN_ADAYLARI = ("esit", "agirlikli", "teyitli", "genis", "ust")
 UST_PAY = 0.30  # "ust": AL kararlarının skoru en yüksek %30'u
 TUT = (5.0, 3.0, 24)
@@ -927,12 +973,17 @@ def ileri_dogrulama(noktalar, nolar):
     #   genis     her AL kararı + teyit (çok daha fazla sinyal)
     # Her adayın çıkışı ve BTC filtresi öğrenme döneminde seçilir; adaylar hiç görmediği dönemlerde karşılaştırılır.
     havuz_k = {ad: [] for ad in KESIN_ADAYLARI}
-    dilim_havuz = []
+    dilim_havuz, islem_havuz = [], {"al": [], "guclu": []}
     for kat, (egitim, sinama, model) in zip(katlar, hazirlik):
         _hazirla(egitim, nolar, model)
         kurallar_k = kesin_adaylari(egitim, nolar, model, al_secilen)
         _hazirla(sinama, nolar, model)
         dilim_havuz += [x for x in sinama if _al_karari(x, kurallar_k["agirlikli"])]
+        kat["islem"] = {}
+        for ad, esik in (("al", None), ("guclu", kurallar_k["ust"]["kesin"]["esik"])):
+            isl = islem_simulasyonu(sinama, kurallar_k["agirlikli"], esik)
+            islem_havuz[ad] += isl
+            kat["islem"][ad] = _islem_ozeti(isl)
         anahtar = _anahtar(kurallar_k["agirlikli"])
         kat["kesin"] = {}
         for ad, kural in kurallar_k.items():
@@ -956,6 +1007,7 @@ def ileri_dogrulama(noktalar, nolar):
         "al": {**al, "secilen": al_secilen, "kazanma": kazanma},
         "kesin": {**kesin_ist, "secilen": kesin_secilen, "kazanma": k_kazanma, "karli_donem": karli_donem},
         "skor_dilimleri": skor_dilimleri(dilim_havuz, anahtar),
+        "islem": {ad: _islem_ozeti(v) for ad, v in islem_havuz.items()},
     }
 
 
@@ -1058,7 +1110,8 @@ def rapor(sonuc, noktalar, nolar, adlar, sure, coin_sayisi):
         "rejim": sonuc["rejim"],
         "botlar": botlar,
         "kural": sonuc["kural"],
-        "karsilastirma": {"al": d["al"], "kesin": d["kesin"], "skor_dilimleri": d.get("skor_dilimleri", [])},
+        "karsilastirma": {"al": d["al"], "kesin": d["kesin"], "skor_dilimleri": d.get("skor_dilimleri", []),
+                          "islem": {**d.get("islem", {}), "komisyon": KOMISYON}},
         "katlar": katlar,
         "test_edilemeyen": sorted(TEST_EDILEMEZ - {70}),
     }
@@ -1078,6 +1131,8 @@ def ozet_yaz(r, adlar):
         for kural in adaylar:
             print(f"  {ad.upper():<5} {kural:<9} {k[ad][kural]}")
         print(f"  {ad.upper()} kazanma: {k[ad]['kazanma']} → seçilen kural: {k[ad]['secilen']}")
+    for ad, x in (k.get("islem") or {}).items():
+        print(f"  İŞLEM {ad}: {x}")
     for i, x in enumerate(k.get("skor_dilimleri") or []):
         print(f"  dilim {i + 1}: skor {x['skor_alt']}–{x['skor_ust']} n={x['adet']} isabet %{x['isabet']} "
               f"24s {x['ort_getiri']} kesin24 {x['kesin24']} düşüşte %{x['dususte']}")

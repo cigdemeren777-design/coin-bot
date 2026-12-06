@@ -120,6 +120,25 @@ class GeriTestTestleri(unittest.TestCase):
         self.assertNotIn(9.9, [x[1] for x in f])
         self.assertEqual(f[-1][1], 0.02)
 
+    def test_islem_simulasyonu(self):
+        """AL çıkınca al, AL bitince sat; açık işlem varken yeni AL sayılmaz; AL sürerse 24. saatte satılır."""
+        kural = {"al": {"secilen": "agirlikli", "esik": 1.0}}
+        def n(saat, sk, c, r=0.0, s="A"):
+            return {"s": s, "T": saat * SAAT, "sk": sk, "c": c, "r": r}
+        # 0-2. saat AL (fiyat 100 → 103), 3. saatte AL bitti (fiyat 105) → +%5, 3 saat
+        lst = [n(0, 2, 100), n(1, 2, 101), n(2, 2, 103), n(3, 0, 105), n(4, 0, 90)]
+        self.assertEqual([(round(g, 6), sa) for g, _, sa in geritest.islem_simulasyonu(lst, kural)], [(5.0, 3.0)])
+        # 30 saat kesintisiz AL: 0. saatte girip 24. saatte (r ile) satar, 25. saatten yeniden girer
+        lst = [n(h, 2, 100, r=2.0) for h in range(30)] + [n(30, 0, 100)]
+        isl = geritest.islem_simulasyonu(lst, kural)
+        self.assertEqual(isl[0], (2.0, 0, 24.0))
+        self.assertEqual(isl[1][1], 25 * SAAT)
+        self.assertEqual(len(isl), 2)
+        # giriş eşiği: yalnızca güçlü skorla girilir
+        self.assertEqual(geritest.islem_simulasyonu([n(0, 2, 100), n(1, 0, 100)], kural, 5.0), [])
+        o = geritest._islem_ozeti([(1.0, 0, 3), (-0.5, SAAT, 2)])
+        self.assertEqual((o["adet"], o["ort_brut"], o["ort_net"]), (2, 0.25, 0.05))
+
     def test_kesin_sonucu(self):
         def mum(h, lo, c=100):
             return Mum([0, c, h, lo, c, 1, 0, 1, 1, 0.5])
