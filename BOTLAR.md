@@ -112,7 +112,12 @@ Panelin **📊 Karne** sekmesi isabet oranını, ortalama getiriyi ve son 30 sin
 
 > Kararlar test aşamasındadır. Gerçek parayla kullanmadan önce karnenin birkaç hafta boyunca yazı-turadan anlamlı şekilde iyi olduğunu görün.
 
-## 🟢 Kesin AL
+## 🟢 Kesin AL (kaldırıldı)
+
+> **Kesin AL kaldırıldı.** Geri testte gerçek işlem gibi (her coinde tek işlem, al-tut-sat) ölçüldüğünde hiçbir Kesin AL tanımı — en güçlü %30 AL dahil — normal AL'dan iyi çıkmadı ve hiç görmediği dönemlerin çoğunda kâr etmedi. Ayrı bir "kesin" iddiası yanlış güven vereceği için yeni Kesin AL verilmez; aşağıdaki kriterler geri testte araştırma amacıyla ölçülmeye devam eder.
+>
+> **Gerçek işlem gibi sınama:** geri test, AL kararlarıyla gerçekten işlem yapılmış gibi hesap yapar: AL çıkınca al, AL bitince ya da 24 saat dolunca sat; bir coinde aynı anda tek işlem; alış + satış komisyonu %0,2 düşülür. Sonuç (işlem sayısı, kârlı oranı, brüt ve net getiri) panelin Geri test sekmesinde ve Coinler sekmesinin üstünde gösterilir. Normal AL istatistiği her saati ayrı saydığı için bu sonuçtan iyimser görünür.
+
 
 `botlar/kesin.py`, botların **en güçlü uzlaştığı** coinleri panelin ilk sekmesinde listeler. "Kesin" bir garanti değildir. Bir coinin listeye girmesi için bütün kriterleri sağlaması gerekir:
 
