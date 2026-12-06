@@ -42,6 +42,7 @@ jobs:
           # Geri test bu çalışma sürerken yeni sonuç yayınladıysa onu ezme
           if git fetch -q --depth=1 origin veri; then
             git archive FETCH_HEAD geritest.json 2>/dev/null | tar -x -C veri || true
+            git archive FETCH_HEAD strateji.json 2>/dev/null | tar -x -C veri || true
           fi
           cd veri
           git init -q -b veri
