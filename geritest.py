@@ -339,7 +339,7 @@ def coin_noktalari(sembol):
         out.append({"s": sembol, "T": T, "k": "".join(kodlar),
                     "r": (m[j + VADE].c / fiyat - 1) * 100,
                     "kc": kc, "b": btc[1] if btc else None,
-                    "c": fiyat, "dip": (fiyat / dip - 1) * 100 if dip else 0.0, "p24": (fiyat / m[j - 24].c - 1) * 100,
+                    "c": fiyat, "l": m[j].l, "dip": (fiyat / dip - 1) * 100 if dip else 0.0, "p24": (fiyat / m[j - 24].c - 1) * 100,
                     "h": sum(x.qv for x in m[j - 23:j + 1]), "atr": atr / fiyat if fiyat else 0.0})
     return out
 
@@ -828,9 +828,13 @@ def bot_karari(ist_bot, no=None):
 KOMISYON = 0.2  # %: alış + satış toplam (Binance spot %0,1 + %0,1)
 
 
-def islem_simulasyonu(noktalar, kural, giris_esigi=None):
-    """Gerçek işlem gibi: AL çıkınca al (giris_esigi verilirse yalnızca skor en az o kadarsa), AL bitince ya da
-    24 saat dolunca sat; bir coinde aynı anda tek işlem. Dönüş: [(brüt getiri %, giriş zamanı, tutma saati)]."""
+ISLEM_STOP_ATR = 3.0  # acil zarar-durdur: giriş − 3 × günlük ATR (sabit; geri testte ayarlanmaz, aşırı uyum olmasın)
+
+
+def islem_simulasyonu(noktalar, kural, giris_esigi=None, stop_atr=ISLEM_STOP_ATR):
+    """Gerçek işlem gibi: AL çıkınca al (giris_esigi verilirse yalnızca skor en az o kadarsa), fiyat acil
+    zarar-durdura inerse, AL biterse ya da 24 saat dolarsa sat; bir coinde aynı anda tek işlem.
+    Dönüş: [(brüt getiri %, giriş zamanı, tutma saati)]."""
     anahtar, coinler, out = _anahtar(kural), {}, []
     for x in noktalar:
         coinler.setdefault(x["s"], []).append(x)
@@ -843,7 +847,11 @@ def islem_simulasyonu(noktalar, kural, giris_esigi=None):
                 i += 1
                 continue
             j, getiri = i + 1, None
+            stop = x["c"] * (1 - stop_atr * x.get("atr", 0)) if stop_atr and x.get("atr") else None
             while j < n and liste[j]["T"] - x["T"] < VADE * SAAT and liste[j]["T"] - liste[j - 1]["T"] == SAAT:
+                if stop and liste[j].get("l", math.inf) <= stop:  # acil zarar-durdur (önce kontrol: temkinli)
+                    getiri = (stop / x["c"] - 1) * 100
+                    break
                 if not _al_karari(liste[j], kural):  # AL bitti: o saatin kapanışında sat
                     getiri = (liste[j]["c"] / x["c"] - 1) * 100
                     break
@@ -1056,6 +1064,12 @@ def analiz(noktalar, nolar):
     else:  # canlıda Kesin AL skor eşiğiyle çalışır; aday ayrıntıları (teyit, eşik, çıkış) kural['kesin']'de
         _hazirla(noktalar, nolar, model)
         kural = kesin_adaylari(noktalar, nolar, model, al_secilen)[kesin_secilen]
+    _hazirla(noktalar, nolar, model)
+    anahtar = _anahtar(kural)
+    al_sk = sorted(x[anahtar] for x in noktalar if _al_karari(x, kural))
+    kural["islem"] = {"giris_esigi": round(max(al_sk[int(len(al_sk) * (1 - UST_PAY))], kural["al"]["esik"]), 2)
+                      if al_sk and kural["al"]["secilen"] != "esit" else None,
+                      "stop_atr": ISLEM_STOP_ATR, "vade_saat": VADE, "komisyon": KOMISYON}
     return {"taban": model["taban"], "ist": model["ist"], "kural": kural, "rejim": model["rejim_bilgi"],
             "dogrulama": dogrulama, "tutarlilik": donem_tutarliligi(noktalar, nolar)}
 
