@@ -6,7 +6,7 @@ Her bot **tek bir görev** yapar: piyasayı izler, koşulu oluşursa uyarı veri
 ## Nasıl çalışır
 
 - GitHub Actions her saat (xx:07) `calistir.py` dosyasını çalıştırır (`.github/workflows/coin-botlari.yml`).
-- **Coin kapsamı:** Binance'teki USDT coinleri taranır. 24 saatlik hacmi 5 milyon $'ın altındaki coinler, stabil coinler ve kaldıraçlı tokenlar elenir. En hacimli 60 coin (geri testle aynı kapsam) 78 botla analiz edilir.
+- **Coin kapsamı:** Binance'teki USDT coinleri taranır. 24 saatlik hacmi 5 milyon $'ın altındaki coinler, stabil coinler ve kaldıraçlı tokenlar elenir. En hacimli 60 coin 80 botla analiz edilir (geri test daha geniş: en hacimli 100 coin).
 - Sonuçlar repodaki **`veri` dalına** yazılır (`ozet.json`, `coin/<SEMBOL>.json`, `hafiza.json`, `geritest.json`). Bu dal her saat geçmişsiz olarak üzerine yazılır, böylece repo şişmez. `panel/botlar.html` veriyi bu daldan okur.
 - Bir uyarı **ilk oluştuğunda** "yeni uyarı" sayılır; aynı uyarı devam ettikçe tekrar bildirilmez.
 - Veri kaynakları: Binance herkese açık piyasa verisi (`data-api.binance.vision`), alternative.me, CoinGecko.
@@ -20,8 +20,8 @@ Her bot **tek bir görev** yapar: piyasayı izler, koşulu oluşursa uyarı veri
 | `COIN_EN_FAZLA` | Variable | En fazla kaç coin analiz edilir (varsayılan `60`: geri testte sınanan en hacimli coinlerle aynı kapsam; botların ağırlıkları ve Kesin AL kuralı bu coinlerde ölçüldüğü için sınanmamış küçük ve aşırı oynak coinlere karar verilmez) |
 | `TELEGRAM_TOKEN` | Secret | (İsteğe bağlı) Yeni uyarıları Telegram'a göndermek için bot anahtarı |
 | `TELEGRAM_CHAT_ID` | Secret | (İsteğe bağlı) Mesajların gideceği sohbet numarası |
-| `GERITEST_COIN` | Variable | Geri testte kullanılan coin sayısı (varsayılan `60`, en hacimliler) |
-| `GERITEST_SAAT` | Variable | Geri testte coin başına saatlik mum sayısı (varsayılan `12000` ≈ 16 ay) |
+| `GERITEST_COIN` | Variable | Geri testte kullanılan coin sayısı (varsayılan `100`, en hacimliler) |
+| `GERITEST_SAAT` | Variable | Geri testte coin başına saatlik mum sayısı (varsayılan `17520` ≈ 2 yıl) |
 
 ## Elle çalıştırma ve test
 
@@ -67,7 +67,7 @@ Sonuç her bot için **SAĞLAM / ŞÜPHELİ / ARIZALI** olarak verilir. **ARIZAL
 
 `geritest.py` haftada bir (pazar 03:23 UTC, `.github/workflows/geritest.yml`) ve istendiğinde elle çalışır:
 
-1. En hacimli 60 coinin son ~16 aylık saatlik ve ~3 yıllık günlük mumları çekilir (yükselen ve düşen piyasaların ikisi de içinde olsun diye).
+1. En hacimli 100 coinin son ~2 yıllık saatlik ve ~3 yıllık günlük mumları çekilir (yükselen ve düşen piyasaların ikisi de içinde olsun diye).
 2. Geçmişte **her saat**, **o an şimdiymiş gibi** tüm botlar çalıştırılır. Botlar yalnızca o ana kadar kapanmış mumları görür, geleceği göremez (testlerde ayrıca doğrulanır). Eskiden ölçüm 4 saatte bir yapılıyordu; ölçüm saatleri 1 saat kayınca seçilen kural tersine dönebildiği için artık her saat ölçülür (`GERITEST_ADIM`).
 3. Her bot görüşünden sonra fiyatın **24 saatte** yükselip yükselmediği ölçülür. Botun isabeti genel yükselme oranından **anlamlı şekilde** farklıysa (aynı günlerin coinleri birlikte hareket ettiği için anlamlılık gün kümeleriyle hesaplanır) bot bir ağırlık alır:
    - **işe yarıyor:** dediği yönde isabet tabandan iyi → ağırlığı o yönde
@@ -262,4 +262,4 @@ Her Kesin AL için verilen fiyatlar (ATR = ortalama günlük fiyat aralığı):
 > 71-75 kripto araştırmalarında incelenmiş etkilere dayanır (kesitsel momentum, zaman serisi momentumu, piyasa rejimi, trend verimliliği, "piyango" etkisi). Hepsi diğer botlar gibi geri testten geçer.
 
 ## 📈 Vadeli işlem verisi (botlar 76-78)
-Fiyat ve hacim botlarının hepsi aynı kaynağa bakar; vadeli işlem botları kaldıraçlı yatırımcıların ne yaptığını ölçer. Veri herkese açıktır (anahtar ve emir yok): önce Binance vadeli işlemler, bulunulan bölgeden erişilemezse Hyperliquid. Fonlama oranları kaynaktan bağımsız olarak **8 saatlik eşdeğer yüzde** birimine çevrilir (normal seviye ≈ %0,01). Fonlama botları (76-77) 16 aylık geri testte ölçülür; işe yaradıkları hiç görmedikleri dönemlerde kanıtlanmazsa ağırlıkları sıfır kalır, karara etki etmezler. Açık pozisyon botu (78) canlı bot karnesiyle ölçülür.
+Fiyat ve hacim botlarının hepsi aynı kaynağa bakar; vadeli işlem botları kaldıraçlı yatırımcıların ne yaptığını ölçer. Veri herkese açıktır (anahtar ve emir yok): önce Binance vadeli işlemler, bulunulan bölgeden erişilemezse Hyperliquid. Fonlama oranları kaynaktan bağımsız olarak **8 saatlik eşdeğer yüzde** birimine çevrilir (normal seviye ≈ %0,01). Fonlama botları (76-77) 2 yıllık geri testte ölçülür; işe yaradıkları hiç görmedikleri dönemlerde kanıtlanmazsa ağırlıkları sıfır kalır, karara etki etmezler. Açık pozisyon botu (78) canlı bot karnesiyle ölçülür.
