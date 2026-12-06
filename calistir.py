@@ -25,7 +25,7 @@ import traceback
 import urllib.parse
 import urllib.request
 
-from botlar import tum_botlar, GENEL_BOTLAR, denetci, sohbet, karne, kesin, bot_karne
+from botlar import tum_botlar, GENEL_BOTLAR, denetci, sohbet, karne, kesin, bot_karne, islem
 from botlar.ortak import Genel, VeriYok, evren, on_yukle, atr_seri
 
 KOK = pathlib.Path(__file__).resolve().parent
@@ -183,6 +183,7 @@ def calistir(semboller=None, genel=None, simdi=None, izlenen=("BTCUSDT", "ETHUSD
     piyasa = nesneler.get(GENEL_ETIKET, {})
     piyasa_gecerli = {n: s for n, s in piyasa.items() if n not in arizali}
     sohbetler, kararlar, karar_degisti, kesin_liste, adaylar, yeni_kesin = {}, {}, [], [], [], []
+    islem_durum = {}
     for etiket, sembol, _ in hedefler:
         if etiket == GENEL_ETIKET:
             continue
@@ -204,6 +205,7 @@ def calistir(semboller=None, genel=None, simdi=None, izlenen=("BTCUSDT", "ETHUSD
             eski_k = karne.kaydet(kayitlar, etiket, k[0], fiyatlar[etiket], zaman_sn, simdi, al_kurali)
             if eski_k and eski_k != k[0] and etiket in izlenen:
                 karar_degisti.append((etiket, eski_k, k[0]))
+        islem_durum[etiket] = (k, fiyatlar.get(etiket))
         # Kesin AL kaldırıldı: geri testte gerçek işlem gibi ölçülünce normal AL'dan iyi çıkmadı (ayrı bir "kesin"
         # iddiası yanlış güven verirdi). Açık eski kayıtlar sonuçlanana kadar izlenir; yeni Kesin AL verilmez.
         sinyal, eksik = (kesin.degerlendir(v, gecerli, k, adlar, kural, piyasa_gecerli) if KESIN_ACIK
@@ -278,6 +280,9 @@ def calistir(semboller=None, genel=None, simdi=None, izlenen=("BTCUSDT", "ETHUSD
         yaz(VERI / "coin" / f"{etiket}.json", {"sembol": etiket, "guncelleme": simdi, "karar": kararlar[etiket],
                                                 "sonuclar": sonuc, "sohbet": sohbetler[etiket]})
     hafiza["ONCEKI"] = yeni_onceki
+    acik_islem = hafiza.setdefault("ISLEM", {})
+    islem_gecmis = hafiza.setdefault("ISLEM_GECMIS", [])
+    islem_acilan, islem_kapanan = islem.guncelle(acik_islem, islem_gecmis, islem_durum, genel, zaman_sn, simdi, kural)
     kesin_semboller = {x["sembol"] for x in kesin_liste}
     for c in coinler:
         c["ks"] = c["s"] in kesin_semboller
@@ -289,6 +294,15 @@ def calistir(semboller=None, genel=None, simdi=None, izlenen=("BTCUSDT", "ETHUSD
                         "metin": f"KESİN AL — giriş {x['giris']:g}, " + (
                             f"hedef {x['hedef']:g} (%{x['hedef_yuzde']:+}), " if x.get("hedef") else "hedef yok (izleyen stop), ")
                         + f"stop {x['stop']:g} (%{x['stop_yuzde']:+}), en fazla {x.get('vade_saat', 72)} saat"})
+    islem_ad = {"STOP": "⛔ acil zarar-durdur", "SURE": "⌛ 24 saat doldu", "AL_BITTI": "🔴 AL bitti"}
+    for x in islem_acilan:
+        olaylar.append({"zaman": simdi, "tur": "islem_ac", "sembol": x["sembol"],
+                        "metin": f"AL işlemi: al {x['giris']:g}, acil zarar-durdur {x['stop']:.6g} (%{x['stop_yuzde']:+}), "
+                                 f"en geç 24 saat; önerilen büyüklük sermayenin en fazla %{x['pozisyon']:g}'i"})
+    for x in islem_kapanan:
+        olaylar.append({"zaman": simdi, "tur": "islem_kapa", "sembol": x["sembol"],
+                        "metin": f"Sat ({islem_ad[x['sonuc']]}): {x['giris']:g} → {x['cikis']:g}, "
+                                 f"%{x['getiri']:+} (komisyon sonrası %{x['net']:+})"})
     sonuc_ad = {"HEDEF": "✅ hedefe ulaştı", "STOP": "❌ zarar-durdura düştü", "SURE": "⌛ süre doldu"}
     for k in kesin_biten:
         olaylar.append({"zaman": simdi, "tur": "kesin_sonuc", "sembol": k["sembol"],
@@ -317,6 +331,14 @@ def calistir(semboller=None, genel=None, simdi=None, izlenen=("BTCUSDT", "ETHUSD
                         + f"  Zarar-durdur: {tl(x['stop'], usdt_try)} (%{x['stop_yuzde']:+})\n"
                         f"  En fazla {x.get('vade_saat', 72)} saat tutulur\n"
                         f"  {kesin_gerekce(x)}")
+    for x in islem_acilan:
+        bildirim.append(f"🟢 AL {x['sembol']} (güçlü sinyal)\n  AL: {tl(x['giris'], usdt_try)}\n"
+                        f"  Acil zarar-durdur: {tl(x['stop'], usdt_try)} (%{x['stop_yuzde']:+})\n"
+                        f"  SAT: AL bitince ya da en geç 24 saat sonra\n"
+                        f"  Büyüklük: sermayenin en fazla %{x['pozisyon']:g}'i (stopa değerse kayıp sermayenin %1'i)")
+    for x in islem_kapanan:
+        bildirim.append(f"{islem_ad[x['sonuc']]} — SAT {x['sembol']} {tl(x['giris'], usdt_try)} → "
+                        f"{tl(x['cikis'], usdt_try)} (%{x['getiri']:+}, komisyon sonrası %{x['net']:+})")
     for k in kesin_biten:
         bildirim.append(f"{sonuc_ad[k['sonuc']]} — {k['sembol']} {tl(k['giris'], usdt_try)} → "
                         f"{tl(k['cikis'], usdt_try)} (%{k['getiri']:+})")
@@ -343,6 +365,9 @@ def calistir(semboller=None, genel=None, simdi=None, izlenen=("BTCUSDT", "ETHUSD
         "botlar": [{"no": no, "ad": ad, "aciklama": ac, "genel": no in GENEL_BOTLAR} for no, ad, ac, _ in botlar],
         "coinler": coinler,
         "kesin_al": kesin_liste,
+        "islemler": {"acik": sorted(acik_islem.values(), key=lambda x: -x["zaman"]),
+                     "son": list(reversed(islem_gecmis[-40:])), "ist": islem.istatistik(islem_gecmis),
+                     "ayar": islem.ayarlar(kural), "risk": islem.RISK},
         "kesin_adaylar": adaylar[:8],
         "kesin_kriterler": kesin.kriterler(kural),
         "kural": kural_ozeti(kural, geritest, btc_rejim),

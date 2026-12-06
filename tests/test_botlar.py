@@ -532,6 +532,45 @@ class BotTestleri(unittest.TestCase):
         self.assertTrue(kesin.kosullar({}, k, 1e9, 0.05, kural, None))  # BTC verisi yoksa verilmez
         self.assertTrue(any("BTC" in c for c in kesin.kriterler(kural)))
 
+    def test_islem_takibi(self):
+        """Güçlü AL'da alış (stop = giriş − 3 ATR), AL bitince / 24 saatte / stopta satış, %1 risk büyüklüğü."""
+        from botlar import islem
+        t0 = 1_800_000_000
+        def mum(t, h, lo, c=100, o=100):
+            return Mum([t * 1000, o, h, lo, c, 1, t * 1000 + 1, 1, 1, 0.5])
+        gunluk = [mum(t0 - (40 - i) * 86400, 102, 98) for i in range(40)]  # günlük ATR ≈ 4
+        saatlik = {"A": [], "B": []}
+        class G:
+            def veri(self, s):
+                class V:
+                    def mumlar(self, a):
+                        return gunluk if a == "1d" else saatlik[s]
+                    def fiyat(self):
+                        return 100
+                return V()
+        kural = {"islem": {"giris_esigi": 5.0, "stop_atr": 3.0, "vade_saat": 24, "komisyon": 0.2}}
+        acik, gecmis = {}, []
+        durum = {"A": (("AL", 10, 0, 6.0), 100.0), "B": (("AL", 10, 0, 2.0), 100.0)}  # B zayıf AL: alınmaz
+        acilan, _ = islem.guncelle(acik, gecmis, durum, G(), t0, "t", kural)
+        self.assertEqual([x["sembol"] for x in acilan], ["A"])
+        self.assertAlmostEqual(acik["A"]["stop"], 88.0, places=6)
+        self.assertEqual(acik["A"]["pozisyon"], 8.3)  # %1 risk / %12 stop mesafesi
+        # AL bitti → sat
+        _, kap = islem.guncelle(acik, gecmis, {"A": (("BEKLE", 1, 5, 0.0), 103.0)}, G(), t0 + 3600, "t", kural)
+        self.assertEqual((kap[0]["sonuc"], kap[0]["getiri"], kap[0]["net"]), ("AL_BITTI", 3.0, 2.8))
+        self.assertNotIn("A", acik)
+        # yeniden aç, sonra fiyat stopun altına iner → stop
+        islem.guncelle(acik, gecmis, durum, G(), t0 + 7200, "t", kural)
+        saatlik["A"] = [mum(t0 + 3 * 3600, 101, 87)]
+        _, kap = islem.guncelle(acik, gecmis, durum, G(), t0 + 4 * 3600, "t", kural)
+        self.assertEqual(kap[0]["sonuc"], "STOP")
+        # 24 saat dolunca, AL sürse bile sat
+        saatlik["A"] = []
+        islem.guncelle(acik, gecmis, durum, G(), t0 + 5 * 3600, "t", kural)
+        _, kap = islem.guncelle(acik, gecmis, durum, G(), t0 + 30 * 3600, "t", kural)
+        self.assertEqual(kap[0]["sonuc"], "SURE")
+        self.assertEqual(islem.istatistik(gecmis)["adet"], 3)
+
     def test_evren_asiri_oynak_coini_elemez_mi(self):
         from botlar.ortak import evren
         t = int(time.time() * 1000)

@@ -112,6 +112,20 @@ Panelin **📊 Karne** sekmesi isabet oranını, ortalama getiriyi ve son 30 sin
 
 > Kararlar test aşamasındadır. Gerçek parayla kullanmadan önce karnenin birkaç hafta boyunca yazı-turadan anlamlı şekilde iyi olduğunu görün.
 
+## 📈 AL işlemleri ve risk yönetimi
+
+Panel ve Telegram, **güçlü** AL sinyalleri için işlem takibi yapar (gerçek emir yok; yalnızca bilgi):
+
+| | Kural |
+|---|---|
+| **AL** | Karar AL ve skor, AL kararlarının en güçlü %30'unda (eşik geri testte öğrenilir) |
+| **SAT** | Karar AL'dan çıkınca, ya da en geç 24 saat sonra |
+| **Acil zarar-durdur** | Giriş − 3 × günlük ATR (fiyat buraya inerse sat) |
+| **Büyüklük** | Zarar-durdura değerse sermayenin en fazla %1'i kaybedilecek kadar (en fazla %20) |
+
+Bir coinde aynı anda tek işlem. Geri test aynı kuralı hiç görmediği dönemlerde komisyon dahil sınar
+(`geritest.islem_simulasyonu`); sonuç panelin Coinler sekmesinin üstünde ve Geri test sekmesinde gösterilir.
+
 ## 🟢 Kesin AL (kaldırıldı)
 
 > **Kesin AL kaldırıldı.** Geri testte gerçek işlem gibi (her coinde tek işlem, al-tut-sat) ölçüldüğünde hiçbir Kesin AL tanımı — en güçlü %30 AL dahil — normal AL'dan iyi çıkmadı ve hiç görmediği dönemlerin çoğunda kâr etmedi. Ayrı bir "kesin" iddiası yanlış güven vereceği için yeni Kesin AL verilmez; aşağıdaki kriterler geri testte araştırma amacıyla ölçülmeye devam eder.
