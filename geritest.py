@@ -828,7 +828,8 @@ def bot_karari(ist_bot, no=None):
 KOMISYON = 0.2  # %: alış + satış toplam (Binance spot %0,1 + %0,1)
 
 
-ISLEM_STOP_ATR = 3.0  # acil zarar-durdur: giriş − 3 × günlük ATR (sabit; geri testte ayarlanmaz, aşırı uyum olmasın)
+ISLEM_STOP_ATR = 3.0
+ISLEM_EN_FAZLA_STOP = 10.0  # % (canlıdaki islem.EN_FAZLA_STOP ile aynı)  # acil zarar-durdur: giriş − 3 × günlük ATR (sabit; geri testte ayarlanmaz, aşırı uyum olmasın)
 
 
 def islem_simulasyonu(noktalar, kural, giris_esigi=None, stop_atr=ISLEM_STOP_ATR):
@@ -847,7 +848,7 @@ def islem_simulasyonu(noktalar, kural, giris_esigi=None, stop_atr=ISLEM_STOP_ATR
                 i += 1
                 continue
             j, getiri = i + 1, None
-            stop = x["c"] * (1 - stop_atr * x.get("atr", 0)) if stop_atr and x.get("atr") else None
+            stop = x["c"] * (1 - min(stop_atr * x.get("atr", 0), ISLEM_EN_FAZLA_STOP / 100)) if stop_atr and x.get("atr") else None
             while j < n and liste[j]["T"] - x["T"] < VADE * SAAT and liste[j]["T"] - liste[j - 1]["T"] == SAAT:
                 if stop and liste[j].get("l", math.inf) <= stop:  # acil zarar-durdur (önce kontrol: temkinli)
                     getiri = (stop / x["c"] - 1) * 100

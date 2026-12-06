@@ -120,7 +120,7 @@ Panel ve Telegram, **güçlü** AL sinyalleri için işlem takibi yapar (gerçek
 |---|---|
 | **AL** | Karar AL ve skor, AL kararlarının en güçlü %30'unda (eşik geri testte öğrenilir) |
 | **SAT** | Karar AL'dan çıkınca, ya da en geç 24 saat sonra |
-| **Acil zarar-durdur** | Giriş − 3 × günlük ATR (fiyat buraya inerse sat) |
+| **Acil zarar-durdur** | Giriş − 3 × günlük ATR, en fazla %10 aşağıda (fiyat buraya inerse sat) |
 | **Büyüklük** | Zarar-durdura değerse sermayenin en fazla %1'i kaybedilecek kadar (en fazla %20) |
 
 Bir coinde aynı anda tek işlem. Geri test aynı kuralı hiç görmediği dönemlerde komisyon dahil sınar

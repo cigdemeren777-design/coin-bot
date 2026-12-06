@@ -553,15 +553,15 @@ class BotTestleri(unittest.TestCase):
         durum = {"A": (("AL", 10, 0, 6.0), 100.0), "B": (("AL", 10, 0, 2.0), 100.0)}  # B zayıf AL: alınmaz
         acilan, _ = islem.guncelle(acik, gecmis, durum, G(), t0, "t", kural)
         self.assertEqual([x["sembol"] for x in acilan], ["A"])
-        self.assertAlmostEqual(acik["A"]["stop"], 88.0, places=6)
-        self.assertEqual(acik["A"]["pozisyon"], 8.3)  # %1 risk / %12 stop mesafesi
+        self.assertAlmostEqual(acik["A"]["stop"], 90.0, places=6)  # 3 ATR = %12 ama en fazla %10
+        self.assertEqual(acik["A"]["pozisyon"], 10.0)  # %1 risk / %10 stop mesafesi
         # AL bitti → sat
         _, kap = islem.guncelle(acik, gecmis, {"A": (("BEKLE", 1, 5, 0.0), 103.0)}, G(), t0 + 3600, "t", kural)
         self.assertEqual((kap[0]["sonuc"], kap[0]["getiri"], kap[0]["net"]), ("AL_BITTI", 3.0, 2.8))
         self.assertNotIn("A", acik)
         # yeniden aç, sonra fiyat stopun altına iner → stop
         islem.guncelle(acik, gecmis, durum, G(), t0 + 7200, "t", kural)
-        saatlik["A"] = [mum(t0 + 3 * 3600, 101, 87)]
+        saatlik["A"] = [mum(t0 + 3 * 3600, 101, 89)]
         _, kap = islem.guncelle(acik, gecmis, durum, G(), t0 + 4 * 3600, "t", kural)
         self.assertEqual(kap[0]["sonuc"], "STOP")
         # 24 saat dolunca, AL sürse bile sat

@@ -124,6 +124,11 @@ def calistir(semboller=None, genel=None, simdi=None, izlenen=("BTCUSDT", "ETHUSD
     hafiza = oku(VERI / "hafiza.json", {})
     geritest = oku(VERI / "geritest.json", {})
     kural = geritest.get("kural")  # geri testin seçtiği karar kuralı ve bot ağırlıkları
+    if kural and not (kural.get("islem") or {}).get("giris_esigi"):
+        # eski geri test sonucunda işlem eşiği yok: skor dilimlerinden AL'ların en güçlü %30'unun sınırı
+        dilim = (geritest.get("karsilastirma") or {}).get("skor_dilimleri") or []
+        if len(dilim) == 10:
+            kural["islem"] = {**(kural.get("islem") or {}), "giris_esigi": dilim[7]["skor_alt"]}
     onceki = hafiza.setdefault("ONCEKI", {})  # {etiket: {no: uyarının başladığı zaman}}
     kayitlar = hafiza.setdefault("KARNE", [])
     kesin_kayit = hafiza.setdefault("KESIN", [])
