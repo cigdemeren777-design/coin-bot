@@ -3,7 +3,7 @@
 Kural geri testteki işlem simülasyonuyla aynıdır (geritest.islem_simulasyonu):
   Alış          karar AL ve skor, AL kararlarının en güçlü %30'unda (geri testte öğrenilen giriş eşiği)
   Satış         karar AL'dan çıkınca, ya da en geç 24 saat sonra
-  Zarar-durdur  giriş − 3 × günlük ATR (acil durum; fiyat buraya inerse hemen sat)
+  Zarar-durdur  giriş − 3 × günlük ATR, ama en fazla %10 aşağıda (acil durum; fiyat buraya inerse hemen sat)
 Bir coinde aynı anda tek işlem; bir işlemin kapandığı çalışmada aynı coin için yenisi açılmaz.
 Risk yönetimi: her işlemde sermayenin en fazla %1'i riske atılır → önerilen işlem büyüklüğü
   = sermaye × %1 / (giriş − zarar-durdur) mesafesi (en fazla sermayenin %20'si).
@@ -11,6 +11,7 @@ Risk yönetimi: her işlemde sermayenin en fazla %1'i riske atılır → öneril
 from .ortak import atr_seri, VeriYok
 
 STOP_ATR = 3.0
+EN_FAZLA_STOP = 10.0   # zarar-durdur girişten en fazla %10 aşağıda (oynaklık çok artınca stop uzaklaşmasın)
 VADE_SAAT = 24
 RISK = 1.0             # işlem başına sermayenin en fazla %1'i
 EN_FAZLA_POZISYON = 20.0
@@ -49,6 +50,8 @@ def guncelle(acik, gecmis, durum, genel, simdi, tarih, kural):
     kararları. Dönüş: (açılanlar, kapananlar)."""
     a = ayarlar(kural)
     kapanan, acilan = [], []
+    for s in [s for s, x in acik.items() if "esik" not in x and a["giris_esigi"] is not None]:
+        del acik[s]  # giriş eşiği yokken (seçici olmadan) açılmış işlemler sayılmaz
     for s in list(acik):
         x = acik[s]
         neden, fiyat = None, None
@@ -82,12 +85,12 @@ def guncelle(acik, gecmis, durum, genel, simdi, tarih, kural):
             continue
         if not atr:
             continue
-        stop = fiyat - a["stop_atr"] * atr
+        stop = fiyat - min(a["stop_atr"] * atr, fiyat * EN_FAZLA_STOP / 100)
         if stop <= 0:
             continue
         x = {"sembol": s, "giris": fiyat, "stop": stop, "zaman": simdi, "tarih": tarih, "skor": karar[3],
              "vade_saat": a["vade_saat"], "son_satis": simdi + a["vade_saat"] * 3600, "komisyon": a["komisyon"],
-             "stop_yuzde": round((stop / fiyat - 1) * 100, 2), "pozisyon": pozisyon_yuzdesi(fiyat, stop)}
+             "stop_yuzde": round((stop / fiyat - 1) * 100, 2), "esik": a["giris_esigi"], "pozisyon": pozisyon_yuzdesi(fiyat, stop)}
         acik[s] = x
         acilan.append(x)
     gecmis.extend(kapanan)
