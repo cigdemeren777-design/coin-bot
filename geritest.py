@@ -70,7 +70,7 @@ KODLAR = "UuDd"   # yönlü görüşler; "!" = yönsüz dikkat uyarısı (ör. "
 # Kesin AL çıkışları: (hedef ATR, zarar-durdur ATR, en fazla süre saat). Hedef 0 = hedef yok, izleyen stop
 # (zarar-durdur, görülen en yüksek fiyatın 'stop ATR' altında yukarı taşınır: kâr koşarken bırakılır).
 CIKISLAR = [(1.0, 0.5, 72), (1.0, 1.0, 72), (1.5, 1.0, 72), (0.5, 0.5, 72), (1.0, 1.0, 24), (0.5, 0.5, 24),
-            (0, 1.0, 72)]
+            (0, 1.0, 72), (5.0, 3.0, 24)]  # son: AL gibi 24 saat tut, yalnızca 3 ATR acil zarar-durdur
 BTC_FILTRELER = (None, -2.0)  # Kesin AL yalnızca BTC son 24 saatte bu yüzdeden fazla düşmediyse (None = filtre yok)
 TEST_EDILEMEZ = set(range(51, 61)) | {9, 63, 64, 70, 78}  # 78: açık pozisyon geçmişi yalnızca 30 gün
 YONSUZ_IDDIA = bot_karne.YONSUZ_IDDIA  # yön söylemeyen dikkat botlarının iddiası (canlı karneyle ortak)
@@ -825,7 +825,9 @@ def bot_karari(ist_bot, no=None):
     return bot_karne.hukum(ist_bot, no, EN_AZ_N, EN_AZ_KUME, Z_ESIK)
 
 
-KESIN_ADAYLARI = ("esit", "agirlikli", "teyitli", "genis")
+KESIN_ADAYLARI = ("esit", "agirlikli", "teyitli", "genis", "ust")
+UST_PAY = 0.30  # "ust": AL kararlarının skoru en yüksek %30'u
+TUT = (5.0, 3.0, 24)
 DILIM = 10
 
 
@@ -835,8 +837,15 @@ def kesin_adaylari(egitim, nolar, model, al_secilen):
     out = {"esit": {**k_agir, "kesin": {**k_agir["kesin"], "secilen": "esit"}}, "agirlikli": k_agir,
            "teyitli": {**k_agir, "kesin": {**k_agir["kesin"], "teyit": True}},
            "genis": {**k_agir, "kesin": {**k_agir["kesin"], "teyit": True, "esik": k_agir["al"]["esik"]}}}
+    anahtar = _anahtar(k_agir)
+    al_sk = sorted(x[anahtar] for x in egitim if _al_karari(x, k_agir))
+    ust_esik = al_sk[int(len(al_sk) * (1 - UST_PAY))] if al_sk else k_agir["kesin"]["esik"]
+    out["ust"] = {**k_agir, "kesin": {**k_agir["kesin"], "esik": round(max(ust_esik, k_agir["al"]["esik"]), 2)}}
     for ad in KESIN_ADAYLARI[1:]:
         out[ad]["kesin"]["aday"] = ad
+        if ad == "ust":  # AL ile aynı ölçü: 24 saat tut (çıkış öğrenilmez, seçim yanlılığı olmasın)
+            out[ad]["kesin"].update(_cikis_bilgi(CIKISLAR.index(TUT)), btc_min=None)
+            continue
         _cikis_sec(egitim, out[ad], nolar)  # çıkış (hedef/stop/süre) ve BTC filtresi öğrenme döneminde seçilir
     return out
 
