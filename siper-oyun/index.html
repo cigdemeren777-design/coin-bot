@@ -1,0 +1,339 @@
+<!doctype html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8" />
+  <!-- Telefonda yakınlaştırma kapalı, çentikli ekranlarda tam ekran -->
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#0d1014" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Siper" />
+  <meta name="description" content="Arkadaşlarınla telefondan oynanan çok oyunculu 3D atış oyunu." />
+  <link rel="manifest" href="./manifest.webmanifest" />
+  <link rel="icon" type="image/png" href="./icons/icon-192.png" />
+  <link rel="apple-touch-icon" href="./icons/icon-180.png" />
+  <title>Siper</title>
+  <script type="module" crossorigin src="./assets/index-Zl-V_o1X.js"></script>
+  <link rel="stylesheet" crossorigin href="./assets/index-DL8f5EwV.css">
+</head>
+<body>
+  <!-- 3D sahne -->
+  <canvas id="game"></canvas>
+
+  <!-- Oyun içi göstergeler (HUD) -->
+  <div id="hud" class="hidden">
+    <canvas id="minimap" width="160" height="160"></canvas>
+    <div id="roomlabel"></div>
+    <div id="radar" class="hidden"></div>
+    <div id="scope" class="hidden"><i class="h"></i><i class="v"></i></div>
+    <!-- Sis bulutunun içi (gri) ve flaş körlüğü (beyaz) -->
+    <div id="smoke-veil"></div>
+    <div id="flash-veil"></div>
+    <div id="topbar">
+      <div id="timer">6:00</div>
+      <div id="score"><span id="score-me">0</span><small id="score-limit">/ 30</small></div>
+      <div id="leader"></div>
+    </div>
+    <div id="netinfo"><span id="ping">– ms</span> · <span id="fps">– fps</span></div>
+    <div id="killfeed"></div>
+    <div id="chatfeed"></div>
+    <div id="talkers"></div>
+    <div id="chat-panel" class="hidden"></div>
+    <div id="announce"></div>
+    <div id="xp-pop"><b></b><span></span></div>
+    <div id="crosshair"><i class="t"></i><i class="b"></i><i class="l"></i><i class="r"></i></div>
+    <div id="hitmarker"><i></i><i></i><i></i><i></i></div>
+    <div id="damage-vignette"></div>
+    <div id="damage-dirs"></div>
+    <div id="protect" class="hidden" data-i18n="protected">Doğuş koruması</div>
+    <div id="armor" class="hidden"><div id="armor-fill"></div><span id="armor-num">0</span></div>
+    <div id="health"><div id="health-fill"></div><span id="health-num">100</span></div>
+    <div id="ammo"><span id="ammo-mag">30</span><small id="ammo-res">/ 90</small><div id="ammo-name"></div></div>
+    <div id="reloading" class="hidden" data-i18n="reloading">Şarjör değişiyor…</div>
+    <!-- Bomba modu: raunt bilgisi, bomba sende işareti, kurma/imha ilerlemesi, izleme -->
+    <div id="round-label" class="hidden"></div>
+    <div id="bomb-carry" class="hidden"><svg viewBox="0 0 24 24"><rect x="3" y="9" width="18" height="10" rx="1.5" fill="none" stroke="currentColor" stroke-width="2"/><rect x="13" y="12" width="5" height="3" fill="currentColor"/><path d="M6 9V6h5" fill="none" stroke="currentColor" stroke-width="2"/></svg><span data-i18n="bombYoursShort">Bomba sende</span></div>
+    <div id="act-bar" class="hidden"><div id="act-fill"></div><span id="act-label"></span></div>
+    <div id="spectate" class="hidden"></div>
+    <div id="death" class="hidden">
+      <div id="death-title" data-i18n="youDied">Vuruldun</div>
+      <div id="death-by"></div>
+      <div id="death-timer"></div>
+    </div>
+    <div id="scoreboard" class="hidden">
+      <div id="sb-title"></div>
+      <div class="sb-wrap">
+        <table><thead><tr><th>#</th><th data-i18n="player">Oyuncu</th><th>K</th><th>D</th></tr></thead><tbody id="sb-body"></tbody></table>
+        <div id="sb-medals" class="hidden"></div>
+      </div>
+      <div id="sb-footer"></div>
+    </div>
+  </div>
+
+  <!-- Özel odada maç bitince oda sahibine: hemen yeni maç -->
+  <div id="rematch" class="hidden"><button id="rematch-btn" class="primary" data-i18n="rematch">RÖVANŞ</button></div>
+
+  <!-- Ölünce: bir sonraki doğuş için ana silah seçimi -->
+  <div id="loadout" class="hidden">
+    <div class="lo-title" data-i18n="nextWeapon">Sonraki doğuşta silah</div>
+    <div class="seg lo-pick"></div>
+  </div>
+
+  <!-- Dokunmatik kontroller -->
+  <div id="touch" class="hidden">
+    <div id="stick-zone"></div>
+    <div id="stick"><div id="stick-knob"></div></div>
+    <button class="tbtn" id="btn-fire" aria-label="Ateş"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="7" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="12" r="2" fill="currentColor"/><path d="M12 1v5M12 18v5M1 12h5M18 12h5" stroke="currentColor" stroke-width="2"/></svg></button>
+    <button class="tbtn" id="btn-fire2" aria-label="Ateş"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="7" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="12" r="2" fill="currentColor"/></svg></button>
+    <button class="tbtn" id="btn-ads" aria-label="Nişan"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 5v4M12 15v4M5 12h4M15 12h4" stroke="currentColor" stroke-width="2"/></svg><svg class="ico-knife" viewBox="0 0 24 24"><path d="M4 20l5-5M8.5 15.5l2 2M10 14L20 4l-2 7-6 5z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg></button>
+    <button class="tbtn" id="btn-jump" aria-label="Zıpla"><svg viewBox="0 0 24 24"><path d="M5 15l7-7 7 7" fill="none" stroke="currentColor" stroke-width="2.5"/></svg></button>
+    <button class="tbtn" id="btn-crouch" aria-label="Eğil"><svg viewBox="0 0 24 24"><path d="M5 9l7 7 7-7" fill="none" stroke="currentColor" stroke-width="2.5"/></svg></button>
+    <button class="tbtn" id="btn-reload" aria-label="Şarjör"><svg viewBox="0 0 24 24"><path d="M19 12a7 7 0 1 1-2.05-4.95M19 4v4h-4" fill="none" stroke="currentColor" stroke-width="2.2"/></svg></button>
+    <button class="tbtn" id="btn-switch" aria-label="Silah değiştir"><svg viewBox="0 0 24 24"><path d="M4 8h13l-3-3M20 16H7l3 3" fill="none" stroke="currentColor" stroke-width="2.2"/></svg><span id="switch-name"></span></button>
+    <button class="tbtn" id="btn-grenade" aria-label="Bomba" data-g="0"><svg class="g0" viewBox="0 0 24 24"><circle cx="11" cy="14" r="6" fill="none" stroke="currentColor" stroke-width="2"/><path d="M11 8V5h4M15 5l3 3" fill="none" stroke="currentColor" stroke-width="2"/></svg><svg class="g1" viewBox="0 0 24 24"><path d="M7 18a4 4 0 0 1-.6-7.95A5 5 0 0 1 16 8.5a3.8 3.8 0 0 1 1.5 7.3A3 3 0 0 1 15 18z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg><svg class="g2" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.2" fill="currentColor"/><path d="M12 3v3.5M12 17.5V21M3 12h3.5M17.5 12H21M5.6 5.6l2.5 2.5M15.9 15.9l2.5 2.5M5.6 18.4l2.5-2.5M15.9 8.1l2.5-2.5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><span id="gren-count">2</span><span id="gren-name"></span></button>
+    <!-- Bomba türü seçici: el bombası → sis → flaş -->
+    <button class="tbtn" id="btn-gtype" aria-label="Bomba türü"><svg viewBox="0 0 24 24"><path d="M5 9h11l-3-3M19 15H8l3 3" fill="none" stroke="currentColor" stroke-width="2.4"/></svg></button>
+    <!-- Bomba modu: basılı tut = kur / imha et -->
+    <button class="tbtn hidden" id="btn-use" aria-label="Kur / İmha"><svg viewBox="0 0 24 24"><rect x="3" y="9" width="18" height="10" rx="1.5" fill="none" stroke="currentColor" stroke-width="2"/><rect x="13" y="12" width="5" height="3" fill="currentColor"/><path d="M6 9V6h5" fill="none" stroke="currentColor" stroke-width="2"/></svg><span id="use-label"></span></button>
+    <button class="tbtn" id="btn-score" aria-label="Skor"><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16" stroke="currentColor" stroke-width="2"/></svg></button>
+    <button class="tbtn" id="btn-chat" aria-label="Hazır mesajlar"><svg viewBox="0 0 24 24"><path d="M4 5h16v10H9l-5 4z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg></button>
+    <button class="tbtn hidden" id="btn-talk" aria-label="Bas konuş"><svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3" fill="none" stroke="currentColor" stroke-width="2"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3" fill="none" stroke="currentColor" stroke-width="2"/><path class="slash" d="M4 4l16 16" stroke="currentColor" stroke-width="2.4"/></svg></button>
+    <button class="tbtn" id="btn-menu" aria-label="Menü"><svg viewBox="0 0 24 24"><path d="M9 4h6v6H9zM9 14h6v6H9z" fill="none" stroke="currentColor" stroke-width="2"/></svg></button>
+  </div>
+
+  <!-- Ana menü -->
+  <div id="menu" class="screen">
+    <div class="menu-card">
+      <h1 class="logo">SİPER</h1>
+      <p class="tagline" data-i18n="tagline">Arkadaşlarınla çok oyunculu atış</p>
+      <!-- Seviye rozeti: dokununca Profil açılır -->
+      <button id="level-chip" type="button"><b id="chip-level">1</b><span class="chip-body"><span id="chip-text"></span><span class="bar"><i id="chip-bar"></i></span></span></button>
+      <label class="field">
+        <span data-i18n="yourName">Adın</span>
+        <input id="name-input" maxlength="16" autocomplete="off" spellcheck="false" />
+      </label>
+      <div class="field"><span data-i18n="weapon">Silah</span>
+        <div id="menu-weapon" class="seg"></div>
+      </div>
+      <button id="play-btn" class="primary" data-i18n="play">OYNA</button>
+      <div class="menu-row">
+        <button id="servers-btn" data-i18n="servers">Sunucular</button>
+        <button id="private-btn" data-i18n="privateRoom">Özel Oda</button>
+      </div>
+      <div class="menu-row">
+        <button id="look-btn" data-i18n="character">Karakter</button>
+        <button id="profile-btn" data-i18n="profile">Profil</button>
+        <button id="settings-btn" data-i18n="settings">Ayarlar</button>
+        <button id="lang-btn">English</button>
+      </div>
+      <p id="menu-status" class="status"></p>
+      <p class="hint build-tag"></p>
+      <p class="hint" data-i18n="installHint">İpucu: Tarayıcı menüsünden "Ana ekrana ekle" dersen tam ekran açılır.</p>
+    </div>
+  </div>
+
+  <!-- Karakter: forma ve ten rengi, dönen önizleme -->
+  <div id="look" class="screen hidden">
+    <div class="menu-card look-card">
+      <canvas id="look-canvas"></canvas>
+      <div class="look-side">
+        <h2 data-i18n="character">Karakter</h2>
+        <div class="field"><span data-i18n="shirtColor">Forma rengi</span><div class="swatches shirt-pick"></div></div>
+        <div class="field"><span data-i18n="skinTone">Ten rengi</span><div class="swatches skin-pick"></div></div>
+        <button id="look-back" class="primary" data-i18n="done">Tamam</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Profil: seviye, günlük görevler, istatistikler, silah kaplaması -->
+  <div id="profile" class="screen hidden">
+    <div class="menu-card wide profile-card">
+      <div class="card-head">
+        <h2 data-i18n="profile">Profil</h2>
+        <button id="profile-back" class="small" aria-label="Geri">✕</button>
+      </div>
+      <div class="pf-level">
+        <b id="pf-level">1</b>
+        <div class="pf-xp"><span id="pf-xp-text"></span><div class="bar"><i id="pf-bar"></i></div></div>
+      </div>
+      <div class="pf-cols">
+        <div class="pf-col">
+          <div class="field"><span data-i18n="dailyMissions">Günlük görevler</span><div id="pf-missions"></div>
+            <p class="hint pf-left" data-i18n="missionsReset">Görevler her gün yenilenir.</p></div>
+          <div class="field"><span data-i18n="stats">İstatistikler</span><div id="pf-stats"></div></div>
+        </div>
+        <div class="pf-col">
+          <div class="field"><span data-i18n="camos">Silah kaplaması</span>
+            <canvas id="pf-canvas"></canvas>
+            <div id="pf-camos"></div>
+          </div>
+        </div>
+      </div>
+      <p class="hint" data-i18n="progressNote">İlerleme bu cihazda saklanır.</p>
+    </div>
+  </div>
+
+  <!-- Sunucu listesi -->
+  <div id="servers" class="screen hidden">
+    <div class="menu-card wide">
+      <div class="card-head">
+        <h2 data-i18n="servers">Sunucular</h2>
+        <button id="servers-refresh" class="small" aria-label="Yenile">⟳</button>
+      </div>
+      <div class="srv-head"><span data-i18n="server">Sunucu</span><span data-i18n="mapMode">Harita · Mod</span><span data-i18n="playersCol">Oyuncu</span><span>Ping</span></div>
+      <div id="server-list"></div>
+      <p id="servers-status" class="status"></p>
+      <button id="servers-back" data-i18n="back">Geri</button>
+    </div>
+  </div>
+
+  <!-- Özel oda -->
+  <div id="private" class="screen hidden">
+    <div class="menu-card private-card">
+      <h2 data-i18n="privateRoom">Özel Oda</h2>
+      <p class="hint" data-i18n="privateHint">Oda kur, çıkan kodu veya linki arkadaşlarına gönder.</p>
+      <div class="pv-grid">
+        <div class="pv-col">
+          <label class="field">
+            <span data-i18n="yourName">Adın</span>
+            <input id="private-name" maxlength="16" autocomplete="off" spellcheck="false" />
+          </label>
+          <!-- Arena kartları: önizleme resmi + ad (resimler oyunun kendi motoruyla çekildi) -->
+          <div class="field"><span data-i18n="arena">Arena</span>
+            <div id="map-pick" class="map-cards">
+              <button data-map="depo"><img src="maps/depo.jpg" alt="" /><span></span></button>
+              <button data-map="sehir"><img src="maps/sehir.jpg" alt="" /><span></span></button>
+              <button data-map="col"><img src="maps/col.jpg" alt="" /><span></span></button>
+            </div>
+          </div>
+          <!-- Zaman ve hava yan yana (dar ekrana sığsın) -->
+          <div class="pv-pair">
+            <div class="field"><span data-i18n="timeOfDay">Zaman</span>
+              <div id="pick-night" class="seg">
+                <button data-v="0" data-i18n="day">Gündüz</button>
+                <button data-v="1" data-i18n="night">Gece</button>
+              </div>
+            </div>
+            <div class="field"><span data-i18n="weather">Hava</span>
+              <div id="pick-weather" class="seg">
+                <button data-v="0" data-i18n="wClear">Açık</button>
+                <button data-v="1" data-i18n="wRain">Yağmur</button>
+                <button data-v="2" data-i18n="wSand">Kum</button>
+              </div>
+            </div>
+          </div>
+          <div class="field"><span data-i18n="mode">Mod</span><div id="pick-mode" class="seg"></div></div>
+        </div>
+        <div class="pv-col">
+          <div class="field"><span data-i18n="matchTime">Süre</span><div id="pick-time" class="seg"></div></div>
+          <div class="field" id="kills-field"><span data-i18n="killTarget">Hedef</span><div id="pick-kills" class="seg"></div></div>
+          <div class="field"><span data-i18n="maxPlayers">Kişi</span><div id="pick-max" class="seg"></div></div>
+          <label class="field">
+            <span data-i18n="roomPassword">Şifre</span>
+            <input id="room-password" maxlength="16" autocomplete="off" spellcheck="false" data-i18n-ph="passwordPh" placeholder="isteğe bağlı" />
+          </label>
+          <button id="private-create" class="primary" data-i18n="createRoom">ODA KUR</button>
+        </div>
+      </div>
+      <div class="divider"><span data-i18n="orJoin">veya koda katıl</span></div>
+      <div class="menu-row">
+        <input id="code-input" maxlength="7" autocomplete="off" spellcheck="false" autocapitalize="characters" placeholder="ABCDE" />
+        <input id="join-password" class="hidden" maxlength="16" autocomplete="off" spellcheck="false" data-i18n-ph="roomPassword" placeholder="Şifre" />
+        <button id="private-join" data-i18n="join">Katıl</button>
+      </div>
+      <p id="private-status" class="status"></p>
+      <button id="private-back" data-i18n="back">Geri</button>
+    </div>
+  </div>
+
+  <!-- Ayarlar -->
+  <div id="settings" class="screen hidden">
+    <div class="menu-card settings-card">
+      <div class="card-head sticky-head">
+        <h2 data-i18n="settings">Ayarlar</h2>
+        <button id="settings-x" class="close-x" aria-label="Kapat">✕</button>
+      </div>
+      <div id="room-box" class="room-box hidden">
+        <div><span data-i18n="roomCode">Oda kodu</span>: <b id="room-code"></b></div>
+        <button id="share-btn" class="primary small-primary" data-i18n="shareInvite">Davet linkini paylaş</button>
+        <!-- Yalnız oda sahibine: oyuncu atma listesi -->
+        <div id="host-box" class="hidden">
+          <div class="hb-title" data-i18n="roomPlayers">Odadaki oyuncular</div>
+          <div id="host-list"></div>
+        </div>
+      </div>
+      <label class="field"><span data-i18n="sensitivity">Bakış hassasiyeti</span>
+        <input type="range" id="set-sens" min="0.3" max="3" step="0.05" /><output id="set-sens-val"></output></label>
+      <label class="field"><span data-i18n="adsSens">Nişan alırken hassasiyet</span>
+        <input type="range" id="set-adssens" min="0.3" max="1.5" step="0.05" /><output id="set-adssens-val"></output></label>
+      <label class="field"><span data-i18n="sfxVol">Efekt sesi</span>
+        <input type="range" id="set-sfx" min="0" max="1" step="0.05" /><output id="set-sfx-val"></output></label>
+      <label class="field"><span data-i18n="musicVol">Müzik sesi</span>
+        <input type="range" id="set-music" min="0" max="1" step="0.05" /><output id="set-music-val"></output></label>
+      <label class="field"><span data-i18n="voiceMode">Sesli konuşma</span>
+        <select id="set-voice">
+          <option value="ptt" data-i18n="vPtt">Bas-konuş (düğmeyi basılı tut)</option>
+          <option value="open" data-i18n="vOpen">Açık mikrofon</option>
+          <option value="off" data-i18n="vOff">Kapalı</option>
+        </select></label>
+      <label class="field"><span data-i18n="voiceVol">Arkadaşların sesi</span>
+        <input type="range" id="set-voicevol" min="0" max="1" step="0.05" /><output id="set-voicevol-val"></output></label>
+      <label class="field"><span data-i18n="quality">Grafik kalitesi</span>
+        <select id="set-quality">
+          <option value="auto" data-i18n="qAuto">Otomatik</option>
+          <option value="low" data-i18n="qLow">Düşük</option>
+          <option value="medium" data-i18n="qMedium">Orta</option>
+          <option value="high" data-i18n="qHigh">Yüksek</option>
+        </select></label>
+      <div class="field"><span data-i18n="fpsLimit">Kare hızı (FPS)</span>
+        <div id="set-fps" class="seg">
+          <button type="button" data-v="60">60</button>
+          <button type="button" data-v="90">90</button>
+          <button type="button" data-v="120">120</button>
+        </div>
+        <small id="set-fps-hz" class="hint pf-left"></small></div>
+      <label class="field"><span data-i18n="sharpness">Keskinlik</span>
+        <input type="range" id="set-sharp" min="45" max="100" step="5" /><output id="set-sharp-val"></output></label>
+      <label class="check"><input type="checkbox" id="set-vibrate" /><span data-i18n="vibration">Titreşim</span></label>
+      <label class="check"><input type="checkbox" id="set-blood" /><span data-i18n="blood">Kan efekti</span></label>
+      <label class="check"><input type="checkbox" id="set-adshold" /><span data-i18n="adsHold">Nişanı basılı tut (kapalıysa dokun-aç/kapa)</span></label>
+      <label class="check"><input type="checkbox" id="set-autofire" /><span data-i18n="autoFire">Otomatik ateş (nişangah rakibin üstündeyken kendiliğinden ateş eder)</span></label>
+      <label class="check touch-only"><input type="checkbox" id="set-aimassist" /><span data-i18n="aimAssist">Nişan yardımı</span></label>
+      <label class="check"><input type="checkbox" id="set-lefthand" /><span data-i18n="leftHand">Sol el modu (joystick sağda, düğmeler aynalı)</span></label>
+      <button id="layout-btn" class="touch-only" data-i18n="editLayout">Düğme düzenini değiştir</button>
+      <div class="menu-row">
+        <button id="settings-close" class="primary" data-i18n="ok">Tamam</button>
+        <button id="leave-btn" class="danger hidden" data-i18n="leave">Maçtan çık</button>
+      </div>
+      <p class="hint build-tag"></p>
+    </div>
+  </div>
+
+  <!-- Düğme düzeni düzenleyicisi: üst şerit (düğmeler oyunun kendi dokunmatik katmanında sürüklenir) -->
+  <div id="layout-bar" class="hidden">
+    <span class="lb-hint" data-i18n="layoutHint">Düğmeleri sürükle. Seçili düğmenin boyutu:</span>
+    <input type="range" id="layout-size" min="0.6" max="1.6" step="0.05" />
+    <button id="layout-reset" class="small" data-i18n="reset">Sıfırla</button>
+    <button id="layout-cancel" class="small" data-i18n="cancel">Vazgeç</button>
+    <button id="layout-save" class="primary small-primary" data-i18n="save">Kaydet</button>
+  </div>
+
+  <!-- Yükleniyor / sunucu uyanıyor -->
+  <div id="loading" class="screen hidden">
+    <div class="menu-card">
+      <h2 id="loading-title" data-i18n="loading">Yükleniyor…</h2>
+      <div class="bar"><div id="loading-bar"></div></div>
+      <p id="loading-detail" class="status"></p>
+      <button id="loading-cancel" data-i18n="cancel">Vazgeç</button>
+    </div>
+  </div>
+
+  <!-- Telefon dik tutulursa -->
+  <div id="rotate" class="screen hidden">
+    <div class="rotate-icon"></div>
+    <p data-i18n="rotate">Telefonu yan çevir</p>
+  </div>
+
+</body>
+</html>

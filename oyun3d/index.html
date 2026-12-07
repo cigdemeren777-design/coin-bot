@@ -129,6 +129,7 @@
   #arena { overflow-y: auto; }
   .srvlist { display: grid; grid-template-columns: repeat(2, minmax(150px, 260px)); gap: 8px; margin: 8px 0; }
   .srv { display: flex; flex-direction: column; gap: 3px; padding: 10px 12px; border-radius: 12px; border: 2px solid #5a6a5a; background: #22302a; color: #fff; cursor: pointer; font: 15px system-ui; text-align: left; }
+  .srvadm { margin: 2px 0 6px; font: bold 13px system-ui; color: #ffd34a; }
   .srvw { position: relative; display: flex; } .srvw .srv { flex: 1; }
   .srvrs { position: absolute; right: 6px; top: 6px; font: bold 11px system-ui; padding: 4px 7px; border-radius: 8px; border: 1px solid #e88; background: #6a1e1e; color: #fff; cursor: pointer; }
   .srv span { font-size: 12px; opacity: .9; } .srv .on { color: #6f6; } .srv.act { border-color: #4c4; background: #1e4a2a; } .srv:disabled { opacity: .5; }
@@ -4527,7 +4528,7 @@ const srvId = n => NET_PREFIX + 'srv' + n, srvKey = n => SAVE_KEY + '_sunucu' + 
 const srvInfo = {}; let srvProbe = null, srvTimer = 0, srvBusy = false;
 function srvSt(t) { const e = $('srvSt'); if (e) e.innerHTML = t; }
 function renderServers() {
-  let h = '<h1 style="font-size:min(34px,8vw)">🌍 Sunucular</h1><p>Bir sunucuya tıkla! Orada kim varsa onunla aynı dünyada oynarsın.</p><div class="srvlist">';
+  let h = `<h1 id="srvTitle" style="font-size:min(34px,8vw);user-select:none;-webkit-user-select:none">🌍 Sunucular</h1><p>Bir sunucuya tıkla! Orada kim varsa onunla aynı dünyada oynarsın.</p>${isAdmin() ? '<p class="srvadm">🔑 Yönetici modu açık · ♻️ ile sunucuyu sıfırlayabilirsin</p>' : ''}<div class="srvlist">`;
   for (let n = 1; n <= SRV_N; n++) {
     const i = srvInfo[n], full = i && i.n >= SRV_MAX;
     const cnt = !i ? '⏳ bakılıyor…' : i.n ? `<b class="on">🟢 ${i.n} kişi aktif</b>${full ? ' · DOLU' : ''}` : '⚪ 0 kişi · boş';
@@ -4539,6 +4540,7 @@ function renderServers() {
   el.innerHTML = h; srvSt(keep);
   el.querySelectorAll('[data-s]').forEach(b => b.onclick = () => { SFX.click(); joinServer(+b.dataset.s); });
   el.querySelectorAll('[data-r]').forEach(b => b.onclick = e => { e.stopPropagation(); SFX.click(); adminReset(+b.dataset.r); });
+  $('srvTitle').addEventListener('pointerdown', adminTitleTap); // telefonda dokunma de sayılsın (click bazen hiç gelmez)
   $('srvSolo').onclick = () => { SFX.click(); srvStopProbe(); clearInterval(srvTimer); hide('servers'); renderMenu(); show('menu'); };
 }
 function openServers() {
@@ -4633,18 +4635,41 @@ async function adminVerify(msg, sig) {
     return await crypto.subtle.verify({ name: 'ECDSA', hash: 'SHA-256' }, adminPubKey, b64u.from(sig), new TextEncoder().encode(msg)); } catch (e) { return false; }
 }
 async function adminSign(msg, d) {
-  try { d = d || localStorage.getItem(ADMIN_LS); if (!d || !subtleOk()) return null;
+  try { d = d || adminCode(); if (!d || !subtleOk()) return null;
     const k = await crypto.subtle.importKey('jwk', { ...ADMIN_PUB, d }, { name: 'ECDSA', namedCurve: 'P-256' }, false, ['sign']);
     return b64u.to(await crypto.subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, k, new TextEncoder().encode(msg))); } catch (e) { return null; }
 }
-const isAdmin = () => !!localStorage.getItem(ADMIN_LS);
-(async () => { // #yonetici=ANAHTAR ile bu cihazı yönetici yap (#yonetici=cikis ile kaldır)
-  const m = location.hash.match(/yonetici=([A-Za-z0-9_-]+)/); if (!m) return;
-  history.replaceState(null, '', location.pathname + location.search);
-  if (m[1] === 'cikis') { localStorage.removeItem(ADMIN_LS); return; }
-  const t = 'deneme:' + Date.now(), sg = await adminSign(t, m[1]);
-  if (sg && await adminVerify(t, sg)) { localStorage.setItem(ADMIN_LS, m[1]); setTimeout(() => showMsg && showMsg('🔑 Bu cihaz yönetici oldu: sunucularda ♻️ Sıfırla düğmesi görünecek.'), 1500); }
-})();
+let adminMem = null; // localStorage yazılamazsa (gizli sekme vb.) bu oturumda hafızada tut
+const adminCode = () => { try { return localStorage.getItem(ADMIN_LS) || adminMem; } catch (e) { return adminMem; } };
+const isAdmin = () => !!adminCode();
+function adminRefresh(t) { // sunucu ekranı açıksa düğmeleri hemen göster
+  if (!$('servers').classList.contains('hidden')) { renderServers(); if (t) srvSt(t); }
+  if (t) setTimeout(() => { try { showMsg(t); } catch (e) {} }, 300);
+}
+async function adminActivate(code) {
+  await new Promise(r => setTimeout(r, 0)); // sayfa tamamen yüklensin
+  code = String(code || '').trim().replace(/^.*yonetici=/, '').replace(/[^A-Za-z0-9_-].*$/, '');
+  if (code === 'cikis') { try { localStorage.removeItem(ADMIN_LS); } catch (e) {} adminMem = null; adminRefresh('🔓 Yönetici modu bu cihazda kapatıldı.'); return true; }
+  if (!subtleOk()) { adminRefresh('⚠️ Bu tarayıcı yönetici anahtarını desteklemiyor (güvenli bağlantı gerekli).'); return false; }
+  const t = 'deneme:' + Date.now(), sg = await adminSign(t, code);
+  if (!sg || !(await adminVerify(t, sg))) { adminRefresh('⚠️ Yönetici kodu yanlış. Kodu eksiksiz yapıştırdığından emin ol.'); return false; }
+  adminMem = code; try { localStorage.setItem(ADMIN_LS, code); } catch (e) {}
+  adminRefresh('🔑 Yönetici modu açık: her sunucunun yanında ♻️ Sıfırla düğmesi var.'); return true;
+}
+function adminFromUrl() { // #yonetici=KOD (ya da ?yonetici=KOD) ile aç; kod adres çubuğundan hemen silinir
+  const m = (location.hash + '&' + location.search).match(/yonetici=([A-Za-z0-9_-]+)/); if (!m) return;
+  const q = location.search.replace(/[?&]yonetici=[^&]*/, '').replace(/^&/, '?');
+  history.replaceState(null, '', location.pathname + (q === '?' ? '' : q));
+  adminActivate(m[1]);
+}
+adminFromUrl(); addEventListener('hashchange', adminFromUrl); // oyun açıkken bağlantı yapıştırılırsa sayfa yenilenmez, bunu da yakala
+let adminTaps = [];
+function adminTitleTap() { // sunucu başlığına 5 kez hızlıca dokununca kod sorulur (sadece kodu bilen açabilir)
+  const now = Date.now(); if (adminTaps.length && now - adminTaps[adminTaps.length - 1] > 1500) adminTaps = []; adminTaps.push(now); // dokunuşlar arası 1,5 sn'den kısa olmalı
+  if (adminTaps.length < 5) return; adminTaps = [];
+  const v = prompt(isAdmin() ? '🔑 Yönetici modu açık. Kapatmak için "cikis" yaz:' : '🔑 Yönetici kodunu yapıştır:');
+  if (v) adminActivate(v);
+}
 const epKey = n => srvKey(n) + '_ep';
 function epGet(n) { try { return JSON.parse(localStorage.getItem(epKey(n))) || { ts: 0 }; } catch (e) { return { ts: 0 }; } }
 async function epLearn(n, ep) { // daha yeni ve imzası doğru bir sıfırlama bilgisi gelirse sakla
@@ -6841,7 +6866,8 @@ const FX = (() => {
     const live = f.live && player && state !== 'menu';
     U.hurt.value = live ? Math.min(0.55, hurtTime * 1.8) + (player.hp < 25 ? (0.12 + 0.08 * Math.sin(t * 6)) : 0) : 0;
     U.low.value = live && player.hp < 25 ? 1 - player.hp / 25 : 0; U.water.value = live && under ? 1 : 0;
-    U.speed.value = live && player.sprinting && !player.flying ? Math.min(1, Math.hypot(player.mvx || 0, player.mvz || 0) / 7) : live && player.flying ? Math.min(1, Math.hypot(player.mvx || 0, player.mvz || 0) / 14) : 0;
+    U.speed.value = 0; // koşma bulanıklığı kapalı: ekranda yuvarlak çizgi gibi görünüyordu
+    if (false) U.speed.value = live && player.sprinting && !player.flying ? Math.min(1, Math.hypot(player.mvx || 0, player.mvz || 0) / 7) : live && player.flying ? Math.min(1, Math.hypot(player.mvx || 0, player.mvz || 0) / 14) : 0;
     if (f.aa) { pass(fin, T.l); aa.uniforms.tSrc.value = T.l.texture; aa.uniforms.px.value.set(1 / W, 1 / H); pass(aa, null); } else pass(fin, null);
     renderer.setRenderTarget(null);
     return true;
