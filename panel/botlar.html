@@ -9,8 +9,10 @@
 .serit{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px}.chip{font-size:12px;background:#141f31;border:1px solid #2a3951;border-radius:20px;padding:5px 10px;color:#c3cfe0}.chip.UYARI{border-color:#e3b04c}.chip.yukari{border-color:#1f7a57;color:#7ff0bf}.chip.asagi{border-color:#7a2a33;color:#ffa3ab}
 .rozet{font-size:11px;font-weight:700;margin-left:6px;display:inline-block}.NORMAL.yukarig{color:#7ff0bf}.NORMAL.asagig{color:#ffa3ab}.kural{display:inline-block;background:#1b2940;border-radius:10px;padding:2px 8px;font-size:12px;margin-left:4px}
 .yukseldi{animation:yk .9s ease-out}.dustu{animation:dk .9s ease-out}@keyframes yk{from{background:#1f7a5780}to{background:transparent}}@keyframes dk{from{background:#7a2a3380}to{background:transparent}}.canli-satir{background:#0b1220aa;border-radius:10px;padding:8px 10px;margin-top:8px}.dokum{background:#0b1220aa;border-radius:12px;padding:8px 10px;margin-top:10px}.katki{display:grid;grid-template-columns:52px minmax(0,1fr);gap:8px;font-size:13px;line-height:1.45;padding:5px 0;border-top:1px solid #22304a}.katki b{text-align:right}.katki.toplam{border-top:1px solid #3a4c6a;font-weight:600}
-button.geri{background:none;border:0;color:#a5c6ff;font-size:15px;cursor:pointer;padding:0}a{color:#a5c6ff}footer{margin-top:24px;color:#95a4ba;font-size:12px;line-height:1.6}</style></head>
-<body><main>
+button.geri{background:none;border:0;color:#a5c6ff;font-size:15px;cursor:pointer;padding:0}a{color:#a5c6ff}footer{margin-top:24px;color:#95a4ba;font-size:12px;line-height:1.6}
+.tost{position:fixed;top:10px;left:50%;transform:translateX(-50%);z-index:50;width:min(560px,calc(100% - 20px));display:flex;flex-direction:column;gap:8px;pointer-events:none}.tost>div{pointer-events:auto;background:#1b2940;border:1px solid #3a4c6a;border-left:5px solid #e3b04c;border-radius:12px;padding:10px 12px;font-size:14px;box-shadow:0 8px 28px #000a;cursor:pointer}.tost>.kritik{border-left-color:#ff4d5e;background:#2a1820}.tost>.yukari{border-left-color:#3ad29f}.tost>.asagi{border-left-color:#ff8c95}.tost>.bilgi{border-left-color:#5b8cff}
+.dugme{border:0;border-radius:12px;background:#3865e9;color:#fff;padding:11px 18px;font-weight:700;font-size:15px;cursor:pointer}.dugme.kapat{background:#5a1f27}.secim{display:flex;gap:10px;align-items:flex-start;padding:9px 0;border-top:1px solid #22304a;font-size:14px;line-height:1.45;cursor:pointer}.secim input{margin-top:2px;width:18px;height:18px;flex:none}.secim.ic{margin-left:28px;border-top:0;padding-top:0}</style></head>
+<body><div id="tost" class="tost" aria-live="assertive"></div><main>
 <div class="muted">YALNIZCA İZLEME • GERÇEK EMİR YOK</div>
 <h1>Coin Botları</h1>
 <div id="zaman" class="muted">Yükleniyor…</div><div id="canli" class="muted">🟡 Canlı fiyata bağlanıyor…</div><div id="kur" class="muted"></div><div id="piyasa" class="serit"></div>
@@ -62,29 +64,31 @@ const WS_ADRES=["wss://data-stream.binance.vision/stream","wss://stream.binance.
 let ws=null,wsDeneme=0,wsId=1,yoklama=null,boyaSirada=false,aboneZaman=null,gozcu=null;const gorunen=new Set();
 const fc=x=>CANLI.f[x.s]??x.f,dc=x=>CANLI.o[x.s]&&CANLI.f[x.s]?(CANLI.f[x.s]/CANLI.o[x.s]-1)*100:x.d;
 function istenen(){const l=new Set(["usdttry@miniTicker"]);if(!O)return l;
-  const coinler=coinDetay?[coinDetay.sembol]:[...gorunen,...(sekme==="KESIN"?(O.kesin_al||[]).map(x=>x.sembol):[])];
-  coinler.forEach(c=>l.add(c.toLowerCase()+"@miniTicker"));if(coinDetay)l.add(coinDetay.sembol.toLowerCase()+"@aggTrade");return l}
+  const coinler=coinDetay?[coinDetay.sembol]:[...gorunen,...(sekme==="KESIN"?(O.kesin_al||[]).map(x=>x.sembol):[]),...(sekme==="ALARM"&&AR.secili?[AR.secili]:[])];
+  [...coinler,...alarmSemboller()].forEach(c=>l.add(c.toLowerCase()+"@miniTicker"));if(coinDetay)l.add(coinDetay.sembol.toLowerCase()+"@aggTrade");return l}
 function wsGonder(method,params){for(let i=0;i<params.length;i+=200)ws.send(JSON.stringify({method,params:params.slice(i,i+200),id:wsId++}))}
 function aboneUygula(){const yeni=istenen();CANLI.istek=yeni;if(!ws||ws.readyState!==1)return;
   const cikar=[...CANLI.abone].filter(x=>!yeni.has(x)),ekle=[...yeni].filter(x=>!CANLI.abone.has(x));
   if(cikar.length)wsGonder("UNSUBSCRIBE",cikar);if(ekle.length)wsGonder("SUBSCRIBE",ekle);CANLI.abone=yeni}
 function canliAbone(){clearTimeout(aboneZaman);aboneZaman=setTimeout(aboneUygula,300)}
-function canliBaglan(){if(document.hidden||ws)return;let bu;
+function canliBaglan(){if((document.hidden&&!AY.acik)||ws)return;let bu;
   try{bu=ws=new WebSocket(WS_ADRES[wsDeneme%WS_ADRES.length])}catch(_){ws=null;return yoklamaBaslat()}
   ws.onopen=()=>{CANLI.abone=new Set();aboneUygula()};
   ws.onmessage=e=>{let m;try{m=JSON.parse(e.data)}catch(_){return}const x=m&&m.data;if(!x||!x.s)return;
     if(x.e==="aggTrade")CANLI.f[x.s]=+x.p;else if(x.e==="24hrMiniTicker"){CANLI.f[x.s]=+x.c;CANLI.o[x.s]=+x.o}else return;
-    CANLI.t=Date.now();CANLI.durum="canli";wsDeneme=0;if(yoklama){clearInterval(yoklama);yoklama=null}boyaIste()};
-  ws.onclose=()=>{if(ws!==bu)return;ws=null;if(document.hidden)return;wsDeneme++;if(CANLI.durum==="canli")CANLI.durum="baglaniyor";durumBoya();
+    CANLI.t=Date.now();CANLI.durum="canli";wsDeneme=0;if(yoklama){clearInterval(yoklama);yoklama=null}alarmFiyat(x.s,CANLI.f[x.s]);boyaIste()};
+  ws.onclose=()=>{if(ws!==bu)return;ws=null;if(document.hidden&&!AY.acik)return;wsDeneme++;if(CANLI.durum==="canli")CANLI.durum="baglaniyor";durumBoya();
     if(wsDeneme>=2)yoklamaBaslat();setTimeout(canliBaglan,Math.min(15000,1000*wsDeneme))};
   ws.onerror=()=>{try{bu.close()}catch(_){}}}
-function yoklamaBaslat(){if(yoklama)return;const tur=()=>{if(document.hidden)return;
+function yoklamaBaslat(){if(yoklama)return;const tur=()=>{if(document.hidden&&!AY.acik)return;
     const l=[...(CANLI.istek.size?CANLI.istek:istenen())].filter(x=>x.endsWith("@miniTicker")).map(x=>x.split("@")[0].toUpperCase());
     fetch(REST_ADRES+"?symbols="+encodeURIComponent(JSON.stringify(l))).then(r=>r.ok?r.json():Promise.reject(r.status))
-      .then(d=>{for(const x of d)CANLI.f[x.symbol]=+x.price;CANLI.t=Date.now();if(CANLI.durum!=="canli")CANLI.durum="yoklama";boyaIste()})
+      .then(d=>{for(const x of d){CANLI.f[x.symbol]=+x.price;alarmFiyat(x.symbol,+x.price)}CANLI.t=Date.now();if(CANLI.durum!=="canli")CANLI.durum="yoklama";boyaIste()})
       .catch(()=>{if(CANLI.durum!=="canli"){CANLI.durum="yok";durumBoya()}})};
   tur();yoklama=setInterval(tur,1000)}
-document.addEventListener("visibilitychange",()=>{if(document.hidden){const w=ws;ws=null;if(w)w.close();clearInterval(yoklama);yoklama=null}else{canliBaglan();boyaIste()}});
+// Alarm açıksa sayfa arka plandayken de bağlantı açık kalır (alarm kontrolü fiyat mesajı geldiğinde yapılır, ekran çizimine bağlı değil).
+document.addEventListener("visibilitychange",()=>{if(document.hidden){if(!AY.acik){const w=ws;ws=null;if(w)w.close();clearInterval(yoklama);yoklama=null}}
+  else{AR.okunmamis=0;document.title=AR.baslik;canliBaglan();boyaIste();ekranKilit()}});
 function boyaIste(){if(!boyaSirada){boyaSirada=true;requestAnimationFrame(canliBoya)}}
 function kesinCanli(f,g,h,st){if(f==null)return "";const iz=!(h>0),ust=!iz&&f>=h,alt=f<=st;
   return `⚡ Şu an <b>${fy(f)}</b> · girişe göre <b class="${f>=g?"g":"r"}">${yz((f/g-1)*100)}</b> · ${iz?"hedef yok (izleyen stop)":ust?'<b class="g">🎯 hedef fiyatına ulaştı</b>':`hedefe %${((h/f-1)*100).toFixed(2)}`} · ${alt?'<b class="r">⛔ zarar-durdurun altında</b>':`zarar-durdura %${((1-st/f)*100).toFixed(2)}`}`}
@@ -94,10 +98,11 @@ function canliBoya(){boyaSirada=false;
   document.querySelectorAll("[data-cd]").forEach(el=>{const s=el.dataset.cd,f=CANLI.f[s],o=CANLI.o[s];if(!f||!o)return;const d=(f/o-1)*100;el.textContent=yz(d);el.classList.toggle("g",d>=0);el.classList.toggle("r",d<0)});
   document.querySelectorAll("[data-ck]").forEach(el=>{const d=el.dataset,h=kesinCanli(CANLI.f[d.ck],+d.giris,+d.hedef,+d.stop);if(h&&el.innerHTML!==h)el.innerHTML=h});
   const k=$("kurv");if(k&&KUR())k.textContent=Number(KUR()).toLocaleString("tr-TR",{maximumFractionDigits:2});
-  durumBoya()}
+  durumBoya();alarmBoya()}
 function durumBoya(){const el=$("canli");if(!el)return;const saat=CANLI.t?new Date(CANLI.t).toLocaleTimeString("tr-TR"):"";
   el.innerHTML={canli:`🟢 <b>Canlı fiyat</b> · Binance akışı · ${saat}`,yoklama:`🟢 <b>Canlı fiyat</b> · saniyede bir sorgu · ${saat}`,
-    baglaniyor:"🟡 Canlı fiyata bağlanıyor…",yok:"🔴 Canlı fiyat alınamıyor — son analizdeki fiyatlar gösteriliyor"}[CANLI.durum]}
+    baglaniyor:"🟡 Canlı fiyata bağlanıyor…",yok:"🔴 Canlı fiyat alınamıyor — son analizdeki fiyatlar gösteriliyor"}[CANLI.durum]
+    +(AY.acik?` · <a href="#alarm" data-alarmgit="1">🔔 alarm açık</a>${AR.ses&&AR.ses.state==="running"?"":" (🔇 ses için sayfaya dokunun)"}`:"")}
 function gozle(){if(gozcu)gozcu.disconnect();gorunen.clear();const satirlar=document.querySelectorAll("tr.fiyatli");
   if(!("IntersectionObserver" in window)){satirlar.forEach(r=>gorunen.add(r.dataset.coin));return}
   gozcu=new IntersectionObserver(es=>{for(const e of es){if(e.isIntersecting)gorunen.add(e.target.dataset.coin);else gorunen.delete(e.target.dataset.coin)}canliAbone()},{rootMargin:"300px 0px"});
@@ -106,7 +111,7 @@ function gozle(){if(gozcu)gozcu.disconnect();gorunen.clear();const satirlar=docu
 const VERI=(()=>{const q=new URLSearchParams(location.search).get("veri");if(q)return q;
   const h=location.hostname;if(h.endsWith(".github.io")){const sahip=h.split(".")[0],repo=location.pathname.split("/")[1];return `https://raw.githubusercontent.com/${sahip}/${repo}/veri/`}
   return "../veri/"})();
-let ST=null,O=null,GT=null,sekme="COINLER",filtre="HEPSI",arama="",sira="h",coinDetay=null,detaySekme="BOTLAR";
+let ST=null,O=null,GT=null,sekme=location.hash==="#alarm"?"ALARM":"COINLER",filtre="HEPSI",arama="",sira="h",coinDetay=null,detaySekme="BOTLAR";
 const al=yol=>fetch(VERI+yol+"?t="+Math.floor(Date.now()/60000)).then(r=>{if(!r.ok)throw Error(r.status);return r.json()});
 const botAd=n=>n==="D"?"🛡️ Denetçi":`#${n} ${(O.botlar.find(b=>b.no==n)||{}).ad||""}`;
 
@@ -320,9 +325,10 @@ function detay(){
 function ciz(){
   const say={AL:0,BEKLE:0};O.coinler.forEach(c=>say[c.k]=(say[c.k]||0)+1);
   $("ozet").innerHTML=`<div><b>${O.coinler.length}</b><span class="muted">coin tarandı</span></div><div><b class="g">${say.AL}</b><span class="muted">AL</span></div><div><b>${say.BEKLE}</b><span class="muted">BEKLE</span></div><div><b>${KURALAD[O.kural&&O.kural.al]||"Eşit oy"}</b><span class="muted">karar kuralı${O.kural&&O.kural.al==="rejimli"?` · BTC ${REJIMAD[O.kural.btc_rejim||"yok"]}`:O.kural&&O.kural.geritest?" (geri teste göre)":""}</span></div>`;
-  const S=[["COINLER","📋 Coinler"],["KARNE","📊 Karne"],["GERITEST","🧪 Geri test"],["DENETIM","🛡️ Denetim"],["OLAY","🕘 Olaylar"]];
+  const S=[["COINLER","📋 Coinler"],["ALARM",`🔔 Alarm${AY.acik?" (açık)":""}`],["KARNE","📊 Karne"],["GERITEST","🧪 Geri test"],["DENETIM","🛡️ Denetim"],["OLAY","🕘 Olaylar"]];
   $("sekmeler").innerHTML=S.map(([v,t])=>`<button class="tab ${!coinDetay&&sekme===v?"on":""}" data-s="${v}">${t}</button>`).join("");
-  $("icerik").innerHTML=coinDetay?detay():{KESIN:kesinSekme,COINLER:coinlerSekme,KARNE:karneSekme,DENETIM:denetimSekme,GERITEST:geritestSekme,OLAY:olaylarSekme}[sekme]();
+  $("icerik").innerHTML=coinDetay?detay():{KESIN:kesinSekme,COINLER:coinlerSekme,ALARM:alarmSekme,KARNE:karneSekme,DENETIM:denetimSekme,GERITEST:geritestSekme,OLAY:olaylarSekme}[sekme]();
+  if(!coinDetay&&sekme==="ALARM")alarmBagla();
   document.querySelectorAll("[data-s]").forEach(b=>b.onclick=()=>{sekme=b.dataset.s;coinDetay=null;ciz();scrollTo(0,0)});
   document.querySelectorAll("[data-f]").forEach(b=>b.onclick=()=>{filtre=b.dataset.f;ciz()});
   document.querySelectorAll("[data-d]").forEach(b=>b.onclick=()=>{detaySekme=b.dataset.d;ciz()});
@@ -332,8 +338,177 @@ function ciz(){
   const g=$("geri");if(g)g.onclick=()=>{coinDetay=null;ciz()};
   gozle();canliAbone();
 }
+// ---- 🔔 Canlı alarm (saniyelik). Tarayıcıda çalışır: sunucu yok, anahtar yok, emir yok; ayarlar yalnızca bu cihazda saklanır.
+// Her fiyat geldiğinde (Binance akışı saniyede bir) kontrol edilir: açık işlemlerin zarar-durduru, kullanıcının fiyat alarmları,
+// birkaç dakikada olağan dışı hareket ve BTC trend çizgisi (günlük kapanış kuralının bugünkü eşiği).
+// Bu bir al-sat sinyali değildir: saatlik sinyaller bile komisyon sonrası kâr etmedi; alarmın işi riski zamanında haber vermek.
+const KLINE="https://data-api.binance.vision/api/v3/klines",ANI_DK=5,ANI_BEKLE=20*60000,TREND_PAY=0.002;
+const AY=(()=>{const v={acik:false,stop:true,trend:true,ani:true,aniTum:false,ekran:false,fiyat:[],gecmis:[],olan:{}};
+  try{return Object.assign(v,JSON.parse(localStorage.getItem("coinbot_alarm")||"{}"))}catch(_){return v}})();
+const AR={h:{},esik:{},esikT:0,son:{},kuyruk:[],kz:null,ses:null,trendT:null,trendT0:0,trendDeneme:0,taraf:null,kilit:null,kilitIstek:false,
+  okunmamis:0,izlenen:new Set(),kopuk:false,secili:null,sonKontrol:0,uyanis:0,acilis:Date.now(),baslik:document.title};
+const acikIslemler=()=>(O&&O.islemler&&O.islemler.acik)||[];
+const msYaz=t=>new Date(t).toLocaleString("tr-TR",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit",second:"2-digit"});
+const birimYaz=(b,v)=>b==="TRY"?"₺"+Number(v).toLocaleString("tr-TR",{maximumFractionDigits:v>=1000?0:v>=100?2:v>=1?4:8}):fd(v)+" $";
+const afYaz=a=>birimYaz(a.birim,a.deger),birimFiyat=(a,p)=>a.birim==="TRY"?(KUR()?p*KUR():null):p;
+// Türkçe sayı: "2.450.000", "0,85", "1.234,5"; tek noktalı "1.234" belirsizse şu anki fiyata yakın olan okunuş seçilir
+function sayiOku(t,ref){t=String(t||"").replace(/[\s₺$]/g,"");if(!/^[\d.,]+$/.test(t))return NaN;const n=(t.match(/\./g)||[]).length,v=(t.match(/,/g)||[]).length;
+  if(n&&v)t=t.lastIndexOf(",")>t.lastIndexOf(".")?t.replace(/\./g,"").replace(",","."):t.replace(/,/g,"");
+  else if(v)t=v>1?t.replace(/,/g,""):t.replace(",",".");
+  else if(n>1)t=t.replace(/\./g,"");
+  else if(n===1&&/^\d{1,3}\.\d{3}$/.test(t)){const a=+t,b=+t.replace(".","");t=String(ref>0&&Math.abs(Math.log(a/ref))<Math.abs(Math.log(b/ref))?a:b)}
+  const x=Number(t);return Number.isFinite(x)&&x>0?x:NaN}
+function alarmKaydet(){const t=Date.now();for(const k in AY.olan)if(t-AY.olan[k]>7*864e5)delete AY.olan[k];
+  try{localStorage.setItem("coinbot_alarm",JSON.stringify(AY))}catch(_){}}
+function alarmSemboller(){const l=new Set();if(AY.acik&&O){if(AY.trend||AY.ani)l.add("BTCUSDT");if(AY.ani)l.add("ETHUSDT");
+    if(AY.stop||AY.ani)acikIslemler().forEach(x=>l.add(x.sembol));AY.fiyat.forEach(a=>{if(!a.tetik)l.add(a.s)});
+    if(AY.ani&&AY.aniTum)O.coinler.forEach(c=>l.add(c.s))}
+  AR.izlenen=l;return l}
+function alarmFiyat(s,p){if(!AY.acik||!(p>0)||!AR.izlenen.has(s))return;const t=Date.now();
+  if(AY.stop)for(const x of acikIslemler())if(x.sembol===s)stopKontrol(x,p);
+  for(const a of AY.fiyat)if(!a.tetik&&a.s===s)fiyatKontrol(a,p);
+  if(AY.trend&&s==="BTCUSDT")trendKontrol(p);
+  const h=AR.h[s]||(AR.h[s]=[]);if(h.length&&t-h[h.length-1][0]<1000)return;  // ani hareket için saniyede bir örnek
+  h.push([t,p]);while(h[0][0]<t-ANI_DK*60000)h.shift();if(AY.ani)aniKontrol(s,p,t,h)}
+function tekSefer(k,tur,b,m){if(AY.olan[k])return;AY.olan[k]=Date.now();alarmKaydet();alarmTetik(tur,b,m)}
+function stopKontrol(x,p){const k=x.sembol+":"+x.zaman,ad=kisa(x.sembol),fark=yz((p/x.giris-1)*100);
+  if(p<=x.stop)tekSefer("stop:"+k,"kritik",`⛔ ${ad} zarar-durdur seviyesine indi`,`Fiyat ${fy(p)}, zarar-durdur ${fy(x.stop)} · alıştan ${fark}. Takip kuralına göre bu işlem satılır.`);
+  else if(p<=x.stop*1.01)tekSefer("yakin:"+k,"asagi",`⚠️ ${ad} zarar-durdura %1'den az kaldı`,`Fiyat ${fy(p)}, zarar-durdur ${fy(x.stop)} · alıştan ${fark}.`)}
+function fiyatKontrol(a,p){const v=birimFiyat(a,p);if(v==null||(a.yon==="alt"?v>a.deger:v<a.deger))return;
+  a.tetik=Date.now();alarmKaydet();
+  alarmTetik(a.yon==="alt"?"asagi":"yukari",`🔔 ${kisa(a.s)} alarm seviyesine ${a.yon==="alt"?"indi":"çıktı"}: ${a.yon==="alt"?"≤":"≥"} ${afYaz(a)}`,`Şu an ${birimYaz(a.birim,v)}. Fiyat alarmın bir kez çaldı; istersen yenisini kurabilirsin.`);
+  alarmSemboller();canliAbone()}
+// Ani hareket eşiği: coinin son 24 saatteki 5 dakikalık mum aralıklarının ortancasının 5 katı (en az %1, en çok %10)
+function aniEsik(s){return AR.esik[s]||(s==="BTCUSDT"?1.5:s==="ETHUSDT"?2:3)}
+function aniEsikleriYukle(hepsi){if(hepsi)AR.esikT=Date.now();
+  [...alarmSemboller()].filter(s=>hepsi||!AR.esik[s]).forEach((s,i)=>setTimeout(()=>fetch(`${KLINE}?symbol=${encodeURIComponent(s)}&interval=5m&limit=288`)
+    .then(r=>r.ok?r.json():Promise.reject(r.status)).then(d=>{const a=d.map(x=>(x[2]/x[3]-1)*100).filter(v=>v>=0).sort((p,q)=>p-q);
+      if(a.length>=50)AR.esik[s]=Math.min(10,Math.max(1,+(5*a[a.length>>1]).toFixed(2)))}).catch(()=>{}),i*120))}
+function aniKontrol(s,p,t,h){if(t-h[0][0]<20000)return;let mn=h[0],mx=h[0];for(const x of h){if(x[1]<mn[1])mn=x;if(x[1]>mx[1])mx=x}
+  const e=aniEsik(s),yuk=(p/mn[1]-1)*100,dus=(1-p/mx[1])*100,ad=kisa(s),dk=x=>Math.max(1,Math.round((t-x[0])/60000));
+  const not=`Bu coin için olağan dışı (eşik %${String(e).replace(".",",")}${AR.esik[s]?": son 24 saatteki tipik 5 dakikalık oynaklığının 5 katı":""}). Al-sat sinyali değildir.`;
+  if(yuk>=e&&t-(AR.son[s+"+"]||0)>ANI_BEKLE){AR.son[s+"+"]=t;alarmTetik("yukari",`🚀 ${ad} ${dk(mn)} dakikada ${yz(yuk)}`,`${fy(mn[1])} → ${fy(p)}. ${not}`,true)}
+  if(dus>=e&&t-(AR.son[s+"-"]||0)>ANI_BEKLE){AR.son[s+"-"]=t;alarmTetik("asagi",`📉 ${ad} ${dk(mx)} dakikada ${yz(-dus)}`,`${fy(mx[1])} → ${fy(p)}. ${not}`,true)}}
+// BTC trend kuralı: günlük kapanış, kendisi dahil son 50 kapanışın ortalamasının üstünde mi. Bugünkü mumun kapanışı için bu,
+// "kapanış > önceki 49 kapanışın ortalaması" demektir; eşik budur. Kesin karar yine günlük kapanışta (03:00 TSİ) verilir.
+function trendEsikYukle(){const t=Date.now();if(t-AR.trendDeneme<(AR.trendT?600000:60000))return;AR.trendDeneme=t;
+  fetch(`${KLINE}?symbol=BTCUSDT&interval=1d&limit=51`).then(r=>r.ok?r.json():Promise.reject(r.status)).then(d=>{
+    const k=d.filter(x=>+x[6]<Date.now()).slice(-49);if(k.length<49)return;const T=k.reduce((s,x)=>s+ +x[4],0)/49;
+    if(AR.trendT&&Math.abs(T/AR.trendT-1)>1e-9)AR.taraf=null;AR.trendT=T;AR.trendT0=Date.now();alarmBoya()}).catch(()=>{})}
+function trendKontrol(p){const T=AR.trendT;if(!T)return;const ici=!!(O.btc_trend&&O.btc_trend.ici),esikY=`bugünkü eşik ${fy(T)}`;
+  const yeni=p>T*(1+TREND_PAY)?"ust":p<T*(1-TREND_PAY)?"alt":null;
+  if(!AR.taraf){AR.taraf=yeni||(p>T?"ust":"alt");
+    if((AR.taraf==="ust")!==ici)tekSefer(`trend:${new Date().toISOString().slice(0,10)}:${AR.taraf}`,"bilgi",`ℹ️ BTC şu an trend çizgisinin ${AR.taraf==="ust"?"üstünde":"altında"}`,
+      `Fiyat ${fy(p)}, ${esikY}. Gün böyle kapanırsa (03:00 TSİ) BTC trend stratejisi ${ici?"SAT (nakite geç)":"AL"} der. Henüz kesin değil.`);
+    return}
+  if(!yeni||yeni===AR.taraf)return;AR.taraf=yeni;const ust=yeni==="ust";
+  if(ust!==ici)alarmTetik(ust?"yukari":"asagi",`${ust?"📈":"📉"} BTC trend çizgisinin ${ust?"üstüne çıktı":"altına indi"}`,
+    `Fiyat ${fy(p)}, ${esikY}. Gün bu seviyenin ${ust?"üstünde":"altında"} kapanırsa (03:00 TSİ) BTC trend stratejisi ${ust?"NAKİT'ten AL'a döner":"SAT der (nakite geç)"}. Henüz kesin değil; karar günlük kapanışta.`);
+  else alarmTetik("bilgi",`↩️ BTC yeniden trend çizgisinin ${ust?"üstünde":"altında"}`,`Fiyat ${fy(p)}, ${esikY}. Gün böyle kapanırsa strateji ${ici?"AL'da (BTC'de)":"NAKİT'te"} kalır.`)}
+// Alarmlar 2,5 sn biriktirilir: aynı anda 3+ coinde aynı yönde ani hareket "piyasa geneli" diye tek alarm olur
+function alarmTetik(tur,baslik,metin,ani){AR.kuyruk.push({t:Date.now(),tur,baslik,metin,ani});if(!AR.kz)AR.kz=setTimeout(alarmDagit,2500)}
+function alarmDagit(){AR.kz=null;let l=AR.kuyruk.splice(0);
+  for(const yon of ["yukari","asagi"]){const a=l.filter(x=>x.ani&&x.tur===yon);if(a.length<3)continue;l=l.filter(x=>!a.includes(x));
+    l.push({t:a[0].t,tur:yon,baslik:`${yon==="yukari"?"🚀":"📉"} Piyasa geneli ani ${yon==="yukari"?"yükseliş":"düşüş"}: ${a.length} coin`,metin:a.slice(0,5).map(x=>x.baslik.replace(/^\S+\s/,"")).join(" · ")+(a.length>5?" …":"")})}
+  if(!l.length)return;const sira={kritik:0,asagi:1,yukari:2,bilgi:3};l.sort((a,b)=>sira[a.tur]-sira[b.tur]);
+  for(const x of l){AY.gecmis.unshift({t:x.t,tur:x.tur,baslik:x.baslik,metin:x.metin});tostGoster(x)}AY.gecmis=AY.gecmis.slice(0,30);alarmKaydet();
+  sesCal(l[0].tur);titret(l[0].tur);
+  sistemBildirimi(l.length>1?`🔔 ${l.length} alarm · ${l[0].baslik}`:l[0].baslik,l.length>1?l.map(x=>x.baslik).join("\n"):l[0].metin,l[0].tur==="kritik");
+  if(document.hidden){AR.okunmamis+=l.length;document.title=`🔔(${AR.okunmamis}) ${AR.baslik}`}alarmListeBoya()}
+function tostGoster(x){const k=$("tost");if(!k)return;const d=document.createElement("div");d.className=x.tur;
+  d.innerHTML=`<b>${esc(x.baslik)}</b><div class="msg">${esc(x.metin)}</div><div class="muted" style="font-size:11px">${new Date(x.t).toLocaleTimeString("tr-TR")} · kapatmak için dokunun</div>`;
+  d.onclick=()=>d.remove();k.prepend(d);while(k.children.length>4)k.lastChild.remove();if(x.tur!=="kritik")setTimeout(()=>d.remove(),30000)}
+function sesHazirla(){try{if(!AR.ses)AR.ses=new (window.AudioContext||window.webkitAudioContext)();if(AR.ses.state==="suspended")AR.ses.resume().then(()=>{durumBoya();alarmBoya()},()=>{})}catch(_){}}
+function sesCal(tur){const c=AR.ses;if(!c||c.state!=="running")return;const n=tur==="kritik"?3:tur==="bilgi"?1:2,f=tur==="kritik"?520:tur==="yukari"?880:tur==="asagi"?440:660;
+  for(let i=0;i<n;i++){const o=c.createOscillator(),g=c.createGain(),b=c.currentTime+i*0.3;o.frequency.value=f;g.gain.setValueAtTime(0.0001,b);
+    g.gain.exponentialRampToValueAtTime(0.35,b+0.02);g.gain.exponentialRampToValueAtTime(0.0001,b+0.25);o.connect(g);g.connect(c.destination);o.start(b);o.stop(b+0.27)}}
+function titret(tur){try{if(navigator.vibrate)navigator.vibrate(tur==="kritik"?[400,150,400,150,400]:[200,100,200])}catch(_){}}
+function sistemBildirimi(baslik,metin,kritik){if(!("Notification" in window)||Notification.permission!=="granted")return;
+  const ops={body:metin,tag:"coinbot-"+Date.now(),requireInteraction:!!kritik},yedek=()=>{try{new Notification(baslik,ops)}catch(_){}};
+  if(navigator.serviceWorker&&navigator.serviceWorker.getRegistration)navigator.serviceWorker.getRegistration().then(r=>r?r.showNotification(baslik,ops):yedek()).catch(yedek);else yedek()}
+function ekranKilit(){if(!("wakeLock" in navigator))return;
+  if(AY.acik&&AY.ekran&&!document.hidden){if(AR.kilit||AR.kilitIstek)return;AR.kilitIstek=true;
+    navigator.wakeLock.request("screen").then(k=>{AR.kilitIstek=false;if(!(AY.acik&&AY.ekran)||document.hidden){k.release().catch(()=>{});return}
+      AR.kilit=k;k.addEventListener("release",()=>{AR.kilit=null;alarmBoya()});alarmBoya()}).catch(()=>{AR.kilitIstek=false;alarmBoya()})}
+  else if(AR.kilit){AR.kilit.release().catch(()=>{});AR.kilit=null}}
+function swKaydet(){if("serviceWorker" in navigator)navigator.serviceWorker.register("sw.js").catch(()=>{})}
+function alarmAc(){if("Notification" in window&&Notification.permission==="default")try{Notification.requestPermission().then(alarmBoya,()=>{})}catch(_){}
+  swKaydet();AY.acik=true;AR.acilis=Date.now();alarmKaydet();sesHazirla();alarmSemboller();canliAbone();canliBaglan();aniEsikleriYukle(true);trendEsikYukle();ekranKilit()}
+function alarmKapat(){AY.acik=false;alarmKaydet();alarmSemboller();canliAbone();ekranKilit()}
+// 5 sn'de bir: süre dolan işlemler, eşiklerin tazelenmesi, fiyat akışının kopması
+function zamanKontrol(){const t=Date.now();if(t-AR.sonKontrol>70000)AR.uyanis=t;AR.sonKontrol=t;if(!AY.acik)return;
+  if(AY.stop)for(const x of acikIslemler())if(x.son_satis&&t>=x.son_satis*1000){const f=CANLI.f[x.sembol];
+    tekSefer(`sure:${x.sembol}:${x.zaman}`,"bilgi",`⌛ ${kisa(x.sembol)} için satış zamanı geldi`,`Alış ${fy(x.giris)} (${zamanYaz(x.tarih)}); kurala göre en geç ${x.vade_saat||24} saat tutulur.${f?` Şu an ${fy(f)} (${yz((f/x.giris-1)*100)}).`:""}`)}
+  if(AY.trend&&(!AR.trendT||t-AR.trendT0>3600000||Math.floor(t/864e5)!==Math.floor(AR.trendT0/864e5)))trendEsikYukle();
+  if(AY.ani&&t-AR.esikT>6*3600000)aniEsikleriYukle(true);
+  const sus=t-(CANLI.t||AR.acilis);
+  if(sus>180000&&t-AR.uyanis>90000&&t-AR.acilis>90000&&!AR.kopuk){AR.kopuk=true;alarmTetik("kritik","⚠️ Canlı alarm fiyat alamıyor",`${Math.round(sus/60000)} dakikadır fiyat gelmiyor, alarmlar şu an çalışamıyor. İnternet bağlantısını kontrol edin; bağlantı gelince alarm kendiliğinden devam eder.`)}
+  else if(sus<60000)AR.kopuk=false;
+  alarmBoya()}
+// 10 dk'da bir saatlik analiz tazelenir: açık işlem listesi güncel kalır, yeni açılan / kapanan işlem haber verilir
+function veriTazele(){if(!O||(document.hidden&&!AY.acik))return;al("ozet.json").then(o=>{if(!o||!o.coinler||o.guncelleme===O.guncelleme)return;
+  const eski=acikIslemler(),yeni=(o.islemler&&o.islemler.acik)||[],ks=x=>x.sembol+":"+x.zaman,ek=new Set(eski.map(ks)),yk=new Set(yeni.map(ks));
+  if(AY.acik&&AY.stop){for(const x of yeni)if(!ek.has(ks(x)))alarmTetik("bilgi",`🟢 Yeni işlem: ${kisa(x.sembol)}`,`Alış ${fy(x.giris)} · zarar-durdur ${fy(x.stop)} (${yz(x.stop_yuzde)}) · pozisyon sermayenin en fazla yüzde ${x.pozisyon} · en geç ${x.vade_saat} saat. Gerçek işlem yapacaksan zarar-durduru borsaya emir olarak gir.`);
+    for(const x of eski)if(!yk.has(ks(x))){const s=((o.islemler&&o.islemler.son)||[]).find(y=>ks(y)===ks(x))||{};
+      alarmTetik("bilgi",`🏁 ${kisa(x.sembol)} işlemi kapandı`,`${{STOP:"Zarar-durdur",SURE:"Süre doldu",AL_BITTI:"AL bitti"}[s.sonuc]||"Kapandı"}${s.cikis?` · satış ${fy(s.cikis)}`:""}${s.net!=null?` · net ${yz(s.net)} (komisyon sonrası)`:""}`)}}
+  O=o;basBoya();alarmSemboller();canliAbone();if(!coinDetay&&sekme==="ALARM")alarmListeBoya()}).catch(()=>{})}
+function alarmBaslat(){AR.acilis=Date.now();alarmSemboller();setInterval(zamanKontrol,5000);setInterval(veriTazele,600000);
+  if(AY.acik){swKaydet();aniEsikleriYukle(true);trendEsikYukle();ekranKilit();canliAbone()}
+  const dokun=()=>{if(!AY.acik)return;sesHazirla();ekranKilit();if(AR.ses&&AR.ses.state==="running"){document.removeEventListener("pointerdown",dokun);document.removeEventListener("keydown",dokun)}};
+  document.addEventListener("pointerdown",dokun);document.addEventListener("keydown",dokun);
+  $("canli").addEventListener("click",e=>{if(e.target.closest("[data-alarmgit]")){e.preventDefault();sekme="ALARM";coinDetay=null;ciz();scrollTo(0,0)}})}
+function alarmSekme(){const I=acikIslemler(),kutu=(k,m,ic)=>`<label class="secim${ic?" ic":""}"><input type="checkbox" data-ay="${k}" ${AY[k]?"checked":""}><span>${m}</span></label>`;
+  const coinler=[...new Set(["BTCUSDT","ETHUSDT",...O.coinler.map(c=>c.s),...I.map(x=>x.sembol)])];
+  return `<div class="card"><h2>🔔 Canlı alarm (saniyelik)</h2><p class="msg">Fiyatlar <b>saniyede bir</b> kontrol edilir. Aşağıdakilerden biri olunca ekranda uyarı çıkar, ses çalar, telefon titrer ve izin verirsen cihazına bildirim gelir. Sunucu ve emir yok: alarm <b>bu sayfa açıkken</b> çalışır (sekme arka planda olabilir).</p>
+  <div style="display:flex;gap:8px;flex-wrap:wrap;margin:12px 0 6px"><button class="dugme${AY.acik?" kapat":""}" id="alarmDugme">${AY.acik?"🔕 Alarmı kapat":"🔔 Alarmı aç"}</button><button class="tab" id="alarmDene">🔊 Deneme alarmı</button></div><div id="alarmDurum" class="msg"></div>
+  <h3>Otomatik alarmlar</h3>
+  ${kutu("stop",`⛔ <b>Açık işlemlerin zarar-durduru</b>: fiyat zarar-durdura değince, %1 kala ve satış zamanı gelince; yeni işlem açılınca ya da kapanınca da haber verir. <span class="muted">${I.length?`(${I.length} açık işlem: ${I.map(x=>esc(kisa(x.sembol))).join(", ")})`:"(şu an açık işlem yok)"}</span>`)}
+  ${kutu("trend",`📈 <b>BTC trend çizgisi</b>: BTC, günlük kapanışta trend stratejisini değiştirecek seviyeyi geçince. <span id="trendCanli" class="muted"></span>`)}
+  ${kutu("ani",`⚡ <b>Ani hareket</b>: ${ANI_DK} dakika içinde, coinin olağan oynaklığının çok üstünde yükseliş ya da düşüş (BTC, ETH, açık işlemler ve fiyat alarmı kurduğun coinler).`)}
+  ${kutu("aniTum",`Ani hareketi taranan <b>tüm ${O.coinler.length} coinde</b> izle <span class="muted">(daha çok internet harcar: saatte yaklaşık 30 MB)</span>`,true)}
+  ${kutu("ekran",`📱 <b>Ekranı açık tut</b>: telefonda ekran kararınca tarayıcı alarmı durdurabilir; bu seçenek sayfa açıkken ekranı kapatmaz (pil harcar).`)}
+  <h3>Fiyat alarmlarım</h3><div class="ara"><select id="afCoin">${coinler.map(s=>`<option value="${esc(s)}"${s===AR.secili?" selected":""}>${esc(kisa(s))}</option>`).join("")}</select><input id="afFiyat" inputmode="decimal" autocomplete="off" placeholder="Fiyat"><button class="tab" id="afEkle">Ekle</button></div>
+  <div id="afOnizle" class="msg"></div><div id="afListe"></div>
+  <h3>Son alarmlar</h3><div id="alarmGecmis"></div>
+  <div class="uyari-kutu">⚠️ <b>Bilmen gerekenler:</b> Alarm yalnızca bu sayfa açıkken çalışır; telefonda başka uygulamaya geçince ya da ekran kilitlenince tarayıcı bağlantıyı kesebilir. En güvenilir kullanım: bilgisayarda sayfayı açık bırakmak (sekme arka planda olabilir) ya da telefonda “Ekranı açık tut”. Ayarların ve fiyat alarmların yalnızca bu cihazda saklanır.<br><b>Gerçek parayla işlemde zarar-durduru borsaya emir olarak gir:</b> borsadaki stop emri anında çalışır, hiçbir alarm onun yerini tutmaz.<br>Saniyelik alarm <b>al-sat sinyali değildir</b>. Geri testte saatlik sinyaller bile komisyondan sonra kâr etmedi; tutma süresi kısaldıkça komisyon kazancın daha büyük kısmını yer. Alarmın işi, zarar büyümeden ve fırsat kaçmadan haber vermek.</div></div>`}
+function alarmBoya(){const d=$("alarmDurum");
+  if(d){const izin=!("Notification" in window)?"bu tarayıcıda yok (ekran uyarısı ve ses çalışır)":{granted:"açık",denied:'<b class="r">engellendi</b> (tarayıcı ayarlarından bu siteye bildirim izni verin)',default:"izin bekleniyor"}[Notification.permission];
+    const sesH=AR.ses&&AR.ses.state==="running"?"hazır":'<b class="r">kapalı</b> (sayfaya bir kez dokunun)';
+    d.innerHTML=AY.acik?`🟢 <b>Alarm açık</b> · ${AR.izlenen.size} coin saniyede bir kontrol ediliyor${CANLI.t?` · son fiyat ${new Date(CANLI.t).toLocaleTimeString("tr-TR")}`:""}${AR.kopuk?' · <b class="r">fiyat gelmiyor</b>':""}<br>Bildirim: ${izin} · Ses: ${sesH}${AY.ekran?` · Ekran: ${AR.kilit?"açık tutuluyor":"açık tutulamıyor (tarayıcı desteklemiyor olabilir)"}`:""}`
+      :"⚪ <b>Alarm kapalı.</b> Açınca bu sayfa açık kaldıkça fiyatlar saniyede bir kontrol edilir."}
+  const tc=$("trendCanli");if(tc&&O){const T=AR.trendT||(O.btc_trend&&O.btc_trend.ortalama),p=CANLI.f.BTCUSDT||(O.coinler.find(c=>c.s==="BTCUSDT")||{}).f;
+    tc.innerHTML=T?`Bugünkü eşik <b>${fy(T)}</b>${p?` · BTC ${fy(p)} (<b class="${p>=T?"g":"r"}">${yz((p/T-1)*100)}</b>)`:""} · strateji şu an <b>${O.btc_trend&&O.btc_trend.ici?"AL (içeride)":"NAKİT"}</b>`:""}
+  document.querySelectorAll("[data-afu]").forEach(el=>{const a=AY.fiyat.find(x=>String(x.id)===el.dataset.afu),p=a&&CANLI.f[a.s],v=p&&birimFiyat(a,p);
+    el.textContent=v?`şu an ${birimYaz(a.birim,v)} · %${Math.abs((a.deger/v-1)*100).toFixed(2).replace(".",",")} kaldı`:"canlı fiyat bekleniyor"});
+  const af=$("afFiyat");if(af&&AR.afGoster&&!af.value.trim())AR.afGoster()}
+function alarmListeBoya(){const l=$("afListe"),g=$("alarmGecmis");if(!l||!g)return;
+  l.innerHTML=AY.fiyat.length?AY.fiyat.map(a=>`<div class="bot"><div class="no">${a.tetik?"✅":a.yon==="alt"?"▼":"▲"}</div><div><div class="ad2">${esc(kisa(a.s))} ${a.yon==="alt"?"≤":"≥"} ${afYaz(a)}</div><div class="msg muted"${a.tetik?"":` data-afu="${a.id}"`}>${a.tetik?`çaldı · ${msYaz(a.tetik)}`:""}</div></div><button class="tab" data-afsil="${a.id}">Sil</button></div>`).join("")
+    :`<p class="muted">Henüz fiyat alarmın yok. Coin seç, fiyatı yaz, Ekle'ye bas: fiyat o seviyeye gelince haber verilir. Yukarı mı aşağı mı olduğu şu anki fiyata göre kendiliğinden anlaşılır.</p>`;
+  g.innerHTML=AY.gecmis.length?AY.gecmis.slice(0,20).map(x=>`<div class="bot"><div class="no ${x.tur==="yukari"?"g":x.tur==="bilgi"?"":"r"}">●</div><div><div class="ad2">${esc(x.baslik)} <span class="muted">· ${msYaz(x.t)}</span></div><div class="msg">${esc(x.metin)}</div></div><span></span></div>`).join("")+'<button class="tab" id="gecmisSil" style="margin-top:8px">Geçmişi temizle</button>'
+    :'<p class="muted">Henüz alarm çalmadı.</p>';
+  l.querySelectorAll("[data-afsil]").forEach(b=>b.onclick=()=>{AY.fiyat=AY.fiyat.filter(a=>String(a.id)!==b.dataset.afsil);alarmKaydet();alarmSemboller();canliAbone();alarmListeBoya()});
+  const gs=$("gecmisSil");if(gs)gs.onclick=()=>{AY.gecmis=[];alarmKaydet();alarmListeBoya()};alarmBoya()}
+function alarmBagla(){const b=$("alarmDugme");if(!b)return;trendEsikYukle();
+  b.onclick=()=>{if(AY.acik)alarmKapat();else alarmAc();ciz()};
+  $("alarmDene").onclick=()=>{sesHazirla();if("Notification" in window&&Notification.permission==="default")try{Notification.requestPermission().then(alarmBoya,()=>{})}catch(_){}
+    swKaydet();alarmTetik("bilgi","🔔 Deneme alarmı","Ses, titreşim ve bildirim böyle gelir. Bir şey duymadıysan telefonun sessizde olabilir ya da bildirim izni kapalı olabilir.")};
+  document.querySelectorAll("[data-ay]").forEach(c=>c.onchange=()=>{AY[c.dataset.ay]=c.checked;alarmKaydet();alarmSemboller();canliAbone();
+    if(c.dataset.ay==="ekran")ekranKilit();if(AY.acik&&AY.ani)aniEsikleriYukle(false);if(AY.acik&&AY.trend)trendEsikYukle();alarmBoya()});
+  const f=$("afFiyat"),c=$("afCoin"),on=$("afOnizle");
+  const oku=()=>{const s=c.value,p=CANLI.f[s]??(O.coinler.find(x=>x.s===s)||{}).f,birim=KUR()?"TRY":"USD",ref=p?(birim==="TRY"?p*KUR():p):null;return {s,birim,ref,v:sayiOku(f.value,ref)}};
+  const goster=AR.afGoster=()=>{const x=oku();if(AR.secili!==x.s){AR.secili=x.s;canliAbone()}f.placeholder=`Fiyat (${x.birim==="TRY"?"₺":"$"})`;
+    on.innerHTML=!f.value.trim()?(x.ref?`<span class="muted">${esc(kisa(x.s))} şu an <b>${birimYaz(x.birim,x.ref)}</b></span>`:""):isNaN(x.v)?'<span class="r">Geçerli bir fiyat yazın (ör. 2.450.000 ya da 0,85)</span>'
+      :x.ref?`${esc(kisa(x.s))} <b>${birimYaz(x.birim,x.v)}</b> ${x.v<x.ref?"seviyesine inerse":"seviyesine çıkarsa"} haber verilecek (şu an ${birimYaz(x.birim,x.ref)}, %${Math.abs((x.v/x.ref-1)*100).toFixed(2).replace(".",",")} uzakta).`:""};
+  f.oninput=goster;c.onchange=goster;f.onkeydown=e=>{if(e.key==="Enter")$("afEkle").click()};goster();
+  $("afEkle").onclick=()=>{const x=oku();if(isNaN(x.v)||!x.ref){goster();if(!f.value.trim())f.focus();return}
+    AY.fiyat.push({id:Date.now(),s:x.s,yon:x.v<x.ref?"alt":"ust",deger:x.v,birim:x.birim,t:Date.now(),tetik:null});alarmKaydet();f.value="";
+    if(!AY.acik){alarmAc();ciz();return}alarmSemboller();canliAbone();aniEsikleriYukle(false);alarmListeBoya();goster()};
+  alarmListeBoya()}
 function ac(s){al("coin/"+s+".json").then(d=>{coinDetay=d;detaySekme="BOTLAR";ciz();scrollTo(0,0)}).catch(e=>alert("Coin verisi yüklenemedi: "+e.message))}
-Promise.all([al("ozet.json"),al("geritest.json").catch(()=>null),al("strateji.json").catch(()=>null)]).then(([o,g,st])=>{O=o;GT=g;ST=st;$("botsay").textContent=`${o.botlar.length} bot`;$("piyasa").innerHTML=piyasaSerit();$("kur").innerHTML=o.usdt_try?`Fiyatlar <b>Türk lirası</b> (₺). Kur: 1 USDT = ₺<span id="kurv">${Number(KUR()).toLocaleString("tr-TR",{maximumFractionDigits:2})}</span> (Binance, canlı). Borsanda <b>COIN/TL</b> paritesine bakın; küçük farklar borsalar arası fiyat farkıdır.`:"Fiyatlar dolar (USDT) cinsinden.";$("zaman").textContent=`Son analiz (saatlik): ${zamanYaz(o.guncelleme)} · ${o.coinler.length} coin · ${o.sure_sn??"?"} sn`;ciz();canliBaglan()})
+function basBoya(){const o=O;$("botsay").textContent=`${o.botlar.length} bot`;$("piyasa").innerHTML=piyasaSerit();
+  $("kur").innerHTML=o.usdt_try?`Fiyatlar <b>Türk lirası</b> (₺). Kur: 1 USDT = ₺<span id="kurv">${Number(KUR()).toLocaleString("tr-TR",{maximumFractionDigits:2})}</span> (Binance, canlı). Borsanda <b>COIN/TL</b> paritesine bakın; küçük farklar borsalar arası fiyat farkıdır.`:"Fiyatlar dolar (USDT) cinsinden.";
+  $("zaman").textContent=`Son analiz (saatlik): ${zamanYaz(o.guncelleme)} · ${o.coinler.length} coin · ${o.sure_sn??"?"} sn`}
+Promise.all([al("ozet.json"),al("geritest.json").catch(()=>null),al("strateji.json").catch(()=>null)]).then(([o,g,st])=>{O=o;GT=g;ST=st;basBoya();ciz();canliBaglan();alarmBaslat()})
   .catch(e=>{$("zaman").textContent="Bot verisi henüz yok — botlar yeni yapıyla ilk kez çalıştığında burada görünecek. ("+e.message+")"});
 </script>
 </body></html>

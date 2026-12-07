@@ -151,6 +151,41 @@ sonuç +%1 – +%3'e çıktı ama kazancın neredeyse tamamı son dönemdendi, d
 AL sinyalleri tek başına güvenilir bir işlem kuralı vermiyor; güvenilir bulunan tek yaklaşım günlük **BTC trend**
 stratejisidir (yukarıda).
 
+## 🔔 Canlı alarm (saniyelik)
+
+Panelin **🔔 Alarm** sekmesi (`panel/botlar.html#alarm`) fiyatları Binance'in herkese açık canlı akışından **saniyede
+bir** kontrol eder. Aşağıdaki durumlarda ekranda uyarı çıkar, ses çalar, telefon titrer ve izin verilirse cihaza bildirim
+gelir:
+
+- **Açık işlemlerin zarar-durduru:** fiyat zarar-durdura değince, %1 kala ve satış süresi dolunca. Saatlik analiz
+  yeni işlem açınca ya da bir işlem kapanınca da haber verir (analiz 10 dakikada bir tazelenir).
+- **Kendi fiyat alarmların:** coin ve fiyat (₺) yazılır. Yön şu anki fiyata göre kendiliğinden belirlenir; alarm bir
+  kez çalar.
+- **Ani hareket:** 5 dakika içinde, coinin son 24 saatteki tipik 5 dakikalık oynaklığının 5 katı kadar yükseliş ya da
+  düşüş (en az %1, en çok %10).
+  - Aynı anda 3 ya da daha çok coinde aynı yönde olursa tek bir "piyasa geneli" alarmı çalar.
+  - Aynı coin için en fazla 20 dakikada bir çalar.
+  - Varsayılan olarak BTC, ETH, açık işlemler ve alarm kurulan coinler izlenir; istenirse taranan tüm coinler.
+- **BTC trend çizgisi:** BTC trend stratejisi, günlük kapanışın son 50 kapanışın (kendisi dahil) ortalamasının üstünde
+  olup olmadığına bakar. Bugünkü mum için bu, "kapanış > önceki 49 kapanışın ortalaması" demektir. Fiyat bu eşiği %0,2
+  payla geçince erken uyarı verilir; kesin karar yine günlük kapanışta (03:00 TSİ) verilir.
+
+Sunucu yoktur; her şey tarayıcıda çalışır. Ayarlar ve fiyat alarmları yalnızca o cihazda (localStorage) saklanır.
+Bu yüzden alarm **yalnızca sayfa açıkken** çalışır: bilgisayarda sekme arka planda olabilir, telefonda "Ekranı açık
+tut" seçeneği var. Gerçek parayla işlemde zarar-durdur **borsaya emir olarak** girilmelidir; borsadaki stop emri
+hiçbir alarmın yetişemeyeceği hızda çalışır.
+
+**Neden saniyelik al-sat tahmini yok?**
+
+- Geri testte saatlik AL sinyalleri bile komisyondan sonra kâr etmedi. Tutma süresi kısaldıkça komisyon ve alış-satış
+  farkı kazancın daha büyük kısmını yer.
+- Saniye/dakika ölçeğindeki fırsatlar çoğunlukla borsaya yakın sunucularla çalışan yüksek frekanslı işlemcilerin
+  alanıdır.
+- GitHub'ın zamanlayıcısı 5 dakikadan sık çalışmaz ve sık gecikir. Bu yüzden saniyelik takip Telegram yerine
+  tarayıcıya konuldu.
+
+Alarmın amacı tahmin değil, riski zamanında haber vermektir.
+
 ## 🟢 Kesin AL (kaldırıldı)
 
 > **Kesin AL kaldırıldı.** Geri testte gerçek işlem gibi (her coinde tek işlem, al-tut-sat) ölçüldüğünde hiçbir Kesin AL tanımı — en güçlü %30 AL dahil — normal AL'dan iyi çıkmadı ve hiç görmediği dönemlerin çoğunda kâr etmedi. Ayrı bir "kesin" iddiası yanlış güven vereceği için yeni Kesin AL verilmez; aşağıdaki kriterler geri testte araştırma amacıyla ölçülmeye devam eder.
