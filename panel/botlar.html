@@ -277,6 +277,25 @@ function rejimBilgi(){const r=GT.rejim;if(!r||!r.yukari||!r.asagi)return "";
 function olaylarSekme(){const ik={kesin:"🟢",kesin_sonuc:"🏁",karar:"🔄",uyari:"🔔",islem_ac:"🟢",islem_kapa:"🏁",btc_trend:"📈"};
   return `<div class="card"><h2>🕘 Son olaylar</h2>${(O.olaylar||[]).slice(0,120).map(o=>`<div class="bot"><div class="no">${ik[o.tur]||"•"}</div><div><div class="ad2">${esc(kisa(o.sembol))} <span class="muted">· ${zamanYaz(o.zaman)}</span></div><div class="msg">${esc(o.metin)}</div></div><span></span></div>`).join("")||'<div class="muted">Henüz olay yok.</div>'}</div>`}
 
+function etkiliBotlar(){const k=GT&&GT.kural;if(!k)return null;const al=(k.al||{}).secilen;if(al==="esit")return null;
+  const ag=al==="ortak"&&k.ortak?k.ortak.agirlik:al==="rejimli"&&k.rejim&&k.rejim.agirlik?Object.assign({},...Object.values(k.rejim.agirlik).map(a=>a||{}),k.agirlik||{}):k.agirlik||{};
+  const out=new Set();for(const [no,kod] of Object.entries(ag||{}))if(Object.values(kod||{}).some(v=>Math.abs(v)>0))out.add(no);return out}
+function detayBotlar(d){const grup=l=>{const gr={};for(const [no,x] of l)(gr[kategori(+no)]??=[]).push([no,x]);
+    return Object.entries(gr).map(([k,l])=>`<h3>${KAT[k]}</h3>${l.sort((a,b)=>(b[1].durum==="UYARI")-(a[1].durum==="UYARI")||a[0]-b[0]).map(([no,x])=>botSatir(no,x)).join("")}`).join("")};
+  let tum=Object.entries(d.sonuclar);const etk=etkiliBotlar();if(!etk)return grup(tum);
+  const katki=new Map(((d.karar||{}).katki||[]).map(x=>[String(x.no),x.agirlik]));
+  for(const no of katki.keys())if(!d.sonuclar[no]&&O.piyasa&&O.piyasa[no])tum.push([no,O.piyasa[no]]);  // piyasa geneli botlar
+  const test=no=>!GT.botlar||!GT.botlar[no]||GT.botlar[no].test!==false;
+  const simdi=tum.filter(([no])=>katki.has(no)).sort((a,b)=>Math.abs(katki.get(b[0]))-Math.abs(katki.get(a[0])));
+  const sessiz=tum.filter(([no])=>!katki.has(no)&&etk.has(no));
+  const etkisiz=tum.filter(([no])=>!katki.has(no)&&!etk.has(no)&&test(no)),testsiz=tum.filter(([no])=>!katki.has(no)&&!etk.has(no)&&!test(no));
+  let h=`<h3>🎯 Kararı şu an etkileyen botlar (${simdi.length})</h3>`;
+  h+=simdi.length?simdi.map(([no,x])=>`<div style="display:flex;gap:8px;align-items:flex-start"><div style="flex:1">${botSatir(no,x)}</div><b class="${katki.get(no)>=0?"g":"r"}" style="white-space:nowrap;padding-top:10px">${katki.get(no)>0?"+":""}${katki.get(no)}</b></div>`).join(""):`<p class="muted">Şu an skoru etkileyen bir bot görüşü yok.</p>`;
+  h+=`<p class="muted">Sağdaki sayı botun skora katkısı (geri testte ölçülen ağırlık). Ters çalıştığı ölçülen bir botun "yükseliş" görüşü skoru düşürür.</p>`;
+  if(sessiz.length)h+=`<h3>⏸️ Kararı etkileyebilecek ama şu an sessiz (${sessiz.length})</h3><p class="muted">Geri testte işe yaradığı ölçülen botlar; şu an skoru etkileyen bir görüş bildirmiyorlar.</p>${grup(sessiz)}`;
+  if(etkisiz.length)h+=`<details style="margin-top:12px"><summary style="cursor:pointer;font-weight:600">💤 Etkisiz botlar (${etkisiz.length}) — kararı etkilemiyor</summary><p class="muted">Geri testte işe yaradığı gösterilemedi; ağırlıkları 0. Her hafta yeniden ölçülür, işe yaramaya başlarsa kendiliğinden yukarı çıkar.</p>${grup(etkisiz)}</details>`;
+  if(testsiz.length)h+=`<details style="margin-top:8px"><summary style="cursor:pointer;font-weight:600">🔬 Geçmiş verisi olmayan botlar (${testsiz.length})</summary><p class="muted">Emir defteri gibi geçmişi olmayan veriler kullandıkları için geri testte ölçülemediler; kararı etkilemiyorlar, canlı karnede ölçülüyorlar.</p>${grup(testsiz)}</details>`;
+  return h}
 function detay(){
   const d=coinDetay,c=O.coinler.find(x=>x.s===d.sembol)||{},ks=(O.kesin_al||[]).find(x=>x.sembol===d.sembol);
   const tab=(v,t)=>`<button class="tab ${detaySekme===v?"on":""}" data-d="${v}">${t}</button>`;
@@ -285,8 +304,7 @@ function detay(){
   h+=`<div class="tabs">${tab("BOTLAR",N()+" bot")}${tab("SOHBET","💬 Sohbet")}</div><div class="card">`;
   if(detaySekme==="SOHBET"){const tur={gozlem:"gözlem",katiliyorum:"katılıyor",itiraz:"itiraz ediyor",soru:"soruyor",cevap:"cevaplıyor",denetim:"",ozet:"özet"};
     h+=`<div class="chat">${d.sohbet.map(m=>`<div class="m ${m.tur}"><div class="who">${esc(botAd(m.no))}${m.kime?` → ${esc(botAd(m.kime))}`:""}${tur[m.tur]?` · ${tur[m.tur]}`:""}</div>${esc(m.metin)}</div>`).join("")}</div>`;
-  }else{const gr={};for(const [no,x] of Object.entries(d.sonuclar)){(gr[kategori(+no)]??=[]).push([no,x])}
-    h+=Object.entries(gr).map(([k,l])=>`<h3>${KAT[k]}</h3>${l.sort((a,b)=>(b[1].durum==="UYARI")-(a[1].durum==="UYARI")||a[0]-b[0]).map(([no,x])=>botSatir(no,x)).join("")}`).join("");}
+  }else h+=detayBotlar(d);
   return h+"</div>";
 }
 
