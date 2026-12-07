@@ -6,7 +6,7 @@ Her bot **tek bir görev** yapar: piyasayı izler, koşulu oluşursa uyarı veri
 ## Nasıl çalışır
 
 - GitHub Actions her saat (xx:07) `calistir.py` dosyasını çalıştırır (`.github/workflows/coin-botlari.yml`).
-- **Coin kapsamı:** Binance'teki USDT coinleri taranır. 24 saatlik hacmi 5 milyon $'ın altındaki coinler, stabil coinler ve kaldıraçlı tokenlar elenir. Son 24 saatte fiyat aralığı fiyatın %25'inden büyük olan aşırı oynak coinler de taranmaz. En hacimli 100 coin 81 botla analiz edilir (geri test: en hacimli 150 coin, 2 yıllık geçmişi olanlar).
+- **Coin kapsamı:** Binance'teki USDT coinleri taranır. 24 saatlik hacmi 5 milyon $'ın altındaki coinler, stabil coinler ve kaldıraçlı tokenlar elenir. Son 24 saatte fiyat aralığı fiyatın %25'inden büyük olan aşırı oynak coinler de taranmaz. **Hisse, borsa fonu ve altın tokenları** (ör. NVDAB, SOXLB, MSTRB, QQQB, XAUT) da taranmaz: fiyatları borsa saatlerine bağlı, botların kriptodan öğrendiği davranış onlara uymaz. Bilinenler listeyle, listede olmayan yenileri hafta sonu davranışıyla elenir (borsa kapalıyken saatlik hareket hafta içinin yarısından azsa). En hacimli 100 coin 81 botla analiz edilir (geri test: en hacimli 150 coin, 2 yıllık geçmişi olanlar).
 - Sonuçlar repodaki **`veri` dalına** yazılır (`ozet.json`, `coin/<SEMBOL>.json`, `hafiza.json`, `geritest.json`). Bu dal her saat geçmişsiz olarak üzerine yazılır, böylece repo şişmez. `panel/botlar.html` veriyi bu daldan okur.
 - Bir uyarı **ilk oluştuğunda** "yeni uyarı" sayılır; aynı uyarı devam ettikçe tekrar bildirilmez.
 - Veri kaynakları: Binance herkese açık piyasa verisi (`data-api.binance.vision`), alternative.me, CoinGecko.

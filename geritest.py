@@ -45,7 +45,8 @@ import io
 
 import strateji
 from botlar import tum_botlar, GENEL_BOTLAR, karne, kesin, bot_karne
-from botlar.ortak import Genel, Veri, Mum, VeriYok, binance, json_getir, atr_seri, evren, fonlama_gecmisi, KAYNAK_DURUMU
+from botlar.ortak import (Genel, Veri, Mum, VeriYok, binance, json_getir, atr_seri, evren, fonlama_gecmisi, KAYNAK_DURUMU,
+                          hisse_benzeri)
 
 KOK = pathlib.Path(__file__).resolve().parent
 VERI = KOK / "veri"
@@ -227,6 +228,11 @@ def veri_cek(coin_sayisi, saat_sayisi):
         return s, d
     with ThreadPoolExecutor(6) as ex:
         veriler = {s: d for s, d in ex.map(cek, semboller) if d and len(d["1h"]) > ISINMA + VADE}
+    hisse = [s for s, d in veriler.items() if s != "BTCUSDT" and hisse_benzeri(d["1h"][-500:])]
+    for s in hisse:  # listede olmayan hisse / fon tokenları (canlıdaki gibi son 500 saatin hafta sonu davranışı)
+        del veriler[s]
+    if hisse:
+        print("Hisse benzeri tokenlar çıkarıldı:", ", ".join(hisse), flush=True)
     fon = sum(1 for d in veriler.values() if d.get("fonlama"))
     print(f"Fonlama geçmişi: {fon}/{len(veriler)} coin (kaynak: {KAYNAK_DURUMU})", flush=True)
     with ThreadPoolExecutor(24) as havuz:  # açık pozisyon: coin başına ~700 günlük dosya

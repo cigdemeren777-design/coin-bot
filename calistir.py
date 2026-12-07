@@ -27,7 +27,7 @@ import urllib.request
 
 import strateji  # noqa: E402
 from botlar import tum_botlar, GENEL_BOTLAR, denetci, sohbet, karne, kesin, bot_karne, islem
-from botlar.ortak import Genel, VeriYok, evren, on_yukle, atr_seri
+from botlar.ortak import Genel, VeriYok, evren, on_yukle, atr_seri, hisse_benzeri
 
 KOK = pathlib.Path(__file__).resolve().parent
 VERI = KOK / "veri"
@@ -125,7 +125,7 @@ def calistir(semboller=None, genel=None, simdi=None, izlenen=("BTCUSDT", "ETHUSD
     hafiza = oku(VERI / "hafiza.json", {})
     geritest = oku(VERI / "geritest.json", {})
     kural = geritest.get("kural")  # geri testin seçtiği karar kuralı ve bot ağırlıkları
-    if kural and not (kural.get("islem") or {}).get("giris_esigi"):
+    if kural and "secilen" not in (kural.get("islem") or {}) and not (kural.get("islem") or {}).get("giris_esigi"):
         # eski geri test sonucunda işlem eşiği yok: skor dilimlerinden AL'ların en güçlü %30'unun sınırı
         dilim = (geritest.get("karsilastirma") or {}).get("skor_dilimleri") or []
         if len(dilim) == 10:
@@ -142,6 +142,17 @@ def calistir(semboller=None, genel=None, simdi=None, izlenen=("BTCUSDT", "ETHUSD
                           int(os.environ.get("COIN_EN_FAZLA", 100)), ("BTCUSDT",) + tuple(izlenen))
     genel.semboller = list(semboller)
     on_yukle(genel, semboller)
+    hisse = []
+    for s in semboller:  # listede olmayan yeni hisse / fon tokenları: hafta sonu fiyatı neredeyse durur
+        try:
+            if s not in ("BTCUSDT",) + tuple(izlenen) and hisse_benzeri(genel.veri(s).mumlar("1h")):
+                hisse.append(s)
+        except VeriYok:
+            pass
+    if hisse:
+        print("Hisse benzeri (hafta sonu durgun) tokenlar taranmadı:", ", ".join(hisse))
+        semboller = [s for s in semboller if s not in hisse]
+        genel.semboller = list(semboller)
     print(f"{len(semboller)} coin, veri {time.time() - bas:.0f} sn")
 
     # 1) Denetçi: sınav

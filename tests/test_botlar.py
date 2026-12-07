@@ -603,6 +603,23 @@ class BotTestleri(unittest.TestCase):
         # BTC zorunlu; aşırı oynak coin ve hisse / altın tokenları elenir
         self.assertEqual(evren(G(), 1e6, 10), ["BTCUSDT", "SAKINUSDT"])
 
+    def test_hisse_benzeri_hafta_sonu(self):
+        """Listede olmayan hisse tokenı: hafta sonu fiyat neredeyse durur; coin hafta sonu da hareket eder."""
+        from botlar.ortak import hisse_benzeri
+        rnd = random.Random(5)
+        bas = 1_798_761_600  # bir pazartesi 00:00 UTC
+        def seri(hafta_sonu_oynaklik):
+            f, out = 100.0, []
+            for i in range(500):
+                t = bas + i * 3600
+                hs = time.gmtime(t).tm_wday >= 5
+                f *= 1 + rnd.gauss(0, 0.01 * (hafta_sonu_oynaklik if hs else 1))
+                out.append(Mum([t * 1000, f, f, f, f, 1, t * 1000 + 1, 1, 1, 0.5]))
+            return out
+        self.assertTrue(hisse_benzeri(seri(0.2)))
+        self.assertFalse(hisse_benzeri(seri(0.8)))   # kripto: hafta sonu biraz daha sakin olabilir
+        self.assertFalse(hisse_benzeri(seri(0.2)[:100]))  # yeterli hafta sonu yok: karar verilmez
+
     def test_kesin_teyit(self):
         """Teyitli Kesin AL: düşen bıçak (24 saatin dibinde) ve yalnızca 'aşırı düştü' botları yetmez."""
         from botlar import kesin
