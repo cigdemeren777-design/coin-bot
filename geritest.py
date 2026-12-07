@@ -72,7 +72,7 @@ KODLAR = "UuDd"   # yönlü görüşler; "!" = yönsüz dikkat uyarısı (ör. "
 CIKISLAR = [(1.0, 0.5, 72), (1.0, 1.0, 72), (1.5, 1.0, 72), (0.5, 0.5, 72), (1.0, 1.0, 24), (0.5, 0.5, 24),
             (0, 1.0, 72), (5.0, 3.0, 24)]  # son: AL gibi 24 saat tut, yalnızca 3 ATR acil zarar-durdur
 BTC_FILTRELER = (None, -2.0)  # Kesin AL yalnızca BTC son 24 saatte bu yüzdeden fazla düşmediyse (None = filtre yok)
-TEST_EDILEMEZ = set(range(51, 61)) | {9, 63, 64, 70, 78}  # 78: açık pozisyon geçmişi yalnızca 30 gün
+TEST_EDILEMEZ = set(range(51, 61)) | {9, 63, 64, 70}  # 78 artık Binance'in günlük açık pozisyon arşiviyle sınanır
 YONSUZ_IDDIA = bot_karne.YONSUZ_IDDIA  # yön söylemeyen dikkat botlarının iddiası (canlı karneyle ortak)
 
 
@@ -106,22 +106,8 @@ ARSIV = "https://data.binance.vision/data/futures/um/monthly/fundingRate"
 
 def _arsiv_ay(sembol, yil, ay):
     """Binance'in herkese açık aylık fonlama arşivi (zip içinde CSV): [(t_ms, 8 saatlik eşdeğer %)]."""
-    url = f"{ARSIV}/{sembol}/{sembol}-fundingRate-{yil}-{ay:02d}.zip"
-    son = None
-    for i in range(3):
-        try:
-            with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "coin-bot"}), timeout=30) as r:
-                z = zipfile.ZipFile(io.BytesIO(r.read()))
-            break
-        except Exception as e:
-            son = e
-            if "404" in str(e):
-                raise VeriYok(f"arşivde yok: {sembol} {yil}-{ay:02d}")
-            time.sleep(2 * (i + 1))
-    else:
-        raise VeriYok(f"{url}: {son}")
     out = []
-    for satir in z.read(z.namelist()[0]).decode().splitlines():
+    for satir in _zip_csv(f"{ARSIV}/{sembol}/{sembol}-fundingRate-{yil}-{ay:02d}.zip"):
         p = satir.split(",")
         if len(p) >= 3 and p[0].strip().isdigit():
             saat = float(p[1] or 8) or 8.0
@@ -153,6 +139,72 @@ def fonlama_arsivden(sembol, bas_ms):
     return out
 
 
+OI_ARSIV = "https://data.binance.vision/data/futures/um/daily/metrics"
+
+
+def _zip_csv(url, deneme=3):
+    """Arşivden bir zip indirip içindeki CSV satırlarını döndürür (404 → VeriYok)."""
+    son = None
+    for i in range(deneme):
+        try:
+            with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "coin-bot"}), timeout=30) as r:
+                z = zipfile.ZipFile(io.BytesIO(r.read()))
+            return z.read(z.namelist()[0]).decode().splitlines()
+        except Exception as e:
+            son = e
+            if "404" in str(e):
+                raise VeriYok("arşivde yok")
+            time.sleep(2 * (i + 1))
+    raise VeriYok(f"{url}: {son}")
+
+
+def _oi_gun(ad, gun):
+    """Binance vadeli günlük 'metrics' arşivi (5 dakikada bir açık pozisyon): saat başı kayıtlar [(t_ms, $)]."""
+    out = []
+    for satir in _zip_csv(f"{OI_ARSIV}/{ad}/{ad}-metrics-{gun}.zip"):
+        p = satir.split(",")
+        if len(p) < 4:
+            continue
+        z = p[0].strip()
+        try:
+            t = int(z) if z.isdigit() else int(datetime.datetime.strptime(z, "%Y-%m-%d %H:%M:%S").replace(
+                tzinfo=datetime.timezone.utc).timestamp() * 1000)
+            deger = float(p[3])
+        except ValueError:
+            continue  # başlık satırı
+        if t % SAAT == 0 and deger > 0:
+            out.append((t, deger))
+    return out
+
+
+def oi_arsivden(sembol, bas_ms, havuz):
+    """Geri test için saatlik açık pozisyon geçmişi ($). Canlıda bot 78 aynı ölçüyü Hyperliquid'den biriktirir."""
+    simdi = datetime.datetime.now(datetime.timezone.utc)
+    son_gun = (simdi - datetime.timedelta(days=2)).strftime("%Y-%m-%d")
+    ad = None
+    for aday in (sembol, "1000" + sembol):
+        try:
+            _oi_gun(aday, son_gun)
+            ad = aday
+            break
+        except VeriYok:
+            continue
+    if not ad:
+        raise VeriYok("vadeli işlem arşivinde yok")
+    gun = datetime.datetime.fromtimestamp(bas_ms / 1000, datetime.timezone.utc).date()
+    gunler = []
+    while gun <= simdi.date():
+        gunler.append(gun.strftime("%Y-%m-%d"))
+        gun += datetime.timedelta(days=1)
+
+    def cek(g):
+        try:
+            return _oi_gun(ad, g)
+        except VeriYok:
+            return []
+    return sorted(x for parca in havuz.map(cek, gunler) for x in parca)
+
+
 def veri_cek(coin_sayisi, saat_sayisi):
     from concurrent.futures import ThreadPoolExecutor
     g = Genel()
@@ -175,6 +227,15 @@ def veri_cek(coin_sayisi, saat_sayisi):
         veriler = {s: d for s, d in ex.map(cek, semboller) if d and len(d["1h"]) > ISINMA + VADE}
     fon = sum(1 for d in veriler.values() if d.get("fonlama"))
     print(f"Fonlama geçmişi: {fon}/{len(veriler)} coin (kaynak: {KAYNAK_DURUMU})", flush=True)
+    with ThreadPoolExecutor(24) as havuz:  # açık pozisyon: coin başına ~700 günlük dosya
+        for s, d in veriler.items():
+            try:
+                d["oi"] = oi_arsivden(s, d["1h"][0].t, havuz)
+            except VeriYok as e:
+                print(f"  {s}: açık pozisyon yok ({str(e)[:80]})", file=sys.stderr)
+                d["oi"] = []
+    oi = sum(1 for d in veriler.values() if d.get("oi"))
+    print(f"Açık pozisyon geçmişi: {oi}/{len(veriler)} coin", flush=True)
     try:
         korku = korku_cek()
     except VeriYok as e:
@@ -193,6 +254,7 @@ class GeriGenel(Genel):
         self.ham = veriler
         self.zamanlar = {s: {a: [m.t for m in d[a]] for a in ("1h", "1d")} for s, d in veriler.items()}
         self.fon_t = {s: [t for t, _ in d.get("fonlama") or []] for s, d in veriler.items()}
+        self.oi_t = {s: [t for t, _ in d.get("oi") or []] for s, d in veriler.items()}
         self.semboller = sorted(veriler)
         self.korku_ham = korku
         self.korku_t = [t for t, _ in korku]
@@ -273,7 +335,16 @@ class GeriVeri(Veri):
         return self._al("fonlama", uret)
 
     def acik_pozisyon(self):
-        raise VeriYok("geri testte açık pozisyon geçmişi yok")
+        """T anından önceki son 30 saatlik açık pozisyon [(t_ms, $)] (canlıda Binance'in saatlik geçmişi gibi)."""
+        def uret():
+            oi = (self.genel.ham.get(self.sembol) or {}).get("oi")
+            if not oi:
+                raise VeriYok("bu coinin açık pozisyon geçmişi yok")
+            j = bisect.bisect_left(self.genel.oi_t[self.sembol], self.genel.T)
+            if j < 25 or oi[j - 1][0] < self.genel.T - 2 * SAAT:
+                raise VeriYok("bu anda açık pozisyon geçmişi yok")
+            return oi[max(0, j - 30):j]
+        return self._al("acik_pozisyon", uret)
 
     def defter(self):
         raise VeriYok("geri testte emir defteri geçmişi yok")
@@ -340,7 +411,8 @@ def coin_noktalari(sembol):
                     "r": (m[j + VADE].c / fiyat - 1) * 100,
                     "kc": kc, "b": btc[1] if btc else None,
                     "c": fiyat, "l": m[j].l, "dip": (fiyat / dip - 1) * 100 if dip else 0.0, "p24": (fiyat / m[j - 24].c - 1) * 100,
-                    "h": sum(x.qv for x in m[j - 23:j + 1]), "atr": atr / fiyat if fiyat else 0.0})
+                    "h": sum(x.qv for x in m[j - 23:j + 1]), "atr": atr / fiyat if fiyat else 0.0,
+                    "hi": m[j].h, "v": m[j].qv})
     return out
 
 
@@ -1162,6 +1234,41 @@ def ozet_yaz(r, adlar):
               f"{b.get('tutarlilik')} {parca}")
 
 
+DOKUM_ALAN = ("s", "T", "k", "r", "c", "l", "hi", "v", "atr", "b", "p24", "dip", "h")
+
+
+def dokum_yaz(noktalar, nolar, veriler, yol):
+    """Araştırma için tüm ölçümleri sıkıştırılmış tek dosyaya yazar (yeni kurallar botları yeniden çalıştırmadan
+    denenebilsin diye; canlı karar kullanmaz). T saat cinsinden, s sembol sırası."""
+    import gzip
+    semboller = sorted({x["s"] for x in noktalar})
+    si = {s: i for i, s in enumerate(semboller)}
+
+    def y(v, n):
+        return None if v is None else round(v, n)
+    satirlar = [[si[x["s"]], x["T"] // SAAT, x["k"], y(x["r"], 4), x["c"], x["l"], x.get("hi"), y(x.get("v"), 0),
+                 y(x["atr"], 6), y(x["b"], 3), y(x["p24"], 3), y(x["dip"], 3), y(x["h"], 0)] for x in noktalar]
+    gunluk = {s: [[m.t // SAAT, m.o, m.h, m.l, m.c, round(m.qv)] for m in d["1d"]] for s, d in (veriler or {}).items()}
+    with gzip.open(yol, "wt", encoding="utf-8") as f:
+        json.dump({"nolar": nolar, "semboller": semboller, "alanlar": DOKUM_ALAN, "noktalar": satirlar,
+                   "gunluk": gunluk, "oi_kayit": {s: len(d.get("oi") or []) for s, d in (veriler or {}).items()}},
+                  f, separators=(",", ":"))
+
+
+def dokum_oku(yol):
+    """dokum_yaz'ın yazdığını ölçüm listesine geri çevirir (kc boş: Kesin çıkışları araştırmada yeniden hesaplanır)."""
+    import gzip
+    with gzip.open(yol, "rt", encoding="utf-8") as f:
+        d = json.load(f)
+    bos = [(None, None)] * len(CIKISLAR)
+    noktalar = []
+    for p in d["noktalar"]:
+        x = dict(zip(d["alanlar"], p))
+        x["s"], x["T"], x["kc"] = d["semboller"][x["s"]], x["T"] * SAAT, bos
+        noktalar.append(x)
+    return noktalar, d["nolar"], d
+
+
 def calistir(veriler=None, korku=None, cikti=None, adim=ADIM, is_parcacigi=None, hazir=None):
     """hazir: önceden hesaplanmış (noktalar, nolar) — testlerde aynı hesabı iki kez yapmamak için."""
     bas = time.time()
@@ -1173,6 +1280,11 @@ def calistir(veriler=None, korku=None, cikti=None, adim=ADIM, is_parcacigi=None,
     if len(noktalar) < 200:
         raise SystemExit(f"Geri test için yeterli ölçüm yok ({len(noktalar)})")
     print(f"{len(noktalar)} ölçüm ({time.time() - bas:.0f} sn). Analiz ediliyor…", flush=True)
+    if os.environ.get("GERITEST_DOKUM"):
+        dokum = (cikti or VERI / "geritest.json").parent / "noktalar.json.gz"
+        dokum.parent.mkdir(parents=True, exist_ok=True)
+        dokum_yaz(noktalar, nolar, veriler, dokum)
+        print(f"Araştırma dökümü: {dokum} ({dokum.stat().st_size / 1e6:.1f} MB)", flush=True)
     adlar = {no: ad for no, ad, _, _ in tum_botlar()}
     sonuc = analiz(noktalar, nolar)
     r = rapor(sonuc, noktalar, nolar, adlar, time.time() - bas, len(veriler))

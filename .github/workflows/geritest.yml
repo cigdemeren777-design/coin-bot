@@ -29,6 +29,7 @@ jobs:
         env:
           GERITEST_COIN: ${{ vars.GERITEST_COIN || '150' }}
           GERITEST_SAAT: ${{ vars.GERITEST_SAAT || '17520' }}
+          GERITEST_DOKUM: '1'
         run: python geritest.py
       - name: Veriyi yayınla (yalnızca geritest.json; saatlik analizin son verisinin üstüne)
         env:
@@ -49,3 +50,18 @@ jobs:
             cd .. && sleep 10
           done
           exit 1
+      - name: Araştırma dökümünü yayınla (arastirma dalı; tüm geçmiş ölçümler, yeni kuralları denemek için)
+        continue-on-error: true
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          test -f veri/noktalar.json.gz || exit 0
+          ls -la veri/noktalar.json.gz
+          rm -rf arastirma && mkdir arastirma && cp veri/noktalar.json.gz arastirma/
+          cd arastirma
+          git init -q -b arastirma
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -q -m "Geri test ölçümleri $(date -u +%Y-%m-%dT%H:%MZ)"
+          git push -q -f "https://x-access-token:${TOKEN}@github.com/${GITHUB_REPOSITORY}.git" arastirma
