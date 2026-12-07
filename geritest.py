@@ -228,7 +228,7 @@ def veri_cek(coin_sayisi, saat_sayisi):
         return s, d
     with ThreadPoolExecutor(6) as ex:
         veriler = {s: d for s, d in ex.map(cek, semboller) if d and len(d["1h"]) > ISINMA + VADE}
-    hisse = [s for s, d in veriler.items() if s != "BTCUSDT" and hisse_benzeri(d["1h"][-500:])]
+    hisse = [s for s, d in veriler.items() if s != "BTCUSDT" and hisse_benzeri(d["1h"][-500:], s)]
     for s in hisse:  # listede olmayan hisse / fon tokenları (canlıdaki gibi son 500 saatin hafta sonu davranışı)
         del veriler[s]
     if hisse:
