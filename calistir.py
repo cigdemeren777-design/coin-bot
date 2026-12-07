@@ -318,11 +318,15 @@ def calistir(semboller=None, genel=None, simdi=None, izlenen=("BTCUSDT", "ETHUSD
         olaylar.append({"zaman": simdi, "tur": "btc_trend", "sembol": "BTCUSDT",
                         "metin": ("BTC trend: AL — günlük kapanış 50 günlük ortalamanın üstüne çıktı" if btc_trend_degisti
                                   else "BTC trend: NAKİTE GEÇ — günlük kapanış 50 günlük ortalamanın altına indi")})
-    islem_ad = {"STOP": "⛔ acil zarar-durdur", "SURE": "⌛ 24 saat doldu", "AL_BITTI": "🔴 AL bitti"}
+    islem_ad = {"STOP": "⛔ acil zarar-durdur", "SURE": "⌛ süre doldu", "AL_BITTI": "🔴 AL bitti"}
+
+    def satis_kurali(x):
+        return (f"alıştan {x['vade_saat']} saat sonra (AL bitse de tutulur)" if x.get("cikis_kurali") == "sure"
+                else f"AL bitince ya da en geç {x['vade_saat']} saat sonra")
     for x in islem_acilan:
         olaylar.append({"zaman": simdi, "tur": "islem_ac", "sembol": x["sembol"],
                         "metin": f"AL işlemi: al {x['giris']:g}, acil zarar-durdur {x['stop']:.6g} (%{x['stop_yuzde']:+}), "
-                                 f"en geç 24 saat; önerilen büyüklük sermayenin en fazla %{x['pozisyon']:g}'i"})
+                                 f"sat: {satis_kurali(x)}; önerilen büyüklük sermayenin en fazla %{x['pozisyon']:g}'i"})
     for x in islem_kapanan:
         olaylar.append({"zaman": simdi, "tur": "islem_kapa", "sembol": x["sembol"],
                         "metin": f"Sat ({islem_ad[x['sonuc']]}): {x['giris']:g} → {x['cikis']:g}, "
@@ -364,7 +368,7 @@ def calistir(semboller=None, genel=None, simdi=None, izlenen=("BTCUSDT", "ETHUSD
     for x in islem_acilan:
         bildirim.append(f"🟢 AL {x['sembol']} (güçlü sinyal)\n  AL: {tl(x['giris'], usdt_try)}\n"
                         f"  Acil zarar-durdur: {tl(x['stop'], usdt_try)} (%{x['stop_yuzde']:+})\n"
-                        f"  SAT: AL bitince ya da en geç 24 saat sonra\n"
+                        f"  SAT: {satis_kurali(x)}\n"
                         f"  Büyüklük: sermayenin en fazla %{x['pozisyon']:g}'i (stopa değerse kayıp sermayenin %1'i)")
     for x in islem_kapanan:
         bildirim.append(f"{islem_ad[x['sonuc']]} — SAT {x['sembol']} {tl(x['giris'], usdt_try)} → "
