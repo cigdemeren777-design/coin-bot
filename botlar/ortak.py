@@ -458,6 +458,12 @@ STABIL = {"USDC", "FDUSD", "TUSD", "DAI", "USDP", "BUSD", "EUR", "EURI", "AEUR",
 
 EN_FAZLA_ARALIK = 0.25  # son 24 saatte en yüksek − en düşük fiyat, fiyatın %25'inden büyükse aşırı oynak: taranmaz
 
+# Hisse, borsa fonu ve emtia tokenları (ör. NVDAB = NVIDIA hissesi, SOXLB = 3 kat kaldıraçlı yarı iletken fonu,
+# XAUT = altın): fiyatları borsa saatlerine ve hisse piyasasına bağlı; botların kriptodan öğrendiği davranış onlara
+# uymaz. Yalnızca coinler taranır. Listede olmayan yeni hisse tokenları hafta sonu davranışından ayrıca yakalanır.
+HISSE_TOKENLARI = {"ANTB", "CRCLB", "KORUB", "MSTRB", "MUB", "NVDAB", "QQQB", "SNDKB", "SOXLB", "SOXSB", "SPCXB",
+                   "XAUT", "PAXG"}
+
 
 def evren(genel, en_az_hacim=1_000_000, en_fazla=400, zorunlu=("BTCUSDT",), en_fazla_aralik=EN_FAZLA_ARALIK):
     """Analiz edilecek USDT coinleri: stabil/kaldıraçlı/sarılmış olmayan, yeterli hacimli, aşırı oynak olmayan
@@ -469,7 +475,7 @@ def evren(genel, en_az_hacim=1_000_000, en_fazla=400, zorunlu=("BTCUSDT",), en_f
         if not s.endswith("USDT"):
             continue
         taban = s[:-4]
-        if taban in STABIL or taban.endswith(("UP", "DOWN", "BULL", "BEAR", "USD")):
+        if taban in STABIL or taban in HISSE_TOKENLARI or taban.endswith(("UP", "DOWN", "BULL", "BEAR", "USD")):
             continue
         if simdi - int(t.get("closeTime", 0)) > 2 * 86_400_000 or float(t.get("lastPrice", 0)) <= 0:
             continue  # işlem görmeyen / delist edilmiş

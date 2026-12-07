@@ -1,4 +1,4 @@
-"""Botlar 71-75: Göreli güç ve piyasa rejimi.
+"""Botlar 71-75 ve 81: Göreli güç, piyasa rejimi ve piyasa genişliği.
 
 Kripto araştırmalarında incelenmiş etkilere dayanır (kesitsel momentum, zaman serisi momentumu,
 piyasa rejimi, trend verimliliği, "piyango" etkisi). Hiçbiri garanti değildir; geri test her birinin
@@ -85,3 +85,24 @@ def piyango(v, h):
     if en_cok >= 25:
         return uyari(f"30 gün içinde bir günde %{en_cok:+.0f} — aşırı ilgi sonrası zayıflama riski", "asagi")
     return normal(f"30 günün en iyi günü %{en_cok:+.1f}", "asagi" if en_cok >= 15 else None)
+
+
+GENIS_DUSUK, GENIS_YUKSEK = 15, 85  # 7 günde artıda olan coinlerin yüzdesi
+
+
+@bot(81, "Piyasa Genişliği",
+     "Piyasa geneli bot: coinlerin kaçının son 7 günde artıda olduğunu ölçer. Çok azı artıdaysa (%15 ve altı) "
+     "piyasa geneli aşırı satımda (toparlanma ihtimali), neredeyse hepsi artıdaysa (%85 ve üstü) coşku var "
+     "(geri çekilme ihtimali). Hangi yönün gerçekten işe yaradığını geri test ölçer.")
+def piyasa_genisligi(v, h):
+    g = v.genel.goreli()
+    if len(g) < EN_AZ_COIN:
+        raise VeriYok(f"kıyas için en az {EN_AZ_COIN} coin gerekir ({len(g)} var)")
+    pay = sum(1 for x in g.values() if x[0] > 0) / len(g) * 100
+    pay24 = sum(1 for x in g.values() if x[1] > 0) / len(g) * 100
+    metin = f"Coinlerin %{pay:.0f}'i 7 günde, %{pay24:.0f}'i 24 saatte artıda"
+    if pay <= GENIS_DUSUK:
+        return uyari(metin + " — piyasa geneli aşırı satımda (toparlanma ihtimali)", "yukari")
+    if pay >= GENIS_YUKSEK:
+        return uyari(metin + " — piyasa geneli coşkuda (geri çekilme ihtimali)", "asagi")
+    return normal(metin, "yukari" if pay >= 60 else "asagi" if pay <= 40 else None)

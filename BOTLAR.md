@@ -1,4 +1,4 @@
-# Coin İzleme Botları (80 bot)
+# Coin İzleme Botları (81 bot)
 
 Her bot **tek bir görev** yapar: piyasayı izler, koşulu oluşursa uyarı verir. Botlar aralarında sohbet eder ve bir **denetçi** hepsini kontrol eder.
 **Gerçek alım-satım yok, API anahtarı yok, yapay zekâ kullanılmaz** (çalışırken token harcamaz).
@@ -6,7 +6,7 @@ Her bot **tek bir görev** yapar: piyasayı izler, koşulu oluşursa uyarı veri
 ## Nasıl çalışır
 
 - GitHub Actions her saat (xx:07) `calistir.py` dosyasını çalıştırır (`.github/workflows/coin-botlari.yml`).
-- **Coin kapsamı:** Binance'teki USDT coinleri taranır. 24 saatlik hacmi 5 milyon $'ın altındaki coinler, stabil coinler ve kaldıraçlı tokenlar elenir. Son 24 saatte fiyat aralığı fiyatın %25'inden büyük olan aşırı oynak coinler de taranmaz. En hacimli 100 coin 80 botla analiz edilir (geri test: en hacimli 150 coin, 2 yıllık geçmişi olanlar).
+- **Coin kapsamı:** Binance'teki USDT coinleri taranır. 24 saatlik hacmi 5 milyon $'ın altındaki coinler, stabil coinler ve kaldıraçlı tokenlar elenir. Son 24 saatte fiyat aralığı fiyatın %25'inden büyük olan aşırı oynak coinler de taranmaz. En hacimli 100 coin 81 botla analiz edilir (geri test: en hacimli 150 coin, 2 yıllık geçmişi olanlar).
 - Sonuçlar repodaki **`veri` dalına** yazılır (`ozet.json`, `coin/<SEMBOL>.json`, `hafiza.json`, `geritest.json`). Bu dal her saat geçmişsiz olarak üzerine yazılır, böylece repo şişmez. `panel/botlar.html` veriyi bu daldan okur.
 - Bir uyarı **ilk oluştuğunda** "yeni uyarı" sayılır; aynı uyarı devam ettikçe tekrar bildirilmez.
 - Veri kaynakları: Binance herkese açık piyasa verisi (`data-api.binance.vision`), alternative.me, CoinGecko.
@@ -288,6 +288,7 @@ Her Kesin AL için verilen fiyatlar (ATR = ortalama günlük fiyat aralığı):
 | 78 | Açık Pozisyon ve Fiyat | Son 24 saatte fiyat düşerken açık pozisyon belirgin azaldıysa (kaldıraç temizlendi) ya da arttıysa (yeni kısa pozisyonlar) uyarır. Geri testte Binance'in herkese açık günlük arşiviyle (saat başı açık pozisyon) sınanır; canlıda Hyperliquid'den biriktirilir. |
 | 79 | Göreli Fonlama | Coinin 24 saatlik fonlamasını piyasa ortancasıyla kıyaslar: belirgin düşükse (bu coinde kısalar kalabalık) yükseliş, belirgin yüksekse (kaldıraçlı alım yığılmış) düşüş riski der. |
 | 80 | Piyasa Fonlaması | Piyasa geneli bot: tüm coinlerin ortanca fonlaması aşırı yüksekse düşüş, sıfırın altındaysa toparlanma ihtimali der. |
+| 81 | Piyasa Genişliği | Piyasa geneli bot: coinlerin kaçının 7 günde artıda olduğunu ölçer. %15 ve altıysa aşırı satım (toparlanma), %85 ve üstüyse coşku (geri çekilme) ihtimali der; aradaki görüşü (%60 üstü sağlıklı, %40 altı zayıf) ayrıca ölçülür. |
 
 > 71-75 kripto araştırmalarında incelenmiş etkilere dayanır (kesitsel momentum, zaman serisi momentumu, piyasa rejimi, trend verimliliği, "piyango" etkisi). Hepsi diğer botlar gibi geri testten geçer.
 

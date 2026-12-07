@@ -120,8 +120,8 @@ class BotTestleri(unittest.TestCase):
 
     def test_benzersiz_botlar(self):
         nolar = [b[0] for b in tum_botlar()]
-        self.assertEqual(nolar, list(range(1, 81)))
-        self.assertEqual(len({b[1] for b in tum_botlar()}), 80)
+        self.assertEqual(nolar, list(range(1, 82)))
+        self.assertEqual(len({b[1] for b in tum_botlar()}), 81)
         from botlar.sohbet import KATEGORI, kategori
         self.assertEqual({kategori(n) for n in nolar}, set(range(len(KATEGORI))))
 
@@ -570,6 +570,20 @@ class BotTestleri(unittest.TestCase):
         _, kap = islem.guncelle(acik, gecmis, durum, G(), t0 + 30 * 3600, "t", kural)
         self.assertEqual(kap[0]["sonuc"], "SURE")
         self.assertEqual(islem.istatistik(gecmis)["adet"], 3)
+        # 'sure' kuralı: AL bitse de süre dolana kadar tutulur; BTC filtresi: BTC trend altındayken alınmaz
+        kural2 = {"islem": {**kural["islem"], "cikis": "sure", "vade_saat": 72, "filtre": "bt"}}
+        acik2 = {}
+        acilan, _ = islem.guncelle(acik2, [], durum, G(), t0, "t", kural2, {"ici": False})
+        self.assertEqual(acilan, [])
+        acilan, _ = islem.guncelle(acik2, [], durum, G(), t0, "t", kural2, {"ici": True})
+        self.assertEqual([x["sembol"] for x in acilan], ["A"])
+        _, kap = islem.guncelle(acik2, [], {"A": (("BEKLE", 1, 5, 0.0), 103.0)}, G(), t0 + 3600, "t", kural2)
+        self.assertEqual(kap, [])  # AL bitti ama kural 'sure': tutulmaya devam
+        _, kap = islem.guncelle(acik2, [], {"A": (("BEKLE", 1, 5, 0.0), 104.0)}, G(), t0 + 72 * 3600, "t", kural2)
+        self.assertEqual(kap[0]["sonuc"], "SURE")
+        # geri testte hiçbir işlem kuralı kârlı değilse yeni işlem açılmaz
+        kapali = {"islem": {**kural["islem"], "acik": False}}
+        self.assertEqual(islem.guncelle({}, [], durum, G(), t0, "t", kapali)[0], [])
 
     def test_evren_asiri_oynak_coini_elemez_mi(self):
         from botlar.ortak import evren
@@ -581,8 +595,13 @@ class BotTestleri(unittest.TestCase):
                         {"symbol": "SAKINUSDT", "lastPrice": "10", "highPrice": "10.5", "lowPrice": "9.6",
                          "quoteVolume": "5e7", "closeTime": t},
                         {"symbol": "OYNAKUSDT", "lastPrice": "10", "highPrice": "14", "lowPrice": "9",
-                         "quoteVolume": "9e7", "closeTime": t}]
-        self.assertEqual(evren(G(), 1e6, 10), ["BTCUSDT", "SAKINUSDT"])  # BTC zorunlu, oynak coin elenir
+                         "quoteVolume": "9e7", "closeTime": t},
+                        {"symbol": "NVDABUSDT", "lastPrice": "180", "highPrice": "182", "lowPrice": "179",
+                         "quoteVolume": "8e7", "closeTime": t},
+                        {"symbol": "XAUTUSDT", "lastPrice": "4000", "highPrice": "4010", "lowPrice": "3990",
+                         "quoteVolume": "7e7", "closeTime": t}]
+        # BTC zorunlu; aşırı oynak coin ve hisse / altın tokenları elenir
+        self.assertEqual(evren(G(), 1e6, 10), ["BTCUSDT", "SAKINUSDT"])
 
     def test_kesin_teyit(self):
         """Teyitli Kesin AL: düşen bıçak (24 saatin dibinde) ve yalnızca 'aşırı düştü' botları yetmez."""

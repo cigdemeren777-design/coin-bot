@@ -301,7 +301,8 @@ def calistir(semboller=None, genel=None, simdi=None, izlenen=("BTCUSDT", "ETHUSD
         btc_trend["degisim"] = eski_bt.get("degisim")
     acik_islem = hafiza.setdefault("ISLEM", {})
     islem_gecmis = hafiza.setdefault("ISLEM_GECMIS", [])
-    islem_acilan, islem_kapanan = islem.guncelle(acik_islem, islem_gecmis, islem_durum, genel, zaman_sn, simdi, kural)
+    islem_acilan, islem_kapanan = islem.guncelle(acik_islem, islem_gecmis, islem_durum, genel, zaman_sn, simdi, kural,
+                                                 btc_trend)
     kesin_semboller = {x["sembol"] for x in kesin_liste}
     for c in coinler:
         c["ks"] = c["s"] in kesin_semboller
