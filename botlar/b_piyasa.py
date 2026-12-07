@@ -95,10 +95,12 @@ def _simdi(v):
 
 def _acilis_gecisi(v, baslangic):
     g = v.mumlar("1d")
+    m = v.mumlar("1h")
     acilis = next((x.o for x in g if x.t >= baslangic), None)
+    if acilis is None:  # haftanın / ayın ilk günü: günlük mum henüz kapanmadı, açılışı saatlik mumdan al
+        acilis = next((x.o for x in m if x.t >= baslangic), None)
     if acilis is None:
         raise VeriYok("Açılış mumu bulunamadı")
-    m = v.mumlar("1h")
     if m[-2].c <= acilis < m[-1].c:
         return "yukari", acilis
     if m[-2].c >= acilis > m[-1].c:
