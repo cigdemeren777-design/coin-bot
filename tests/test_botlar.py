@@ -625,6 +625,8 @@ class BotTestleri(unittest.TestCase):
         self.assertTrue(hisse_benzeri(seri(0.2)))
         self.assertFalse(hisse_benzeri(seri(0.8)))   # kripto: hafta sonu biraz daha sakin olabilir
         self.assertFalse(hisse_benzeri(seri(0.2)[:100]))  # yeterli hafta sonu yok: karar verilmez
+        self.assertFalse(hisse_benzeri(seri(0.2)[:100], "YENIUSDT"))
+        self.assertTrue(hisse_benzeri(seri(0.8)[:100], "AMZNBUSDT"))  # yeni listelenmiş, adı B ile biten: hisse tokenı
 
     def test_kesin_teyit(self):
         """Teyitli Kesin AL: düşen bıçak (24 saatin dibinde) ve yalnızca 'aşırı düştü' botları yetmez."""

@@ -462,22 +462,24 @@ EN_FAZLA_ARALIK = 0.25  # son 24 saatte en yüksek − en düşük fiyat, fiyat�
 # Hisse, borsa fonu ve emtia tokenları (ör. NVDAB = NVIDIA hissesi, SOXLB = 3 kat kaldıraçlı yarı iletken fonu,
 # XAUT = altın): fiyatları borsa saatlerine ve hisse piyasasına bağlı; botların kriptodan öğrendiği davranış onlara
 # uymaz. Yalnızca coinler taranır. Listede olmayan yeni hisse tokenları hafta sonu davranışından ayrıca yakalanır.
-HISSE_TOKENLARI = {"ANTB", "CRCLB", "KORUB", "MSTRB", "MUB", "NVDAB", "QQQB", "SNDKB", "SOXLB", "SOXSB", "SPCXB",
-                   "XAUT", "PAXG"}
+HISSE_TOKENLARI = {"ANTB", "CRCLB", "GOOGLB", "KORUB", "MSTRB", "MUB", "NVDAB", "QQQB", "SNDKB", "SOXLB", "SOXSB",
+                   "SPCXB", "TSLAB", "XAUT", "PAXG"}
 HISSE_ORTANCA, HISSE_ORTALAMA = 0.45, 0.55  # hafta sonu / hafta içi saatlik hareket oranı (ikisi de altındaysa hisse)
 
 
-def hisse_benzeri(mumlar_1h):
+def hisse_benzeri(mumlar_1h, sembol=None):
     """Borsa hafta sonu kapalıdır: hisse / fon / altın tokenlarının hafta sonu saatlik hareketi hafta içinin yarısından
     azdır (geri test verisinde hisse tokenlarında ortanca oran 0,27-0,44; coinlerde son 3 haftada 0,75-1,38, 2 yıllık
-    ortalamada en düşük BTC 0,57). En az 2 hafta sonu içeren saatlik mumlarla karar verir."""
+    ortalamada en düşük BTC 0,57). En az 2 hafta sonu içeren saatlik mumlarla karar verir. Henüz o kadar geçmişi olmayan
+    yeni listelemelerde adı 'B' ile bitenler (Binance hisse tokenları: NVDAB, TSLAB, GOOGLB...) hisse sayılır."""
     hs, hi = [], []
     for a, b in zip(mumlar_1h, mumlar_1h[1:]):
         if b.t - a.t != 3_600_000 or not a.c:
             continue
         (hs if time.gmtime(b.t / 1000).tm_wday >= 5 else hi).append(abs(b.c / a.c - 1))
     if len(hs) < 72 or len(hi) < 120:
-        return False
+        taban = (sembol or "")[:-4] if (sembol or "").endswith("USDT") else (sembol or "")
+        return len(taban) >= 3 and taban.endswith("B")
     ortanca = statistics.median(hs) / max(statistics.median(hi), 1e-12)
     ortalama = (sum(hs) / len(hs)) / max(sum(hi) / len(hi), 1e-12)
     return ortanca < HISSE_ORTANCA and ortalama < HISSE_ORTALAMA

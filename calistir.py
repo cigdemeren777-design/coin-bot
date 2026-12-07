@@ -145,7 +145,7 @@ def calistir(semboller=None, genel=None, simdi=None, izlenen=("BTCUSDT", "ETHUSD
     hisse = []
     for s in semboller:  # listede olmayan yeni hisse / fon tokenları: hafta sonu fiyatı neredeyse durur
         try:
-            if s not in ("BTCUSDT",) + tuple(izlenen) and hisse_benzeri(genel.veri(s).mumlar("1h")):
+            if s not in ("BTCUSDT",) + tuple(izlenen) and hisse_benzeri(genel.veri(s).mumlar("1h"), s):
                 hisse.append(s)
         except VeriYok:
             pass
