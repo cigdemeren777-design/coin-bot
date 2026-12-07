@@ -3,7 +3,7 @@
 Kural, geri testte hiç görülmemiş dönemlerde yarışan işlem kurallarından kazananıdır (geritest.ISLEM_ADAYLARI,
 geritest.islem_simulasyonu); ayrıntılar geritest.json → kural.islem:
   Alış          karar AL ve skor giriş eşiğinin üstünde (ör. AL kararlarının en güçlü %30'u); kural isterse yalnızca
-                BTC günlük kapanışı 50 günlük ortalamanın üstündeyken (filtre 'bt')
+                BTC'nin ('bt') ve/veya coinin kendisinin ('ct') günlük kapanışı 50 günlük ortalamanın üstündeyken
   Satış         cikis 'al': karar AL'dan çıkınca ya da en geç vade_saat sonra; cikis 'sure': AL bitse de vade_saat
                 dolunca
   Zarar-durdur  giriş − 3 × günlük ATR, ama en fazla %10 aşağıda (acil durum; fiyat buraya inerse hemen sat)
@@ -37,14 +37,25 @@ def pozisyon_yuzdesi(giris, stop):
     return round(min(EN_FAZLA_POZISYON, RISK / mesafe * 100), 1) if mesafe > 0 else 0.0
 
 
-def giris_uygun(karar, kural, btc_trend=None):
-    """Karar AL, (giriş eşiği varsa) skor en az o kadar ve (kural BTC filtresi istiyorsa) BTC trendde mi?
-    btc_trend: strateji.btc_trend_durumu sonucu ya da None."""
+def trend_ici(gunluk, n=50):
+    """Son kapanmış günlük mumun kapanışı n günlük ortalamanın üstünde mi (strateji.btc_trend_durumu ile aynı ölçü)."""
+    if len(gunluk) < n:
+        return None
+    son = [m.c for m in gunluk[-n:]]
+    return son[-1] > sum(son) / n
+
+
+def giris_uygun(karar, kural, btc_trend=None, coin_trend=None):
+    """Karar AL, (giriş eşiği varsa) skor en az o kadar ve kuralın istediği trend filtreleri sağlanıyor mu?
+    btc_trend: strateji.btc_trend_durumu sonucu ya da None; coin_trend: coin için trend_ici sonucu."""
     k, _, _, sk = karar
     a = ayarlar(kural)
     if not a["acik"] or k != "AL":
         return False
-    if a["filtre"] == "bt" and not (btc_trend and btc_trend.get("ici")):
+    filtre = (a["filtre"] or "").split("+")
+    if "bt" in filtre and not (btc_trend and btc_trend.get("ici")):
+        return False
+    if "ct" in filtre and not coin_trend:
         return False
     return a["giris_esigi"] is None or (sk is not None and sk >= a["giris_esigi"])
 
@@ -88,12 +99,15 @@ def guncelle(acik, gecmis, durum, genel, simdi, tarih, kural, btc_trend=None):
             kapanan.append(_kapat(acik.pop(s), neden, fiyat, simdi, tarih))
     kapanan_s = {x["sembol"] for x in kapanan}
     for s, (karar, fiyat) in durum.items():
-        if s in acik or s in kapanan_s or not fiyat or not giris_uygun(karar, kural, btc_trend):
+        if s in acik or s in kapanan_s or not fiyat or not giris_uygun(karar, kural, btc_trend, True):
             continue
         try:
-            atr = atr_seri(genel.veri(s).mumlar("1d"))[-1]
+            gunluk = genel.veri(s).mumlar("1d")
+            atr = atr_seri(gunluk)[-1]
         except VeriYok:
             continue
+        if "ct" in (a["filtre"] or "").split("+") and not trend_ici(gunluk):
+            continue  # coinin kendisi 50 günlük ortalamanın altında
         if not atr:
             continue
         stop = fiyat - min(a["stop_atr"] * atr, fiyat * EN_FAZLA_STOP / 100)

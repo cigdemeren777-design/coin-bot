@@ -584,6 +584,12 @@ class BotTestleri(unittest.TestCase):
         # geri testte hiçbir işlem kuralı kârlı değilse yeni işlem açılmaz
         kapali = {"islem": {**kural["islem"], "acik": False}}
         self.assertEqual(islem.guncelle({}, [], durum, G(), t0, "t", kapali)[0], [])
+        # 'bt+ct': coinin kendisi de 50 günlük ortalamanın üstünde olmalı (40 günlük geçmişle karar verilmez)
+        cift = {"islem": {**kural2["islem"], "filtre": "bt+ct"}}
+        self.assertEqual(islem.guncelle({}, [], durum, G(), t0, "t", cift, {"ici": True})[0], [])
+        gunluk[:] = [mum(t0 - (60 - i) * 86400, 102 + i, 98 + i, c=100 + i) for i in range(60)]  # yükselen coin
+        self.assertEqual([x["sembol"] for x in islem.guncelle({}, [], durum, G(), t0, "t", cift, {"ici": True})[0]], ["A"])
+        self.assertFalse(islem.trend_ici([mum(0, 1, 1, c=100 - i) for i in range(60)]))
 
     def test_evren_asiri_oynak_coini_elemez_mi(self):
         from botlar.ortak import evren

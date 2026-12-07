@@ -927,7 +927,7 @@ ISLEM_EN_FAZLA_STOP = 10.0  # % (canlıdaki islem.EN_FAZLA_STOP ile aynı)  # ac
 
 def islem_simulasyonu(noktalar, kural, giris_esigi=None, stop_atr=ISLEM_STOP_ATR, cikis="al", vade=VADE, filtre=None):
     """Gerçek işlem gibi: AL çıkınca al (giris_esigi verilirse yalnızca skor en az o kadarsa; filtre verilirse
-    yalnızca ölçümde o alan doğruysa, ör. 'bt': BTC 50 günlük ortalamanın üstünde). Satış:
+    yalnızca ölçümde o alanlar doğruysa, ör. 'bt+ct': BTC ve coin 50 günlük ortalamanın üstünde). Satış:
       cikis 'al'    AL biterse, fiyat acil zarar-durdura inerse ya da 'vade' saat dolarsa
       cikis 'sure'  AL bitse de tutulur: zarar-durdur ya da 'vade' saat dolunca
     Bir coinde aynı anda tek işlem. Dönüş: [(brüt getiri %, giriş zamanı, tutma saati)]."""
@@ -936,7 +936,7 @@ def islem_simulasyonu(noktalar, kural, giris_esigi=None, stop_atr=ISLEM_STOP_ATR
 
     def giris(x):
         return (_al_karari(x, kural) and (giris_esigi is None or x[anahtar] >= giris_esigi)
-                and (not filtre or x.get(filtre)))
+                and (not filtre or all(x.get(f) for f in filtre.split("+"))))
     for x in noktalar:
         coinler.setdefault(x["s"], []).append(x)
     for liste in coinler.values():
@@ -1003,15 +1003,18 @@ def _islem_ozeti(islemler):
 
 
 # İşlem kuralı adayları: giriş eşiği (None: her AL, 'ust': AL'ların en güçlü %30'u), satış ('al': AL bitince,
-# 'sure': AL bitse de süre dolana kadar tut), en fazla süre (saat) ve filtre ('bt': BTC 50 günlük ortalamanın üstünde).
-# Hepsinde acil zarar-durdur: giriş − 3 × günlük ATR (en fazla %10). Adaylar hiç görülmemiş dönemlerde yarışır.
+# 'sure': AL bitse de süre dolana kadar tut), en fazla süre (saat) ve filtre ('bt': BTC, 'ct': coinin kendisi günlük
+# kapanışta 50 günlük ortalamanın üstünde; 'bt+ct' ikisi birden). Hepsinde acil zarar-durdur: giriş − 3 × günlük ATR
+# (en fazla %10). Adaylar hiç görülmemiş dönemlerde yarışır. Seçim (Aralık 2026 araştırması, 36 coin, 4 dönem): AL
+# bitince satmak her dönemde kaybettirdi (sinyal birkaç saatte sönüyor, komisyon kazancı yiyor); 72 saat tutmak ve
+# trend filtreleri daha iyi ama tutarlı değildi — adaylar her hafta yeniden sınanır, şartı sağlayan olursa seçilir.
 ISLEM_ADAYLARI = {
     "al": {"esik": None, "cikis": "al", "vade": 24, "filtre": None},
     "guclu": {"esik": "ust", "cikis": "al", "vade": 24, "filtre": None},
-    "tut24": {"esik": "ust", "cikis": "sure", "vade": 24, "filtre": None},
     "tut72": {"esik": "ust", "cikis": "sure", "vade": 72, "filtre": None},
-    "trend24": {"esik": "ust", "cikis": "sure", "vade": 24, "filtre": "bt"},
     "trend72": {"esik": "ust", "cikis": "sure", "vade": 72, "filtre": "bt"},
+    "cift_trend72": {"esik": "ust", "cikis": "sure", "vade": 72, "filtre": "bt+ct"},
+    "her_al_cift_trend72": {"esik": None, "cikis": "sure", "vade": 72, "filtre": "bt+ct"},
 }
 ISLEM_EN_AZ = 100       # bir işlem kuralının seçilebilmesi için hiç görülmemiş dönemlerde en az işlem
 ISLEM_DONEM_EN_AZ = 20  # bir dönemin kârlı sayılması için en az işlem

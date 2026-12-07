@@ -125,17 +125,31 @@ sağlamlık kontrolünden geçer (en iyisini seçmek için değil; sonuç tek bi
 
 ## 📈 AL işlemleri ve risk yönetimi
 
-Panel ve Telegram, **güçlü** AL sinyalleri için işlem takibi yapar (gerçek emir yok; yalnızca bilgi):
+Panel ve Telegram, AL sinyalleri için işlem takibi yapar (gerçek emir yok; yalnızca bilgi). **Hangi alış-satış
+kuralının kullanılacağına geri test karar verir:** aşağıdaki adaylar hiç görülmemiş dönemlerde komisyon dahil gerçek
+işlem gibi yarışır (`geritest.ISLEM_ADAYLARI`, `geritest.islem_simulasyonu`).
 
-| | Kural |
-|---|---|
-| **AL** | Karar AL ve skor, AL kararlarının en güçlü %30'unda (eşik geri testte öğrenilir) |
-| **SAT** | Karar AL'dan çıkınca, ya da en geç 24 saat sonra |
-| **Acil zarar-durdur** | Giriş − 3 × günlük ATR, en fazla %10 aşağıda (fiyat buraya inerse sat) |
-| **Büyüklük** | Zarar-durdura değerse sermayenin en fazla %1'i kaybedilecek kadar (en fazla %20) |
+| Aday | Alış | Satış |
+|---|---|---|
+| al | Her AL | AL bitince ya da 24 saatte |
+| guclu | AL ve skor AL'ların en güçlü %30'unda | AL bitince ya da 24 saatte |
+| tut72 | Güçlü AL | 72 saat tut (AL bitse de) |
+| trend72 | Güçlü AL, BTC 50 günlük ortalamanın üstünde | 72 saat tut |
+| cift_trend72 | Güçlü AL, BTC ve coinin kendisi 50 günlük ortalamanın üstünde | 72 saat tut |
+| her_al_cift_trend72 | Her AL, BTC ve coin trendde | 72 saat tut |
 
-Bir coinde aynı anda tek işlem. Geri test aynı kuralı hiç görmediği dönemlerde komisyon dahil sınar
-(`geritest.islem_simulasyonu`); sonuç panelin Coinler sekmesinin üstünde ve Geri test sekmesinde gösterilir.
+Hepsinde **acil zarar-durdur** (giriş − 3 × günlük ATR, en fazla %10 aşağıda) ve **büyüklük** kuralı (zarar-durdura
+değerse sermayenin en fazla %1'i kaybedilecek kadar, en fazla %20) aynıdır; bir coinde aynı anda tek işlem.
+Bir kural ancak **birleşik net getirisi standart hata payından büyükse ve dönemlerin çoğunda kârlıysa** seçilir.
+**Hiçbiri bu şartı sağlamazsa canlıda yeni işlem açılmaz** (açık olanlar kendi kuralına göre kapanır); kurallar her
+hafta yeniden sınanır.
+
+**Aralık 2026 araştırması** (36 coin, hisse tokenları hariç, 4 sınama dönemi, komisyon %0,2): "AL bitince sat" her
+dönemde kaybettirdi (işlem başına −%0,2 civarı; AL sinyali birkaç saatte söndüğü için komisyon kazancı yiyor).
+72 saat tutmak daha iyiydi (en güçlü %10'da +%0,6, anlamlı değil); BTC ve coin trend filtreleriyle birleşik
+sonuç +%1 – +%3'e çıktı ama kazancın neredeyse tamamı son dönemdendi, dönemlerin çoğunda zarar vardı. Yani saatlik
+AL sinyalleri tek başına güvenilir bir işlem kuralı vermiyor; güvenilir bulunan tek yaklaşım günlük **BTC trend**
+stratejisidir (yukarıda).
 
 ## 🟢 Kesin AL (kaldırıldı)
 
