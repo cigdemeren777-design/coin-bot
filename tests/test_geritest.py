@@ -101,6 +101,51 @@ class GeriTestTestleri(unittest.TestCase):
         self.assertAlmostEqual(_normallestir([(0, 0.0000125), (SAAT, 0.0000125)])[0][1], 0.01)
         self.assertAlmostEqual(_normallestir([(0, 0.0001), (8 * SAAT, 0.0001)])[0][1], 0.01)
 
+    def test_acik_pozisyon_arsivi(self):
+        """Günlük arşivden yalnızca saat başı kayıtlar alınır; geri testte bot 78 yalnızca T'den önceki saatleri görür."""
+        from botlar import tum_botlar
+        gun = "2026-01-02"
+        satirlar = ["create_time,symbol,sum_open_interest,sum_open_interest_value,a,b,c,d"]
+        for dk in range(0, 24 * 60, 5):
+            satirlar.append(f"{gun} {dk // 60:02d}:{dk % 60:02d}:00,XUSDT,10,{1000 + dk},1,1,1,1")
+        eski = geritest._zip_csv
+        try:
+            geritest._zip_csv = lambda url, deneme=3: satirlar
+            oi = geritest._oi_gun("XUSDT", gun)
+        finally:
+            geritest._zip_csv = eski
+        self.assertEqual(len(oi), 24)
+        self.assertTrue(all(t % SAAT == 0 for t, _ in oi))
+        self.assertEqual(oi[1][1], 1060.0)
+        veriler, korku = sahte_veri(2, 800)
+        m = veriler["C1USDT"]["1h"]
+        veriler["C1USDT"]["oi"] = [(x.t, 1e6 * (1 + i / 100)) for i, x in enumerate(m)]
+        g = geritest.GeriGenel(veriler, korku)
+        T = m[600].t + SAAT
+        g.an(T)
+        o = g.veri("C1USDT").acik_pozisyon()
+        self.assertEqual(len(o), 30)
+        self.assertEqual(o[-1][0], m[600].t)  # T anında yayımlanmış son saat başı kaydı
+        self.assertTrue(all(t < T for t, _ in o))
+        b78 = next(f for no, _, _, f in tum_botlar() if no == 78)
+        self.assertIsInstance(b78(g.veri("C1USDT"), {}), Sonuc)
+        self.assertRaises(VeriYok, g.veri("C0USDT").acik_pozisyon)
+
+    def test_dokum_gidis_donus(self):
+        """Araştırma dökümü okununca aynı ölçümler geri gelir."""
+        veriler, korku = sahte_veri(2, 700)
+        noktalar = [{"s": "C1USDT", "T": 5 * SAAT, "k": "Uu-x", "r": 1.23456, "c": 10.5, "l": 10.1, "hi": 11.0,
+                     "v": 1234.4, "atr": 0.0412345, "b": None, "p24": -2.5, "dip": 1.0, "h": 99999.6}]
+        with tempfile.TemporaryDirectory() as d:
+            yol = pathlib.Path(d) / "n.json.gz"
+            geritest.dokum_yaz(noktalar, [1, 2, 3, 4], veriler, yol)
+            geri, nolar, ham = geritest.dokum_oku(yol)
+        self.assertEqual(nolar, [1, 2, 3, 4])
+        x = geri[0]
+        self.assertEqual((x["s"], x["T"], x["k"], x["r"], x["c"], x["b"]), ("C1USDT", 5 * SAAT, "Uu-x", 1.2346, 10.5, None))
+        self.assertEqual(len(x["kc"]), len(geritest.CIKISLAR))
+        self.assertEqual(len(ham["gunluk"]["C1USDT"]), len(veriler["C1USDT"]["1d"]))
+
     def test_fonlama_arsivi_ve_kalan_gunler(self):
         """Aylık arşiv + arşivde olmayan son günler Hyperliquid'den; çakışan kayıt iki kez sayılmaz."""
         import datetime as dt
