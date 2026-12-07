@@ -1,4 +1,4 @@
-# Coin İzleme Botları (80 bot)
+# Coin İzleme Botları (81 bot)
 
 Her bot **tek bir görev** yapar: piyasayı izler, koşulu oluşursa uyarı verir. Botlar aralarında sohbet eder ve bir **denetçi** hepsini kontrol eder.
 **Gerçek alım-satım yok, API anahtarı yok, yapay zekâ kullanılmaz** (çalışırken token harcamaz).
@@ -6,7 +6,7 @@ Her bot **tek bir görev** yapar: piyasayı izler, koşulu oluşursa uyarı veri
 ## Nasıl çalışır
 
 - GitHub Actions her saat (xx:07) `calistir.py` dosyasını çalıştırır (`.github/workflows/coin-botlari.yml`).
-- **Coin kapsamı:** Binance'teki USDT coinleri taranır. 24 saatlik hacmi 5 milyon $'ın altındaki coinler, stabil coinler ve kaldıraçlı tokenlar elenir. Son 24 saatte fiyat aralığı fiyatın %25'inden büyük olan aşırı oynak coinler de taranmaz. En hacimli 100 coin 80 botla analiz edilir (geri test: en hacimli 150 coin, 2 yıllık geçmişi olanlar).
+- **Coin kapsamı:** Binance'teki USDT coinleri taranır. 24 saatlik hacmi 5 milyon $'ın altındaki coinler, stabil coinler ve kaldıraçlı tokenlar elenir. Son 24 saatte fiyat aralığı fiyatın %25'inden büyük olan aşırı oynak coinler de taranmaz. **Hisse, borsa fonu ve altın tokenları** (ör. NVDAB, SOXLB, MSTRB, QQQB, XAUT) da taranmaz: fiyatları borsa saatlerine bağlı, botların kriptodan öğrendiği davranış onlara uymaz. Bilinenler listeyle, listede olmayan yenileri hafta sonu davranışıyla elenir (borsa kapalıyken saatlik hareket hafta içinin yarısından azsa). En hacimli 100 coin 81 botla analiz edilir (geri test: en hacimli 150 coin, 2 yıllık geçmişi olanlar).
 - Sonuçlar repodaki **`veri` dalına** yazılır (`ozet.json`, `coin/<SEMBOL>.json`, `hafiza.json`, `geritest.json`). Bu dal her saat geçmişsiz olarak üzerine yazılır, böylece repo şişmez. `panel/botlar.html` veriyi bu daldan okur.
 - Bir uyarı **ilk oluştuğunda** "yeni uyarı" sayılır; aynı uyarı devam ettikçe tekrar bildirilmez.
 - Veri kaynakları: Binance herkese açık piyasa verisi (`data-api.binance.vision`), alternative.me, CoinGecko.
@@ -125,17 +125,31 @@ sağlamlık kontrolünden geçer (en iyisini seçmek için değil; sonuç tek bi
 
 ## 📈 AL işlemleri ve risk yönetimi
 
-Panel ve Telegram, **güçlü** AL sinyalleri için işlem takibi yapar (gerçek emir yok; yalnızca bilgi):
+Panel ve Telegram, AL sinyalleri için işlem takibi yapar (gerçek emir yok; yalnızca bilgi). **Hangi alış-satış
+kuralının kullanılacağına geri test karar verir:** aşağıdaki adaylar hiç görülmemiş dönemlerde komisyon dahil gerçek
+işlem gibi yarışır (`geritest.ISLEM_ADAYLARI`, `geritest.islem_simulasyonu`).
 
-| | Kural |
-|---|---|
-| **AL** | Karar AL ve skor, AL kararlarının en güçlü %30'unda (eşik geri testte öğrenilir) |
-| **SAT** | Karar AL'dan çıkınca, ya da en geç 24 saat sonra |
-| **Acil zarar-durdur** | Giriş − 3 × günlük ATR, en fazla %10 aşağıda (fiyat buraya inerse sat) |
-| **Büyüklük** | Zarar-durdura değerse sermayenin en fazla %1'i kaybedilecek kadar (en fazla %20) |
+| Aday | Alış | Satış |
+|---|---|---|
+| al | Her AL | AL bitince ya da 24 saatte |
+| guclu | AL ve skor AL'ların en güçlü %30'unda | AL bitince ya da 24 saatte |
+| tut72 | Güçlü AL | 72 saat tut (AL bitse de) |
+| trend72 | Güçlü AL, BTC 50 günlük ortalamanın üstünde | 72 saat tut |
+| cift_trend72 | Güçlü AL, BTC ve coinin kendisi 50 günlük ortalamanın üstünde | 72 saat tut |
+| her_al_cift_trend72 | Her AL, BTC ve coin trendde | 72 saat tut |
 
-Bir coinde aynı anda tek işlem. Geri test aynı kuralı hiç görmediği dönemlerde komisyon dahil sınar
-(`geritest.islem_simulasyonu`); sonuç panelin Coinler sekmesinin üstünde ve Geri test sekmesinde gösterilir.
+Hepsinde **acil zarar-durdur** (giriş − 3 × günlük ATR, en fazla %10 aşağıda) ve **büyüklük** kuralı (zarar-durdura
+değerse sermayenin en fazla %1'i kaybedilecek kadar, en fazla %20) aynıdır; bir coinde aynı anda tek işlem.
+Bir kural ancak **birleşik net getirisi standart hata payından büyükse ve dönemlerin çoğunda kârlıysa** seçilir.
+**Hiçbiri bu şartı sağlamazsa canlıda yeni işlem açılmaz** (açık olanlar kendi kuralına göre kapanır); kurallar her
+hafta yeniden sınanır.
+
+**Aralık 2026 araştırması** (36 coin, hisse tokenları hariç, 4 sınama dönemi, komisyon %0,2): "AL bitince sat" her
+dönemde kaybettirdi (işlem başına −%0,2 civarı; AL sinyali birkaç saatte söndüğü için komisyon kazancı yiyor).
+72 saat tutmak daha iyiydi (en güçlü %10'da +%0,6, anlamlı değil); BTC ve coin trend filtreleriyle birleşik
+sonuç +%1 – +%3'e çıktı ama kazancın neredeyse tamamı son dönemdendi, dönemlerin çoğunda zarar vardı. Yani saatlik
+AL sinyalleri tek başına güvenilir bir işlem kuralı vermiyor; güvenilir bulunan tek yaklaşım günlük **BTC trend**
+stratejisidir (yukarıda).
 
 ## 🟢 Kesin AL (kaldırıldı)
 
@@ -288,6 +302,7 @@ Her Kesin AL için verilen fiyatlar (ATR = ortalama günlük fiyat aralığı):
 | 78 | Açık Pozisyon ve Fiyat | Son 24 saatte fiyat düşerken açık pozisyon belirgin azaldıysa (kaldıraç temizlendi) ya da arttıysa (yeni kısa pozisyonlar) uyarır. Geri testte Binance'in herkese açık günlük arşiviyle (saat başı açık pozisyon) sınanır; canlıda Hyperliquid'den biriktirilir. |
 | 79 | Göreli Fonlama | Coinin 24 saatlik fonlamasını piyasa ortancasıyla kıyaslar: belirgin düşükse (bu coinde kısalar kalabalık) yükseliş, belirgin yüksekse (kaldıraçlı alım yığılmış) düşüş riski der. |
 | 80 | Piyasa Fonlaması | Piyasa geneli bot: tüm coinlerin ortanca fonlaması aşırı yüksekse düşüş, sıfırın altındaysa toparlanma ihtimali der. |
+| 81 | Piyasa Genişliği | Piyasa geneli bot: coinlerin kaçının 7 günde artıda olduğunu ölçer. %15 ve altıysa aşırı satım (toparlanma), %85 ve üstüyse coşku (geri çekilme) ihtimali der; aradaki görüşü (%60 üstü sağlıklı, %40 altı zayıf) ayrıca ölçülür. |
 
 > 71-75 kripto araştırmalarında incelenmiş etkilere dayanır (kesitsel momentum, zaman serisi momentumu, piyasa rejimi, trend verimliliği, "piyango" etkisi). Hepsi diğer botlar gibi geri testten geçer.
 

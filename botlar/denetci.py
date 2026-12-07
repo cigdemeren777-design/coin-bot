@@ -205,6 +205,8 @@ SINAVLAR = [
      lambda v, g: v.fon.__setitem__(slice(None), [(t, -0.03) for t, _ in v.fon]), "yukari"),
     (80, "Tüm coinlerde fonlama %0,05",
      lambda v, g: g.fl.update({k: 0.05 for k in g.fl}), "asagi"),
+    (81, "Tüm coinler 7 günde −%20",
+     lambda v, g: g.gr.update({k: (-20.0, -5.0) for k in g.gr}), "yukari"),
 ]
 
 

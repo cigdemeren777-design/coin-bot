@@ -181,6 +181,15 @@ class GeriTestTestleri(unittest.TestCase):
         self.assertEqual(len(isl), 2)
         # giriş eşiği: yalnızca güçlü skorla girilir
         self.assertEqual(geritest.islem_simulasyonu([n(0, 2, 100), n(1, 0, 100)], kural, 5.0), [])
+        # 'sure' çıkışı: AL bitse de 24 saat tutulur; fiyat zarar-durdura inerse orada satılır
+        lst = [dict(n(0, 2, 100, r=3.0), dd24=-1.0, atr=0.02)] + [n(h, 0, 100) for h in range(1, 30)]
+        self.assertEqual(geritest.islem_simulasyonu(lst, kural, cikis="sure", vade=24), [(3.0, 0, 24)])
+        lst[0]["dd24"], lst[5]["l"] = -7.0, 93.0  # zarar-durdur: 3 × %2 = %6 aşağıda (94), 5. saatte
+        isl = geritest.islem_simulasyonu(lst, kural, cikis="sure", vade=24)
+        self.assertEqual([(round(g, 6), sa) for g, _, sa in isl], [(-6.0, 5.0)])
+        self.assertEqual(geritest.islem_simulasyonu(lst, kural, cikis="sure", vade=72), [])  # 72 saatlik veri yok
+        lst[0]["bt"] = False  # BTC trend filtresi: BTC ortalamanın altındayken giriş yok
+        self.assertEqual(geritest.islem_simulasyonu(lst, kural, cikis="sure", filtre="bt"), [])
         o = geritest._islem_ozeti([(1.0, 0, 3), (-0.5, SAAT, 2)])
         self.assertEqual((o["adet"], o["ort_brut"], o["ort_net"]), (2, 0.25, 0.05))
 
@@ -281,6 +290,11 @@ class GeriTestTestleri(unittest.TestCase):
             r = json.loads(yol.read_text(encoding="utf-8"))
         b = r["botlar"]
         self.assertGreater(r["donem"]["nokta"], 4000)
+        # işlem simülasyonu alanları: trend durumları, 24/72 saatlik getiri ve en derin düşüş
+        x = noktalar[len(noktalar) // 2]
+        self.assertIn(x["bt"], (True, False))
+        self.assertLessEqual(x["dd24"], x["r"] + 1e-9)
+        self.assertLessEqual(x["dd72"], x["dd24"] + 1e-9)
         self.assertFalse(b["52"]["test"])  # emir defteri geçmişi yok
         self.assertIn(51, r["test_edilemeyen"])
         # Momentum piyasasında trend botları işe yarar, ortalamaya dönüş botları ters çıkar

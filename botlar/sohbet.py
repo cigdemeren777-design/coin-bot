@@ -11,6 +11,8 @@ EN_FAZLA_CEVAP = 3  # bir bot bir sohbette en fazla kaç kez başkasına cevap v
 
 def kategori(no):
     """0 fiyat, 1 trend, 2 momentum, 3 volatilite, 4 hacim, 5 emir defteri, 6 piyasa, 7 göreli güç, 8 vadeli işlem."""
+    if no == 81:
+        return 6  # piyasa genişliği
     return 8 if no >= 76 else (no - 1) // 10
 
 

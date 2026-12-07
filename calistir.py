@@ -27,7 +27,7 @@ import urllib.request
 
 import strateji  # noqa: E402
 from botlar import tum_botlar, GENEL_BOTLAR, denetci, sohbet, karne, kesin, bot_karne, islem
-from botlar.ortak import Genel, VeriYok, evren, on_yukle, atr_seri
+from botlar.ortak import Genel, VeriYok, evren, on_yukle, atr_seri, hisse_benzeri
 
 KOK = pathlib.Path(__file__).resolve().parent
 VERI = KOK / "veri"
@@ -125,7 +125,7 @@ def calistir(semboller=None, genel=None, simdi=None, izlenen=("BTCUSDT", "ETHUSD
     hafiza = oku(VERI / "hafiza.json", {})
     geritest = oku(VERI / "geritest.json", {})
     kural = geritest.get("kural")  # geri testin seçtiği karar kuralı ve bot ağırlıkları
-    if kural and not (kural.get("islem") or {}).get("giris_esigi"):
+    if kural and "secilen" not in (kural.get("islem") or {}) and not (kural.get("islem") or {}).get("giris_esigi"):
         # eski geri test sonucunda işlem eşiği yok: skor dilimlerinden AL'ların en güçlü %30'unun sınırı
         dilim = (geritest.get("karsilastirma") or {}).get("skor_dilimleri") or []
         if len(dilim) == 10:
@@ -142,6 +142,17 @@ def calistir(semboller=None, genel=None, simdi=None, izlenen=("BTCUSDT", "ETHUSD
                           int(os.environ.get("COIN_EN_FAZLA", 100)), ("BTCUSDT",) + tuple(izlenen))
     genel.semboller = list(semboller)
     on_yukle(genel, semboller)
+    hisse = []
+    for s in semboller:  # listede olmayan yeni hisse / fon tokenları: hafta sonu fiyatı neredeyse durur
+        try:
+            if s not in ("BTCUSDT",) + tuple(izlenen) and hisse_benzeri(genel.veri(s).mumlar("1h")):
+                hisse.append(s)
+        except VeriYok:
+            pass
+    if hisse:
+        print("Hisse benzeri (hafta sonu durgun) tokenlar taranmadı:", ", ".join(hisse))
+        semboller = [s for s in semboller if s not in hisse]
+        genel.semboller = list(semboller)
     print(f"{len(semboller)} coin, veri {time.time() - bas:.0f} sn")
 
     # 1) Denetçi: sınav
@@ -301,7 +312,8 @@ def calistir(semboller=None, genel=None, simdi=None, izlenen=("BTCUSDT", "ETHUSD
         btc_trend["degisim"] = eski_bt.get("degisim")
     acik_islem = hafiza.setdefault("ISLEM", {})
     islem_gecmis = hafiza.setdefault("ISLEM_GECMIS", [])
-    islem_acilan, islem_kapanan = islem.guncelle(acik_islem, islem_gecmis, islem_durum, genel, zaman_sn, simdi, kural)
+    islem_acilan, islem_kapanan = islem.guncelle(acik_islem, islem_gecmis, islem_durum, genel, zaman_sn, simdi, kural,
+                                                 btc_trend)
     kesin_semboller = {x["sembol"] for x in kesin_liste}
     for c in coinler:
         c["ks"] = c["s"] in kesin_semboller
@@ -317,11 +329,15 @@ def calistir(semboller=None, genel=None, simdi=None, izlenen=("BTCUSDT", "ETHUSD
         olaylar.append({"zaman": simdi, "tur": "btc_trend", "sembol": "BTCUSDT",
                         "metin": ("BTC trend: AL — günlük kapanış 50 günlük ortalamanın üstüne çıktı" if btc_trend_degisti
                                   else "BTC trend: NAKİTE GEÇ — günlük kapanış 50 günlük ortalamanın altına indi")})
-    islem_ad = {"STOP": "⛔ acil zarar-durdur", "SURE": "⌛ 24 saat doldu", "AL_BITTI": "🔴 AL bitti"}
+    islem_ad = {"STOP": "⛔ acil zarar-durdur", "SURE": "⌛ süre doldu", "AL_BITTI": "🔴 AL bitti"}
+
+    def satis_kurali(x):
+        return (f"alıştan {x['vade_saat']} saat sonra (AL bitse de tutulur)" if x.get("cikis_kurali") == "sure"
+                else f"AL bitince ya da en geç {x['vade_saat']} saat sonra")
     for x in islem_acilan:
         olaylar.append({"zaman": simdi, "tur": "islem_ac", "sembol": x["sembol"],
                         "metin": f"AL işlemi: al {x['giris']:g}, acil zarar-durdur {x['stop']:.6g} (%{x['stop_yuzde']:+}), "
-                                 f"en geç 24 saat; önerilen büyüklük sermayenin en fazla %{x['pozisyon']:g}'i"})
+                                 f"sat: {satis_kurali(x)}; önerilen büyüklük sermayenin en fazla %{x['pozisyon']:g}'i"})
     for x in islem_kapanan:
         olaylar.append({"zaman": simdi, "tur": "islem_kapa", "sembol": x["sembol"],
                         "metin": f"Sat ({islem_ad[x['sonuc']]}): {x['giris']:g} → {x['cikis']:g}, "
@@ -363,7 +379,7 @@ def calistir(semboller=None, genel=None, simdi=None, izlenen=("BTCUSDT", "ETHUSD
     for x in islem_acilan:
         bildirim.append(f"🟢 AL {x['sembol']} (güçlü sinyal)\n  AL: {tl(x['giris'], usdt_try)}\n"
                         f"  Acil zarar-durdur: {tl(x['stop'], usdt_try)} (%{x['stop_yuzde']:+})\n"
-                        f"  SAT: AL bitince ya da en geç 24 saat sonra\n"
+                        f"  SAT: {satis_kurali(x)}\n"
                         f"  Büyüklük: sermayenin en fazla %{x['pozisyon']:g}'i (stopa değerse kayıp sermayenin %1'i)")
     for x in islem_kapanan:
         bildirim.append(f"{islem_ad[x['sonuc']]} — SAT {x['sembol']} {tl(x['giris'], usdt_try)} → "
