@@ -343,7 +343,7 @@ function ciz(){
 // birkaç dakikada olağan dışı hareket ve BTC trend çizgisi (günlük kapanış kuralının bugünkü eşiği).
 // Bu bir al-sat sinyali değildir: saatlik sinyaller bile komisyon sonrası kâr etmedi; alarmın işi riski zamanında haber vermek.
 const KLINE="https://data-api.binance.vision/api/v3/klines",ANI_DK=5,ANI_BEKLE=20*60000,TREND_PAY=0.002;
-const AY=(()=>{const v={acik:false,stop:true,trend:true,ani:true,aniTum:false,ekran:false,fiyat:[],gecmis:[],olan:{}};
+const AY=(()=>{const v={acik:false,stop:true,trend:true,ani:true,aniTum:false,ekran:false,fiyat:[],gecmis:[],olan:{},tg:{acik:false,token:"",chat:""}};
   try{return Object.assign(v,JSON.parse(localStorage.getItem("coinbot_alarm")||"{}"))}catch(_){return v}})();
 const AR={h:{},esik:{},esikT:0,son:{},kuyruk:[],kz:null,ses:null,trendT:null,trendT0:0,trendDeneme:0,taraf:null,kilit:null,kilitIstek:false,
   okunmamis:0,izlenen:new Set(),kopuk:false,secili:null,sonKontrol:0,uyanis:0,acilis:Date.now(),baslik:document.title};
@@ -414,6 +414,7 @@ function alarmDagit(){AR.kz=null;let l=AR.kuyruk.splice(0);
   for(const x of l){AY.gecmis.unshift({t:x.t,tur:x.tur,baslik:x.baslik,metin:x.metin});tostGoster(x)}AY.gecmis=AY.gecmis.slice(0,30);alarmKaydet();
   sesCal(l[0].tur);titret(l[0].tur);
   sistemBildirimi(l.length>1?`🔔 ${l.length} alarm · ${l[0].baslik}`:l[0].baslik,l.length>1?l.map(x=>x.baslik).join("\n"):l[0].metin,l[0].tur==="kritik");
+  telegramGonder("🔔 Coin botları · canlı alarm\n\n"+l.map(x=>`${x.baslik}\n${x.metin}`).join("\n\n"));
   if(document.hidden){AR.okunmamis+=l.length;document.title=`🔔(${AR.okunmamis}) ${AR.baslik}`}alarmListeBoya()}
 function tostGoster(x){const k=$("tost");if(!k)return;const d=document.createElement("div");d.className=x.tur;
   d.innerHTML=`<b>${esc(x.baslik)}</b><div class="msg">${esc(x.metin)}</div><div class="muted" style="font-size:11px">${new Date(x.t).toLocaleTimeString("tr-TR")} · kapatmak için dokunun</div>`;
@@ -469,6 +470,10 @@ function alarmSekme(){const I=acikIslemler(),kutu=(k,m,ic)=>`<label class="secim
   ${kutu("ekran",`📱 <b>Ekranı açık tut</b>: telefonda ekran kararınca tarayıcı alarmı durdurabilir; bu seçenek sayfa açıkken ekranı kapatmaz (pil harcar).`)}
   <h3>Fiyat alarmlarım</h3><div class="ara"><select id="afCoin">${coinler.map(s=>`<option value="${esc(s)}"${s===AR.secili?" selected":""}>${esc(kisa(s))}</option>`).join("")}</select><input id="afFiyat" inputmode="decimal" autocomplete="off" placeholder="Fiyat"><button class="tab" id="afEkle">Ekle</button></div>
   <div id="afOnizle" class="msg"></div><div id="afListe"></div>
+  <h3>📨 Telegram'a da gönder</h3><p class="msg">Bu cihazda panel açık kaldıkça çalan alarmlar Telegram'ına da gelir: paneli bir bilgisayarda açık bırakıp alarmları telefonundan alabilirsin. Bot token'ı ve chat ID <b>yalnızca bu tarayıcıda</b> saklanır, hiçbir yere yüklenmez. Token'ı kimseyle (sohbette de) paylaşma; yalnızca bu kutuya yaz ve ortak kullanılan bir bilgisayarda kaydetme.</p>
+  <label class="secim"><input type="checkbox" id="tgAcik" ${AY.tg.acik?"checked":""}><span>Alarmları Telegram'a gönder</span></label>
+  <div class="ara"><input id="tgToken" type="password" autocomplete="off" placeholder="Bot token (BotFather'dan)" value="${esc(AY.tg.token)}"><input id="tgChat" inputmode="numeric" autocomplete="off" placeholder="Chat ID" value="${esc(AY.tg.chat)}" style="flex:0 1 150px;min-width:110px"></div>
+  <div class="ara"><button class="tab" id="tgBul">Chat ID'yi bul</button><button class="tab" id="tgDene">Deneme mesajı gönder</button><button class="tab" id="tgSil">Bilgileri sil</button></div><div id="tgDurum" class="msg"></div>
   <h3>Son alarmlar</h3><div id="alarmGecmis"></div>
   <div class="uyari-kutu">⚠️ <b>Bilmen gerekenler:</b> Alarm yalnızca bu sayfa açıkken çalışır; telefonda başka uygulamaya geçince ya da ekran kilitlenince tarayıcı bağlantıyı kesebilir. En güvenilir kullanım: bilgisayarda sayfayı açık bırakmak (sekme arka planda olabilir) ya da telefonda “Ekranı açık tut”. Ayarların ve fiyat alarmların yalnızca bu cihazda saklanır.<br><b>Gerçek parayla işlemde zarar-durduru borsaya emir olarak gir:</b> borsadaki stop emri anında çalışır, hiçbir alarm onun yerini tutmaz.<br>Saniyelik alarm <b>al-sat sinyali değildir</b>. Geri testte saatlik sinyaller bile komisyondan sonra kâr etmedi; tutma süresi kısaldıkça komisyon kazancın daha büyük kısmını yer. Alarmın işi, zarar büyümeden ve fırsat kaçmadan haber vermek.</div></div>`}
 function alarmBoya(){const d=$("alarmDurum");
@@ -480,7 +485,16 @@ function alarmBoya(){const d=$("alarmDurum");
     tc.innerHTML=T?`Bugünkü eşik <b>${fy(T)}</b>${p?` · BTC ${fy(p)} (<b class="${p>=T?"g":"r"}">${yz((p/T-1)*100)}</b>)`:""} · strateji şu an <b>${O.btc_trend&&O.btc_trend.ici?"AL (içeride)":"NAKİT"}</b>`:""}
   document.querySelectorAll("[data-afu]").forEach(el=>{const a=AY.fiyat.find(x=>String(x.id)===el.dataset.afu),p=a&&CANLI.f[a.s],v=p&&birimFiyat(a,p);
     el.textContent=v?`şu an ${birimYaz(a.birim,v)} · %${Math.abs((a.deger/v-1)*100).toFixed(2).replace(".",",")} kaldı`:"canlı fiyat bekleniyor"});
-  const af=$("afFiyat");if(af&&AR.afGoster&&!af.value.trim())AR.afGoster()}
+  const af=$("afFiyat");if(af&&AR.afGoster&&!af.value.trim())AR.afGoster();
+  const td=$("tgDurum");if(td){const t=AY.tg;td.innerHTML=!t.acik?'<span class="muted">Kapalı.</span>':!TG_TOKEN.test(t.token||"")?'<span class="r">Bot token eksik ya da hatalı</span> (BotFather\'ın verdiği "123456:ABC…" biçimi).':!/^-?\d+$/.test(String(t.chat||""))?'<span class="r">Chat ID eksik.</span> Telegram\'da botuna bir mesaj yaz, sonra "Chat ID\'yi bul"a bas.':`✅ Hazır${AY.acik?"":" (alarm kapalıyken yalnızca deneme mesajı gider)"}${AR.tgSon?` · son mesaj: ${esc(AR.tgSon)}`:""}`}}
+// Telegram: tarayıcı doğrudan Bot API'ye yazar (form gövdesi → ön kontrolsüz istek). Bilgiler yalnızca bu cihazdadır.
+const TG_TOKEN=/^\d{5,}:[\w-]{30,}$/;
+const tgHazir=()=>AY.tg.acik&&TG_TOKEN.test(AY.tg.token||"")&&/^-?\d+$/.test(String(AY.tg.chat||""));
+function tgIstek(yol,params){const u=`https://api.telegram.org/bot${AY.tg.token}/${yol}`,b=()=>new URLSearchParams(params);
+  return fetch(u,{method:"POST",body:b()}).then(r=>r.json()).catch(()=>fetch(u,{method:"POST",body:b(),mode:"no-cors"}).then(()=>({ok:null})))}
+function telegramGonder(metin){if(!tgHazir())return Promise.resolve();
+  return tgIstek("sendMessage",{chat_id:AY.tg.chat,text:metin.slice(0,4000),disable_web_page_preview:"true"})
+    .then(r=>{AR.tgSon=r&&r.ok===false?"hata: "+(r.description||"bilinmiyor"):"gönderildi "+new Date().toLocaleTimeString("tr-TR");alarmBoya()},()=>{AR.tgSon="gönderilemedi (internet?)";alarmBoya()})}
 function alarmListeBoya(){const l=$("afListe"),g=$("alarmGecmis");if(!l||!g)return;
   l.innerHTML=AY.fiyat.length?AY.fiyat.map(a=>`<div class="bot"><div class="no">${a.tetik?"✅":a.yon==="alt"?"▼":"▲"}</div><div><div class="ad2">${esc(kisa(a.s))} ${a.yon==="alt"?"≤":"≥"} ${afYaz(a)}</div><div class="msg muted"${a.tetik?"":` data-afu="${a.id}"`}>${a.tetik?`çaldı · ${msYaz(a.tetik)}`:""}</div></div><button class="tab" data-afsil="${a.id}">Sil</button></div>`).join("")
     :`<p class="muted">Henüz fiyat alarmın yok. Coin seç, fiyatı yaz, Ekle'ye bas: fiyat o seviyeye gelince haber verilir. Yukarı mı aşağı mı olduğu şu anki fiyata göre kendiliğinden anlaşılır.</p>`;
@@ -503,6 +517,15 @@ function alarmBagla(){const b=$("alarmDugme");if(!b)return;trendEsikYukle();
   $("afEkle").onclick=()=>{const x=oku();if(isNaN(x.v)||!x.ref){goster();if(!f.value.trim())f.focus();return}
     AY.fiyat.push({id:Date.now(),s:x.s,yon:x.v<x.ref?"alt":"ust",deger:x.v,birim:x.birim,t:Date.now(),tetik:null});alarmKaydet();f.value="";
     if(!AY.acik){alarmAc();ciz();return}alarmSemboller();canliAbone();aniEsikleriYukle(false);alarmListeBoya();goster()};
+  const tk=$("tgToken"),tc=$("tgChat"),ta=$("tgAcik"),tgKaydet=()=>{AY.tg={acik:ta.checked,token:tk.value.trim(),chat:tc.value.trim()};alarmKaydet();alarmBoya()};
+  tk.onchange=tc.onchange=ta.onchange=tgKaydet;tk.oninput=tc.oninput=tgKaydet;
+  $("tgDene").onclick=()=>{ta.checked=true;tgKaydet();if(!tgHazir())return;AR.tgSon="gönderiliyor…";alarmBoya();
+    telegramGonder("✅ Coin botları canlı alarm bağlandı. Panel açık kaldıkça alarmlar buraya da gelecek.")};
+  $("tgBul").onclick=()=>{tgKaydet();if(!TG_TOKEN.test(AY.tg.token)){alarmBoya();return}AR.tgSon="aranıyor…";alarmBoya();
+    tgIstek("getUpdates",{limit:"50"}).then(r=>{const l=(r&&r.result||[]).map(u=>(u.message||u.channel_post||u.edited_message||{}).chat).filter(Boolean);
+      if(r&&r.ok===false)AR.tgSon="hata: "+(r.description||"");else if(r&&r.ok===null)AR.tgSon="tarayıcı yanıtı okuyamadı; chat ID'yi elle yaz";else if(!l.length)AR.tgSon="mesaj bulunamadı: Telegram'da botuna bir mesaj yaz (ör. merhaba), sonra tekrar bas";
+      else{tc.value=String(l[l.length-1].id);ta.checked=true;tgKaydet();AR.tgSon="chat ID bulundu";}alarmBoya()})};
+  $("tgSil").onclick=()=>{tk.value=tc.value="";ta.checked=false;tgKaydet();AR.tgSon="";alarmBoya()};
   alarmListeBoya()}
 function ac(s){al("coin/"+s+".json").then(d=>{coinDetay=d;detaySekme="BOTLAR";ciz();scrollTo(0,0)}).catch(e=>alert("Coin verisi yüklenemedi: "+e.message))}
 function basBoya(){const o=O;$("botsay").textContent=`${o.botlar.length} bot`;$("piyasa").innerHTML=piyasaSerit();
