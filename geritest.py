@@ -39,6 +39,8 @@ import os
 import pathlib
 import sys
 import time
+import re
+import urllib.parse
 import urllib.request
 import zipfile
 import io
@@ -46,7 +48,7 @@ import io
 import strateji
 from botlar import tum_botlar, GENEL_BOTLAR, karne, kesin, bot_karne
 from botlar.ortak import (Genel, Veri, Mum, VeriYok, binance, json_getir, atr_seri, evren, fonlama_gecmisi, KAYNAK_DURUMU,
-                          hisse_benzeri)
+                          hisse_benzeri, STABIL, HISSE_TOKENLARI)
 
 KOK = pathlib.Path(__file__).resolve().parent
 VERI = KOK / "veri"
@@ -57,7 +59,7 @@ ISLEM_VADELER = (24, 72)  # saat: işlem simülasyonunda denenen en fazla tutma 
 ADIM = int(os.environ.get("GERITEST_ADIM", 1))  # kaç saatte bir ölçüm (1: her saat — sonuç ölçüm saatine bağlı kalmaz)
 ISINMA = 500          # ilk ölçümden önce gereken saatlik mum (canlıda botlar 500 mum görür)
 ILK_EGITIM = 0.4      # dönem dönem sınavda ilk %40 yalnızca öğrenme
-KAT = 4               # sınama dönemi sayısı (her biri yalnızca kendinden önceki veriyle öğrenilen kuralla sınanır)
+KAT = int(os.environ.get("GERITEST_KAT", 6))  # sınama dönemi sayısı (her biri yalnızca kendinden önceki veriyle öğrenilen kuralla sınanır)
 ADAYLAR = ("agirlikli", "rejimli", "ortak")  # eşit kurala karşı yarışan karar kuralları (basitten karmaşığa)
 ORTAK_SEYREK = 4      # ortak model her 4 saatte bir ölçümle öğrenilir (ardışık saatler neredeyse aynı bilgiyi taşır)
 ORTAK_LAMBDA = (30, 100, 300, 1000, 3000, 10000, 30000)  # denenen düzenlileştirme güçleri
@@ -208,11 +210,120 @@ def oi_arsivden(sembol, bas_ms, havuz):
     return sorted(x for parca in havuz.map(cek, gunler) for x in parca)
 
 
+# ------------------------------------------------------------------ hayatta kalma yanlılığı düzeltmesi
+# Coin evreni bugünkü hacme göre seçilince geçmişte batan / borsadan çıkarılan coinler dışarıda kalır ve sonuçlar
+# iyimser olur. Binance'in herkese açık arşivi (data.binance.vision) delist edilmiş coinlerin mumlarını da saklar:
+# ölçüm döneminde yeterli hacimle işlem görmüş ama bugün listede olmayan USDT coinleri arşivden eklenir.
+SPOT_ARSIV = "https://data.binance.vision/data/spot/monthly/klines"
+S3_LISTE = "https://s3-ap-northeast-1.amazonaws.com/data.binance.vision"
+DELIST_EN_AZ_GUN = 60  # dönem içinde en az bu kadar gün işlem görmüş olmalı
+DELIST = []            # son veri_cek'te eklenen delist coinleri (rapora yazılır)
+
+
+def _s3_liste(onek):
+    """Arşiv klasörünün alt klasörleri ve dosyaları (S3 listesi, sayfalı)."""
+    import xml.etree.ElementTree as ET
+    klasor, dosya, isaret = [], [], ""
+    for _ in range(50):
+        q = {"delimiter": "/", "prefix": onek}
+        if isaret:
+            q["marker"] = isaret
+        with urllib.request.urlopen(urllib.request.Request(f"{S3_LISTE}?{urllib.parse.urlencode(q)}",
+                                                           headers={"User-Agent": "coin-bot"}), timeout=30) as r:
+            kok = ET.fromstring(r.read())
+        ns = kok.tag[:kok.tag.index("}") + 1] if kok.tag.startswith("{") else ""
+        yeni_k = [e.findtext(f"{ns}Prefix") for e in kok.iter(f"{ns}CommonPrefixes")]
+        yeni_d = [e.text for e in kok.iter(f"{ns}Key")]
+        klasor += yeni_k
+        dosya += yeni_d
+        if (kok.findtext(f"{ns}IsTruncated") or "").lower() != "true" or not (yeni_k or yeni_d):
+            break
+        isaret = kok.findtext(f"{ns}NextMarker") or max(yeni_k + yeni_d)
+    return klasor, dosya
+
+
+def _arsiv_aylari(sembol, aralik):
+    """Arşivde bulunan aylar: ["2024-03", ...]."""
+    _, dosya = _s3_liste(f"data/spot/monthly/klines/{sembol}/{aralik}/")
+    return sorted({m.group(1) for d in dosya if (m := re.search(r"-(\d{4}-\d{2})\.zip$", d))})
+
+
+def arsiv_satiri(satir):
+    """Arşiv CSV satırı → Mum ya da None (başlık). 2025'ten itibaren spot arşivinde zaman mikrosaniyedir."""
+    p = satir.split(",")
+    if len(p) < 10 or not p[0].strip().isdigit():
+        return None
+    t = int(p[0])
+    if t > 10 ** 14:
+        t //= 1000
+    return Mum([t, *p[1:6], p[6], p[7], p[8], p[9]])
+
+
+def arsiv_mumlari(sembol, aralik, bas_ms, aylar):
+    """Spot aylık arşivinden bas_ms ve sonrasındaki mumlar (delist edilmiş coinler dahil), zamana göre sıralı."""
+    tum = {}
+    for ay in aylar:
+        try:
+            satirlar = _zip_csv(f"{SPOT_ARSIV}/{sembol}/{aralik}/{sembol}-{aralik}-{ay}.zip")
+        except VeriYok:
+            continue
+        for x in satirlar:
+            m = arsiv_satiri(x)
+            if m and m.t >= bas_ms:
+                tum[m.t] = m
+    return [tum[t] for t in sorted(tum)]
+
+
+def _ay(ms):
+    return datetime.datetime.fromtimestamp(ms / 1000, datetime.timezone.utc).strftime("%Y-%m")
+
+
+def uygun_taban(taban):
+    return not (taban in STABIL or taban in HISSE_TOKENLARI or taban.endswith(("UP", "DOWN", "BULL", "BEAR", "USD")))
+
+
+def delist_coinleri(genel, bas_ms, en_az_hacim, en_fazla, isinma_gun=0, havuz=None):
+    """Bugün Binance'te işlem görmeyen ama bas_ms'den sonra ortalama günlük hacmi en az en_az_hacim $ olan USDT coinleri.
+    Dönüş: [(sembol, ortalama günlük hacim $, günlük mumlar (isinma_gun öncesinden itibaren))], hacme göre sıralı."""
+    simdi = time.time() * 1000
+    aktif = {t["symbol"] for t in genel.tum_tickerlar() if simdi - int(t.get("closeTime", 0)) < 2 * GUN}
+    klasor, _ = _s3_liste("data/spot/monthly/klines/")
+    adaylar = [k.rstrip("/").rsplit("/", 1)[-1] for k in klasor]
+    adaylar = [x for x in adaylar if x.endswith("USDT") and x not in aktif and uygun_taban(x[:-4])]
+    bas_ay, isinma_ms = _ay(bas_ms), bas_ms - isinma_gun * GUN
+
+    def incele(x):
+        try:
+            aylar = _arsiv_aylari(x, "1d")
+            if not aylar or aylar[-1] < bas_ay:
+                return None
+            gunluk = arsiv_mumlari(x, "1d", isinma_ms, [a for a in aylar if a >= _ay(isinma_ms)])
+        except Exception as e:  # arşive erişilemezse bu coin atlanır
+            print(f"  delist {x}: {str(e)[:80]}", file=sys.stderr)
+            return None
+        donem = [m for m in gunluk if m.t >= bas_ms]
+        if len(donem) < DELIST_EN_AZ_GUN:
+            return None
+        hacim = sum(m.qv for m in donem) / len(donem)
+        return (x, hacim, gunluk) if hacim >= en_az_hacim else None
+    if havuz is None:
+        from concurrent.futures import ThreadPoolExecutor
+        with ThreadPoolExecutor(16) as h:
+            sonuc = [r for r in h.map(incele, adaylar) if r]
+    else:
+        sonuc = [r for r in havuz.map(incele, adaylar) if r]
+    sonuc.sort(key=lambda r: -r[1])
+    print(f"Delist edilmiş coin: {len(adaylar)} aday incelendi, {len(sonuc)} tanesi dönemde yeterli hacimliydi"
+          + (f" (en hacimli {en_fazla} alındı)" if len(sonuc) > en_fazla else ""), flush=True)
+    return sonuc[:en_fazla]
+
+
 def veri_cek(coin_sayisi, saat_sayisi):
     from concurrent.futures import ThreadPoolExecutor
     g = Genel()
-    semboller = evren(g, 5_000_000, coin_sayisi)
-    print(f"{len(semboller)} coin için geçmiş veri çekiliyor…", flush=True)
+    en_az_hacim = float(os.environ.get("GERITEST_HACIM", 5_000_000))
+    semboller = evren(g, en_az_hacim, coin_sayisi)
+    print(f"{len(semboller)} coin için geçmiş veri çekiliyor (günlük hacim ≥ {en_az_hacim:,.0f} $)…", flush=True)
 
     def cek(s):
         try:
@@ -228,7 +339,36 @@ def veri_cek(coin_sayisi, saat_sayisi):
         return s, d
     with ThreadPoolExecutor(6) as ex:
         veriler = {s: d for s, d in ex.map(cek, semboller) if d and len(d["1h"]) > ISINMA + VADE}
-    hisse = [s for s, d in veriler.items() if s != "BTCUSDT" and hisse_benzeri(d["1h"][-500:], s)]
+    DELIST.clear()
+    en_fazla_delist = int(os.environ.get("GERITEST_DELIST", 0))
+    if en_fazla_delist:  # hayatta kalma yanlılığı: dönemde işlem görüp bugün listede olmayan coinler
+        bas_ms = (int(time.time() * 1000) // SAAT - saat_sayisi) * SAAT
+        try:
+            liste = delist_coinleri(g, bas_ms, en_az_hacim, en_fazla_delist, isinma_gun=400)
+        except Exception as e:
+            print("Delist listesi alınamadı:", str(e)[:200], file=sys.stderr)
+            liste = []
+
+        def cek_delist(r):
+            s, _, gunluk = r
+            try:
+                aylar = [a for a in _arsiv_aylari(s, "1h") if a >= _ay(bas_ms)]
+                saatlik = arsiv_mumlari(s, "1h", bas_ms, aylar)
+            except Exception as e:
+                print(f"  delist {s}: {str(e)[:80]}", file=sys.stderr)
+                return s, None
+            return s, {"1h": saatlik, "1d": gunluk}
+        with ThreadPoolExecutor(8) as ex:
+            for s, d in ex.map(cek_delist, liste):
+                if d and len(d["1h"]) > ISINMA + VADE:
+                    try:
+                        d["fonlama"] = fonlama_arsivden(s, d["1h"][0].t)
+                    except VeriYok:
+                        d["fonlama"] = []
+                    veriler[s] = d
+                    DELIST.append(s)
+        print(f"Delist edilmiş {len(DELIST)} coin eklendi: {', '.join(DELIST[:40])}", flush=True)
+    hisse = [s for s, d in veriler.items() if s != "BTCUSDT" and s not in DELIST and hisse_benzeri(d["1h"][-500:], s)]
     for s in hisse:  # listede olmayan hisse / fon tokenları (canlıdaki gibi son 500 saatin hafta sonu davranışı)
         del veriler[s]
     if hisse:
@@ -295,7 +435,7 @@ class GeriGenel(Genel):
             out = {}
             for s, d in self.ham.items():
                 j = bisect.bisect_right(self.zamanlar[s]["1h"], self.T - SAAT)
-                if j >= 169:
+                if j >= 169 and self.zamanlar[s]["1h"][j - 1] >= self.T - 3 * SAAT:  # o an işlem gören coinler
                     m = d["1h"]
                     out[s] = ((m[j - 1].c / m[j - 169].c - 1) * 100, (m[j - 1].c / m[j - 25].c - 1) * 100)
             self._goreli = {self.T: out}
@@ -318,6 +458,8 @@ class GeriVeri(Veri):
             parca = d[aralik][max(0, j - self.ARALIK_LIMIT[aralik]):j]
             if len(parca) < self.EN_AZ_MUM[aralik]:
                 raise VeriYok(f"geçmiş kısa: {len(parca)} adet {aralik} mum")
+            if parca[-1].t < self.genel.T - 3 * adim:  # delist edilmiş / işlemi durmuş coin: eski veri gösterilmez
+                raise VeriYok("bu anda işlem görmüyor")
             return parca
         return self._al(("mum", aralik), uret)
 
@@ -1015,6 +1157,11 @@ ISLEM_ADAYLARI = {
     "trend72": {"esik": "ust", "cikis": "sure", "vade": 72, "filtre": "bt"},
     "cift_trend72": {"esik": "ust", "cikis": "sure", "vade": 72, "filtre": "bt+ct"},
     "her_al_cift_trend72": {"esik": None, "cikis": "sure", "vade": 72, "filtre": "bt+ct"},
+    # Aralık 2026 genişletmesi: aynı fikirlerin kısa tutma ve tek filtreli biçimleri
+    "trend24": {"esik": "ust", "cikis": "sure", "vade": 24, "filtre": "bt"},
+    "guclu_trend_al": {"esik": "ust", "cikis": "al", "vade": 24, "filtre": "bt"},
+    "her_al_trend72": {"esik": None, "cikis": "sure", "vade": 72, "filtre": "bt"},
+    "her_al_coin_trend72": {"esik": None, "cikis": "sure", "vade": 72, "filtre": "ct"},
 }
 ISLEM_EN_AZ = 100       # bir işlem kuralının seçilebilmesi için hiç görülmemiş dönemlerde en az işlem
 ISLEM_DONEM_EN_AZ = 20  # bir dönemin kârlı sayılması için en az işlem
@@ -1273,7 +1420,8 @@ def rapor(sonuc, noktalar, nolar, adlar, sure, coin_sayisi):
         "donem": {"bas": iso(noktalar[0]["T"]), "bit": iso(noktalar[-1]["T"]), "coin": coin_sayisi,
                   "nokta": len(noktalar), "adim_saat": ADIM, "vade_saat": VADE,
                   "gun": round((noktalar[-1]["T"] - noktalar[0]["T"]) / GUN),
-                  "ilk_egitim_bit": katlar[0]["bas"], "kat": len(katlar), "sinama_nokta": d["sinama_nokta"]},
+                  "ilk_egitim_bit": katlar[0]["bas"], "kat": len(katlar), "sinama_nokta": d["sinama_nokta"],
+                  "delist": len(DELIST), "delist_coinler": DELIST[:60]},
         "taban": round(sonuc["taban"] * 100, 2),
         "rejim": sonuc["rejim"],
         "botlar": botlar,

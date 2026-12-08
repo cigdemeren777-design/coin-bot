@@ -10,8 +10,9 @@ kriptoda en çok belgelenmiş iki etki sınanır. Parametreler ÖNCEDEN sabittir
 Kıyas: BTC al-tut, tüm coinler eşit ağırlık al-tut.
 
 Karar t gününün kapanışında verilir, t+1 gününün getirisine uygulanır (geleceği görmez). Her ağırlık değişiminde
-alış/satış komisyonu %0,1 düşülür. Uyarı: coin evreni BUGÜN en çok işlem görenlerden seçildiği için geçmişte batan
-coinler dışarıda kalır (hayatta kalma yanlılığı); sonuçlar gerçekte olacağından iyimser olabilir.
+alış/satış komisyonu %0,1 düşülür. Coin evreni bugün en çok işlem görenlerden seçilir; geçmişte batan coinler dışarıda kalmasın diye (hayatta kalma
+yanlılığı) dönemde yeterli hacimle işlem görüp bugün listede olmayan coinler Binance arşivinden eklenir
+(STRATEJI_DELIST). Bugün popüler olan coinlerin seçilmesinden gelen iyimserlik yine de tamamen giderilemez.
 """
 import datetime
 import math
@@ -297,7 +298,8 @@ def calistir():
     from botlar.ortak import Genel, VeriYok, evren
     from geritest import mumlar_cek
     bas = time.time()
-    semboller = evren(Genel(), 5_000_000, int(os.environ.get("STRATEJI_COIN", 100)))
+    genel = Genel()
+    semboller = evren(genel, 5_000_000, int(os.environ.get("STRATEJI_COIN", 100)))
 
     def cek(s):
         try:
@@ -306,7 +308,21 @@ def calistir():
             return s, None
     with ThreadPoolExecutor(6) as ex:
         veriler = {s: d for s, d in ex.map(cek, semboller) if d and len(d["1d"]) > SMA}
+    delist = []
+    if int(os.environ.get("STRATEJI_DELIST", 0)):  # hayatta kalma yanlılığı: dönemde işlem görüp bugün listede olmayanlar
+        from geritest import delist_coinleri
+        gun = int(os.environ.get("STRATEJI_GUN", 1000))
+        try:
+            for s, _, gunluk in delist_coinleri(genel, (int(time.time() * 1000) // GUN - gun) * GUN, 5_000_000,
+                                                int(os.environ.get("STRATEJI_DELIST"))):
+                if len(gunluk) > SMA:
+                    veriler[s] = {"1d": gunluk}
+                    delist.append(s)
+        except Exception as e:
+            print("Delist coinleri eklenemedi:", str(e)[:200])
     r = sina(veriler) or {}
+    if r.get("donem"):
+        r["donem"]["delist"] = len(delist)
     try:
         btc_uzun = mumlar_cek("BTCUSDT", "1d", 4000)
         r["btc_saglamlik"] = btc_saglamlik(btc_uzun)

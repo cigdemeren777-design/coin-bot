@@ -21,7 +21,12 @@ Her bot **tek bir görev** yapar: piyasayı izler, koşulu oluşursa uyarı veri
 | `TELEGRAM_TOKEN` | Secret | (İsteğe bağlı) Yeni uyarıları Telegram'a göndermek için bot anahtarı |
 | `TELEGRAM_CHAT_ID` | Secret | (İsteğe bağlı) Mesajların gideceği sohbet numarası |
 | `GERITEST_COIN` | Variable | Geri testte kullanılan coin sayısı (varsayılan `150`, en hacimliler) |
-| `GERITEST_SAAT` | Variable | Geri testte coin başına saatlik mum sayısı (varsayılan `17520` ≈ 2 yıl) |
+| `GERITEST_SAAT` | Variable | Geri testte coin başına saatlik mum sayısı (varsayılan `26280` ≈ 3 yıl) |
+| `GERITEST_HACIM` | Variable | Geri teste girmek için en az günlük hacim, $ (varsayılan `2000000`) |
+| `GERITEST_DELIST` | Variable | Geri teste arşivden eklenen en fazla delist edilmiş coin (varsayılan `50`; `0` kapatır) |
+| `GERITEST_KAT` | Variable | Hiç görülmemiş sınama dönemi sayısı (varsayılan `6`) |
+| `STRATEJI_DELIST` | Variable | Strateji testine arşivden eklenen en fazla delist edilmiş coin (varsayılan `80`) |
+| `TELEGRAM_SEVIYE` | Variable | `az`: yalnızca BTC trend, işlemler, delist ve haftalık özet; `hepsi` (varsayılan): tüm mesajlar |
 
 ## Elle çalıştırma ve test
 
@@ -65,9 +70,14 @@ Sonuç her bot için **SAĞLAM / ŞÜPHELİ / ARIZALI** olarak verilir. **ARIZAL
 
 ## 🧪 Geri test: botlar gerçekten işe yarıyor mu?
 
-`geritest.py` haftada bir (pazar 03:23 UTC, `.github/workflows/geritest.yml`) ve istendiğinde elle çalışır:
+`geritest.py` 6 saatte bir (`.github/workflows/geritest.yml`) ve istendiğinde elle çalışır; her çalışma en yeni veriyle
+yeniden öğrenir ve canlı kuralı günceller:
 
-1. En hacimli 150 coinin son ~2 yıllık saatlik ve ~3 yıllık günlük mumları çekilir (yükselen ve düşen piyasaların ikisi de içinde olsun diye).
+1. Günlük hacmi en az 2 milyon $ olan en hacimli 150 coinin son **3 yıllık** saatlik mumları çekilir (`GERITEST_SAAT`,
+   `GERITEST_HACIM`). **Hayatta kalma yanlılığı düzeltmesi:** dönem içinde yeterli hacimle işlem görmüş ama bugün
+   Binance'te olmayan (batan / delist edilen) en fazla 50 coin, Binance'in herkese açık arşivinden (data.binance.vision)
+   eklenir (`GERITEST_DELIST`); bir coin işlemden kalktıktan sonra eski verisi hiçbir bota gösterilmez. Sınama
+   **6 ayrı dönemde** yapılır (`GERITEST_KAT`).
 2. Geçmişte **her saat**, **o an şimdiymiş gibi** tüm botlar çalıştırılır. Botlar yalnızca o ana kadar kapanmış mumları görür, geleceği göremez (testlerde ayrıca doğrulanır). Eskiden ölçüm 4 saatte bir yapılıyordu; ölçüm saatleri 1 saat kayınca seçilen kural tersine dönebildiği için artık her saat ölçülür (`GERITEST_ADIM`).
 3. Her bot görüşünden sonra fiyatın **24 saatte** yükselip yükselmediği ölçülür. Botun isabeti genel yükselme oranından **anlamlı şekilde** farklıysa (aynı günlerin coinleri birlikte hareket ettiği için anlamlılık gün kümeleriyle hesaplanır) bot bir ağırlık alır:
    - **işe yarıyor:** dediği yönde isabet tabandan iyi → ağırlığı o yönde
@@ -137,6 +147,14 @@ eşit) en büyük düşüş verirse "daha iyi" sayılır. Canlı sinyal bu sonuc
 pozisyon: hedef %40 ve %60 iki yarıda da biraz daha iyi (hedef %40: Sharpe 1,10 → 1,21, en büyük düşüş −58% → −47%,
 ama yıllık getiri 45% → 38%), hedef %80 ise temel kuralla neredeyse aynı (BTC oynaklığı nadiren %80'i aşıyor).
 Kademeli giriş ve ETH eklemek iki dönemde birden daha iyi olmadı.
+
+**Telegram mesaj seviyesi:** GitHub → Settings → Secrets and variables → Actions → **Variables** bölümünde
+`TELEGRAM_SEVIYE` = `az` yapılırsa yalnızca BTC trend, AL işlemi aç / kapa, delist duyurusu ve haftalık özet gelir
+(varsayılan `hepsi`: karar değişimleri, bot uyarıları ve denetçi mesajları da).
+
+**Delist alarmı:** her çalışmada Binance'in delist duyuruları kontrol edilir; analiz edilen ya da açık işlemi olan bir
+coin için duyuru çıkarsa Telegram'a bildirim gelir ve panelde Coinler sekmesinin başında 30 gün gösterilir (kaynak
+erişilemezse sessizce atlanır).
 
 **Haftalık özet:** Telegram ayarlıysa, her pazartesi 09:00 TSİ'den sonraki ilk çalışmada tek mesaj gelir: BTC trend
 durumu ve ne yapmalı, canlı karne, son 7 günün AL işlemleri ve panel bağlantısı.

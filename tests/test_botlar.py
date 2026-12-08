@@ -83,6 +83,9 @@ class SahteGenel(Genel):
     def korku(self):
         return [(self.rnd.randint(5, 95), 0), (50, 0)]
 
+    def delist_json(self, url):
+        return {"data": {"catalogs": [{"articles": []}]}}
+
     def goreli(self):
         # Göreli güç botu en az 10 coinle kıyas yapar; test evrenine 20 hayali coin ekle
         return {**{f"X{i}USDT": (i - 10.0, 0.0) for i in range(20)}, **super().goreli()}
@@ -660,6 +663,25 @@ class HaftalikOzetTesti(unittest.TestCase):
         self.assertIsNone(calistir.haftalik_ozet({}, pz + 86400, bt, k, g, {}, 40.0))  # salı
         self.assertIsNotNone(calistir.haftalik_ozet(h, pz + 7 * 86400, bt, k, g, {}, 40.0))  # sonraki hafta
         self.assertIn("Panel:", calistir.haftalik_ozet({}, pz, None, None, [], {}, None))
+
+
+class DelistTesti(unittest.TestCase):
+    def test_duyuru_ayristirma_ve_tekrar_yok(self):
+        simdi = 1_800_000_000
+        cevap = {"data": {"catalogs": [{"articles": [
+            {"id": 1, "title": "Binance Will Delist ABC, XYZ, DOGE on 2027-01-15", "releaseDate": (simdi - 3600) * 1000},
+            {"id": 2, "title": "Binance Will Add New Pairs", "releaseDate": (simdi - 3600) * 1000},
+            {"id": 3, "title": "Binance Will Delist OLD on 2026-01-01", "releaseDate": (simdi - 30 * 86400) * 1000}]}]}}
+        h = {}
+        bilinen = {"ABC": "ABCUSDT", "BTC": "BTCUSDT", "OLD": "OLDUSDT"}
+        yeni = calistir.delist_kontrol(h, bilinen, simdi, lambda url: cevap)
+        self.assertEqual([x["sembol"] for x in yeni], ["ABCUSDT"])  # XYZ izlenmiyor; OLD ilk çalışmada çok eski
+        self.assertEqual(calistir.delist_kontrol(h, bilinen, simdi + 900, lambda url: cevap), [])  # aynı duyuru 2. kez yok
+        self.assertEqual(len(h["DELIST"]["liste"]), 1)
+
+        def hata(url):
+            raise calistir.VeriYok("erişilemedi")
+        self.assertEqual(calistir.delist_kontrol(h, bilinen, simdi, hata), [])  # kaynak yoksa sessizce atla
 
 
 if __name__ == "__main__":

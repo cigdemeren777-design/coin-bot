@@ -420,5 +420,67 @@ class GeriTestTestleri(unittest.TestCase):
                          *kesin.kosullar(kd, ("AL", 0, 0, None), 1e9, 0.05)])
 
 
+class DelistArsivTesti(unittest.TestCase):
+    """Hayatta kalma yanlılığı düzeltmesi: arşiv ayrıştırma ve delist coinlerinin eski verisinin gösterilmemesi."""
+
+    def test_arsiv_satiri(self):
+        ms = geritest.arsiv_satiri("1704067200000,1.0,2.0,0.5,1.5,100,1704070799999,150.5,42,60,90,0")
+        self.assertEqual((ms.t, ms.o, ms.h, ms.l, ms.c, ms.qv, ms.n), (1704067200000, 1.0, 2.0, 0.5, 1.5, 150.5, 42))
+        us = geritest.arsiv_satiri("1735689600000000,1,1,1,1,1,1735693199999999,1,1,1,1,0")  # 2025+: mikrosaniye
+        self.assertEqual(us.t, 1735689600000)
+        self.assertIsNone(geritest.arsiv_satiri("open_time,open,high,low,close,volume,close_time,qv,n,tb,tq,i"))
+
+    def test_s3_liste_sayfali(self):
+        sayfalar = [
+            b'<ListBucketResult xmlns="http://s3.amazonaws.com/doc/2006-03-01/"><Prefix>data/x/</Prefix>'
+            b'<IsTruncated>true</IsTruncated><NextMarker>data/x/BBBUSDT/</NextMarker>'
+            b'<CommonPrefixes><Prefix>data/x/AAAUSDT/</Prefix></CommonPrefixes>'
+            b'<CommonPrefixes><Prefix>data/x/BBBUSDT/</Prefix></CommonPrefixes></ListBucketResult>',
+            b'<ListBucketResult xmlns="http://s3.amazonaws.com/doc/2006-03-01/"><Prefix>data/x/</Prefix>'
+            b'<IsTruncated>false</IsTruncated><Contents><Key>data/x/A-1h-2024-03.zip</Key></Contents>'
+            b'<CommonPrefixes><Prefix>data/x/CCCUSDT/</Prefix></CommonPrefixes></ListBucketResult>']
+        istekler = []
+
+        class Cevap:
+            def __init__(self, b):
+                self.b = b
+
+            def read(self):
+                return self.b
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *a):
+                return False
+
+        def sahte(req, timeout=None):
+            istekler.append(req.full_url)
+            return Cevap(sayfalar[len(istekler) - 1])
+        eski = geritest.urllib.request.urlopen
+        geritest.urllib.request.urlopen = sahte
+        try:
+            k, d = geritest._s3_liste("data/x/")
+        finally:
+            geritest.urllib.request.urlopen = eski
+        self.assertEqual(k, ["data/x/AAAUSDT/", "data/x/BBBUSDT/", "data/x/CCCUSDT/"])
+        self.assertEqual(d, ["data/x/A-1h-2024-03.zip"])
+        self.assertIn("marker=data%2Fx%2FBBBUSDT%2F", istekler[1])
+
+    def test_delist_coininin_eski_verisi_gorunmez(self):
+        v = sahte_veri(coin=3, saat=1200)[0]
+        s = [x for x in v if x != "BTCUSDT"][0]
+        v[s]["1h"] = v[s]["1h"][:800]  # 800. saatten sonra işlem görmüyor (delist)
+        g = geritest.GeriGenel(v, [])
+        t_son = v[s]["1h"][-1].t
+        g.an(t_son + geritest.SAAT)
+        self.assertEqual(len(g.veri(s).mumlar("1h")), 500)
+        self.assertIn(s, g.goreli())
+        g.an(t_son + 10 * geritest.SAAT)
+        with self.assertRaises(VeriYok):
+            g.veri(s).mumlar("1h")
+        self.assertNotIn(s, g.goreli())
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -300,6 +300,10 @@ class Genel:
         """Binance'teki tüm sembollerin 24 saatlik özeti (tek istek)."""
         return self._al("tum_ticker", lambda: binance("/api/v3/ticker/24hr"))
 
+    def delist_json(self, url):
+        """Binance delist duyuruları (calistir.delist_kontrol); tek deneme, erişilemezse VeriYok."""
+        return self._al("delist", lambda: json_getir(url, deneme=1))
+
     def korku(self):
         """[(deger, zaman_s), ...] yeniden eskiye."""
         def uret():
