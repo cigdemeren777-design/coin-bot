@@ -1,0 +1,29 @@
+name: Telegram deneme mesajı
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  dene:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Deneme mesajı gönder (token loga yazılmaz)
+        env:
+          TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+        run: |
+          python3 - <<'PY'
+          import json, os, sys, urllib.parse, urllib.request, urllib.error
+          t, c = os.environ.get("TELEGRAM_TOKEN", "").strip(), os.environ.get("TELEGRAM_CHAT_ID", "").strip()
+          print("TELEGRAM_TOKEN:", "var" if t else "YOK", "| TELEGRAM_CHAT_ID:", "var" if c else "YOK")
+          if not (t and c):
+              sys.exit("Secret eksik: GitHub → Settings → Secrets and variables → Actions")
+          veri = urllib.parse.urlencode({"chat_id": c, "text": "✅ Coin botları Telegram'a bağlandı. Bot bildirimleri (BTC trend AL / TUT ↔ BEKLE, işlemler, haftalık özet) buraya gelecek."}).encode()
+          try:
+              r = json.load(urllib.request.urlopen(f"https://api.telegram.org/bot{t}/sendMessage", veri, timeout=20))
+          except urllib.error.HTTPError as e:
+              r = json.loads(e.read() or b"{}")
+          print("Telegram cevabı: ok =", r.get("ok"), "|", r.get("description", ""))
+          sys.exit(0 if r.get("ok") else 1)
+          PY
