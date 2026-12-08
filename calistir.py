@@ -362,6 +362,12 @@ def calistir(semboller=None, genel=None, simdi=None, izlenen=("BTCUSDT", "ETHUSD
         usdt_try = genel.veri("USDTTRY").fiyat()  # paneli ve bildirimleri TL gösterebilmek için kur
     except Exception:
         usdt_try = None
+    # BTC trend canlı karnesi: bugünden itibaren (geriye bakmadan) stratejiyi ve BTC tutmayı kağıt üstünde izler
+    try:
+        hafiza["BTC_KARNE"] = strateji.canli_karne(hafiza.get("BTC_KARNE"), genel.veri("BTCUSDT").mumlar("1d"),
+                                                   usdt_try)
+    except VeriYok:
+        pass
     bildirim = []
     for x in yeni_kesin:
         bildirim.append(f"🟢 KESİN AL {x['sembol']}\n  AL (giriş): {tl(x['giris'], usdt_try)}\n"
@@ -413,6 +419,7 @@ def calistir(semboller=None, genel=None, simdi=None, izlenen=("BTCUSDT", "ETHUSD
         "coinler": coinler,
         "kesin_al": kesin_liste,
         "btc_trend": btc_trend,
+        "btc_karne": hafiza.get("BTC_KARNE"),
         "islemler": {"acik": sorted(acik_islem.values(), key=lambda x: -x["zaman"]),
                      "son": list(reversed(islem_gecmis[-40:])), "ist": islem.istatistik(islem_gecmis),
                      "ayar": islem.ayarlar(kural), "risk": islem.RISK},

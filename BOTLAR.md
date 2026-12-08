@@ -123,6 +123,26 @@ sağlamlık kontrolünden geçer (en iyisini seçmek için değil; sonuç tek bi
 **Canlı sinyal:** her saat BTC'nin son kapanmış günlük mumu 50 günlük ortalamayla kıyaslanır; durum değişince
 (AL / TUT ↔ BEKLE) panelde ve Telegram'da bildirilir.
 
+**Canlı karne (Aralık 2026'dan itibaren):** bot, kaydın başladığı günden sonra kapanan her günü bir kez işleyerek
+stratejiyi kağıt üstünde uygular (geriye dönük değil, sonradan değiştirilemez): "10.000 TL ile başlasaydın" strateji
+ne olurdu, BTC'yi alıp hiç satmasaydın ne olurdu, dolarda bekleseydin ne olurdu. Her durum değişiminde %0,1 komisyon
+düşülür; TL karşılığı başlangıç ve güncel USDT/TRY kuruyla hesaplanır (`hafiza.json` → `BTC_KARNE`, panelde BTC kartı).
+
+**İyileştirme denemeleri:** üç fikir, ayarları önceden sabitlenerek tüm BTC geçmişinde denenir: oynaklığa göre
+pozisyon büyüklüğü (hedef %40 / 60 / 80), kademeli giriş (50 günlüğün üstünde yarım, 100 / 200 günlüğün de üstünde
+tam) ve ETH eklemek (yarı BTC, yarı ETH, her biri kendi 50 günlüğüne göre). Karar kuralı da önceden sabittir: bir
+fikir ancak her ayarında ve geçmişin iki yarısında da 50 günlük kuraldan hem daha yüksek Sharpe hem daha küçük (ya da
+eşit) en büyük düşüş verirse "daha iyi" sayılır. Canlı sinyal bu sonuca göre kendiliğinden değişmez.
+
+## 🧮 Pozisyon hesaplayıcı
+
+Panelde "🧮 Hesap" sekmesi (`botlar.html#hesap`): sermaye, alış fiyatı (boşsa canlı fiyat), zarar-durdur (fiyat ya
+da yüzde), işlem başına risk (varsayılan %1) ve taraf başına komisyon (varsayılan %0,1, borsana göre değiştir)
+girilir. Tutar = sermaye × risk % ÷ (zarar-durdur mesafesi + alış ve satış komisyonu); kaldıraçsız spotta sermayeyi
+aşamaz. Zarar-durdur çalışırsa kayıp, coin miktarı, komisyon ve başa baş fiyatı gösterilir; altcoine sermayenin
+%20'sinden fazlası, %2'den büyük risk ve çok yakın zarar-durdur için uyarır. Açık işlem ya da BTC trend için
+zarar-durdur tek tıkla doldurulabilir. Hesap tarayıcıda yapılır; emir göndermez.
+
 ## 📈 AL işlemleri ve risk yönetimi
 
 Panel ve Telegram, AL sinyalleri için işlem takibi yapar (gerçek emir yok; yalnızca bilgi). **Hangi alış-satış
@@ -345,3 +365,9 @@ Her Kesin AL için verilen fiyatlar (ATR = ortalama günlük fiyat aralığı):
 
 ## 📈 Vadeli işlem verisi (botlar 76-78)
 Fiyat ve hacim botlarının hepsi aynı kaynağa bakar; vadeli işlem botları kaldıraçlı yatırımcıların ne yaptığını ölçer. Veri herkese açıktır (anahtar ve emir yok): önce Binance vadeli işlemler, bulunulan bölgeden erişilemezse Hyperliquid. Fonlama oranları kaynaktan bağımsız olarak **8 saatlik eşdeğer yüzde** birimine çevrilir (normal seviye ≈ %0,01). Fonlama botları (76-77) 2 yıllık geri testte ölçülür; işe yaradıkları hiç görmedikleri dönemlerde kanıtlanmazsa ağırlıkları sıfır kalır, karara etki etmezler. Açık pozisyon botu (78) geri testte Binance'in günlük açık pozisyon arşiviyle (data.binance.vision, 5 dakikalık kayıtların saat başları) sınanır; canlıda veriyi Hyperliquid'den kendi hafızasında biriktirir.
+
+**Günler süren işlem kuralı araştırması (Aralık 2026):** botlar 76-78'in sinyallerinden (ör. aşırı negatif fonlama,
+açık pozisyonun sert düşüşü = "kapitülasyon") 24-72 saat tutan işlem kuralları 4 ayrı zaman diliminde, %0,2 gidiş-dönüş
+komisyonla sınandı. Hiçbiri güvenilir çıkmadı: en iyisi (77 ve 78 aynı anda kapitülasyon / toparlanma sinyali verince 24 saat tut) işlem başına
+net +%0,9 ± 0,7 (t ≈ 1,3, 4 dilimin 3'ünde artı) verdi, ama yaklaşık 30 denemenin en iyisi olarak sonradan seçildiği
+için şans eseri olabilir; işlem kuralı olarak eklenmedi.
