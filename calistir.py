@@ -71,6 +71,44 @@ def telegram(mesajlar):
             print("Telegram gönderilemedi:", e, file=sys.stderr)
 
 
+PANEL = "https://cigdemeren777-design.github.io/coin-bot/panel/"
+
+
+def haftalik_ozet(hafiza, zaman_sn, btc_trend, karne_kayit, islem_gecmis, acik_islem, kur):
+    """Pazartesi 09:00 TSİ'den (06:00 UTC) sonraki ilk çalışmada haftada bir özet mesajı; o hafta gönderildiyse None."""
+    an = datetime.datetime.fromtimestamp(zaman_sn, datetime.timezone.utc)
+    yil, hafta, _ = an.isocalendar()
+    anahtar = f"{yil}-H{hafta:02d}"
+    if an.weekday() != 0 or an.hour < 6 or hafiza.get("HAFTALIK") == anahtar:
+        return None
+    hafiza["HAFTALIK"] = anahtar
+    satir = ["📅 HAFTALIK ÖZET"]
+    if btc_trend:
+        fark = f"{btc_trend['fark_yuzde']:+.2f}".replace(".", ",")
+        satir.append(f"BTC trend: {'🟢 AL / TUT' if btc_trend['ici'] else '🟡 BEKLE'} — kapanış {tl(btc_trend['kapanis'], kur)}, "
+                     f"50 günlük ortalamaya göre %{fark}.\n  Ne yapmalı: "
+                     + ("BTC al; elinde varsa tut." if btc_trend["ici"] else "BTC alma; elinde varsa sat ve bekle."))
+    k = karne_kayit or {}
+    if k.get("bas") and k.get("son", 0) > k["bas"]:
+        bas = datetime.datetime.fromtimestamp(k["bas"] / 1000, datetime.timezone.utc).strftime("%d.%m.%Y")
+
+        def para(v):
+            if k.get("kur_bas") and kur:
+                return "₺" + f"{10000 * v * kur / k['kur_bas']:,.0f}".replace(",", ".")
+            return f"%{(v - 1) * 100:+.2f}".replace(".", ",")
+        satir.append(f"Canlı karne (başlangıç {bas}, 10.000 TL ile): strateji {para(k['deger'])}, "
+                     f"BTC'yi tutmak {para(k['tut'])}; {k.get('islem', 0)} alım/satım.")
+    hafta_once = zaman_sn - 7 * 86400
+    son = [x for x in islem_gecmis if x.get("bitis", 0) >= hafta_once]
+    if son or acik_islem:
+        ort = sum(x["net"] for x in son) / len(son) if son else None
+        satir.append(f"AL işlemleri (kağıt üstünde, son 7 gün): {len(son)} kapandı"
+                     + (f", ortalama komisyon sonrası %{ort:+.2f}".replace(".", ",") + f", {sum(1 for x in son if x['net'] > 0)} kazançlı" if son else "")
+                     + f"; {len(acik_islem)} açık.")
+    satir.append(f"Panel: {PANEL}")
+    return "\n".join(satir)
+
+
 KESIN_ACIK = False
 
 
@@ -402,6 +440,9 @@ def calistir(semboller=None, genel=None, simdi=None, izlenen=("BTCUSDT", "ETHUSD
     bildirim += [f"{ok.get(u['yon'], '🟡')} {u['sembol']} #{u['no']} {u['ad']}: {u['mesaj']}" for u in yeni_uyarilar]
     for no in yeni_arizali:
         bildirim.append(f"🛑 Denetçi: #{no} {adlar[no]} ARIZALI — {'; '.join(rapor['botlar'][str(no)]['notlar'][-2:])}")
+    haftalik = haftalik_ozet(hafiza, zaman_sn, btc_trend, hafiza.get("BTC_KARNE"), islem_gecmis, acik_islem, usdt_try)
+    if haftalik:
+        bildirim.append(haftalik)
     telegram(bildirim)
 
     # 8) Yaz
