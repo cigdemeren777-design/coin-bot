@@ -172,7 +172,9 @@ gelir:
 
 Sunucu yoktur; her şey tarayıcıda çalışır. Ayarlar ve fiyat alarmları yalnızca o cihazda (localStorage) saklanır.
 Bu yüzden alarm **yalnızca sayfa açıkken** çalışır: bilgisayarda sekme arka planda olabilir, telefonda "Ekranı açık
-tut" seçeneği var. Gerçek parayla işlemde zarar-durdur **borsaya emir olarak** girilmelidir; borsadaki stop emri
+tut" seçeneği var. **Telegram'a iletme:** sekmedeki "📨 Telegram'a da gönder" bölümüne bot token'ı ve chat ID girilirse
+("Chat ID'yi bul" düğmesi bota yazılan son mesajdan bulur) çalan alarmlar Telegram'a da gönderilir; böylece bir
+bilgisayarda açık bırakılan panel alarmları telefona iletir. Bilgiler yalnızca o tarayıcıda saklanır. Gerçek parayla işlemde zarar-durdur **borsaya emir olarak** girilmelidir; borsadaki stop emri
 hiçbir alarmın yetişemeyeceği hızda çalışır.
 
 **Neden saniyelik al-sat tahmini yok?**
