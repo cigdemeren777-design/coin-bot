@@ -2,7 +2,7 @@ name: Strateji testi (seyrek işlem, günlük veri)
 on:
   workflow_dispatch:
   schedule:
-    - cron: "41 4 * * 0"   # her pazar 04:41 UTC
+    - cron: "41 4 * * *"   # her gün 04:41 UTC
 permissions:
   contents: write
 concurrency:
@@ -11,13 +11,15 @@ concurrency:
 jobs:
   strateji:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
       - name: Stratejileri günlük veriyle sına (yalnızca okuma, anahtar/emir yok)
+        env:
+          STRATEJI_DELIST: ${{ vars.STRATEJI_DELIST || '80' }}  # dönemde işlem görüp delist edilmiş en fazla 80 coin
         run: python strateji.py
       - name: Veriyi yayınla (yalnızca strateji.json)
         env:

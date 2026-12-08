@@ -2,7 +2,7 @@ name: Geri Test (botları geçmiş veriyle sına)
 on:
   workflow_dispatch:
   schedule:
-    - cron: "23 3 * * 0"   # her pazar 03:23 UTC
+    - cron: "23 */6 * * *"   # 6 saatte bir: her çalışma en yeni veriyle yeniden öğrenir (bir çalışma 1-3 saat sürer)
 permissions:
   contents: write
 concurrency:
@@ -11,7 +11,7 @@ concurrency:
 jobs:
   geritest:
     runs-on: ubuntu-latest
-    timeout-minutes: 330
+    timeout-minutes: 350
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -28,7 +28,10 @@ jobs:
       - name: Botları geçmiş veriyle sına (yalnızca okuma, anahtar/emir yok)
         env:
           GERITEST_COIN: ${{ vars.GERITEST_COIN || '150' }}
-          GERITEST_SAAT: ${{ vars.GERITEST_SAAT || '17520' }}
+          GERITEST_SAAT: ${{ vars.GERITEST_SAAT || '26280' }}      # 3 yıl, saatlik
+          GERITEST_HACIM: ${{ vars.GERITEST_HACIM || '2000000' }}  # günlük en az 2 milyon $ hacimli coinler
+          GERITEST_DELIST: ${{ vars.GERITEST_DELIST || '50' }}     # dönemde işlem görüp delist edilmiş en fazla 50 coin
+          GERITEST_KAT: ${{ vars.GERITEST_KAT || '6' }}            # 6 ayrı, hiç görülmemiş sınama dönemi
           GERITEST_DOKUM: '1'
         run: python geritest.py
       - name: Veriyi yayınla (yalnızca geritest.json; saatlik analizin son verisinin üstüne)
@@ -57,6 +60,7 @@ jobs:
         run: |
           test -f veri/noktalar.json.gz || exit 0
           ls -la veri/noktalar.json.gz
+          if [ "$(stat -c %s veri/noktalar.json.gz)" -gt 95000000 ]; then echo "Döküm 95 MB'tan büyük (GitHub dosya sınırı 100 MB); yayınlanmadı"; exit 0; fi
           rm -rf arastirma && mkdir arastirma && cp veri/noktalar.json.gz arastirma/
           cd arastirma
           git init -q -b arastirma

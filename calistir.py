@@ -109,6 +109,53 @@ def haftalik_ozet(hafiza, zaman_sn, btc_trend, karne_kayit, islem_gecmis, acik_i
     return "\n".join(satir)
 
 
+# Binance delist (borsadan çıkarma) duyuruları. Duyuru genelde çıkarmadan ~1 hafta önce yapılır ve fiyat çoğunlukla
+# sert düşer: elinde o coin varsa erken haber almak önemli. Kaynak erişilemezse sessizce atlanır.
+DELIST_URL = ("https://www.binance.com/bapi/composite/v1/public/cms/article/list/query"
+              "?type=1&catalogId=161&pageNo=1&pageSize=20")
+DELIST_SAKLA_GUN = 30
+
+
+def delist_duyurulari(getir=None):
+    """[(id, başlık, yayın zamanı ms)] — 'Delist' içeren son duyurular. getir: test için (url → json)."""
+    from botlar.ortak import json_getir
+    d = (getir or json_getir)(DELIST_URL)
+    out = []
+    for kat in (d.get("data") or {}).get("catalogs") or []:
+        for a in kat.get("articles") or []:
+            baslik = a.get("title") or ""
+            if "delist" in baslik.lower():
+                out.append((str(a.get("id") or a.get("code")), baslik, int(a.get("releaseDate") or 0)))
+    return out
+
+
+def delist_kontrol(hafiza, bilinen, zaman_sn, getir=None):
+    """Yeni delist duyurularından izlenen / analiz edilen coinleri ilgilendirenler. bilinen: {taban: sembol}.
+    hafiza["DELIST"] = {"gorulen": [id], "liste": [...]}; dönüş: yeni kayıtlar listesi."""
+    import re
+    kayit = hafiza.setdefault("DELIST", {"gorulen": [], "liste": []})
+    try:
+        duyurular = delist_duyurulari(getir)
+    except Exception as e:
+        print("Delist duyuruları alınamadı:", str(e)[:150], file=sys.stderr)
+        duyurular = []
+    yeni, gorulen = [], set(kayit["gorulen"])
+    ilk = not kayit["gorulen"]  # ilk çalışmada eski duyuruları bildirim yağmuruna çevirme (yalnızca son 7 gün)
+    for id_, baslik, t in duyurular:
+        if id_ in gorulen:
+            continue
+        gorulen.add(id_)
+        if ilk and t and zaman_sn * 1000 - t > 7 * 86_400_000:
+            continue
+        ilgili = sorted({bilinen[k] for k in re.findall(r"\b[A-Z0-9]{2,12}\b", baslik) if k in bilinen})
+        for sembol in ilgili:
+            yeni.append({"sembol": sembol, "baslik": baslik, "zaman": t // 1000 if t else zaman_sn, "id": id_})
+    kayit["gorulen"] = sorted(gorulen)[-300:]
+    sinir = zaman_sn - DELIST_SAKLA_GUN * 86400
+    kayit["liste"] = [x for x in kayit["liste"] + yeni if x["zaman"] >= sinir]
+    return yeni
+
+
 KESIN_ACIK = False
 
 
@@ -358,6 +405,10 @@ def calistir(semboller=None, genel=None, simdi=None, izlenen=("BTCUSDT", "ETHUSD
 
     # 7) Olay geçmişi ve bildirimler
     olaylar = []
+    bilinen = {s[:-4]: s for s in set(fiyatlar) | set(acik_islem) | set(izlenen) if s.endswith("USDT")}
+    yeni_delist = delist_kontrol(hafiza, bilinen, zaman_sn, genel.delist_json)
+    for x in yeni_delist:
+        olaylar.append({"zaman": simdi, "tur": "delist", "sembol": x["sembol"], "metin": f"Delist duyurusu: {x['baslik']}"})
     for x in yeni_kesin:
         olaylar.append({"zaman": simdi, "tur": "kesin", "sembol": x["sembol"],
                         "metin": f"KESİN AL — giriş {x['giris']:g}, " + (
@@ -430,6 +481,11 @@ def calistir(semboller=None, genel=None, simdi=None, izlenen=("BTCUSDT", "ETHUSD
     for x in islem_kapanan:
         bildirim.append(f"{islem_ad[x['sonuc']]} — SAT {x['sembol']} {tl(x['giris'], usdt_try)} → "
                         f"{tl(x['cikis'], usdt_try)} (%{x['getiri']:+}, komisyon sonrası %{x['net']:+})")
+    for x in yeni_delist:
+        bildirim.append(f"⚠️ DELİST: Binance {x['sembol']} coinini listeden çıkaracağını duyurdu.\n  {x['baslik']}\n"
+                        "  Ne yapmalı: elinde varsa satmayı düşün; çıkarma öncesi fiyat genelde sert düşer, sonra satılamaz."
+                        + ("\n  Bu coinde açık AL işlemi var." if x["sembol"] in acik_islem else ""))
+    onemli_n = len(bildirim)  # buraya kadarki mesajlar her seviyede gönderilir
     for k in kesin_biten:
         bildirim.append(f"{sonuc_ad[k['sonuc']]} — {k['sembol']} {tl(k['giris'], usdt_try)} → "
                         f"{tl(k['cikis'], usdt_try)} (%{k['getiri']:+})")
@@ -440,6 +496,8 @@ def calistir(semboller=None, genel=None, simdi=None, izlenen=("BTCUSDT", "ETHUSD
     bildirim += [f"{ok.get(u['yon'], '🟡')} {u['sembol']} #{u['no']} {u['ad']}: {u['mesaj']}" for u in yeni_uyarilar]
     for no in yeni_arizali:
         bildirim.append(f"🛑 Denetçi: #{no} {adlar[no]} ARIZALI — {'; '.join(rapor['botlar'][str(no)]['notlar'][-2:])}")
+    if os.environ.get("TELEGRAM_SEVIYE", "hepsi").strip().lower() == "az":
+        bildirim = bildirim[:onemli_n]  # az: BTC trend, işlem aç / kapa, delist ve haftalık özet
     haftalik = haftalik_ozet(hafiza, zaman_sn, btc_trend, hafiza.get("BTC_KARNE"), islem_gecmis, acik_islem, usdt_try)
     if haftalik:
         bildirim.append(haftalik)
@@ -461,6 +519,7 @@ def calistir(semboller=None, genel=None, simdi=None, izlenen=("BTCUSDT", "ETHUSD
         "kesin_al": kesin_liste,
         "btc_trend": btc_trend,
         "btc_karne": hafiza.get("BTC_KARNE"),
+        "delist": sorted((hafiza.get("DELIST") or {}).get("liste", []), key=lambda x: -x["zaman"]),
         "islemler": {"acik": sorted(acik_islem.values(), key=lambda x: -x["zaman"]),
                      "son": list(reversed(islem_gecmis[-40:])), "ist": islem.istatistik(islem_gecmis),
                      "ayar": islem.ayarlar(kural), "risk": islem.RISK},
