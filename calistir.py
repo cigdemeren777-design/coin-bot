@@ -327,8 +327,8 @@ def calistir(semboller=None, genel=None, simdi=None, izlenen=("BTCUSDT", "ETHUSD
                         + f"stop {x['stop']:g} (%{x['stop_yuzde']:+}), en fazla {x.get('vade_saat', 72)} saat"})
     if btc_trend_degisti is not None:
         olaylar.append({"zaman": simdi, "tur": "btc_trend", "sembol": "BTCUSDT",
-                        "metin": ("BTC trend: AL — günlük kapanış 50 günlük ortalamanın üstüne çıktı" if btc_trend_degisti
-                                  else "BTC trend: NAKİTE GEÇ — günlük kapanış 50 günlük ortalamanın altına indi")})
+                        "metin": ("BTC trend: AL / TUT — günlük kapanış 50 günlük ortalamanın üstüne çıktı; BTC al, elinde varsa tut" if btc_trend_degisti
+                                  else "BTC trend: BEKLE — günlük kapanış 50 günlük ortalamanın altına indi; elinde BTC varsa sat, yoksa alma")})
     islem_ad = {"STOP": "⛔ acil zarar-durdur", "SURE": "⌛ süre doldu", "AL_BITTI": "🔴 AL bitti"}
 
     def satis_kurali(x):
@@ -371,11 +371,13 @@ def calistir(semboller=None, genel=None, simdi=None, izlenen=("BTCUSDT", "ETHUSD
                         f"  En fazla {x.get('vade_saat', 72)} saat tutulur\n"
                         f"  {kesin_gerekce(x)}")
     if btc_trend_degisti is not None:
-        bildirim.append(("📈 BTC TREND: AL\n  BTC günlük kapanışı 50 günlük ortalamanın üstüne çıktı "
-                         f"({tl(btc_trend['kapanis'], usdt_try)}). Strateji: BTC tut, kapanış ortalamanın altına inene kadar."
+        bildirim.append(("🟢 BTC TREND: AL / TUT\n  BTC günlük kapanışı 50 günlük ortalamanın üstüne çıktı "
+                         f"({tl(btc_trend['kapanis'], usdt_try)}).\n  Ne yapmalı: BTC al; elinde varsa tutmaya devam et. "
+                         "Kapanış ortalamanın altına inene kadar tutulur."
                          if btc_trend_degisti else
-                         "📉 BTC TREND: NAKİTE GEÇ\n  BTC günlük kapanışı 50 günlük ortalamanın altına indi "
-                         f"({tl(btc_trend['kapanis'], usdt_try)}). Strateji: BTC sat, nakitte bekle."))
+                         "🟡 BTC TREND: BEKLE (SAT)\n  BTC günlük kapanışı 50 günlük ortalamanın altına indi "
+                         f"({tl(btc_trend['kapanis'], usdt_try)}).\n  Ne yapmalı: elinde BTC varsa sat; yoksa alma, bekle. "
+                         "Kapanış tekrar ortalamanın üstüne çıkınca AL / TUT bildirimi gelir."))
     for x in islem_acilan:
         bildirim.append(f"🟢 AL {x['sembol']} (güçlü sinyal)\n  AL: {tl(x['giris'], usdt_try)}\n"
                         f"  Acil zarar-durdur: {tl(x['stop'], usdt_try)} (%{x['stop_yuzde']:+})\n"
