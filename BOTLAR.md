@@ -133,6 +133,13 @@ pozisyon büyüklüğü (hedef %40 / 60 / 80), kademeli giriş (50 günlüğün 
 tam) ve ETH eklemek (yarı BTC, yarı ETH, her biri kendi 50 günlüğüne göre). Karar kuralı da önceden sabittir: bir
 fikir ancak her ayarında ve geçmişin iki yarısında da 50 günlük kuraldan hem daha yüksek Sharpe hem daha küçük (ya da
 eşit) en büyük düşüş verirse "daha iyi" sayılır. Canlı sinyal bu sonuca göre kendiliğinden değişmez.
+İlk sonuç (2018-03 – 2026-12, Binance BTC/ETH): üç fikrin hiçbiri kuralı geçmedi. En yakını oynaklığa göre
+pozisyon: hedef %40 ve %60 iki yarıda da biraz daha iyi (hedef %40: Sharpe 1,10 → 1,21, en büyük düşüş −58% → −47%,
+ama yıllık getiri 45% → 38%), hedef %80 ise temel kuralla neredeyse aynı (BTC oynaklığı nadiren %80'i aşıyor).
+Kademeli giriş ve ETH eklemek iki dönemde birden daha iyi olmadı.
+
+**Haftalık özet:** Telegram ayarlıysa, her pazartesi 09:00 TSİ'den sonraki ilk çalışmada tek mesaj gelir: BTC trend
+durumu ve ne yapmalı, canlı karne, son 7 günün AL işlemleri ve panel bağlantısı.
 
 ## 🧮 Pozisyon hesaplayıcı
 
