@@ -44,6 +44,52 @@ class StratejiTestleri(unittest.TestCase):
         self.assertTrue(strateji.btc_trend_durumu(m[:400])["ici"])
         self.assertIsNone(strateji.btc_trend_durumu(m[:10]))
 
+    def test_gelistirme_denemeleri(self):
+        import math
+        # dalgalı, uzun seri: yükseliş + düşüş dönemleri ve değişken oynaklık
+        f = [100 * math.exp(0.002 * i + 0.3 * math.sin(i / 40) + 0.02 * math.sin(i * 1.7)) for i in range(900)]
+        btc, eth = seri(f)["1d"], seri([x * 0.05 * (1 + 0.1 * math.sin(i / 25)) for i, x in enumerate(f)])["1d"]
+        g = strateji.gelistirme_denemeleri(btc, eth)
+        for ad in ("temel", "vol40", "vol60", "vol80", "kade100", "kade200", "btc_eth", "eth_trend", "btc_tut"):
+            self.assertIn(ad, g)
+            self.assertEqual(len(g[ad]["yarilar"]), 2)
+        self.assertEqual(set(g["karar"]), {"vol", "kade", "eth"})
+        self.assertTrue(all(isinstance(v, bool) for v in g["karar"].values()))
+        self.assertTrue(g["donem"]["bas"] < g["donem"]["yari"] < g["donem"]["bit"])
+        self.assertLessEqual(g["vol40"]["en_buyuk_dusus"] * -1, g["temel"]["en_buyuk_dusus"] * -1 + 1e-9)
+        # ETH yoksa eth fikri hiç denenmez; kısa veride None
+        self.assertNotIn("eth", strateji.gelistirme_denemeleri(btc)["karar"])
+        self.assertIsNone(strateji.gelistirme_denemeleri(btc[:300]))
+
+    def test_canli_karne(self):
+        k = strateji.KOMISYON / 100
+        f = [100 * 1.01 ** i for i in range(100)]  # sürekli yükseliş: trendde
+        ilk = strateji.canli_karne(None, seri(f)["1d"], 40.0)
+        self.assertTrue(ilk["ici"])
+        self.assertEqual(ilk["islem"], 1)
+        self.assertAlmostEqual(ilk["deger"], 1 - k)
+        self.assertEqual(ilk["kur_bas"], 40.0)
+        self.assertEqual(ilk["bas"], 99 * GUN)
+        # aynı veriyle tekrar çağrı: hiçbir şey değişmez (gün iki kez sayılmaz)
+        self.assertEqual(strateji.canli_karne(ilk, seri(f)["1d"]), {**ilk, "gecmis": ilk["gecmis"]})
+        # +%2 gün (içeride: kazanç), sonra %50 çöküş (o gün de içeride: kayıp, kapanışta BEKLE'ye geçer),
+        # sonra düz günler (dışarıda: değer değişmez, BTC tutan değişmez)
+        f2 = f + [f[-1] * 1.02, f[-1] * 1.02 * 0.5] + [f[-1] * 0.51] * 5
+        k2 = strateji.canli_karne(ilk, seri(f2)["1d"])
+        self.assertFalse(k2["ici"])
+        self.assertEqual(k2["islem"], 2)
+        self.assertAlmostEqual(k2["deger"], (1 - k) * 1.02 * 0.5 * (1 - k))
+        self.assertAlmostEqual(k2["tut"], (1 - k) * 1.02 * 0.5)
+        self.assertEqual(len(k2["gecmis"]), 1 + 7)
+        self.assertEqual(k2["son"], 106 * GUN)
+        self.assertEqual(ilk["islem"], 1)  # önceki kayıt yerinde değiştirilmedi
+        self.assertEqual(len(ilk["gecmis"]), 1)
+        # trendin dışındayken başlayan kayıt: komisyon yalnızca BTC tutana düşer
+        d = strateji.canli_karne(None, seri([100 * 0.99 ** i for i in range(100)])["1d"])
+        self.assertFalse(d["ici"])
+        self.assertEqual((d["deger"], d["islem"]), (1.0, 0))
+        self.assertIsNone(strateji.canli_karne(None, seri(f[:10])["1d"]))
+
 
 if __name__ == "__main__":
     unittest.main()

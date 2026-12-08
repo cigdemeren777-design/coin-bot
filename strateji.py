@@ -60,6 +60,139 @@ def btc_saglamlik(btc_gunluk):
     return out
 
 
+# BTC trend iyileştirme denemeleri (Aralık 2026). Parametreler ÖNCEDEN sabit; her fikir birkaç ayarla denenir.
+# Karar kuralı da önceden sabit: bir fikir ancak HER ayarında, geçmişin HER İKİ yarısında, temel kuraldan (50 gün)
+# daha yüksek Sharpe ve daha küçük (ya da eşit) en büyük düşüş verirse "daha iyi" sayılır. Canlı sinyal kendiliğinden
+# değişmez; sonuç panelde gösterilir.
+VOL_GUN, VOL_HEDEFLER, VOL_BANT = 30, (0.4, 0.6, 0.8), 0.2
+KADEME_UZUN = (100, 200)
+
+
+def _vol(seri, gunler, i, n=VOL_GUN):
+    """Son n günün günlük getirilerinin yıllık oynaklığı (veri eksikse None)."""
+    if i < n:
+        return None
+    c = [seri.get(g) for g in gunler[i - n:i + 1]]
+    if any(x is None for x in c):
+        return None
+    r = [math.log(b / a) for a, b in zip(c, c[1:])]
+    o = sum(r) / n
+    return math.sqrt(sum((x - o) ** 2 for x in r) / max(1, n - 1) * 365)
+
+
+def gelistirme_denemeleri(btc_gunluk, eth_gunluk=None):
+    """BTC trend (50 gün) ile üç iyileştirme fikrinin uzun geçmişte karşılaştırması:
+    vol    trendde iken pozisyon = min(1, hedef oynaklık / son 30 günün oynaklığı); ağırlık en az 0,2 değişince ayarlanır
+    kade   50 günlüğün üstünde yarım, uzun ortalamanın (100 / 200 gün) da üstünde tam pozisyon
+    eth    yarısı BTC, yarısı ETH; her biri kendi 50 günlük ortalamasına göre
+    Dönüş: {ad: özet + yarılar}, karar ve dönem."""
+    kap = {"BTCUSDT": {m.t // GUN * GUN: m.c for m in btc_gunluk}}
+    if eth_gunluk:
+        kap["ETHUSDT"] = {m.t // GUN * GUN: m.c for m in eth_gunluk}
+    gunler = sorted(kap["BTCUSDT"])
+    bas = max(KADEME_UZUN) + 1
+    if len(gunler) < bas + 400:
+        return None
+    btc, eth = kap["BTCUSDT"], kap.get("ETHUSDT")
+
+    def trend(i, s="BTCUSDT", n=SMA):
+        return bool(_sma_ustu(kap[s], gunler, i, n))
+
+    def vol_f(h):
+        w = {"x": 0.0}
+
+        def f(i):
+            if not trend(i):
+                w["x"] = 0.0
+            else:
+                v = _vol(btc, gunler, i)
+                yeni = min(1.0, h / v) if v else 1.0
+                if w["x"] == 0.0 or abs(yeni - w["x"]) >= VOL_BANT:
+                    w["x"] = yeni
+            return {"BTCUSDT": w["x"]} if w["x"] else {}
+        return f
+
+    def kade_f(n):
+        return lambda i: ({"BTCUSDT": 0.5 * trend(i) + 0.5 * trend(i, n=n)} if trend(i) or trend(i, n=n) else {})
+
+    def btc_eth(i):
+        w = {}
+        if trend(i):
+            w["BTCUSDT"] = 0.5
+        if eth and _sma_ustu(eth, gunler, i):
+            w["ETHUSDT"] = 0.5
+        return w
+
+    adaylar = {"temel": lambda i: {"BTCUSDT": 1.0} if trend(i) else {}}
+    for h in VOL_HEDEFLER:
+        adaylar[f"vol{int(h * 100)}"] = vol_f(h)
+    for n in KADEME_UZUN:
+        adaylar[f"kade{n}"] = kade_f(n)
+    if eth:
+        adaylar["btc_eth"] = btc_eth
+        adaylar["eth_trend"] = lambda i: {"ETHUSDT": 1.0} if _sma_ustu(eth, gunler, i) else {}
+    adaylar["btc_tut"] = lambda i: {"BTCUSDT": 1.0}
+    yari = gunler[(bas + len(gunler)) // 2]
+    out = {}
+    for ad, f in adaylar.items():
+        gunluk, devir = _calistir(kap, gunler, f, bas)
+        o = _ozet(gunluk, devir)
+        o["islem"] = round(devir / 2)
+        o["yarilar"] = [_ozet([x for x in gunluk if x[0] <= yari], 0), _ozet([x for x in gunluk if x[0] > yari], 0)]
+        out[ad] = o
+    t = out["temel"]
+
+    def iyi(ad):
+        return all(out[ad]["yarilar"][k]["sharpe"] is not None and t["yarilar"][k]["sharpe"] is not None
+                   and out[ad]["yarilar"][k]["sharpe"] > t["yarilar"][k]["sharpe"]
+                   and out[ad]["yarilar"][k]["en_buyuk_dusus"] >= t["yarilar"][k]["en_buyuk_dusus"] for k in (0, 1))
+    fikirler = {"vol": [f"vol{int(h * 100)}" for h in VOL_HEDEFLER], "kade": [f"kade{n}" for n in KADEME_UZUN]}
+    if eth:
+        fikirler["eth"] = ["btc_eth"]
+    out["karar"] = {fk: all(iyi(a) for a in l) for fk, l in fikirler.items()}
+    out["donem"] = {"bas": gunler[bas], "yari": yari, "bit": gunler[-1]}
+    return out
+
+
+def canli_karne(kayit, btc_gunluk, kur=None, n=SMA):
+    """BTC trend stratejisinin İLERİYE DÖNÜK canlı takibi (geçmişe uydurma yok): kaydın başladığı günden sonra kapanan
+    her günü bir kez işler. Gün içinde pozisyon, bir önceki günün kapanışındaki karara göredir; durum değişince
+    komisyon (taraf başına %KOMISYON) düşülür. BEKLE günlerinde para dolarda (USDT) bekler sayılır.
+    kayit: önceki dönüş değeri ya da None (ilk çalışma: son kapanmış günden başlar). btc_gunluk: kapanmış günlük mumlar.
+    kur: USDT/TRY (yalnızca başlangıçta saklanır; TL karşılığı panelde güncel kurla hesaplanır)."""
+    m = {x.t // GUN * GUN: x.c for x in btc_gunluk}
+    gunler = sorted(m)
+    if len(gunler) < n:
+        return kayit
+
+    def ici_mi(i):
+        son = [m[g] for g in gunler[i - n + 1:i + 1]]
+        return son[-1] > sum(son) / n
+    k = KOMISYON / 100
+    if not kayit or kayit.get("son", 0) < gunler[n - 1]:
+        ici = ici_mi(len(gunler) - 1)
+        kayit = {"bas": gunler[-1], "son": gunler[-1], "kur_bas": kur, "ici": ici, "islem": int(ici),
+                 "deger": 1 - k if ici else 1.0, "tut": 1 - k}
+        kayit["gecmis"] = [[gunler[-1], round(kayit["deger"], 6), round(kayit["tut"], 6)]]
+        return kayit
+    kayit = {**kayit, "gecmis": list(kayit.get("gecmis") or [])}
+    for i, g in enumerate(gunler):
+        if g <= kayit["son"]:  # kayıt penceredeyse günler kesintisiz: ilk işlenen günün öncesi kayit["son"]
+            continue
+        r = m[g] / m[gunler[i - 1]] - 1
+        if kayit["ici"]:
+            kayit["deger"] *= 1 + r
+        kayit["tut"] *= 1 + r
+        yeni = ici_mi(i)
+        if yeni != kayit["ici"]:
+            kayit["deger"] *= 1 - k
+            kayit["islem"] += 1
+        kayit["ici"], kayit["son"] = yeni, g
+        kayit["gecmis"].append([g, round(kayit["deger"], 6), round(kayit["tut"], 6)])
+    kayit["gecmis"] = kayit["gecmis"][-400:]
+    return kayit
+
+
 def btc_trend_durumu(btc_gunluk, n=SMA):
     """Canlı sinyal: son kapanmış günlük mumun kapanışı n günlük ortalamanın üstünde mi.
     Dönüş: {"ici": bool, "kapanis", "ortalama", "fark_yuzde", "gun"} ya da None."""
@@ -175,7 +308,14 @@ def calistir():
         veriler = {s: d for s, d in ex.map(cek, semboller) if d and len(d["1d"]) > SMA}
     r = sina(veriler) or {}
     try:
-        r["btc_saglamlik"] = btc_saglamlik(mumlar_cek("BTCUSDT", "1d", 4000))
+        btc_uzun = mumlar_cek("BTCUSDT", "1d", 4000)
+        r["btc_saglamlik"] = btc_saglamlik(btc_uzun)
+        try:
+            eth_uzun = mumlar_cek("ETHUSDT", "1d", 4000)
+        except VeriYok as e:
+            print("ETH uzun geçmişi alınamadı:", e)
+            eth_uzun = None
+        r["gelistirme"] = gelistirme_denemeleri(btc_uzun, eth_uzun)
     except VeriYok as e:
         print("BTC uzun geçmişi alınamadı:", e)
     r["guncelleme"] = time.strftime("%Y-%m-%dT%H:%M:%S+00:00", time.gmtime())
