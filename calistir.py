@@ -444,9 +444,20 @@ def calistir(semboller=None, genel=None, simdi=None, izlenen=("BTCUSDT", "ETHUSD
         olaylar.append({"zaman": simdi, "tur": "btc_trend", "sembol": "BTCUSDT",
                         "metin": ("BTC trend: AL / TUT — günlük kapanış 50 günlük ortalamanın üstüne çıktı; BTC al, elinde varsa tut" if btc_trend_degisti
                                   else "BTC trend: BEKLE — günlük kapanış 50 günlük ortalamanın altına indi; elinde BTC varsa sat, yoksa alma")})
-    islem_ad = {"STOP": "⛔ acil zarar-durdur", "SURE": "⌛ süre doldu", "AL_BITTI": "🔴 AL bitti"}
+    islem_ad = {"STOP": "⛔ acil zarar-durdur", "SURE": "⌛ süre doldu", "AL_BITTI": "🔴 AL bitti",
+                "HEDEF": "✅ hedefe ulaştı"}
+
+    def hedef_satiri(x):
+        if x.get("hedef"):
+            return f"  🎯 Hedef: {tl(x['hedef'], usdt_try)} (%{x['hedef_yuzde']:+}) — buraya çıkınca sat\n"
+        if x.get("ref_hedef"):
+            return (f"  🎯 Referans hedef (bilgi): {tl(x['ref_hedef'], usdt_try)} (%{x['ref_hedef_yuzde']:+}) — geri testte "
+                    "kârla kapanan işlemlerin yarısı en az bu kadar kazandı; kural burada satmaz, istersen kısmi kâr al\n")
+        return ""
 
     def satis_kurali(x):
+        if x.get("hedef"):
+            return f"hedefe ulaşınca ya da en geç alıştan {x['vade_saat']} saat sonra"
         return (f"alıştan {x['vade_saat']} saat sonra (AL bitse de tutulur)" if x.get("cikis_kurali") == "sure"
                 else f"AL bitince ya da en geç {x['vade_saat']} saat sonra")
     for x in islem_acilan:
@@ -502,6 +513,7 @@ def calistir(semboller=None, genel=None, simdi=None, izlenen=("BTCUSDT", "ETHUSD
     for x in islem_acilan:
         bildirim.append(f"🟢 AL {x['sembol']} (güçlü sinyal)\n  AL: {tl(x['giris'], usdt_try)}\n"
                         f"  Acil zarar-durdur: {tl(x['stop'], usdt_try)} (%{x['stop_yuzde']:+})\n"
+                        + hedef_satiri(x) +
                         f"  SAT: {satis_kurali(x)}\n"
                         f"  Büyüklük: sermayenin en fazla %{x['pozisyon']:g}'i (stopa değerse kayıp sermayenin %1'i)")
     for x in islem_kapanan:

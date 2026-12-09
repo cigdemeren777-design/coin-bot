@@ -206,6 +206,15 @@ işlem gibi yarışır (`geritest.ISLEM_ADAYLARI`, `geritest.islem_simulasyonu`)
 | her_al_trend72 | Her AL, BTC trendde | 72 saat tut |
 | her_al_coin_trend72 | Her AL, coin trendde | 72 saat tut |
 | ust10_24 | AL ve skor AL'ların en güçlü %10'unda | 24 saat tut |
+| tut72_h8 | Güçlü AL | 72 saat tut, ama fiyat girişin %8 üstüne çıkarsa erken sat |
+| tut72_h3atr | Güçlü AL | 72 saat tut, ama fiyat giriş + 3 × günlük ATR'ye çıkarsa erken sat |
+
+**Hedef fiyat (Aralık 2026):** iki hedefli aday, hedefin hedefsiz "72 saat tut"tan daha iyi olup olmadığını sınar.
+Bir saat içinde hem zarar-durdur hem hedef görülürse geri testte stop sayılır (temkinli). Hedefli bir kural seçilirse
+canlıda işlem fiyat hedefe çıkınca "✅ hedefe ulaştı" ile kapanır. Panelde ve Telegram'da 🎯 hedef gösterilir.
+Seçilen kural hedefsizse **referans hedef** gösterilir. Bu, geri testte o kuralla kârla kapanan işlemlerin ortanca
+(brüt) kazancıdır (`referans_hedef_yuzde`): kârlı işlemlerin yarısı en az bu kadar kazandı. Bilgi amaçlıdır, satışı
+tetiklemez; kısmi kâr almak için kullanılabilir.
 
 `ust10_24` Aralık 2026'da tek aday olarak eklendi: 3 yıllık genişletilmiş testte skorun en güçlü %10'luk diliminde
 24 saatlik ortalama getiri +%1,46, isabet %62,4'tü (en zayıf dilimde %42,3). Bu dilim sonuçlara bakılarak seçildiği
