@@ -1162,7 +1162,11 @@ ISLEM_ADAYLARI = {
     "guclu_trend_al": {"esik": "ust", "cikis": "al", "vade": 24, "filtre": "bt"},
     "her_al_trend72": {"esik": None, "cikis": "sure", "vade": 72, "filtre": "bt"},
     "her_al_coin_trend72": {"esik": None, "cikis": "sure", "vade": 72, "filtre": "ct"},
+    # Aralık 2026: skor dilimlerinde en güçlü %10 belirgin iyiydi (24 saatte ort. +%1,46, isabet %62); tek aday
+    # olarak eklendi (çok aday denemek tesadüfen iyi çıkanı seçme riskini artırır)
+    "ust10_24": {"esik": "ust10", "cikis": "sure", "vade": 24, "filtre": None},
 }
+ESIK_PAYLARI = {"ust": 0.30, "ust10": 0.10}  # giriş eşiği: öğrenme dönemindeki AL skorlarının en güçlü bu kadarı
 ISLEM_EN_AZ = 100       # bir işlem kuralının seçilebilmesi için hiç görülmemiş dönemlerde en az işlem
 ISLEM_DONEM_EN_AZ = 20  # bir dönemin kârlı sayılması için en az işlem
 
@@ -1189,6 +1193,15 @@ def kesin_adaylari(egitim, nolar, model, al_secilen):
             continue
         _cikis_sec(egitim, out[ad], nolar)  # çıkış (hedef/stop/süre) ve BTC filtresi öğrenme döneminde seçilir
     return out
+
+
+def _pay_esigi(noktalar, kural, pay):
+    """AL kararlarının skoru en yüksek 'pay' kadarının alt sınırı (en az AL eşiği). AL yoksa sonsuz: işlem açılmaz."""
+    anahtar = _anahtar(kural)
+    al_sk = sorted(x[anahtar] for x in noktalar if _al_karari(x, kural))
+    if not al_sk:
+        return math.inf
+    return round(max(al_sk[min(len(al_sk) - 1, int(len(al_sk) * (1 - pay)))], kural["al"]["esik"]), 2)
 
 
 def skor_dilimleri(al, anahtar):
@@ -1272,12 +1285,13 @@ def ileri_dogrulama(noktalar, nolar):
     for kat, (egitim, sinama, model) in zip(katlar, hazirlik):
         _hazirla(egitim, nolar, model)
         kurallar_k = kesin_adaylari(egitim, nolar, model, al_secilen)
+        esikler = {"ust": kurallar_k["ust"]["kesin"]["esik"],  # öğrenme dönemindeki AL skorlarının en güçlü %30'u
+                   "ust10": _pay_esigi(egitim, kurallar_k["agirlikli"], ESIK_PAYLARI["ust10"])}
         _hazirla(sinama, nolar, model)
         dilim_havuz += [x for x in sinama if _al_karari(x, kurallar_k["agirlikli"])]
         kat["islem"] = {}
-        ust = kurallar_k["ust"]["kesin"]["esik"]  # öğrenme dönemindeki AL skorlarının en güçlü %30'u
         for ad, a in ISLEM_ADAYLARI.items():
-            isl = islem_simulasyonu(sinama, kurallar_k["agirlikli"], ust if a["esik"] == "ust" else None,
+            isl = islem_simulasyonu(sinama, kurallar_k["agirlikli"], esikler.get(a["esik"]),
                                     cikis=a["cikis"], vade=a["vade"], filtre=a["filtre"])
             islem_havuz[ad] += isl
             kat["islem"][ad] = _islem_ozeti(isl)
@@ -1366,9 +1380,10 @@ def analiz(noktalar, nolar):
     al_sk = sorted(x[anahtar] for x in noktalar if _al_karari(x, kural))
     secilen = dogrulama["islem"]["secilen"]
     a = ISLEM_ADAYLARI.get(secilen, ISLEM_ADAYLARI["guclu"])  # kârlı kural yoksa canlıda yeni işlem açılmaz
-    ust = round(max(al_sk[int(len(al_sk) * (1 - UST_PAY))], kural["al"]["esik"]), 2) \
-        if al_sk and kural["al"]["secilen"] != "esit" else None
-    kural["islem"] = {"secilen": secilen, "acik": secilen != "yok", "giris_esigi": ust if a["esik"] == "ust" else None,
+    pay = ESIK_PAYLARI.get(a["esik"])
+    ust = round(max(al_sk[int(len(al_sk) * (1 - pay))], kural["al"]["esik"]), 2) \
+        if pay and al_sk and kural["al"]["secilen"] != "esit" else None
+    kural["islem"] = {"secilen": secilen, "acik": secilen != "yok", "giris_esigi": ust,
                       "cikis": a["cikis"], "filtre": a["filtre"], "stop_atr": ISLEM_STOP_ATR, "vade_saat": a["vade"],
                       "komisyon": KOMISYON}
     return {"taban": model["taban"], "ist": model["ist"], "kural": kural, "rejim": model["rejim_bilgi"],
@@ -1466,33 +1481,56 @@ def ozet_yaz(r, adlar):
 DOKUM_ALAN = ("s", "T", "k", "r", "c", "l", "hi", "v", "atr", "b", "p24", "dip", "h", "bt", "ct", "r72", "dd24", "dd72")
 
 
+def _dokum_ac(yol, kip):
+    """.xz uzantılıysa lzma, değilse gzip (eski dökümler) ile açar."""
+    import gzip
+    import lzma
+    yol = pathlib.Path(yol)
+    return (lzma.open if yol.suffix == ".xz" else gzip.open)(yol, kip, encoding="utf-8")
+
+
 def dokum_yaz(noktalar, nolar, veriler, yol):
     """Araştırma için tüm ölçümleri sıkıştırılmış tek dosyaya yazar (yeni kurallar botları yeniden çalıştırmadan
-    denenebilsin diye; canlı karar kullanmaz). T saat cinsinden, s sembol sırası."""
-    import gzip
+    denenebilsin diye; canlı karar kullanmaz). T saat cinsinden, s sembol sırası. Sütun düzeni + xz: satır düzeni +
+    gzip'e göre ~%40 küçük (3 yıllık 114 coinlik döküm GitHub'ın 100 MB dosya sınırını aşıyordu)."""
     semboller = sorted({x["s"] for x in noktalar})
     si = {s: i for i, s in enumerate(semboller)}
+    noktalar = sorted(noktalar, key=lambda x: (si[x["s"]], x["T"]))  # aynı coinin ardışık saatleri: daha iyi sıkışır
 
     def y(v, n):
         return None if v is None else round(v, n)
-    satirlar = [[si[x["s"]], x["T"] // SAAT, x["k"], y(x["r"], 4), x["c"], x["l"], x.get("hi"), y(x.get("v"), 0),
-                 y(x["atr"], 6), y(x["b"], 3), y(x["p24"], 3), y(x["dip"], 3), y(x["h"], 0), x.get("bt"), x.get("ct"),
-                 y(x.get("r72"), 4), y(x.get("dd24"), 4), y(x.get("dd72"), 4)] for x in noktalar]
+    yuvarla = {"r": 4, "v": 0, "atr": 6, "b": 3, "p24": 3, "dip": 3, "h": 0, "r72": 4, "dd24": 4, "dd72": 4}
+    sutunlar = {"s": [si[x["s"]] for x in noktalar], "T": [x["T"] // SAAT for x in noktalar]}
+    for alan in DOKUM_ALAN[2:]:
+        n = yuvarla.get(alan)
+        sutunlar[alan] = [y(x.get(alan), n) if n is not None else x.get(alan) for x in noktalar]
     gunluk = {s: [[m.t // SAAT, m.o, m.h, m.l, m.c, round(m.qv)] for m in d["1d"]] for s, d in (veriler or {}).items()}
-    with gzip.open(yol, "wt", encoding="utf-8") as f:
-        json.dump({"nolar": nolar, "semboller": semboller, "alanlar": DOKUM_ALAN, "noktalar": satirlar,
+    with _dokum_ac(yol, "wt") as f:
+        json.dump({"nolar": nolar, "semboller": semboller, "alanlar": DOKUM_ALAN, "sutunlar": sutunlar,
                    "gunluk": gunluk, "oi_kayit": {s: len(d.get("oi") or []) for s, d in (veriler or {}).items()}},
                   f, separators=(",", ":"))
 
 
 def dokum_oku(yol):
-    """dokum_yaz'ın yazdığını ölçüm listesine geri çevirir (kc boş: Kesin çıkışları araştırmada yeniden hesaplanır)."""
-    import gzip
-    with gzip.open(yol, "rt", encoding="utf-8") as f:
+    """dokum_yaz'ın yazdığını ölçüm listesine geri çevirir (kc boş: Kesin çıkışları araştırmada yeniden hesaplanır).
+    Eski satır düzenli .gz dökümleri de okunur. Dosya yoksa parçaları (yol.00, yol.01, …) birleştirilir."""
+    yol = pathlib.Path(yol)
+    if not yol.exists():
+        parcalar = sorted(yol.parent.glob(yol.name + ".[0-9][0-9]"))
+        if not parcalar:
+            raise FileNotFoundError(yol)
+        with open(yol, "wb") as f:
+            for p in parcalar:
+                f.write(p.read_bytes())
+    with _dokum_ac(yol, "rt") as f:
         d = json.load(f)
     bos = [(None, None)] * len(CIKISLAR)
+    if "sutunlar" in d:
+        satirlar = zip(*(d["sutunlar"][a] for a in d["alanlar"]))
+    else:
+        satirlar = d["noktalar"]
     noktalar = []
-    for p in d["noktalar"]:
+    for p in satirlar:
         x = dict(zip(d["alanlar"], p))
         x["s"], x["T"], x["kc"] = d["semboller"][x["s"]], x["T"] * SAAT, bos
         noktalar.append(x)
@@ -1511,7 +1549,7 @@ def calistir(veriler=None, korku=None, cikti=None, adim=ADIM, is_parcacigi=None,
         raise SystemExit(f"Geri test için yeterli ölçüm yok ({len(noktalar)})")
     print(f"{len(noktalar)} ölçüm ({time.time() - bas:.0f} sn). Analiz ediliyor…", flush=True)
     if os.environ.get("GERITEST_DOKUM"):
-        dokum = (cikti or VERI / "geritest.json").parent / "noktalar.json.gz"
+        dokum = (cikti or VERI / "geritest.json").parent / "noktalar.json.xz"
         dokum.parent.mkdir(parents=True, exist_ok=True)
         dokum_yaz(noktalar, nolar, veriler, dokum)
         print(f"Araştırma dökümü: {dokum} ({dokum.stat().st_size / 1e6:.1f} MB)", flush=True)

@@ -6,7 +6,9 @@ Her bot **tek bir görev** yapar: piyasayı izler, koşulu oluşursa uyarı veri
 ## Nasıl çalışır
 
 - GitHub Actions her saat (xx:07) `calistir.py` dosyasını çalıştırır (`.github/workflows/coin-botlari.yml`).
-- **Zamanlayıcı** (`.github/workflows/zamanlayici.yml`): GitHub zamanlanmış çalışmaları yoğunlukta saatlerce atlayabiliyor (saatlik bot bazen 12 saatte bir çalıştı). Zamanlayıcı ~5,7 saat açık kalır, 5 dakikada bir son çalışmalara bakar; saatlik izleme 55 dakikadır, geri test ~6 saattir, strateji testi ~1 gündür çalışmadıysa onu elle başlatır. Bitince kendini yeniden başlatır; zincir koparsa 3 saatte bir cron yedeği tekrar başlatır. Repo herkese açık olduğu için GitHub dakikası ücretsizdir. Durdurmak için: Actions → Zamanlayıcı → ⋯ → Disable workflow.
+- **Zamanlayıcı** (`.github/workflows/zamanlayici.yml`): GitHub zamanlanmış çalışmaları yoğunlukta saatlerce atlayabiliyor (saatlik bot bazen 12 saatte bir çalıştı). Zamanlayıcı ~5,7 saat açık kalır, 5 dakikada bir son çalışmalara bakar; saatlik izleme 55 dakikadır, geri test ~6 saattir, strateji testi ~1 gündür çalışmadıysa onu elle başlatır. Bitince kendini yeniden başlatır; zincir koparsa 3 saatte bir cron yedeği tekrar başlatır. Repo herkese açık olduğu için GitHub dakikası ücretsizdir. Saatlik izleme 2 saatten uzun süredir başarıyla çalışmadıysa zamanlayıcı Telegram'a bir kez **"⚠️ BOTLAR DURDU"**
+uyarısı gönderir, düzelince de "✅ yeniden çalışıyor" mesajı atar. Panel de son analiz 2 saatten eskiyse en üstte
+kırmızı bir uyarı gösterir. Durdurmak için: Actions → Zamanlayıcı → ⋯ → Disable workflow.
 - **Coin kapsamı:** Binance'teki USDT coinleri taranır. 24 saatlik hacmi 5 milyon $'ın altındaki coinler, stabil coinler ve kaldıraçlı tokenlar elenir. Son 24 saatte fiyat aralığı fiyatın %25'inden büyük olan aşırı oynak coinler de taranmaz. **Hisse, borsa fonu ve altın tokenları** (ör. NVDAB, SOXLB, MSTRB, QQQB, XAUT) da taranmaz: fiyatları borsa saatlerine bağlı, botların kriptodan öğrendiği davranış onlara uymaz. Bilinenler listeyle, listede olmayan yenileri hafta sonu davranışıyla elenir (borsa kapalıyken saatlik hareket hafta içinin yarısından azsa). En hacimli 100 coin 81 botla analiz edilir (geri test: en hacimli 150 coin, 2 yıllık geçmişi olanlar).
 - Sonuçlar repodaki **`veri` dalına** yazılır (`ozet.json`, `coin/<SEMBOL>.json`, `hafiza.json`, `geritest.json`). Bu dal her saat geçmişsiz olarak üzerine yazılır, böylece repo şişmez. `panel/botlar.html` veriyi bu daldan okur.
 - Bir uyarı **ilk oluştuğunda** "yeni uyarı" sayılır; aynı uyarı devam ettikçe tekrar bildirilmez.
@@ -98,6 +100,11 @@ yeniden öğrenir ve canlı kuralı günceller:
 
 Emir defteri (51-60), 15 dakikalık mum (9) ve CoinGecko (63-64) botlarının geçmiş verisi olmadığı için test edilemez (açık pozisyon botu 78 artık Binance'in günlük açık pozisyon arşiviyle sınanıyor); ağırlıklı kuralda etkileri sıfırdır. Bunları **canlı bot karnesi** ölçer (aşağıda). Panelin **🧪 Geri test** sekmesi dönem dönem karşılaştırmayı ve her botun geçmiş karnesini gösterir; coin ayrıntısında her botun yanında geçmiş isabeti yazar.
 
+**Araştırma dökümü:** her geri test, tüm geçmiş ölçümleri `arastirma` dalına `noktalar.json.xz` olarak yazar. Böylece
+yeni kurallar botları 2,5 saat yeniden çalıştırmadan denenebilir: `geritest.dokum_oku(yol)`. Sütun düzeni ve xz
+sıkıştırma, eski satır düzeni ve gzip'e göre ~%40 küçüktür. Dosya yine de 95 MB'ı aşarsa 90 MB'lık parçalara
+(`noktalar.json.xz.00`, `.01`, …) bölünür; `dokum_oku` parçaları kendisi birleştirir. Eski `.gz` dökümler de okunur.
+
 ## 🤖 Canlı bot karnesi
 
 `botlar/bot_karne.py`: Her 4 saatte bir tüm botların her coindeki görüşü (denetçinin susturdukları dahil) fiyatla birlikte kaydedilir; 24 saat sonra gerçek fiyatla karşılaştırılır. Ölçüm geri testle aynıdır: yönlü görüşten sonra fiyat yükseldi mi (genel yükselme oranına göre, gün kümeli anlamlılık), yönsüz uyarıdan sonra fiyat normalden çok mu oynadı? Son 90 günün günlük toplamları `hafiza.json`'da saklanır. Bir bot hakkında hüküm için en az **14 gün ve 200 ölçüm** gerekir. Panelde **📊 Karne** sekmesinde ve coin ayrıntısında her botun yanında ("Canlı: …") görünür; denetçi ters çalışan botu ŞÜPHELİ işaretler. Şimdilik yalnızca gösterilir; karara katılmaz.
@@ -149,6 +156,12 @@ pozisyon: hedef %40 ve %60 iki yarıda da biraz daha iyi (hedef %40: Sharpe 1,10
 ama yıllık getiri 45% → 38%), hedef %80 ise temel kuralla neredeyse aynı (BTC oynaklığı nadiren %80'i aşıyor).
 Kademeli giriş ve ETH eklemek iki dönemde birden daha iyi olmadı.
 
+**Büyüklük önerisi (Aralık 2026):** karar kuralı değişmedi, ama panelin BTC trend kartı, Telegram trend bildirimi ve
+haftalık özet artık oynaklığa göre bir **büyüklük önerisi** de gösterir: `min(1, %40 / son 30 günün yıllık
+oynaklığı)` (`strateji.pozisyon_onerisi`). Örneğin oynaklık %65 iken "bu strateji için ayırdığın paranın %62
+kadarı". Al/sat zamanını değiştirmez, yalnızca ne kadar alınacağını söyler. Bağlayıcı değildir, çünkü fikir katı
+kuralı tam geçmedi.
+
 **Telegram mesaj seviyesi:** GitHub → Settings → Secrets and variables → Actions → **Variables** bölümünde
 `TELEGRAM_SEVIYE` = `az` yapılırsa yalnızca BTC trend, AL işlemi aç / kapa, delist duyurusu ve haftalık özet gelir
 (varsayılan `hepsi`: karar değişimleri, bot uyarıları ve denetçi mesajları da).
@@ -183,6 +196,16 @@ işlem gibi yarışır (`geritest.ISLEM_ADAYLARI`, `geritest.islem_simulasyonu`)
 | trend72 | Güçlü AL, BTC 50 günlük ortalamanın üstünde | 72 saat tut |
 | cift_trend72 | Güçlü AL, BTC ve coinin kendisi 50 günlük ortalamanın üstünde | 72 saat tut |
 | her_al_cift_trend72 | Her AL, BTC ve coin trendde | 72 saat tut |
+| trend24 | Güçlü AL, BTC trendde | 24 saat tut |
+| guclu_trend_al | Güçlü AL, BTC trendde | AL bitince ya da 24 saatte |
+| her_al_trend72 | Her AL, BTC trendde | 72 saat tut |
+| her_al_coin_trend72 | Her AL, coin trendde | 72 saat tut |
+| ust10_24 | AL ve skor AL'ların en güçlü %10'unda | 24 saat tut |
+
+`ust10_24` Aralık 2026'da tek aday olarak eklendi: 3 yıllık genişletilmiş testte skorun en güçlü %10'luk diliminde
+24 saatlik ortalama getiri +%1,46, isabet %62,4'tü (en zayıf dilimde %42,3). Bu dilim sonuçlara bakılarak seçildiği
+için, kural ancak sonraki sınamalarda da aynı şartları geçerse kullanılır. Çok aday eklemek tesadüfen iyi çıkanı
+seçme riskini artırır; bu yüzden başka aday eklenmedi.
 
 Hepsinde **acil zarar-durdur** (giriş − 3 × günlük ATR, en fazla %10 aşağıda) ve **büyüklük** kuralı (zarar-durdura
 değerse sermayenin en fazla %1'i kaybedilecek kadar, en fazla %20) aynıdır; bir coinde aynı anda tek işlem.

@@ -61,6 +61,21 @@ class StratejiTestleri(unittest.TestCase):
         self.assertNotIn("eth", strateji.gelistirme_denemeleri(btc)["karar"])
         self.assertIsNone(strateji.gelistirme_denemeleri(btc[:300]))
 
+    def test_pozisyon_onerisi(self):
+        """Sakin piyasada tam pozisyon; oynaklık hedefin iki katıyken yarım. Kararı değiştirmez."""
+        sakin = [100 * 1.001 ** i for i in range(60)]
+        self.assertEqual(strateji.pozisyon_onerisi(seri(sakin)["1d"])[0], 1.0)
+        # günlük ±%4,2 zikzak: yıllık oynaklık ≈ 0,042 * √365 ≈ 0,8 → öneri ≈ 0,4 / 0,8 = 0,5
+        oynak = [100 * (1.042 if i % 2 else 1.0) for i in range(60)]
+        pay, v = strateji.pozisyon_onerisi(seri(oynak)["1d"])
+        self.assertAlmostEqual(v, 0.8, delta=0.05)
+        self.assertAlmostEqual(pay, 0.5, delta=0.04)
+        self.assertIsNone(strateji.pozisyon_onerisi(seri(sakin[:20])["1d"]))
+        d = strateji.btc_trend_durumu(seri(oynak)["1d"])
+        self.assertEqual(d["pozisyon"], pay)
+        self.assertIn(f"%{round(pay * 100)} kadarı", strateji.pozisyon_metni(d))
+        self.assertEqual(strateji.pozisyon_metni({"pozisyon": None}), "")
+
     def test_canli_karne(self):
         k = strateji.KOMISYON / 100
         f = [100 * 1.01 ** i for i in range(100)]  # sürekli yükseliş: trendde

@@ -58,10 +58,16 @@ jobs:
         env:
           TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          test -f veri/noktalar.json.gz || exit 0
-          ls -la veri/noktalar.json.gz
-          if [ "$(stat -c %s veri/noktalar.json.gz)" -gt 95000000 ]; then echo "Döküm 95 MB'tan büyük (GitHub dosya sınırı 100 MB); yayınlanmadı"; exit 0; fi
-          rm -rf arastirma && mkdir arastirma && cp veri/noktalar.json.gz arastirma/
+          test -f veri/noktalar.json.xz || exit 0
+          ls -la veri/noktalar.json.xz
+          rm -rf arastirma && mkdir arastirma
+          if [ "$(stat -c %s veri/noktalar.json.xz)" -gt 95000000 ]; then
+            # GitHub dosya sınırı 100 MB: 90 MB'lık parçalar (geritest.dokum_oku parçaları kendisi birleştirir)
+            split -d -b 90M veri/noktalar.json.xz arastirma/noktalar.json.xz.
+            echo "Döküm parçalara bölündü:"; ls -la arastirma
+          else
+            cp veri/noktalar.json.xz arastirma/
+          fi
           cd arastirma
           git init -q -b arastirma
           git config user.name "github-actions[bot]"

@@ -194,15 +194,44 @@ def canli_karne(kayit, btc_gunluk, kur=None, n=SMA):
     return kayit
 
 
+VOL_ONERI = 0.4  # canlı büyüklük önerisi: vol40 her iki yarıda da temelden iyiydi (Aralık 2026); 'vol' fikri katı
+# kuralı tam geçmediği için (vol80 fark yaratmadı) karar kuralını değil, yalnızca öneriyi etkiler
+
+
+def pozisyon_onerisi(btc_gunluk, hedef=VOL_ONERI, n=VOL_GUN):
+    """Oynaklığa göre büyüklük: min(1, hedef / son n günün yıllık oynaklığı). Dönüş: (pay 0-1, oynaklık) ya da None.
+    Al/sat kararını değiştirmez; yalnızca strateji için ayrılan paranın ne kadarıyla girileceğini söyler."""
+    gunler = [m.t // GUN * GUN for m in btc_gunluk[-(n + 1):]]
+    if len(gunler) < n + 1:
+        return None
+    v = _vol({g: m.c for g, m in zip(gunler, btc_gunluk[-(n + 1):])}, gunler, n, n)
+    if not v:
+        return None
+    return round(min(1.0, hedef / v), 2), round(v, 3)
+
+
 def btc_trend_durumu(btc_gunluk, n=SMA):
     """Canlı sinyal: son kapanmış günlük mumun kapanışı n günlük ortalamanın üstünde mi.
-    Dönüş: {"ici": bool, "kapanis", "ortalama", "fark_yuzde", "gun"} ya da None."""
+    Dönüş: {"ici": bool, "kapanis", "ortalama", "fark_yuzde", "gun", "pozisyon", "oynaklik"} ya da None.
+    pozisyon: oynaklığa göre önerilen büyüklük (strateji için ayrılan paranın payı, 0-1)."""
     if len(btc_gunluk) < n:
         return None
     son = [m.c for m in btc_gunluk[-n:]]
     ort = sum(son) / n
+    po = pozisyon_onerisi(btc_gunluk)
     return {"ici": son[-1] > ort, "kapanis": son[-1], "ortalama": round(ort, 2),
-            "fark_yuzde": round((son[-1] / ort - 1) * 100, 2), "gun": btc_gunluk[-1].t}
+            "fark_yuzde": round((son[-1] / ort - 1) * 100, 2), "gun": btc_gunluk[-1].t,
+            "pozisyon": po[0] if po else None, "oynaklik": po[1] if po else None}
+
+
+def pozisyon_metni(bt):
+    """Telegram için büyüklük önerisi satırı (öneri yoksa boş)."""
+    if not bt or bt.get("pozisyon") is None:
+        return ""
+    yuzde = round(bt["pozisyon"] * 100)
+    oyn = round(bt["oynaklik"] * 100)
+    return (f"\n  Önerilen büyüklük: bu strateji için ayırdığın paranın %{yuzde} kadarı (son 30 günün yıllık oynaklığı "
+            f"%{oyn}; oynaklık yükseldikçe daha az). Bağlayıcı değil, öneri: 2018–2026 geri testinde en büyük düşüşü %58'den %47'ye indirdi.")
 
 
 def _getiri(seri, g0, g1):
