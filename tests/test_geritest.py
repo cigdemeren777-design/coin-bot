@@ -146,6 +146,29 @@ class GeriTestTestleri(unittest.TestCase):
         self.assertEqual(len(x["kc"]), len(geritest.CIKISLAR))
         self.assertEqual(len(ham["gunluk"]["C1USDT"]), len(veriler["C1USDT"]["1d"]))
 
+    def test_dokum_xz_parcali_ve_eski_gz(self):
+        """Yeni döküm .xz ve sütun düzeninde; parçalara bölünmüşse birleştirilir; eski satır düzenli .gz okunur."""
+        import gzip
+        noktalar = [{"s": s, "T": t * SAAT, "k": "U.", "r": 0.5, "c": 2.0, "l": 1.9, "hi": 2.1, "v": 10, "atr": 0.01,
+                     "b": 1.0, "p24": 0.1, "dip": 0.2, "h": 5, "bt": True, "ct": False}
+                    for s, t in (("B", 7), ("A", 9), ("A", 8))]
+        with tempfile.TemporaryDirectory() as d:
+            yol = pathlib.Path(d) / "noktalar.json.xz"
+            geritest.dokum_yaz(noktalar, [1], {}, yol)
+            veri = yol.read_bytes()
+            self.assertEqual(veri[:6], b"\xfd7zXZ\x00")
+            yol.unlink()
+            for i in range(3):  # workflow 'split -d' gibi parçalar
+                (pathlib.Path(d) / f"noktalar.json.xz.{i:02d}").write_bytes(veri[i * len(veri) // 3:(i + 1) * len(veri) // 3])
+            geri, _, _ = geritest.dokum_oku(yol)
+            self.assertEqual([(x["s"], x["T"] // SAAT, x["bt"], x["ct"]) for x in geri],
+                             [("A", 8, True, False), ("A", 9, True, False), ("B", 7, True, False)])
+            eski = pathlib.Path(d) / "eski.json.gz"
+            with gzip.open(eski, "wt", encoding="utf-8") as f:
+                json.dump({"nolar": [1], "semboller": ["A"], "alanlar": ["s", "T", "r"], "noktalar": [[0, 3, 1.5]]}, f)
+            geri, _, _ = geritest.dokum_oku(eski)
+            self.assertEqual((geri[0]["s"], geri[0]["T"], geri[0]["r"]), ("A", 3 * SAAT, 1.5))
+
     def test_fonlama_arsivi_ve_kalan_gunler(self):
         """Aylık arşiv + arşivde olmayan son günler Hyperliquid'den; çakışan kayıt iki kez sayılmaz."""
         import datetime as dt

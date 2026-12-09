@@ -87,7 +87,8 @@ def haftalik_ozet(hafiza, zaman_sn, btc_trend, karne_kayit, islem_gecmis, acik_i
         fark = f"{btc_trend['fark_yuzde']:+.2f}".replace(".", ",")
         satir.append(f"BTC trend: {'🟢 AL / TUT' if btc_trend['ici'] else '🟡 BEKLE'} — kapanış {tl(btc_trend['kapanis'], kur)}, "
                      f"50 günlük ortalamaya göre %{fark}.\n  Ne yapmalı: "
-                     + ("BTC al; elinde varsa tut." if btc_trend["ici"] else "BTC alma; elinde varsa sat ve bekle."))
+                     + ("BTC al; elinde varsa tut." + strateji.pozisyon_metni(btc_trend) if btc_trend["ici"]
+                        else "BTC alma; elinde varsa sat ve bekle."))
     k = karne_kayit or {}
     if k.get("bas") and k.get("son", 0) > k["bas"]:
         bas = datetime.datetime.fromtimestamp(k["bas"] / 1000, datetime.timezone.utc).strftime("%d.%m.%Y")
@@ -468,7 +469,7 @@ def calistir(semboller=None, genel=None, simdi=None, izlenen=("BTCUSDT", "ETHUSD
     if btc_trend_degisti is not None:
         bildirim.append(("🟢 BTC TREND: AL / TUT\n  BTC günlük kapanışı 50 günlük ortalamanın üstüne çıktı "
                          f"({tl(btc_trend['kapanis'], usdt_try)}).\n  Ne yapmalı: BTC al; elinde varsa tutmaya devam et. "
-                         "Kapanış ortalamanın altına inene kadar tutulur."
+                         "Kapanış ortalamanın altına inene kadar tutulur." + strateji.pozisyon_metni(btc_trend)
                          if btc_trend_degisti else
                          "🟡 BTC TREND: BEKLE (SAT)\n  BTC günlük kapanışı 50 günlük ortalamanın altına indi "
                          f"({tl(btc_trend['kapanis'], usdt_try)}).\n  Ne yapmalı: elinde BTC varsa sat; yoksa alma, bekle. "

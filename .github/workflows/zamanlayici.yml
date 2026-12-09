@@ -20,7 +20,31 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
+          TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
         run: |
+          tg() {  # Telegram mesajı (secret yoksa sessizce geçer; token loglara yazılmaz)
+            [ -n "$TELEGRAM_TOKEN" ] && [ -n "$TELEGRAM_CHAT_ID" ] || return 0
+            kod=$(curl -s -o /dev/null -w "%{http_code}" "https://api.telegram.org/bot${TELEGRAM_TOKEN}/sendMessage" \
+              --data-urlencode "chat_id=${TELEGRAM_CHAT_ID}" --data-urlencode "text=$1") || kod=hata
+            echo "  Telegram: $kod"
+          }
+          # Bot durdu uyarısı: son BAŞARILI saatlik izleme 2 saatten eskiyse bir kez uyar, düzelince haber ver
+          uyarildi=0
+          bot_kontrol() {
+            son=$(gh api "repos/$REPO/actions/workflows/coin-botlari.yml/runs?status=success&per_page=1" \
+              --jq '.workflow_runs[0].updated_at // ""' 2>/dev/null) || return 0
+            [ -n "$son" ] || return 0
+            dk=$(( ( $(date +%s) - $(date -d "$son" +%s) ) / 60 ))
+            if [ "$dk" -ge 120 ] && [ "$uyarildi" = 0 ]; then
+              echo "$(date -u +%H:%M) botlar $dk dakikadır başarıyla çalışmadı: uyarı gönderiliyor"
+              tg "⚠️ BOTLAR DURDU: saatlik izleme $(( dk / 60 )) saat $(( dk % 60 )) dakikadır başarıyla çalışmadı. Paneldeki sinyaller eski olabilir. Zamanlayıcı yeniden başlatmayı deniyor; düzelince haber gelecek. Elle: GitHub → Actions → Coin İzleme Botları → Run workflow"
+              uyarildi=1
+            elif [ "$dk" -lt 90 ] && [ "$uyarildi" = 1 ]; then
+              tg "✅ Botlar yeniden çalışıyor (son analiz $dk dakika önce)."
+              uyarildi=0
+            fi
+          }
           # gerekirse <iş dosyası> <en az kaç saniyede bir>
           gerekirse() {
             son=$(gh api "repos/$REPO/actions/workflows/$1/runs?per_page=1" --jq '.workflow_runs[0].created_at // ""' 2>/dev/null) || return 0
@@ -36,6 +60,7 @@ jobs:
             gerekirse coin-botlari.yml 3300    # saatlik izleme (55 dk)
             gerekirse geritest.yml 21000       # geri test (~6 saat)
             gerekirse strateji.yml 86000       # strateji testi (günlük)
+            bot_kontrol
             sleep 300
           done
       - name: Zinciri sürdür (kendini yeniden başlat)
