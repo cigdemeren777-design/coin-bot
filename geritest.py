@@ -1188,6 +1188,8 @@ ISLEM_ADAYLARI = {
     # Aralık 2026: hedef fiyatlı biçimler (72 saat tut, ama hedefe değerse erken sat). Hedefsiz tut72'yi geçerse seçilir.
     "tut72_h8": {"esik": "ust", "cikis": "sure", "vade": 72, "filtre": None, "hedef": "y8"},
     "tut72_h3atr": {"esik": "ust", "cikis": "sure", "vade": 72, "filtre": None, "hedef": "a3"},
+    # daha az ama daha güçlü işlem: en güçlü %10 sinyal + testi geçen 72 saat tutma
+    "ust10_72": {"esik": "ust10", "cikis": "sure", "vade": 72, "filtre": None},
 }
 ESIK_PAYLARI = {"ust": 0.30, "ust10": 0.10}  # giriş eşiği: öğrenme dönemindeki AL skorlarının en güçlü bu kadarı
 ISLEM_EN_AZ = 100       # bir işlem kuralının seçilebilmesi için hiç görülmemiş dönemlerde en az işlem
