@@ -689,6 +689,20 @@ class HaftalikOzetTesti(unittest.TestCase):
         self.assertIn("Panel:", calistir.haftalik_ozet({}, pz, None, None, [], {}, None))
 
 
+class SatisZamaniTesti(unittest.TestCase):
+    def test_tsi_saat_ve_hatirlatma(self):
+        import calistir
+        # 2026-12-12 16:33:21 UTC = 19:33 TSİ, Cumartesi
+        t = 1797093201
+        self.assertEqual(calistir.tsi_saat(t), "12.12 Cumartesi 19:33")
+        acik = {"A": {"sembol": "AUSDT", "son_satis": t, "giris": 1.0, "stop": 0.9}}
+        self.assertEqual(calistir.sat_hatirlatmalari(acik, t - 3 * 3600, None), [])  # henüz erken
+        m = calistir.sat_hatirlatmalari(acik, t - 3600, None)
+        self.assertEqual(len(m), 1)
+        self.assertIn("19:33", m[0])
+        self.assertEqual(calistir.sat_hatirlatmalari(acik, t - 1800, None), [])  # bir kez
+
+
 class AlBildirimTesti(unittest.TestCase):
     def test_toplu_sirali_ve_12_saat_arali(self):
         import calistir

@@ -166,6 +166,11 @@ kuralı tam geçmedi.
 `TELEGRAM_SEVIYE` = `az` yapılırsa yalnızca BTC trend, AL işlemi aç / kapa, delist duyurusu ve haftalık özet gelir
 (varsayılan `hepsi`: karar değişimleri, bot uyarıları ve denetçi mesajları da).
 
+**Satış bildirimleri:** AL işlemi mesajında en geç satış zamanı Türkiye saatiyle yazılır (ör. "12.12 Cumartesi
+19:33"). Satış zamanına 75 dakikadan az kalınca bir kez **"⏰ SATIŞ ZAMANI YAKLAŞIYOR"** mesajı gelir (botlar saatte
+bir çalıştığı için). İşlem kapanınca (süre, zarar-durdur ya da hedef) **"🔴 SAT"** mesajı gelir: satış fiyatı, sonuç ve
+ne yapılacağı yazar. Bu mesajlar her Telegram seviyesinde gönderilir.
+
 **Yeni AL sinyali bildirimi:** `hepsi` seviyesinde, panelde bir coinin kararı AL'a döndüğünde Telegram'a tek bir
 toplu mesaj gelir: "🟢 YENİ AL SİNYALİ". Coinler skora göre sıralanır, en fazla 15 coin listelenir. Aynı coin için
 en fazla 12 saatte bir bildirilir, böylece AL ↔ BEKLE gidip gelirse bildirim yağmuru olmaz (`calistir.al_bildirimi`).

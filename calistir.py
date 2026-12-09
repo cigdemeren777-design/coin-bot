@@ -72,6 +72,28 @@ def telegram(mesajlar):
 
 
 PANEL = "https://cigdemeren777-design.github.io/coin-bot/panel/"
+TSI = datetime.timezone(datetime.timedelta(hours=3))  # Türkiye saati (yaz saati uygulaması yok)
+GUN_AD = ("Pazartesi", "Salı", "Çarşamba", "Perşembe", "Cuma", "Cumartesi", "Pazar")
+SAT_HATIRLAT_SN = 75 * 60  # satış zamanına bu kadar kala hatırlatma (botlar saatte bir çalışır)
+
+
+def tsi_saat(zaman_sn):
+    """Unix saniye → '12.12 Cuma 19:33' (Türkiye saati)."""
+    t = datetime.datetime.fromtimestamp(zaman_sn, TSI)
+    return f"{t:%d.%m} {GUN_AD[t.weekday()]} {t:%H:%M}"
+
+
+def sat_hatirlatmalari(acik_islem, zaman_sn, kur):
+    """Satış zamanı yaklaşan açık işlemler için bir kez '⏰ SATIŞ ZAMANI YAKLAŞIYOR' mesajı (işleme işaret konur)."""
+    out = []
+    for x in acik_islem.values():
+        kalan = x.get("son_satis", 0) - zaman_sn
+        if 0 < kalan <= SAT_HATIRLAT_SN and not x.get("hatirlatildi"):
+            x["hatirlatildi"] = True
+            out.append(f"⏰ SATIŞ ZAMANI YAKLAŞIYOR: {x['sembol']}\n  {tsi_saat(x['son_satis'])} (TR saati, ~{round(kalan / 60)} dk "
+                       f"sonra) sat. Alış {tl(x['giris'], kur)}, zarar-durdur {tl(x['stop'], kur)}.\n  Bot bir sonraki "
+                       "çalışmada satış sinyali de gönderir; gerçek işlemdeysen bu saatte satmayı unutma.")
+    return out
 AL_BILDIRIM_ARA = 12 * 3600  # aynı coin için AL bildirimi en fazla 12 saatte bir (AL ↔ BEKLE gidip gelirse yağmur olmasın)
 AL_BILDIRIM_EN_FAZLA = 15
 
@@ -456,10 +478,11 @@ def calistir(semboller=None, genel=None, simdi=None, izlenen=("BTCUSDT", "ETHUSD
         return ""
 
     def satis_kurali(x):
+        saat = f" — {tsi_saat(x['son_satis'])} (TR saati)" if x.get("son_satis") else ""
         if x.get("hedef"):
-            return f"hedefe ulaşınca ya da en geç alıştan {x['vade_saat']} saat sonra"
-        return (f"alıştan {x['vade_saat']} saat sonra (AL bitse de tutulur)" if x.get("cikis_kurali") == "sure"
-                else f"AL bitince ya da en geç {x['vade_saat']} saat sonra")
+            return f"hedefe ulaşınca ya da en geç alıştan {x['vade_saat']} saat sonra{saat}"
+        return (f"alıştan {x['vade_saat']} saat sonra{saat} (AL bitse de tutulur)" if x.get("cikis_kurali") == "sure"
+                else f"AL bitince ya da en geç {x['vade_saat']} saat sonra{saat}")
     for x in islem_acilan:
         olaylar.append({"zaman": simdi, "tur": "islem_ac", "sembol": x["sembol"],
                         "metin": f"AL işlemi: al {x['giris']:g}, acil zarar-durdur {x['stop']:.6g} (%{x['stop_yuzde']:+}), "
@@ -519,8 +542,10 @@ def calistir(semboller=None, genel=None, simdi=None, izlenen=("BTCUSDT", "ETHUSD
                         "payın %1 kadarı). Sermaye planı önerisi: paranın ana kısmı (ör. %80) BTC trendde, AL işlemlerine en "
                         "fazla %20 — panel → Hesap")
     for x in islem_kapanan:
-        bildirim.append(f"{islem_ad[x['sonuc']]} — SAT {x['sembol']} {tl(x['giris'], usdt_try)} → "
-                        f"{tl(x['cikis'], usdt_try)} (%{x['getiri']:+}, komisyon sonrası %{x['net']:+})")
+        bildirim.append(f"🔴 SAT {x['sembol']} — {islem_ad[x['sonuc']]}\n  Satış fiyatı: {tl(x['cikis'], usdt_try)} "
+                        f"(alış {tl(x['giris'], usdt_try)}, %{x['getiri']:+}, komisyon sonrası %{x['net']:+})\n"
+                        "  Ne yapmalı: gerçek işlemdeysen şimdi sat (zarar-durdur emri borsada çalıştıysa zaten satılmıştır).")
+    bildirim += sat_hatirlatmalari(acik_islem, zaman_sn, usdt_try)
     for x in yeni_delist:
         bildirim.append(f"⚠️ DELİST: Binance {x['sembol']} coinini listeden çıkaracağını duyurdu.\n  {x['baslik']}\n"
                         "  Ne yapmalı: elinde varsa satmayı düşün; çıkarma öncesi fiyat genelde sert düşer, sonra satılamaz."
