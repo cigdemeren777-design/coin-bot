@@ -166,6 +166,11 @@ kuralı tam geçmedi.
 `TELEGRAM_SEVIYE` = `az` yapılırsa yalnızca BTC trend, AL işlemi aç / kapa, delist duyurusu ve haftalık özet gelir
 (varsayılan `hepsi`: karar değişimleri, bot uyarıları ve denetçi mesajları da).
 
+**Yeni AL sinyali bildirimi:** `hepsi` seviyesinde, panelde bir coinin kararı AL'a döndüğünde Telegram'a tek bir
+toplu mesaj gelir: "🟢 YENİ AL SİNYALİ". Coinler skora göre sıralanır, en fazla 15 coin listelenir. Aynı coin için
+en fazla 12 saatte bir bildirilir, böylece AL ↔ BEKLE gidip gelirse bildirim yağmuru olmaz (`calistir.al_bildirimi`).
+AL bir sinyaldir, işlem önerisi değildir.
+
 **Delist alarmı:** her çalışmada Binance'in delist duyuruları kontrol edilir; analiz edilen ya da açık işlemi olan bir
 coin için duyuru çıkarsa Telegram'a bildirim gelir ve panelde Coinler sekmesinin başında 30 gün gösterilir (kaynak
 erişilemezse sessizce atlanır).

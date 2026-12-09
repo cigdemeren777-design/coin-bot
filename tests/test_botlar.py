@@ -665,6 +665,22 @@ class HaftalikOzetTesti(unittest.TestCase):
         self.assertIn("Panel:", calistir.haftalik_ozet({}, pz, None, None, [], {}, None))
 
 
+class AlBildirimTesti(unittest.TestCase):
+    def test_toplu_sirali_ve_12_saat_arali(self):
+        import calistir
+        h, f = {}, {"AUSDT": 1.5, "BUSDT": 2.0, "CUSDT": 3.0}
+        m = calistir.al_bildirimi(h, [("AUSDT", 3.2), ("BUSDT", 9.8)], f, 1000, None)
+        self.assertIn("2 coin", m)
+        self.assertLess(m.index("B:"), m.index("A:"))  # yüksek skor önce
+        self.assertIn("skor 9,8", m)
+        # 1 saat sonra A yeniden AL'a döndü: susturulur; C yeni
+        m = calistir.al_bildirimi(h, [("AUSDT", 4.0), ("CUSDT", 1.0)], f, 1000 + 3600, None)
+        self.assertIn("1 coin", m)
+        self.assertNotIn("A:", m)
+        self.assertIsNone(calistir.al_bildirimi(h, [("AUSDT", 4.0)], f, 1000 + 7200, None))
+        self.assertIn("A:", calistir.al_bildirimi(h, [("AUSDT", 4.0)], f, 1000 + 13 * 3600, None))
+
+
 class DelistTesti(unittest.TestCase):
     def test_duyuru_ayristirma_ve_tekrar_yok(self):
         simdi = 1_800_000_000
