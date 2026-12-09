@@ -230,7 +230,8 @@ def pozisyon_metni(bt):
         return ""
     yuzde = round(bt["pozisyon"] * 100)
     oyn = round(bt["oynaklik"] * 100)
-    return (f"\n  Önerilen büyüklük: bu strateji için ayırdığın paranın %{yuzde} kadarı (son 30 günün yıllık oynaklığı "
+    return (f"\n  Önerilen büyüklük: bu strateji için ayırdığın paranın (sermaye planı önerisi: paranın ana kısmı, ör. "
+            f"%80) %{yuzde} kadarı (son 30 günün yıllık oynaklığı "
             f"%{oyn}; oynaklık yükseldikçe daha az). Bağlayıcı değil, öneri: 2018–2026 geri testinde en büyük düşüşü %58'den %47'ye indirdi.")
 
 

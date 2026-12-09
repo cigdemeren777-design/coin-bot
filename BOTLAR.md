@@ -180,6 +180,16 @@ durumu ve ne yapmalı, canlı karne, son 7 günün AL işlemleri ve panel bağla
 
 ## 🧮 Pozisyon hesaplayıcı
 
+**💼 Sermaye planı** (Hesap sekmesinin üstü): paranın ana kısmı en sağlam stratejide tutulur. Varsayılan dağılım:
+**%80 BTC trend** (2017'den beri sınanan tek güvenilir strateji), **%20 saatlik AL işlemleri** (henüz kanıtlanmadı).
+Pay değiştirilebilir ve cihazda saklanır. Kart şunları gösterir:
+- trend payının şu an ne kadarının BTC'de olması gerektiği (trend AL / TUT ise oynaklığa göre büyüklük önerisiyle),
+- AL payı ve her açık işlemin tutarı (işlemdeki "büyüklük" yüzdesi AL payının yüzdesidir),
+- işlem başına risk.
+
+Hesaplayıcı BTC için trend payını, diğer coinler için AL payını sermaye olarak kullanır. Telegram'daki AL işlemi ve
+BTC trend mesajları da bu plana göre yazılır.
+
 Panelde "🧮 Hesap" sekmesi (`botlar.html#hesap`): sermaye, alış fiyatı (boşsa canlı fiyat), zarar-durdur (fiyat ya
 da yüzde), işlem başına risk (varsayılan %1) ve taraf başına komisyon (varsayılan %0,1, borsana göre değiştir)
 girilir. Tutar = sermaye × risk % ÷ (zarar-durdur mesafesi + alış ve satış komisyonu); kaldıraçsız spotta sermayeyi

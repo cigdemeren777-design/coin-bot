@@ -515,7 +515,9 @@ def calistir(semboller=None, genel=None, simdi=None, izlenen=("BTCUSDT", "ETHUSD
                         f"  Acil zarar-durdur: {tl(x['stop'], usdt_try)} (%{x['stop_yuzde']:+})\n"
                         + hedef_satiri(x) +
                         f"  SAT: {satis_kurali(x)}\n"
-                        f"  Büyüklük: sermayenin en fazla %{x['pozisyon']:g}'i (stopa değerse kayıp sermayenin %1'i)")
+                        f"  Büyüklük: AL işlemlerine ayırdığın payın en fazla %{x['pozisyon']:g} kadarı (stopa değerse kayıp bu "
+                        "payın %1 kadarı). Sermaye planı önerisi: paranın ana kısmı (ör. %80) BTC trendde, AL işlemlerine en "
+                        "fazla %20 — panel → Hesap")
     for x in islem_kapanan:
         bildirim.append(f"{islem_ad[x['sonuc']]} — SAT {x['sembol']} {tl(x['giris'], usdt_try)} → "
                         f"{tl(x['cikis'], usdt_try)} (%{x['getiri']:+}, komisyon sonrası %{x['net']:+})")
