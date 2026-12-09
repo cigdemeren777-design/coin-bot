@@ -47,6 +47,7 @@ import io
 
 import strateji
 from botlar import tum_botlar, GENEL_BOTLAR, karne, kesin, bot_karne
+from botlar.islem import hedef_fiyati
 from botlar.ortak import (Genel, Veri, Mum, VeriYok, binance, json_getir, atr_seri, evren, fonlama_gecmisi, KAYNAK_DURUMU,
                           hisse_benzeri, STABIL, HISSE_TOKENLARI)
 
@@ -1067,11 +1068,14 @@ ISLEM_STOP_ATR = 3.0
 ISLEM_EN_FAZLA_STOP = 10.0  # % (canlıdaki islem.EN_FAZLA_STOP ile aynı)  # acil zarar-durdur: giriş − 3 × günlük ATR (sabit; geri testte ayarlanmaz, aşırı uyum olmasın)
 
 
-def islem_simulasyonu(noktalar, kural, giris_esigi=None, stop_atr=ISLEM_STOP_ATR, cikis="al", vade=VADE, filtre=None):
+def islem_simulasyonu(noktalar, kural, giris_esigi=None, stop_atr=ISLEM_STOP_ATR, cikis="al", vade=VADE, filtre=None,
+                      hedef=None):
     """Gerçek işlem gibi: AL çıkınca al (giris_esigi verilirse yalnızca skor en az o kadarsa; filtre verilirse
     yalnızca ölçümde o alanlar doğruysa, ör. 'bt+ct': BTC ve coin 50 günlük ortalamanın üstünde). Satış:
       cikis 'al'    AL biterse, fiyat acil zarar-durdura inerse ya da 'vade' saat dolarsa
       cikis 'sure'  AL bitse de tutulur: zarar-durdur ya da 'vade' saat dolunca
+      hedef         (yalnızca 'sure') ör. 'y8': fiyat girişin %8 üstüne çıkınca, 'a3': 3 günlük ATR üstüne çıkınca
+                    erken sat. Aynı saatte hem stop hem hedef görülürse stop sayılır (temkinli).
     Bir coinde aynı anda tek işlem. Dönüş: [(brüt getiri %, giriş zamanı, tutma saati)]."""
     anahtar, coinler, out = _anahtar(kural), {}, []
     r_alan = "r" if vade == VADE else f"r{vade}"
@@ -1096,8 +1100,22 @@ def islem_simulasyonu(noktalar, kural, giris_esigi=None, stop_atr=ISLEM_STOP_ATR
                 if r is None or dd is None:  # tutma süresi veri sonunu aşıyor: işlem sayılmaz
                     i += 1
                     continue
-                saat = vade
-                if stop and dd <= (stop / x["c"] - 1) * 100:
+                saat, getiri = vade, None
+                if hedef:  # saat saat yürü: önce zarar-durdur, sonra hedef
+                    hf = hedef_fiyati(x["c"], x.get("atr") or 0.0, hedef)
+                    j = i + 1
+                    while j < n and liste[j]["T"] < bitis and liste[j]["T"] - liste[j - 1]["T"] == SAAT:
+                        if stop and liste[j].get("l", math.inf) <= stop:
+                            getiri = (stop / x["c"] - 1) * 100
+                        elif hf and liste[j].get("hi", -math.inf) >= hf:
+                            getiri = (hf / x["c"] - 1) * 100
+                        if getiri is not None:
+                            saat = (liste[j]["T"] - x["T"]) / SAAT
+                            break
+                        j += 1
+                if getiri is not None:
+                    pass
+                elif stop and dd <= (stop / x["c"] - 1) * 100:
                     getiri = (stop / x["c"] - 1) * 100
                     j = i + 1  # zarar-durdurun hangi saatte geldiği (ölçümler varsa)
                     while j < n and liste[j]["T"] < bitis and liste[j].get("l", math.inf) > stop:
@@ -1138,7 +1156,9 @@ def _islem_ozeti(islemler):
     ort = sum(g) / len(g)
     for x in islemler:
         kume[x[1] // KUME] = kume.get(x[1] // KUME, 0.0) + x[0] - ort
+    kaz = sorted(v for v in g if v > KOMISYON)
     return {"adet": len(g), "kazanan": round(sum(1 for v in g if v > KOMISYON) / len(g) * 100, 1),
+            "kazanan_ortanca": round(kaz[len(kaz) // 2], 2) if kaz else None,
             "ort_brut": round(ort, 3), "ort_net": round(ort - KOMISYON, 3),
             "ss": round(math.sqrt(sum(v * v for v in kume.values())) / len(g), 3),
             "ort_saat": round(sum(x[2] for x in islemler) / len(g), 1), "gun": len({x[1] // GUN for x in islemler})}
@@ -1165,6 +1185,9 @@ ISLEM_ADAYLARI = {
     # Aralık 2026: skor dilimlerinde en güçlü %10 belirgin iyiydi (24 saatte ort. +%1,46, isabet %62); tek aday
     # olarak eklendi (çok aday denemek tesadüfen iyi çıkanı seçme riskini artırır)
     "ust10_24": {"esik": "ust10", "cikis": "sure", "vade": 24, "filtre": None},
+    # Aralık 2026: hedef fiyatlı biçimler (72 saat tut, ama hedefe değerse erken sat). Hedefsiz tut72'yi geçerse seçilir.
+    "tut72_h8": {"esik": "ust", "cikis": "sure", "vade": 72, "filtre": None, "hedef": "y8"},
+    "tut72_h3atr": {"esik": "ust", "cikis": "sure", "vade": 72, "filtre": None, "hedef": "a3"},
 }
 ESIK_PAYLARI = {"ust": 0.30, "ust10": 0.10}  # giriş eşiği: öğrenme dönemindeki AL skorlarının en güçlü bu kadarı
 ISLEM_EN_AZ = 100       # bir işlem kuralının seçilebilmesi için hiç görülmemiş dönemlerde en az işlem
@@ -1292,7 +1315,7 @@ def ileri_dogrulama(noktalar, nolar):
         kat["islem"] = {}
         for ad, a in ISLEM_ADAYLARI.items():
             isl = islem_simulasyonu(sinama, kurallar_k["agirlikli"], esikler.get(a["esik"]),
-                                    cikis=a["cikis"], vade=a["vade"], filtre=a["filtre"])
+                                    cikis=a["cikis"], vade=a["vade"], filtre=a["filtre"], hedef=a.get("hedef"))
             islem_havuz[ad] += isl
             kat["islem"][ad] = _islem_ozeti(isl)
         anahtar = _anahtar(kurallar_k["agirlikli"])
@@ -1385,7 +1408,9 @@ def analiz(noktalar, nolar):
         if pay and al_sk and kural["al"]["secilen"] != "esit" else None
     kural["islem"] = {"secilen": secilen, "acik": secilen != "yok", "giris_esigi": ust,
                       "cikis": a["cikis"], "filtre": a["filtre"], "stop_atr": ISLEM_STOP_ATR, "vade_saat": a["vade"],
-                      "komisyon": KOMISYON}
+                      "komisyon": KOMISYON, "hedef": a.get("hedef"),
+                      # bilgi amaçlı hedef: seçilen kuralla kârla kapanan işlemlerin ortanca (brüt) kazancı
+                      "referans_hedef_yuzde": (dogrulama["islem"].get(secilen) or {}).get("kazanan_ortanca")}
     return {"taban": model["taban"], "ist": model["ist"], "kural": kural, "rejim": model["rejim_bilgi"],
             "dogrulama": dogrulama, "tutarlilik": donem_tutarliligi(noktalar, nolar)}
 

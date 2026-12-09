@@ -7,6 +7,9 @@ geritest.islem_simulasyonu); ayrıntılar geritest.json → kural.islem:
   Satış         cikis 'al': karar AL'dan çıkınca ya da en geç vade_saat sonra; cikis 'sure': AL bitse de vade_saat
                 dolunca
   Zarar-durdur  giriş − 3 × günlük ATR, ama en fazla %10 aşağıda (acil durum; fiyat buraya inerse hemen sat)
+  Hedef         kural hedefliyse (ör. 'y8': +%8, 'a3': giriş + 3 × günlük ATR) fiyat buraya çıkınca sat. Hedefsiz
+                kurallarda yalnızca bilgi amaçlı "referans hedef" gösterilir: geri testte bu kuralla kârla kapanan
+                işlemlerin ortanca kazancı (satışı tetiklemez)
 Hiçbir kural geri testte kârlı çıkmadıysa (kural.islem.acik false) yeni işlem açılmaz; açık olanlar kuralına göre kapanır.
 Bir coinde aynı anda tek işlem; bir işlemin kapandığı çalışmada aynı coin için yenisi açılmaz.
 Risk yönetimi: her işlemde sermayenin en fazla %1'i riske atılır → önerilen işlem büyüklüğü
@@ -23,12 +26,27 @@ KOMISYON = 0.2
 GECMIS_SAKLA = 2000
 
 
+def hedef_fiyati(giris, atr_oran, kod):
+    """Hedef fiyat: 'y8' → giriş × 1,08; 'a3' → giriş × (1 + 3 × ATR/fiyat). Kod yoksa / tanınmazsa None."""
+    if not kod:
+        return None
+    try:
+        k = float(kod[1:])
+    except ValueError:
+        return None
+    if kod[0] == "y":
+        return giris * (1 + k / 100)
+    if kod[0] == "a" and atr_oran:
+        return giris * (1 + k * atr_oran)
+    return None
+
+
 def ayarlar(kural):
     i = (kural or {}).get("islem") or {}
     return {"giris_esigi": i.get("giris_esigi"), "stop_atr": i.get("stop_atr", STOP_ATR),
             "vade_saat": i.get("vade_saat", VADE_SAAT), "komisyon": i.get("komisyon", KOMISYON),
             "cikis": i.get("cikis", "al"), "filtre": i.get("filtre"), "acik": i.get("acik", True),
-            "secilen": i.get("secilen")}
+            "secilen": i.get("secilen"), "hedef": i.get("hedef"), "referans": i.get("referans_hedef_yuzde")}
 
 
 def pozisyon_yuzdesi(giris, stop):
@@ -79,8 +97,13 @@ def guncelle(acik, gecmis, durum, genel, simdi, tarih, kural, btc_trend=None):
         neden, fiyat = None, None
         try:
             for m in genel.veri(s).mumlar("1h"):
-                if m.t >= x["zaman"] * 1000 and m.t < (x["zaman"] + x["vade_saat"] * 3600) * 1000 and m.l <= x["stop"]:
+                if not (x["zaman"] * 1000 <= m.t < (x["zaman"] + x["vade_saat"] * 3600) * 1000):
+                    continue
+                if m.l <= x["stop"]:  # aynı saatte ikisi de görüldüyse stop (temkinli, geri testteki gibi)
                     neden, fiyat = "STOP", x["stop"]
+                    break
+                if x.get("hedef") and m.h >= x["hedef"]:
+                    neden, fiyat = "HEDEF", x["hedef"]
                     break
         except VeriYok:
             pass
@@ -117,6 +140,11 @@ def guncelle(acik, gecmis, durum, genel, simdi, tarih, kural, btc_trend=None):
              "vade_saat": a["vade_saat"], "son_satis": simdi + a["vade_saat"] * 3600, "komisyon": a["komisyon"],
              "stop_yuzde": round((stop / fiyat - 1) * 100, 2), "esik": a["giris_esigi"], "pozisyon": pozisyon_yuzdesi(fiyat, stop),
              "cikis_kurali": a["cikis"]}
+        hf = hedef_fiyati(fiyat, atr / fiyat, a["hedef"])
+        if hf:
+            x.update(hedef=hf, hedef_yuzde=round((hf / fiyat - 1) * 100, 2))
+        elif a["referans"]:  # bilgi amaçlı: satışı tetiklemez
+            x.update(ref_hedef=fiyat * (1 + a["referans"] / 100), ref_hedef_yuzde=a["referans"])
         acik[s] = x
         acilan.append(x)
     gecmis.extend(kapanan)

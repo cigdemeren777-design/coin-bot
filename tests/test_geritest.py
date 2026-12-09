@@ -213,6 +213,16 @@ class GeriTestTestleri(unittest.TestCase):
         self.assertEqual(geritest.islem_simulasyonu(lst, kural, cikis="sure", vade=72), [])  # 72 saatlik veri yok
         lst[0]["bt"] = False  # BTC trend filtresi: BTC ortalamanın altındayken giriş yok
         self.assertEqual(geritest.islem_simulasyonu(lst, kural, cikis="sure", filtre="bt"), [])
+        # hedef: 'y8' → fiyat 108'e çıkınca (3. saatte) satılır; aynı saatte stop da görülürse stop sayılır
+        lst = [dict(n(0, 2, 100, r=3.0), dd72=-1.0, r72=3.0, atr=0.02)] + [dict(n(h, 0, 100), l=99, hi=101) for h in range(1, 80)]
+        lst[3]["hi"] = 109
+        isl = geritest.islem_simulasyonu(lst, kural, cikis="sure", vade=72, hedef="y8")
+        self.assertEqual([(round(g, 6), sa) for g, _, sa in isl], [(8.0, 3.0)])
+        lst[3]["l"], lst[0]["dd72"] = 90, -10.0
+        isl = geritest.islem_simulasyonu(lst, kural, cikis="sure", vade=72, hedef="y8")
+        self.assertEqual([(round(g, 6), sa) for g, _, sa in isl], [(-6.0, 3.0)])
+        lst[3]["l"], lst[3]["hi"], lst[0]["dd72"] = 99, 101, -1.0  # hedefe hiç değmez: 72 saat sonunda r72
+        self.assertEqual(geritest.islem_simulasyonu(lst, kural, cikis="sure", vade=72, hedef="y8")[0][0], 3.0)
         o = geritest._islem_ozeti([(1.0, 0, 3), (-0.5, SAAT, 2)])
         self.assertEqual((o["adet"], o["ort_brut"], o["ort_net"]), (2, 0.25, 0.05))
 

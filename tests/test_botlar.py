@@ -590,6 +590,30 @@ class BotTestleri(unittest.TestCase):
         # 'bt+ct': coinin kendisi de 50 günlük ortalamanın üstünde olmalı (40 günlük geçmişle karar verilmez)
         cift = {"islem": {**kural2["islem"], "filtre": "bt+ct"}}
         self.assertEqual(islem.guncelle({}, [], durum, G(), t0, "t", cift, {"ici": True})[0], [])
+        # hedefli kural: fiyat +%8'e çıkınca HEDEF ile satılır; aynı saatte stop da görülürse STOP (temkinli)
+        hed = {"islem": {**kural["islem"], "cikis": "sure", "vade_saat": 72, "hedef": "y8"}}
+        acik3 = {}
+        islem.guncelle(acik3, [], durum, G(), t0, "t", hed)
+        self.assertAlmostEqual(acik3["A"]["hedef"], 108.0)
+        self.assertEqual(acik3["A"]["hedef_yuzde"], 8.0)
+        saatlik["A"] = [mum(t0 + 3600, 105, 99), mum(t0 + 7200, 109, 101)]
+        _, kap = islem.guncelle(acik3, [], durum, G(), t0 + 3 * 3600, "t", hed)
+        self.assertEqual((kap[0]["sonuc"], kap[0]["getiri"]), ("HEDEF", 8.0))
+        islem.guncelle(acik3, [], durum, G(), t0 + 4 * 3600, "t", hed)
+        saatlik["A"] = [mum(t0 + 5 * 3600, 109, 89)]
+        _, kap = islem.guncelle(acik3, [], durum, G(), t0 + 6 * 3600, "t", hed)
+        self.assertEqual(kap[0]["sonuc"], "STOP")
+        # hedefsiz kural + referans: bilgi amaçlı hedef kaydedilir ama satış tetiklemez
+        ref = {"islem": {**kural2["islem"], "filtre": None, "referans_hedef_yuzde": 5.0}}
+        acik4 = {}
+        saatlik["A"] = []
+        islem.guncelle(acik4, [], durum, G(), t0, "t", ref)
+        self.assertAlmostEqual(acik4["A"]["ref_hedef"], 105.0)
+        self.assertNotIn("hedef", acik4["A"])
+        saatlik["A"] = [mum(t0 + 3600, 110, 99)]
+        self.assertEqual(islem.guncelle(acik4, [], durum, G(), t0 + 2 * 3600, "t", ref)[1], [])
+        self.assertAlmostEqual(islem.hedef_fiyati(100, 0.04, "a3"), 112.0)
+        self.assertIsNone(islem.hedef_fiyati(100, 0.04, None))
         gunluk[:] = [mum(t0 - (60 - i) * 86400, 102 + i, 98 + i, c=100 + i) for i in range(60)]  # yükselen coin
         self.assertEqual([x["sembol"] for x in islem.guncelle({}, [], durum, G(), t0, "t", cift, {"ici": True})[0]], ["A"])
         self.assertFalse(islem.trend_ici([mum(0, 1, 1, c=100 - i) for i in range(60)]))
