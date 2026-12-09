@@ -1,0 +1,54 @@
+name: Zamanlayıcı (botları düzenli başlat)
+# GitHub zamanlanmış (cron) çalışmaları yoğunlukta saatlerce atlayabiliyor.
+# Bu iş ~5,7 saat açık kalır, 5 dakikada bir kontrol eder ve gecikmiş işleri
+# elle başlatır; bitince kendini yeniden başlatır (zincir). Cron'lar yedek kalır.
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "17 */3 * * *"   # yedek: zincir koparsa yeniden başlatır
+permissions:
+  actions: write
+concurrency:
+  group: zamanlayici
+  cancel-in-progress: false
+jobs:
+  tetik:
+    runs-on: ubuntu-latest
+    timeout-minutes: 355
+    steps:
+      - name: Gecikmiş işleri başlat (5 dakikada bir kontrol)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          # gerekirse <iş dosyası> <en az kaç saniyede bir>
+          gerekirse() {
+            son=$(gh api "repos/$REPO/actions/workflows/$1/runs?per_page=1" --jq '.workflow_runs[0].created_at // ""' 2>/dev/null) || return 0
+            yas=999999
+            [ -n "$son" ] && yas=$(( $(date +%s) - $(date -d "$son" +%s) ))
+            if [ "$yas" -ge "$2" ]; then
+              echo "$(date -u +%H:%M) $1 başlatılıyor (son çalışma $(( yas / 60 )) dk önce)"
+              gh api -X POST "repos/$REPO/actions/workflows/$1/dispatches" -f ref=main || echo "  başlatılamadı"
+            fi
+          }
+          bas=$(date +%s)
+          while [ $(( $(date +%s) - bas )) -lt 20400 ]; do   # ~5 saat 40 dakika
+            gerekirse coin-botlari.yml 3300    # saatlik izleme (55 dk)
+            gerekirse geritest.yml 21000       # geri test (~6 saat)
+            gerekirse strateji.yml 86000       # strateji testi (günlük)
+            sleep 300
+          done
+      - name: Zinciri sürdür (kendini yeniden başlat)
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          bekleyen=$(gh api "repos/$REPO/actions/workflows/zamanlayici.yml/runs?per_page=10" \
+            --jq '[.workflow_runs[] | select(.status=="queued" or .status=="pending" or .status=="waiting")] | length')
+          if [ "$bekleyen" = "0" ]; then
+            gh api -X POST "repos/$REPO/actions/workflows/zamanlayici.yml/dispatches" -f ref=main
+            echo "Zamanlayıcı yeniden başlatıldı"
+          else
+            echo "Sırada bekleyen zamanlayıcı var, yeniden başlatmaya gerek yok"
+          fi
