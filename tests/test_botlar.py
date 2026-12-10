@@ -719,11 +719,11 @@ class AlBildirimTesti(unittest.TestCase):
         m = calistir.al_bildirimi(h, d(A=8.0, B=12.0, C=9.0), 7.0, f, 1000 + 3600, None)
         self.assertIn("1 coin", m)
         self.assertIn("C:", m)
-        # A düştü, 1 saat sonra yeniden güçlü: 12 saat dolmadığı için susturulur
+        # A düştü, 1 saat sonra yeniden güçlü: 4 saat dolmadığı için susturulur; 4 saatten sonra yeniden bildirilir
         calistir.al_bildirimi(h, d(A=2.0), 7.0, f, 1000 + 7200, None)
         self.assertIsNone(calistir.al_bildirimi(h, d(A=8.0), 7.0, f, 1000 + 3 * 3600, None))
-        calistir.al_bildirimi(h, d(A=2.0), 7.0, f, 1000 + 14 * 3600, None)
-        self.assertIn("A:", calistir.al_bildirimi(h, d(A=8.0), 7.0, f, 1000 + 15 * 3600, None))
+        calistir.al_bildirimi(h, d(A=2.0), 7.0, f, 1000 + 4 * 3600, None)
+        self.assertIn("A:", calistir.al_bildirimi(h, d(A=8.0), 7.0, f, 1000 + 5 * 3600, None))
         # işlemi açılan coin ayrı mesajla bildirilir; eşik yoksa hiç bildirim yok
         self.assertIsNone(calistir.al_bildirimi({}, d(D=9.0), 7.0, f, 0, None, True, {"DUSDT"}))
         self.assertIsNone(calistir.al_bildirimi({}, d(D=9.0), None, f, 0, None))
