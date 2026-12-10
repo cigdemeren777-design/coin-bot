@@ -704,19 +704,29 @@ class SatisZamaniTesti(unittest.TestCase):
 
 
 class AlBildirimTesti(unittest.TestCase):
-    def test_toplu_sirali_ve_12_saat_arali(self):
+    def test_yalniz_guclu_al_sirali_ve_12_saat_arali(self):
         import calistir
-        h, f = {}, {"AUSDT": 1.5, "BUSDT": 2.0, "CUSDT": 3.0}
-        m = calistir.al_bildirimi(h, [("AUSDT", 3.2), ("BUSDT", 9.8)], f, 1000, None)
-        self.assertIn("2 coin", m)
+        h, f = {}, {"AUSDT": 1.5, "BUSDT": 2.0, "CUSDT": 3.0, "DUSDT": 4.0}
+        def d(**sk):  # {sembol: (karar, fiyat)}
+            return {s + "USDT": (("AL" if v is not None else "BEKLE", 0, 0, v), f[s + "USDT"]) for s, v in sk.items()}
+        m = calistir.al_bildirimi(h, d(A=8.0, B=12.0, C=3.0, D=None), 7.0, f, 1000, None, False)
+        self.assertIn("GÜÇLÜ AL SİNYALİ (2 coin)", m)
+        self.assertNotIn("C:", m)  # zayıf AL bildirilmez
         self.assertLess(m.index("B:"), m.index("A:"))  # yüksek skor önce
-        self.assertIn("skor 9,8", m)
-        # 1 saat sonra A yeniden AL'a döndü: susturulur; C yeni
-        m = calistir.al_bildirimi(h, [("AUSDT", 4.0), ("CUSDT", 1.0)], f, 1000 + 3600, None)
+        self.assertIn("skor 12,0", m)
+        self.assertIn("işlem takibi açılmadı", m)
+        # hâlâ güçlü AL: tekrar bildirilmez; C güçlüye geçti: bildirilir
+        m = calistir.al_bildirimi(h, d(A=8.0, B=12.0, C=9.0), 7.0, f, 1000 + 3600, None)
         self.assertIn("1 coin", m)
-        self.assertNotIn("A:", m)
-        self.assertIsNone(calistir.al_bildirimi(h, [("AUSDT", 4.0)], f, 1000 + 7200, None))
-        self.assertIn("A:", calistir.al_bildirimi(h, [("AUSDT", 4.0)], f, 1000 + 13 * 3600, None))
+        self.assertIn("C:", m)
+        # A düştü, 1 saat sonra yeniden güçlü: 12 saat dolmadığı için susturulur
+        calistir.al_bildirimi(h, d(A=2.0), 7.0, f, 1000 + 7200, None)
+        self.assertIsNone(calistir.al_bildirimi(h, d(A=8.0), 7.0, f, 1000 + 3 * 3600, None))
+        calistir.al_bildirimi(h, d(A=2.0), 7.0, f, 1000 + 14 * 3600, None)
+        self.assertIn("A:", calistir.al_bildirimi(h, d(A=8.0), 7.0, f, 1000 + 15 * 3600, None))
+        # işlemi açılan coin ayrı mesajla bildirilir; eşik yoksa hiç bildirim yok
+        self.assertIsNone(calistir.al_bildirimi({}, d(D=9.0), 7.0, f, 0, None, True, {"DUSDT"}))
+        self.assertIsNone(calistir.al_bildirimi({}, d(D=9.0), None, f, 0, None))
 
 
 class DelistTesti(unittest.TestCase):

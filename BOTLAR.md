@@ -171,10 +171,12 @@ kuralı tam geçmedi.
 bir çalıştığı için). İşlem kapanınca (süre, zarar-durdur ya da hedef) **"🔴 SAT"** mesajı gelir: satış fiyatı, sonuç ve
 ne yapılacağı yazar. Bu mesajlar her Telegram seviyesinde gönderilir.
 
-**Yeni AL sinyali bildirimi:** `hepsi` seviyesinde, panelde bir coinin kararı AL'a döndüğünde Telegram'a tek bir
-toplu mesaj gelir: "🟢 YENİ AL SİNYALİ". Coinler skora göre sıralanır, en fazla 15 coin listelenir. Aynı coin için
-en fazla 12 saatte bir bildirilir, böylece AL ↔ BEKLE gidip gelirse bildirim yağmuru olmaz (`calistir.al_bildirimi`).
-AL bir sinyaldir, işlem önerisi değildir.
+**Güçlü AL bildirimi:** Telegram'a yalnızca **güçlü AL** gider. Güçlü AL, karar AL ve skorun işlem giriş eşiğinde
+ya da üstünde olması demektir (AL'ların en güçlü %30'u). Zayıf AL'lar yalnızca panelde görünür; BTC ve ETH'nin
+"→ AL" karar değişimi mesajı da gönderilmez. Bir coin güçlü AL'a yeni girdiğinde tek bir toplu
+"🟢 GÜÇLÜ AL SİNYALİ" mesajı gelir: skora göre sıralı, en fazla 15 coin, aynı coin en fazla 12 saatte bir
+(`calistir.al_bildirimi`). Mesaj, kârlı bir işlem kuralı yoksa işlem takibinin açılmadığını da söyler. İşlemi açılan
+coin ayrı "🟢 AL … (güçlü sinyal)" mesajıyla bildirilir. Güçlü AL mesajları her Telegram seviyesinde gönderilir.
 
 **Delist alarmı:** her çalışmada Binance'in delist duyuruları kontrol edilir; analiz edilen ya da açık işlemi olan bir
 coin için duyuru çıkarsa Telegram'a bildirim gelir ve panelde Coinler sekmesinin başında 30 gün gösterilir (kaynak

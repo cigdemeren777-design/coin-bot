@@ -98,24 +98,33 @@ AL_BILDIRIM_ARA = 12 * 3600  # aynı coin için AL bildirimi en fazla 12 saatte 
 AL_BILDIRIM_EN_FAZLA = 15
 
 
-def al_bildirimi(hafiza, al_yeni, fiyatlar, zaman_sn, kur):
-    """Panelde yeni AL'a dönen coinler için tek toplu Telegram mesajı (skora göre sıralı) ya da None."""
+def al_bildirimi(hafiza, durum, esik, fiyatlar, zaman_sn, kur, islem_acik=True, haric=()):
+    """Yalnızca GÜÇLÜ AL için tek toplu Telegram mesajı (skora göre sıralı) ya da None. Güçlü AL: karar AL ve skor en az
+    işlem giriş eşiği (AL'ların en güçlü %30'u). Bir coin güçlü AL'a yeni girdiğinde bildirilir; aynı coin en fazla 12
+    saatte bir. durum: {sembol: (karar, fiyat)}; haric: bu çalışmada işlemi açılan (ayrı mesajla bildirilen) coinler."""
+    guclu = {} if esik is None else {s: k[3] for s, (k, _) in durum.items()
+                                     if k[0] == "AL" and k[3] is not None and k[3] >= esik}
+    onceki = set(hafiza.get("GUCLU_AL", []))
+    hafiza["GUCLU_AL"] = sorted(guclu)
     son = {s: t for s, t in hafiza.get("AL_BILDIRIM", {}).items() if zaman_sn - t < AL_BILDIRIM_ARA}
-    yeni = sorted([(s, sk) for s, sk in al_yeni if s not in son and s in fiyatlar],
-                  key=lambda x: -(x[1] or 0))
+    yeni = sorted([(s, sk) for s, sk in guclu.items() if s not in onceki and s not in son and s not in haric
+                   and s in fiyatlar], key=lambda x: -x[1])
     for s, _ in yeni:
         son[s] = zaman_sn
     hafiza["AL_BILDIRIM"] = son
     if not yeni:
         return None
-    satir = [f"🟢 YENİ AL SİNYALİ ({len(yeni)} coin, panelde)"]
+    satir = [f"🟢 GÜÇLÜ AL SİNYALİ ({len(yeni)} coin)"]
     for s, sk in yeni[:AL_BILDIRIM_EN_FAZLA]:
-        skor = f" · skor {sk:.1f}".replace(".", ",") if sk else ""
-        satir.append(f"  {s.removesuffix('USDT')}: {tl(fiyatlar[s], kur)}{skor}")
+        skor = f"{sk:.1f}".replace(".", ",")
+        satir.append(f"  {s.removesuffix('USDT')}: {tl(fiyatlar[s], kur)} · skor {skor}")
     if len(yeni) > AL_BILDIRIM_EN_FAZLA:
         satir.append(f"  … ve {len(yeni) - AL_BILDIRIM_EN_FAZLA} coin daha")
-    satir.append("  Not: AL bir sinyaldir, işlem önerisi değil; geri testte AL sinyalleri komisyon sonrası güvenilir "
-                 f"kâr etmedi. Aynı coin için en fazla 12 saatte bir bildirilir. Panel: {PANEL}botlar.html")
+    satir.append(f"  Güçlü AL: skor en az {esik:g} (AL sinyallerinin en güçlü %30'u). "
+                 + ("Bu sinyallerle işlem takibi açılır; ayrıntı ayrı mesajda." if islem_acik else
+                    "Şu an geri testte kârlı bir işlem kuralı yok, bu yüzden işlem takibi açılmadı: izleme listesi olarak "
+                    "kullan, gerçek parayla girersen küçük tut ve borsaya zarar-durdur emri koy.")
+                 + f" Aynı coin en fazla 12 saatte bir bildirilir. Panel: {PANEL}botlar.html")
     return "\n".join(satir)
 
 
@@ -331,7 +340,7 @@ def calistir(semboller=None, genel=None, simdi=None, izlenen=("BTCUSDT", "ETHUSD
     piyasa = nesneler.get(GENEL_ETIKET, {})
     piyasa_gecerli = {n: s for n, s in piyasa.items() if n not in arizali}
     sohbetler, kararlar, karar_degisti, kesin_liste, adaylar, yeni_kesin = {}, {}, [], [], [], []
-    islem_durum, al_yeni = {}, []
+    islem_durum = {}
     for etiket, sembol, _ in hedefler:
         if etiket == GENEL_ETIKET:
             continue
@@ -353,8 +362,6 @@ def calistir(semboller=None, genel=None, simdi=None, izlenen=("BTCUSDT", "ETHUSD
             eski_k = karne.kaydet(kayitlar, etiket, k[0], fiyatlar[etiket], zaman_sn, simdi, al_kurali)
             if eski_k and eski_k != k[0] and etiket in izlenen:
                 karar_degisti.append((etiket, eski_k, k[0]))
-            elif eski_k and eski_k != "AL" and k[0] == "AL":
-                al_yeni.append((etiket, k[3]))
         islem_durum[etiket] = (k, fiyatlar.get(etiket))
         # Kesin AL kaldırıldı: geri testte gerçek işlem gibi ölçülünce normal AL'dan iyi çıkmadı (ayrı bir "kesin"
         # iddiası yanlış güven verirdi). Açık eski kayıtlar sonuçlanana kadar izlenir; yeni Kesin AL verilmez.
@@ -550,16 +557,19 @@ def calistir(semboller=None, genel=None, simdi=None, izlenen=("BTCUSDT", "ETHUSD
         bildirim.append(f"⚠️ DELİST: Binance {x['sembol']} coinini listeden çıkaracağını duyurdu.\n  {x['baslik']}\n"
                         "  Ne yapmalı: elinde varsa satmayı düşün; çıkarma öncesi fiyat genelde sert düşer, sonra satılamaz."
                         + ("\n  Bu coinde açık AL işlemi var." if x["sembol"] in acik_islem else ""))
+    ia = islem.ayarlar(kural)
+    al_mesaj = al_bildirimi(hafiza, islem_durum, ia["giris_esigi"], fiyatlar, zaman_sn, usdt_try, ia["acik"],
+                            {x["sembol"] for x in islem_acilan})
+    if al_mesaj:
+        bildirim.append(al_mesaj)
     onemli_n = len(bildirim)  # buraya kadarki mesajlar her seviyede gönderilir
     for k in kesin_biten:
         bildirim.append(f"{sonuc_ad[k['sonuc']]} — {k['sembol']} {tl(k['giris'], usdt_try)} → "
                         f"{tl(k['cikis'], usdt_try)} (%{k['getiri']:+})")
     simge = {"AL": "🟢", "SAT": "🔴", "BEKLE": "⏸️"}
-    for e, a, b in karar_degisti:
-        bildirim.append(f"{simge[b]} {e} KARAR: {a} → {b} (fiyat {tl(fiyatlar[e], usdt_try)})")
-    al_mesaj = al_bildirimi(hafiza, al_yeni, fiyatlar, zaman_sn, usdt_try)
-    if al_mesaj:
-        bildirim.append(al_mesaj)
+    for e, a, b in karar_degisti:  # AL'a dönüş zayıf olabilir: AL için yalnızca GÜÇLÜ AL bildirimi gider
+        if b != "AL":
+            bildirim.append(f"{simge[b]} {e} KARAR: {a} → {b} (fiyat {tl(fiyatlar[e], usdt_try)})")
     ok = {"yukari": "🟢", "asagi": "🔴"}
     bildirim += [f"{ok.get(u['yon'], '🟡')} {u['sembol']} #{u['no']} {u['ad']}: {u['mesaj']}" for u in yeni_uyarilar]
     for no in yeni_arizali:
