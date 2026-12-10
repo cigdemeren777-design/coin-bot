@@ -464,7 +464,7 @@ function hesapBagla(){if(!$("hsSonuc"))return;HR.son="";
 // birkaç dakikada olağan dışı hareket ve BTC trend çizgisi (günlük kapanış kuralının bugünkü eşiği).
 // Bu bir al-sat sinyali değildir: saatlik sinyaller bile komisyon sonrası kâr etmedi; alarmın işi riski zamanında haber vermek.
 const KLINE="https://data-api.binance.vision/api/v3/klines",ANI_DK=5,ANI_BEKLE=20*60000,TREND_PAY=0.002;
-const AY=(()=>{const v={acik:false,stop:true,trend:true,ani:true,aniTum:false,ekran:false,fiyat:[],gecmis:[],olan:{},tg:{acik:false,token:"",chat:""}};
+const AY=(()=>{const v={acik:false,stop:true,guclu:true,gucluSon:{},trend:true,ani:true,aniTum:false,ekran:false,fiyat:[],gecmis:[],olan:{},tg:{acik:false,token:"",chat:""}};
   try{return Object.assign(v,JSON.parse(localStorage.getItem("coinbot_alarm")||"{}"))}catch(_){return v}})();
 const AR={h:{},esik:{},esikT:0,son:{},kuyruk:[],kz:null,ses:null,trendT:null,trendT0:0,trendDeneme:0,taraf:null,kilit:null,kilitIstek:false,
   okunmamis:0,izlenen:new Set(),kopuk:false,secili:null,sonKontrol:0,uyanis:0,acilis:Date.now(),baslik:document.title};
@@ -573,7 +573,16 @@ function veriTazele(){if(!O||(document.hidden&&!AY.acik))return;al("ozet.json").
   if(AY.acik&&AY.stop){for(const x of yeni)if(!ek.has(ks(x)))alarmTetik("bilgi",`🟢 Yeni işlem: ${kisa(x.sembol)}`,`Alış ${fy(x.giris)} · zarar-durdur ${fy(x.stop)} (${yz(x.stop_yuzde)}) · pozisyon sermayenin en fazla yüzde ${x.pozisyon} · en geç ${x.vade_saat} saat. Gerçek işlem yapacaksan zarar-durduru borsaya emir olarak gir.`);
     for(const x of eski)if(!yk.has(ks(x))){const s=((o.islemler&&o.islemler.son)||[]).find(y=>ks(y)===ks(x))||{};
       alarmTetik("bilgi",`🏁 ${kisa(x.sembol)} işlemi kapandı`,`${{STOP:"Zarar-durdur",SURE:"Süre doldu",AL_BITTI:"AL bitti"}[s.sonuc]||"Kapandı"}${s.cikis?` · satış ${fy(s.cikis)}`:""}${s.net!=null?` · net ${yz(s.net)} (komisyon sonrası)`:""}`)}}
+  if(AY.acik&&AY.guclu)gucluKontrol(o);
   O=o;basBoya();alarmSemboller();canliAbone();if(!coinDetay&&sekme==="ALARM")alarmListeBoya()}).catch(()=>{})}
+// Güçlü AL alarmı: saatlik analizde bir coin güçlü AL'a (karar AL, skor ≥ işlem giriş eşiği) yeni girince;
+// aynı coin en fazla 4 saatte bir (Telegram'daki sunucu bildirimiyle aynı kural)
+function gucluSet(o){const e=o&&o.islemler&&o.islemler.ayar&&o.islemler.ayar.giris_esigi;if(e==null)return new Map();
+  return new Map(o.coinler.filter(c=>c.k==="AL"&&c.sk!=null&&c.sk>=e).map(c=>[c.s,c]))}
+function gucluKontrol(o){const eski=gucluSet(O),yeni=gucluSet(o),t=Date.now(),e=o.islemler.ayar.giris_esigi;let deg=false;
+  for(const[s,c]of yeni){if(eski.has(s)||t-(AY.gucluSon[s]||0)<4*3600000)continue;AY.gucluSon[s]=t;deg=true;
+    alarmTetik("yukari",`🟢 Güçlü AL: ${kisa(s)}`,`Fiyat ${fy(c.f)} · skor ${String(c.sk).replace(".",",")} (güçlü eşik ${String(e).replace(".",",")}). ${o.islemler.ayar.acik===false?"Şu an kârlı işlem kuralı yok: izleme sinyali, gerçek parayla girersen küçük tut ve zarar-durdur emri koy.":"İşlem takibi açılırsa ayrıca haber verilir."}`)}
+  if(deg){for(const s in AY.gucluSon)if(t-AY.gucluSon[s]>86400000)delete AY.gucluSon[s];alarmKaydet()}}
 function alarmBaslat(){AR.acilis=Date.now();alarmSemboller();setInterval(zamanKontrol,5000);setInterval(veriTazele,600000);
   if(AY.acik){swKaydet();aniEsikleriYukle(true);trendEsikYukle();ekranKilit();canliAbone()}
   const dokun=()=>{if(!AY.acik)return;sesHazirla();ekranKilit();if(AR.ses&&AR.ses.state==="running"){document.removeEventListener("pointerdown",dokun);document.removeEventListener("keydown",dokun)}};
@@ -585,6 +594,7 @@ function alarmSekme(){const I=acikIslemler(),kutu=(k,m,ic)=>`<label class="secim
   <div style="display:flex;gap:8px;flex-wrap:wrap;margin:12px 0 6px"><button class="dugme${AY.acik?" kapat":""}" id="alarmDugme">${AY.acik?"🔕 Alarmı kapat":"🔔 Alarmı aç"}</button><button class="tab" id="alarmDene">🔊 Deneme alarmı</button></div><div id="alarmDurum" class="msg"></div>
   <h3>Otomatik alarmlar</h3>
   ${kutu("stop",`⛔ <b>Açık işlemlerin zarar-durduru</b>: fiyat zarar-durdura değince, %1 kala ve satış zamanı gelince; yeni işlem açılınca ya da kapanınca da haber verir. <span class="muted">${I.length?`(${I.length} açık işlem: ${I.map(x=>esc(kisa(x.sembol))).join(", ")})`:"(şu an açık işlem yok)"}</span>`)}
+  ${kutu("guclu",`🟢 <b>Güçlü AL sinyali</b>: saatlik analizde bir coin güçlü AL'a girince (karar AL ve skor en az ${O.islemler&&O.islemler.ayar&&O.islemler.ayar.giris_esigi!=null?String(O.islemler.ayar.giris_esigi).replace(".",","):"–"}, AL'ların en güçlü %30'u). Aynı coin en fazla 4 saatte bir. <span class="muted">(şu an ${gucluSet(O).size?[...gucluSet(O).keys()].map(s=>esc(kisa(s))).join(", "):"güçlü AL yok"}; veri 10 dakikada bir yenilenir)</span>`)}
   ${kutu("trend",`📈 <b>BTC trend çizgisi</b>: BTC, günlük kapanışta trend stratejisini değiştirecek seviyeyi geçince. <span id="trendCanli" class="muted"></span>`)}
   ${kutu("ani",`⚡ <b>Ani hareket</b>: ${ANI_DK} dakika içinde, coinin olağan oynaklığının çok üstünde yükseliş ya da düşüş (BTC, ETH, açık işlemler ve fiyat alarmı kurduğun coinler).`)}
   ${kutu("aniTum",`Ani hareketi taranan <b>tüm ${O.coinler.length} coinde</b> izle <span class="muted">(daha çok internet harcar: saatte yaklaşık 30 MB)</span>`,true)}
