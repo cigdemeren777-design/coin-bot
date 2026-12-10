@@ -15,7 +15,7 @@ button.geri{background:none;border:0;color:#a5c6ff;font-size:15px;cursor:pointer
 <body><div id="tost" class="tost" aria-live="assertive"></div><main>
 <div class="muted">YALNIZCA İZLEME • GERÇEK EMİR YOK</div>
 <h1>Coin Botları</h1>
-<div id="zaman" class="muted">Yükleniyor…</div><div id="bayat"></div><div id="gucluSerit"></div><div id="canli" class="muted">🟡 Canlı fiyata bağlanıyor…</div><div id="kur" class="muted"></div><div id="piyasa" class="serit"></div>
+<div id="zaman" class="muted">Yükleniyor…</div><div id="bayat"></div><div id="gucluSerit"></div><div id="pompaSerit"></div><div id="canli" class="muted">🟡 Canlı fiyata bağlanıyor…</div><div id="kur" class="muted"></div><div id="piyasa" class="serit"></div>
 <div class="card"><div class="sum" id="ozet"></div></div>
 <div class="tabs" id="sekmeler"></div>
 <div id="icerik"></div>
@@ -365,9 +365,9 @@ function detay(){
 function ciz(){
   const say={AL:0,BEKLE:0};O.coinler.forEach(c=>say[c.k]=(say[c.k]||0)+1);
   $("ozet").innerHTML=`<div><b>${O.coinler.length}</b><span class="muted">coin tarandı</span></div><div><b class="g">${say.AL}</b><span class="muted">AL</span></div><div><b>${say.BEKLE}</b><span class="muted">BEKLE</span></div><div><b>${KURALAD[O.kural&&O.kural.al]||"Eşit oy"}</b><span class="muted">karar kuralı${O.kural&&O.kural.al==="rejimli"?` · BTC ${REJIMAD[O.kural.btc_rejim||"yok"]}`:O.kural&&O.kural.geritest?" (geri teste göre)":""}</span></div>`;
-  const S=[["COINLER","📋 Coinler"],["ALARM",`🔔 Alarm${AY.acik?" (açık)":""}`],["HESAP","🧮 Hesap"],["KARNE","📊 Karne"],["GERITEST","🧪 Geri test"],["DENETIM","🛡️ Denetim"],["OLAY","🕘 Olaylar"]];
+  const S=[["COINLER","📋 Coinler"],["ALARM",`🔔 Alarm${AY.acik?" (açık)":""}`],["HESAP","🧮 Hesap"],["POMPA","🚀 Pompa radarı"],["KARNE","📊 Karne"],["GERITEST","🧪 Geri test"],["DENETIM","🛡️ Denetim"],["OLAY","🕘 Olaylar"]];
   $("sekmeler").innerHTML=S.map(([v,t])=>`<button class="tab ${!coinDetay&&sekme===v?"on":""}" data-s="${v}">${t}</button>`).join("");
-  $("icerik").innerHTML=coinDetay?detay():{KESIN:kesinSekme,COINLER:coinlerSekme,ALARM:alarmSekme,HESAP:hesapSekme,KARNE:karneSekme,DENETIM:denetimSekme,GERITEST:geritestSekme,OLAY:olaylarSekme}[sekme]();
+  $("icerik").innerHTML=coinDetay?detay():{KESIN:kesinSekme,COINLER:coinlerSekme,ALARM:alarmSekme,HESAP:hesapSekme,KARNE:karneSekme,POMPA:pompaSekme,DENETIM:denetimSekme,GERITEST:geritestSekme,OLAY:olaylarSekme}[sekme]();
   if(!coinDetay&&sekme==="ALARM")alarmBagla();
   if(!coinDetay&&sekme==="HESAP")hesapBagla();
   document.querySelectorAll("[data-s]").forEach(b=>b.onclick=()=>{sekme=b.dataset.s;coinDetay=null;ciz();scrollTo(0,0)});
@@ -464,7 +464,7 @@ function hesapBagla(){if(!$("hsSonuc"))return;HR.son="";
 // birkaç dakikada olağan dışı hareket ve BTC trend çizgisi (günlük kapanış kuralının bugünkü eşiği).
 // Bu bir al-sat sinyali değildir: saatlik sinyaller bile komisyon sonrası kâr etmedi; alarmın işi riski zamanında haber vermek.
 const KLINE="https://data-api.binance.vision/api/v3/klines",ANI_DK=5,ANI_BEKLE=20*60000,TREND_PAY=0.002;
-const AY=(()=>{const v={acik:false,stop:true,guclu:true,gucluSon:{},trend:true,ani:true,aniTum:false,ekran:false,fiyat:[],gecmis:[],olan:{},tg:{acik:false,token:"",chat:""}};
+const AY=(()=>{const v={acik:false,stop:true,guclu:true,gucluSon:{},trend:true,ani:true,aniTum:false,pompa:true,pompaSon:0,ekran:false,fiyat:[],gecmis:[],olan:{},tg:{acik:false,token:"",chat:""}};
   try{return Object.assign(v,JSON.parse(localStorage.getItem("coinbot_alarm")||"{}"))}catch(_){return v}})();
 const AR={h:{},esik:{},esikT:0,son:{},kuyruk:[],kz:null,ses:null,trendT:null,trendT0:0,trendDeneme:0,taraf:null,kilit:null,kilitIstek:false,
   okunmamis:0,izlenen:new Set(),kopuk:false,secili:null,sonKontrol:0,uyanis:0,acilis:Date.now(),baslik:document.title};
@@ -591,7 +591,7 @@ function gucluKontrol(o){const eski=gucluSet(O),yeni=gucluSet(o),t=Date.now(),e=
   for(const[s,c]of yeni){if(eski.has(s)||t-(AY.gucluSon[s]||0)<4*3600000)continue;AY.gucluSon[s]=t;deg=true;
     alarmTetik("yukari",`🟢 Güçlü AL: ${kisa(s)}`,`Fiyat ${fy(c.f)} · skor ${String(c.sk).replace(".",",")} (güçlü eşik ${String(e).replace(".",",")}). ${o.islemler.ayar.acik===false?"Şu an kârlı işlem kuralı yok: izleme sinyali, gerçek parayla girersen küçük tut ve zarar-durdur emri koy.":"İşlem takibi açılırsa ayrıca haber verilir."}`)}
   if(deg){for(const s in AY.gucluSon)if(t-AY.gucluSon[s]>86400000)delete AY.gucluSon[s];alarmKaydet()}}
-function alarmBaslat(){AR.acilis=Date.now();alarmSemboller();setInterval(zamanKontrol,5000);setInterval(veriTazele,600000);setInterval(surumYokla,1000);
+function alarmBaslat(){AR.acilis=Date.now();alarmSemboller();setInterval(zamanKontrol,5000);setInterval(veriTazele,600000);setInterval(surumYokla,1000);pompaYukle();setInterval(pompaYukle,20000);
   if(AY.acik){swKaydet();aniEsikleriYukle(true);trendEsikYukle();ekranKilit();canliAbone()}
   const dokun=()=>{if(!AY.acik)return;sesHazirla();ekranKilit();if(AR.ses&&AR.ses.state==="running"){document.removeEventListener("pointerdown",dokun);document.removeEventListener("keydown",dokun)}};
   document.addEventListener("pointerdown",dokun);document.addEventListener("keydown",dokun);
@@ -604,6 +604,7 @@ function alarmSekme(){const I=acikIslemler(),kutu=(k,m,ic)=>`<label class="secim
   ${kutu("stop",`⛔ <b>Açık işlemlerin zarar-durduru</b>: fiyat zarar-durdura değince, %1 kala ve satış zamanı gelince; yeni işlem açılınca ya da kapanınca da haber verir. <span class="muted">${I.length?`(${I.length} açık işlem: ${I.map(x=>esc(kisa(x.sembol))).join(", ")})`:"(şu an açık işlem yok)"}</span>`)}
   ${kutu("guclu",`🟢 <b>Güçlü AL sinyali</b>: saatlik analizde bir coin güçlü AL'a girince (karar AL ve skor en az ${O.islemler&&O.islemler.ayar&&O.islemler.ayar.giris_esigi!=null?String(O.islemler.ayar.giris_esigi).replace(".",","):"–"}, AL'ların en güçlü %30'u). Aynı coin en fazla 4 saatte bir. <span class="muted">(şu an ${gucluSet(O).size?[...gucluSet(O).keys()].map(s=>esc(kisa(s))).join(", "):"güçlü AL yok"}; panel yeni analizi saniyede bir yoklar; analiz yayınlanınca saniyeler içinde belirir)</span>`)}
   ${kutu("trend",`📈 <b>BTC trend çizgisi</b>: BTC, günlük kapanışta trend stratejisini değiştirecek seviyeyi geçince. <span id="trendCanli" class="muted"></span>`)}
+  ${kutu("pompa",`🚀 <b>Hacimli yükseliş (pompa radarı)</b>: Binance'teki <b>tüm</b> USDT coinlerinde son 1-3 saatte %${PM&&PM.kural?PM.kural.yukselis:6}+ yükseliş ve olağanın ${PM&&PM.kural?PM.kural.hacim_kat:5}+ katı hacim (SHELL gibi taranmayan küçük coinler dahil). Sunucu 5 dakikada bir tarar. <b>AL sinyali değildir.</b>`)}
   ${kutu("ani",`⚡ <b>Ani hareket</b>: ${ANI_DK} dakika içinde, coinin olağan oynaklığının çok üstünde yükseliş ya da düşüş (BTC, ETH, açık işlemler ve fiyat alarmı kurduğun coinler).`)}
   ${kutu("aniTum",`Ani hareketi taranan <b>tüm ${O.coinler.length} coinde</b> izle <span class="muted">(daha çok internet harcar: saatte yaklaşık 30 MB)</span>`,true)}
   ${kutu("ekran",`📱 <b>Ekranı açık tut</b>: telefonda ekran kararınca tarayıcı alarmı durdurabilir; bu seçenek sayfa açıkken ekranı kapatmaz (pil harcar).`)}
@@ -675,7 +676,35 @@ setInterval(bayatBoya,60000);
 function gucluSeritBoya(){const el=$("gucluSerit");if(!el||!O)return;const g=[...gucluSet(O).values()].sort((a,b)=>b.sk-a.sk),e=O.islemler&&O.islemler.ayar&&O.islemler.ayar.giris_esigi;
   el.innerHTML=g.length?`<div class="uyari-kutu" style="border-left-color:#3ad29f">🟢 <b>Güçlü AL (${g.length}):</b> ${g.map(c=>`<a href="#" data-gucluac="${esc(c.s)}"><b>${esc(kisa(c.s))}</b></a> ${fy(c.f)} · skor ${String(c.sk).replace(".",",")}`).join(" &nbsp;·&nbsp; ")} <span class="muted">(skor en az ${String(e).replace(".",",")}; ${zamanYaz(O.guncelleme)})</span></div>`:"";
   el.querySelectorAll("[data-gucluac]").forEach(a=>a.onclick=ev=>{ev.preventDefault();ac(a.dataset.gucluac)})}
-function basBoya(){const o=O;bayatBoya();gucluSeritBoya();$("botsay").textContent=`${o.botlar.length} bot`;$("piyasa").innerHTML=piyasaSerit();
+// ---- 🚀 Pompa radarı: sunucu (zamanlayıcı) 5 dakikada bir Binance'teki tüm USDT coinlerinde hacimli yükseliş arar,
+// sonucu 'pompa' dalına yazar. Panel 20 sn'de bir okur; yeni tespit en üstte belirir, alarm açıksa çalar.
+const POMPA=VERI.replace(/\/veri\/$/,"/pompa/")+"pompa.json";let PM=null;const PMY={mesgul:false,bekle:0};
+const PSAAT=6*3600000;
+function pompaYukle(){if(PMY.mesgul||Date.now()<PMY.bekle||(document.hidden&&!AY.acik))return;PMY.mesgul=true;
+  fetch(POMPA+"?t="+Date.now(),{cache:"no-store"}).then(r=>{if(!r.ok)throw Error(r.status);return r.json()}).then(d=>{
+    if(!d||(PM&&d.guncelleme===PM.guncelleme))return;const ilk=!PM;PM=d;
+    const yeni=(d.kayitlar||[]).filter(x=>x.t>(AY.pompaSon||0));
+    if(yeni.length){const enYeni=Math.max(...yeni.map(x=>x.t));
+      if(!ilk||AY.pompaSon)for(const x of yeni.slice(0,5))if(AY.acik&&AY.pompa&&Date.now()-x.t<PSAAT)alarmTetik("yukari",`🚀 Hacimli yükseliş: ${kisa(x.s)}`,`Son ${x.saat} saatte ${yz(x.yukselis)}, hacim olağanın ${Math.round(x.kat)} katı. Fiyat ${fy(x.f)} · 24 saat ${yz(x.d24)}. AL sinyali değil: pompaların çoğu geri verir; girersen küçük miktar ve zarar-durdur emri.`);
+      AY.pompaSon=enYeni;alarmKaydet()}
+    pompaSeritBoya();if(!coinDetay&&sekme==="POMPA")ciz()}).catch(()=>{PMY.bekle=Date.now()+60000}).finally(()=>{PMY.mesgul=false})}
+function pompaSeritBoya(){const el=$("pompaSerit");if(!el)return;const l=(PM&&PM.kayitlar||[]).filter(x=>Date.now()-x.t<PSAAT);
+  el.innerHTML=l.length?`<div class="uyari-kutu" style="border-left-color:#e3b04c">🚀 <b>Hacimli yükseliş (son 6 saat):</b> ${l.slice(0,6).map(x=>`<b>${esc(kisa(x.s))}</b> ${yz(x.yukselis)} · hacim ${Math.round(x.kat)}× · ${new Date(x.t).toLocaleTimeString("tr-TR",{hour:"2-digit",minute:"2-digit"})}`).join(" &nbsp;·&nbsp; ")} <a href="#" data-pompagit>ayrıntı</a> <span class="muted">(AL sinyali değil)</span></div>`:"";
+  const a=el.querySelector("[data-pompagit]");if(a)a.onclick=e=>{e.preventDefault();sekme="POMPA";coinDetay=null;ciz();scrollTo(0,0)}}
+function pompaSekme(){if(!PM)return `<div class="card"><h2>🚀 Pompa radarı</h2><p class="msg">Radar verisi henüz yok. Zamanlayıcı bir sonraki turunda ilk taramayı yayınlayacak (en geç birkaç saat).</p></div>`;
+  const k=PM.kural||{},kn=PM.karne||{},g=PM.gecmis,go=g&&g.ozet||{},sat=(ad,o)=>o?`<tr><td>${ad}</td><td class="r1">${o.adet}</td><td class="r1">%${String(o.yukselen).replace(".",",")}</td><td class="r1 ${o.ortalama>=0?"g":"r"}">${yz(o.ortalama)}</td><td class="r1">${yz(o.ortanca)}</td></tr>`:"";
+  const tab=(o,f72)=>`<div class="kay"><table class="tbl"><tr><th>Tespitten sonra</th><th class="r1">Örnek</th><th class="r1">Yükselen</th><th class="r1">Ortalama</th><th class="r1">Ortanca</th></tr>${sat("1 saat",o.f1)}${sat("4 saat",o.f4)}${sat("24 saat",o.f24)}${f72?sat("72 saat",o.f72):""}</table></div>`;
+  const hc=x=>x==null?'<span class="muted">bekleniyor</span>':`<span class="${x>=0?"g":"r"}">${yz(x)}</span>`;
+  const satir=x=>{return `<tr><td><b>${esc(kisa(x.s))}</b><div class="muted" style="font-size:11px">${zamanYaz(new Date(x.t).toISOString())}</div></td><td class="r1">${yz(x.yukselis)}<div class="muted" style="font-size:11px">${x.saat} saatte · hacim ${Math.round(x.kat)}×</div></td><td class="r1">${fy(x.f)}</td><td class="r1">${hc(x.f1)}</td><td class="r1">${hc(x.f4)}</td><td class="r1">${hc(x.f24)}</td><td class="r1">${x.tepe?`<span class="g">${yz((x.tepe/x.f-1)*100)}</span> / <span class="r">${yz((x.dip/x.f-1)*100)}</span>`:"–"}</td></tr>`};
+  const ks=PM.kayitlar||[];
+  let karar="";if(go.f24){const iyi=go.f24.ortalama>0.3&&go.f24.yukselen>50;karar=iyi?`Geçmişte bu tür yükselişlerin ardından fiyat ortalamada <b>yükselmeye devam etti</b>. Yine de dağılım geniş: tek tek işlemlerde sert geri dönüşler olur.`:`Geçmişte bu tür yükselişlerin ardından fiyat ortalamada <b>geri verdi ya da yerinde saydı</b>: tespit anında almak (kovalamak) ortalamada kazandırmadı. Radarın faydası fırsatı kaçırmamak ve elindeki coinde ani pompayı görmek (kâr almak için) — körü körüne alım sinyali değil.`}
+  return `<div class="card"><h2>🚀 Pompa radarı (hacimli yükseliş)</h2><p class="msg">Saatlik botlar yalnızca hacmi yüksek ve aşırı oynak olmayan coinleri analiz eder; <b>SHELL</b> gibi bir günde %50 pompalanan küçük coinler orada görünmez. Bu radar Binance'teki <b>tüm USDT coinlerine</b> 5 dakikada bir bakar ve şunu arar: son <b>1-3 saatte en az %${k.yukselis}</b> yükseliş <b>ve</b> o saatlerdeki hacmin son 7 günün olağan saatlik hacminin <b>en az ${k.hacim_kat} katı</b> olması (24 saatlik hacmi en az ${((k.en_az_hacim||1e6)/1e6).toLocaleString("tr-TR")} milyon $). Yeni tespit Telegram'a gider ve (açıksa) canlı alarm çalar. Son tarama: ${zamanYaz(new Date(PM.guncelleme).toISOString())}.</p>
+  <div class="uyari-kutu">⚠️ <b>Bu bir AL sinyali değildir.</b> Hacimli pompaların önemli kısmı birkaç saat-gün içinde geri verir (SHELL 8 Kasım'da 2,53'e çıkıp sonra yarı fiyata indi). Girmek istersen: küçük miktar, girer girmez zarar-durdur emri (ör. %8 altı), kârı kademeli al.</div>
+  ${(PM.simdi||[]).length?`<h3>Şu an yükselişte</h3><p class="msg">${PM.simdi.map(x=>`<b>${esc(kisa(x.s))}</b> ${yz(x.yukselis)} (${x.saat} saatte, hacim ${Math.round(x.kat)}×)`).join(" · ")}</p>`:""}
+  <h3>Son tespitler ve sonrası</h3>${ks.length?`<div class="kay"><table class="tbl"><tr><th>Coin</th><th class="r1">Yükseliş</th><th class="r1">Tespit fiyatı</th><th class="r1">1 saat</th><th class="r1">4 saat</th><th class="r1">24 saat</th><th class="r1">24 saatte en iyi / en kötü</th></tr>${ks.slice(0,40).map(satir).join("")}</table></div>`:'<p class="muted">Henüz tespit yok.</p>'}
+  ${kn.f24||kn.f4||kn.f1?`<h3>📒 Radar karnesi (canlı, ${kn.tespit} tespit)</h3>${tab(kn,false)}`:""}
+  ${g?`<h3>🧪 Geçmiş testi (${g.coin} coin, son ~125 gün, ${go.adet} tespit)</h3><p class="msg">Aynı kural geçmişte saat saat uygulandı (yalnızca kapanmış mumlarla); tespit saatinin kapanışında alınsaydı sonra ne olurdu. Komisyon düşülmedi.</p>${tab(go,true)}${go.hedef_once!=null?`<p class="msg">72 saat içinde önce <b>+%10</b>'a mı yoksa <b>−%8</b>'e mi değdi: önce +%10 olan tespitler <b>%${String(go.hedef_once).replace(".",",")}</b>.</p>`:""}<p class="msg">${karar}</p><p class="muted">Bugün Binance'te listelenen coinlerle yapıldı (delist edilenler yok), sonuç biraz iyimser olabilir. Haftada bir yenilenir.</p>`:""}</div>`}
+function basBoya(){const o=O;bayatBoya();gucluSeritBoya();pompaSeritBoya();$("botsay").textContent=`${o.botlar.length} bot`;$("piyasa").innerHTML=piyasaSerit();
   $("kur").innerHTML=o.usdt_try?`Fiyatlar <b>Türk lirası</b> (₺). Kur: 1 USDT = ₺<span id="kurv">${Number(KUR()).toLocaleString("tr-TR",{maximumFractionDigits:2})}</span> (Binance, canlı). Borsanda <b>COIN/TL</b> paritesine bakın; küçük farklar borsalar arası fiyat farkıdır.`:"Fiyatlar dolar (USDT) cinsinden.";
   $("zaman").textContent=`Son analiz (saatlik): ${zamanYaz(o.guncelleme)} · ${o.coinler.length} coin · ${o.sure_sn??"?"} sn`}
 Promise.all([al("ozet.json"),al("geritest.json").catch(()=>null),al("strateji.json").catch(()=>null)]).then(([o,g,st])=>{O=o;GT=g;ST=st;basBoya();ciz();canliBaglan();alarmBaslat()})

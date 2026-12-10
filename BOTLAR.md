@@ -293,6 +293,24 @@ hiçbir alarmın yetişemeyeceği hızda çalışır.
 
 Alarmın amacı tahmin değil, riski zamanında haber vermektir.
 
+## 🚀 Pompa radarı (hacimli yükseliş)
+
+Saatlik botlar yalnızca hacmi yüksek (günlük ≥ 5 milyon $) ve aşırı oynak olmayan (24 saatlik aralık ≤ %25) coinleri
+analiz eder; SHELL gibi bir günde %50 pompalanan küçük coinler bu yüzden görünmez. `pompa.py` bu boşluğu kapatır:
+
+- Zamanlayıcı döngüsünde **5 dakikada bir** Binance'teki **tüm USDT coinlerine** bakar (tek toplu 24 saatlik istek,
+  ardından 24 saatte %5+ yükselen en fazla 40 coinin saatlik mumları).
+- Kural: son **1-3 saatte en az %6 yükseliş** ve o saatlerdeki hacim, son 7 günün saatlik ortanca hacminin
+  **en az 5 katı** (pencerede en az 300 bin $, 24 saatlik hacim en az 1 milyon $ — `POMPA_MIN_HACIM`).
+- Yeni tespit Telegram'a gider (aynı coin en fazla 6 saatte bir), sonuç `pompa` dalına `pompa.json` olarak yazılır.
+  Panelde en üstte "Hacimli yükseliş" şeridi, **🚀 Pompa radarı** sekmesi ve canlı alarmda "Hacimli yükseliş" seçeneği.
+- **Karne:** her tespitin 1/4/24 saat sonraki fiyatı ve 24 saatteki en iyi/en kötü fiyatı kaydedilir.
+- **Geçmiş testi** (`python pompa.py --gecmis`, haftada bir kendiliğinden): en hacimli ~150 coinin son ~125 günlük
+  saatlik mumlarında aynı kural saat saat uygulanır; tespit sonrası 1/4/24/72 saat getirisi ve 72 saatte önce +%10'a mı
+  −%8'e mi değdiği ölçülür (bugün listede olan coinler: biraz iyimser).
+- Tespit **AL sinyali değildir**: pompaların çoğu geri verir. Radarın işi fırsatı ve elindeki coindeki ani pompayı
+  kaçırmamak; kovalamanın işe yarayıp yaramadığını karne ve geçmiş testi gösterir.
+
 ## 🟢 Kesin AL (kaldırıldı)
 
 > **Kesin AL kaldırıldı.** Geri testte gerçek işlem gibi (her coinde tek işlem, al-tut-sat) ölçüldüğünde hiçbir Kesin AL tanımı — en güçlü %30 AL dahil — normal AL'dan iyi çıkmadı ve hiç görmediği dönemlerin çoğunda kâr etmedi. Ayrı bir "kesin" iddiası yanlış güven vereceği için yeni Kesin AL verilmez; aşağıdaki kriterler geri testte araştırma amacıyla ölçülmeye devam eder.

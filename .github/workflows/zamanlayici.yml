@@ -2,12 +2,15 @@ name: Zamanlayıcı (botları düzenli başlat)
 # GitHub zamanlanmış (cron) çalışmaları yoğunlukta saatlerce atlayabiliyor.
 # Bu iş ~5,7 saat açık kalır, 5 dakikada bir kontrol eder ve gecikmiş işleri
 # elle başlatır; bitince kendini yeniden başlatır (zincir). Cron'lar yedek kalır.
+# Aynı döngüde 5 dakikada bir pompa radarı (pompa.py) tüm Binance USDT coinlerinde hacimli yükseliş arar;
+# sonuç 'pompa' dalına yazılır (panel okur), yeni tespit Telegram'a gider.
 on:
   workflow_dispatch:
   schedule:
     - cron: "17 */3 * * *"   # yedek: zincir koparsa yeniden başlatır
 permissions:
   actions: write
+  contents: write   # pompa radarı sonucunu 'pompa' dalına yazmak için
 concurrency:
   group: zamanlayici
   cancel-in-progress: false
@@ -16,13 +19,30 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 355
     steps:
-      - name: Gecikmiş işleri başlat (5 dakikada bir kontrol)
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Gecikmiş işleri başlat + pompa radarı (5 dakikada bir)
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
           TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
         run: |
+          # Pompa radarı: önceki sonucu 'pompa' dalından al, her turda tara ve yayınla
+          PD="$RUNNER_TEMP/pompa"; mkdir -p "$PD"
+          if git fetch -q --depth=1 origin pompa 2>/dev/null; then
+            git archive FETCH_HEAD pompa.json | tar -x -C "$PD" || true
+          fi
+          pompa_tur() {
+            timeout 600 python pompa.py --dosya "$PD/pompa.json" $1 || { echo "  pompa radarı hata verdi"; return 0; }
+            ( cd "$PD" && rm -rf .git && git init -q -b pompa && git add pompa.json \
+              && git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+                 commit -q -m "Pompa radarı $(date -u +%H:%MZ)" \
+              && git push -q -f "https://x-access-token:${GH_TOKEN}@github.com/${REPO}.git" pompa ) || echo "  pompa yayınlanamadı"
+          }
+          pompa_tur --gecmis-gerekirse   # geçmiş testi yoksa / 7 günden eskiyse (birkaç dakika sürer)
           tg() {  # Telegram mesajı (secret yoksa sessizce geçer; token loglara yazılmaz)
             [ -n "$TELEGRAM_TOKEN" ] && [ -n "$TELEGRAM_CHAT_ID" ] || return 0
             kod=$(curl -s -o /dev/null -w "%{http_code}" "https://api.telegram.org/bot${TELEGRAM_TOKEN}/sendMessage" \
@@ -61,6 +81,7 @@ jobs:
             gerekirse geritest.yml 21000       # geri test (~6 saat)
             gerekirse strateji.yml 86000       # strateji testi (günlük)
             bot_kontrol
+            pompa_tur
             sleep 300
           done
       - name: Zinciri sürdür (kendini yeniden başlat)
