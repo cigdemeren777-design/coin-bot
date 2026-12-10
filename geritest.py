@@ -1188,6 +1188,7 @@ ISLEM_ADAYLARI = {
     # Aralık 2026: hedef fiyatlı biçimler (72 saat tut, ama hedefe değerse erken sat). Hedefsiz tut72'yi geçerse seçilir.
     "tut72_h8": {"esik": "ust", "cikis": "sure", "vade": 72, "filtre": None, "hedef": "y8"},
     "tut72_h3atr": {"esik": "ust", "cikis": "sure", "vade": 72, "filtre": None, "hedef": "a3"},
+    "tut72_h15": {"esik": "ust", "cikis": "sure", "vade": 72, "filtre": None, "hedef": "y15"},  # kullanıcı önerisi: +%15'te sat
     # daha az ama daha güçlü işlem: en güçlü %10 sinyal + testi geçen 72 saat tutma
     "ust10_72": {"esik": "ust10", "cikis": "sure", "vade": 72, "filtre": None},
 }

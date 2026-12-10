@@ -226,6 +226,7 @@ işlem gibi yarışır (`geritest.ISLEM_ADAYLARI`, `geritest.islem_simulasyonu`)
 | ust10_24 | AL ve skor AL'ların en güçlü %10'unda | 24 saat tut |
 | tut72_h8 | Güçlü AL | 72 saat tut, ama fiyat girişin %8 üstüne çıkarsa erken sat |
 | tut72_h3atr | Güçlü AL | 72 saat tut, ama fiyat giriş + 3 × günlük ATR'ye çıkarsa erken sat |
+| tut72_h15 | Güçlü AL | 72 saat tut, ama fiyat girişin %15 üstüne çıkarsa erken sat |
 | ust10_72 | AL ve skor AL'ların en güçlü %10'unda | 72 saat tut (daha az ama daha güçlü işlem) |
 
 **Hedef fiyat (Aralık 2026):** iki hedefli aday, hedefin hedefsiz "72 saat tut"tan daha iyi olup olmadığını sınar.
