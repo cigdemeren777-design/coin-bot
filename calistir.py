@@ -94,13 +94,13 @@ def sat_hatirlatmalari(acik_islem, zaman_sn, kur):
                        f"sonra) sat. Alış {tl(x['giris'], kur)}, zarar-durdur {tl(x['stop'], kur)}.\n  Bot bir sonraki "
                        "çalışmada satış sinyali de gönderir; gerçek işlemdeysen bu saatte satmayı unutma.")
     return out
-AL_BILDIRIM_ARA = 12 * 3600  # aynı coin için AL bildirimi en fazla 12 saatte bir (AL ↔ BEKLE gidip gelirse yağmur olmasın)
+AL_BILDIRIM_ARA = 4 * 3600  # aynı coin için AL bildirimi en fazla 4 saatte bir (AL ↔ BEKLE gidip gelirse yağmur olmasın)
 AL_BILDIRIM_EN_FAZLA = 15
 
 
 def al_bildirimi(hafiza, durum, esik, fiyatlar, zaman_sn, kur, islem_acik=True, haric=()):
     """Yalnızca GÜÇLÜ AL için tek toplu Telegram mesajı (skora göre sıralı) ya da None. Güçlü AL: karar AL ve skor en az
-    işlem giriş eşiği (AL'ların en güçlü %30'u). Bir coin güçlü AL'a yeni girdiğinde bildirilir; aynı coin en fazla 12
+    işlem giriş eşiği (AL'ların en güçlü %30'u). Bir coin güçlü AL'a yeni girdiğinde bildirilir; aynı coin en fazla 4
     saatte bir. durum: {sembol: (karar, fiyat)}; haric: bu çalışmada işlemi açılan (ayrı mesajla bildirilen) coinler."""
     guclu = {} if esik is None else {s: k[3] for s, (k, _) in durum.items()
                                      if k[0] == "AL" and k[3] is not None and k[3] >= esik}
@@ -124,7 +124,7 @@ def al_bildirimi(hafiza, durum, esik, fiyatlar, zaman_sn, kur, islem_acik=True, 
                  + ("Bu sinyallerle işlem takibi açılır; ayrıntı ayrı mesajda." if islem_acik else
                     "Şu an geri testte kârlı bir işlem kuralı yok, bu yüzden işlem takibi açılmadı: izleme listesi olarak "
                     "kullan, gerçek parayla girersen küçük tut ve borsaya zarar-durdur emri koy.")
-                 + f" Aynı coin en fazla 12 saatte bir bildirilir. Panel: {PANEL}botlar.html")
+                 + f" Aynı coin en fazla 4 saatte bir bildirilir. Panel: {PANEL}botlar.html")
     return "\n".join(satir)
 
 
