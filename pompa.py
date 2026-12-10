@@ -18,6 +18,7 @@ import sys
 import time
 
 from botlar.ortak import HISSE_TOKENLARI, STABIL, VeriYok, binance
+import tg_ayar
 from calistir import PANEL, telegram, tsi_saat
 
 EN_AZ_HACIM = float(os.environ.get("POMPA_MIN_HACIM", 1_000_000))  # 24 saatlik $ hacim (likit olmayanlar elenir)
@@ -281,6 +282,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--dosya", default="pompa.json")
     ap.add_argument("--gecmis", action="store_true", help="geçmiş testini çalıştır")
+    ap.add_argument("--tg-ayar", help="telegram_ayar.json: 'pompa' türü kapalıysa Telegram'a gönderme")
     ap.add_argument("--gecmis-gerekirse", action="store_true", help="geçmiş testi yoksa / 7 günden eskiyse çalıştır")
     a = ap.parse_args()
     if a.gecmis_gerekirse:
@@ -293,7 +295,8 @@ def main():
     if a.gecmis:
         gecmis_testi(a.dosya)
     else:
-        tarama(a.dosya)
+        acik = tg_ayar.birlestir(tg_ayar.oku_dosya(a.tg_ayar)).get("pompa", True) if a.tg_ayar else True
+        tarama(a.dosya, gonder=telegram if acik else (lambda m: print("Telegram'da pompa bildirimi kapalı")))
 
 
 if __name__ == "__main__":

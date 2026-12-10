@@ -26,6 +26,7 @@ import urllib.parse
 import urllib.request
 
 import strateji  # noqa: E402
+import tg_ayar  # noqa: E402
 from botlar import tum_botlar, GENEL_BOTLAR, denetci, sohbet, karne, kesin, bot_karne, islem
 from botlar.ortak import Genel, VeriYok, evren, on_yukle, atr_seri, hisse_benzeri
 
@@ -524,16 +525,16 @@ def calistir(semboller=None, genel=None, simdi=None, izlenen=("BTCUSDT", "ETHUSD
                                                    usdt_try)
     except VeriYok:
         pass
-    bildirim = []
+    bildirim = []  # [(tür, metin)]; tür tg_ayar.KATEGORI anahtarı
     for x in yeni_kesin:
-        bildirim.append(f"🟢 KESİN AL {x['sembol']}\n  AL (giriş): {tl(x['giris'], usdt_try)}\n"
+        bildirim.append(("denetci", f"🟢 KESİN AL {x['sembol']}\n  AL (giriş): {tl(x['giris'], usdt_try)}\n"
                         + (f"  SAT (hedef): {tl(x['hedef'], usdt_try)} (%{x['hedef_yuzde']:+})\n" if x.get("hedef")
                            else "  SAT: hedef yok — zarar-durdur fiyat yükseldikçe yukarı taşınır (izleyen stop)\n")
                         + f"  Zarar-durdur: {tl(x['stop'], usdt_try)} (%{x['stop_yuzde']:+})\n"
                         f"  En fazla {x.get('vade_saat', 72)} saat tutulur\n"
-                        f"  {kesin_gerekce(x)}")
+                        f"  {kesin_gerekce(x)}"))
     if btc_trend_degisti is not None:
-        bildirim.append(("🟢 BTC TREND: AL / TUT\n  BTC günlük kapanışı 50 günlük ortalamanın üstüne çıktı "
+        bildirim.append(("btc", "🟢 BTC TREND: AL / TUT\n  BTC günlük kapanışı 50 günlük ortalamanın üstüne çıktı "
                          f"({tl(btc_trend['kapanis'], usdt_try)}).\n  Ne yapmalı: BTC al; elinde varsa tutmaya devam et. "
                          "Kapanış ortalamanın altına inene kadar tutulur." + strateji.pozisyon_metni(btc_trend)
                          if btc_trend_degisti else
@@ -541,45 +542,52 @@ def calistir(semboller=None, genel=None, simdi=None, izlenen=("BTCUSDT", "ETHUSD
                          f"({tl(btc_trend['kapanis'], usdt_try)}).\n  Ne yapmalı: elinde BTC varsa sat; yoksa alma, bekle. "
                          "Kapanış tekrar ortalamanın üstüne çıkınca AL / TUT bildirimi gelir."))
     for x in islem_acilan:
-        bildirim.append(f"🟢 AL {x['sembol']} (güçlü sinyal)\n  AL: {tl(x['giris'], usdt_try)}\n"
+        bildirim.append(("islem", f"🟢 AL {x['sembol']} (güçlü sinyal)\n  AL: {tl(x['giris'], usdt_try)}\n"
                         f"  Acil zarar-durdur: {tl(x['stop'], usdt_try)} (%{x['stop_yuzde']:+})\n"
                         + hedef_satiri(x) +
                         f"  SAT: {satis_kurali(x)}\n"
                         f"  Büyüklük: AL işlemlerine ayırdığın payın en fazla %{x['pozisyon']:g} kadarı (stopa değerse kayıp bu "
                         "payın %1 kadarı). Sermaye planı önerisi: paranın ana kısmı (ör. %80) BTC trendde, AL işlemlerine en "
-                        "fazla %20 — panel → Hesap")
+                        "fazla %20 — panel → Hesap"))
     for x in islem_kapanan:
-        bildirim.append(f"🔴 SAT {x['sembol']} — {islem_ad[x['sonuc']]}\n  Satış fiyatı: {tl(x['cikis'], usdt_try)} "
+        bildirim.append(("islem", f"🔴 SAT {x['sembol']} — {islem_ad[x['sonuc']]}\n  Satış fiyatı: {tl(x['cikis'], usdt_try)} "
                         f"(alış {tl(x['giris'], usdt_try)}, %{x['getiri']:+}, komisyon sonrası %{x['net']:+})\n"
-                        "  Ne yapmalı: gerçek işlemdeysen şimdi sat (zarar-durdur emri borsada çalıştıysa zaten satılmıştır).")
-    bildirim += sat_hatirlatmalari(acik_islem, zaman_sn, usdt_try)
+                        "  Ne yapmalı: gerçek işlemdeysen şimdi sat (zarar-durdur emri borsada çalıştıysa zaten satılmıştır)."))
+    bildirim += [("islem", m) for m in sat_hatirlatmalari(acik_islem, zaman_sn, usdt_try)]
     for x in yeni_delist:
-        bildirim.append(f"⚠️ DELİST: Binance {x['sembol']} coinini listeden çıkaracağını duyurdu.\n  {x['baslik']}\n"
+        bildirim.append(("delist", f"⚠️ DELİST: Binance {x['sembol']} coinini listeden çıkaracağını duyurdu.\n  {x['baslik']}\n"
                         "  Ne yapmalı: elinde varsa satmayı düşün; çıkarma öncesi fiyat genelde sert düşer, sonra satılamaz."
-                        + ("\n  Bu coinde açık AL işlemi var." if x["sembol"] in acik_islem else ""))
+                        + ("\n  Bu coinde açık AL işlemi var." if x["sembol"] in acik_islem else "")))
     ia = islem.ayarlar(kural)
     al_mesaj = al_bildirimi(hafiza, islem_durum, ia["giris_esigi"], fiyatlar, zaman_sn, usdt_try, ia["acik"],
                             {x["sembol"] for x in islem_acilan})
     if al_mesaj:
-        bildirim.append(al_mesaj)
+        bildirim.append(("guclu", al_mesaj))
     onemli_n = len(bildirim)  # buraya kadarki mesajlar her seviyede gönderilir
     for k in kesin_biten:
-        bildirim.append(f"{sonuc_ad[k['sonuc']]} — {k['sembol']} {tl(k['giris'], usdt_try)} → "
-                        f"{tl(k['cikis'], usdt_try)} (%{k['getiri']:+})")
+        bildirim.append(("denetci", f"{sonuc_ad[k['sonuc']]} — {k['sembol']} {tl(k['giris'], usdt_try)} → "
+                        f"{tl(k['cikis'], usdt_try)} (%{k['getiri']:+})"))
     simge = {"AL": "🟢", "SAT": "🔴", "BEKLE": "⏸️"}
     for e, a, b in karar_degisti:  # AL'a dönüş zayıf olabilir: AL için yalnızca GÜÇLÜ AL bildirimi gider
         if b != "AL":
-            bildirim.append(f"{simge[b]} {e} KARAR: {a} → {b} (fiyat {tl(fiyatlar[e], usdt_try)})")
+            bildirim.append(("karar", f"{simge[b]} {e} KARAR: {a} → {b} (fiyat {tl(fiyatlar[e], usdt_try)})"))
     ok = {"yukari": "🟢", "asagi": "🔴"}
-    bildirim += [f"{ok.get(u['yon'], '🟡')} {u['sembol']} #{u['no']} {u['ad']}: {u['mesaj']}" for u in yeni_uyarilar]
+    bildirim += [("uyari", f"{ok.get(u['yon'], '🟡')} {u['sembol']} #{u['no']} {u['ad']}: {u['mesaj']}")
+                 for u in yeni_uyarilar]
     for no in yeni_arizali:
-        bildirim.append(f"🛑 Denetçi: #{no} {adlar[no]} ARIZALI — {'; '.join(rapor['botlar'][str(no)]['notlar'][-2:])}")
+        bildirim.append(("denetci", f"🛑 Denetçi: #{no} {adlar[no]} ARIZALI — "
+                                    f"{'; '.join(rapor['botlar'][str(no)]['notlar'][-2:])}"))
     if os.environ.get("TELEGRAM_SEVIYE", "hepsi").strip().lower() == "az":
         bildirim = bildirim[:onemli_n]  # az: BTC trend, işlem aç / kapa, delist ve haftalık özet
     haftalik = haftalik_ozet(hafiza, zaman_sn, btc_trend, hafiza.get("BTC_KARNE"), islem_gecmis, acik_islem, usdt_try)
     if haftalik:
-        bildirim.append(haftalik)
-    telegram(bildirim)
+        bildirim.append(("haftalik", haftalik))
+    # Kullanıcının Telegram'dan / panelden kapattığı türler gönderilmez (tg_ayar.py)
+    tg_acik = tg_ayar.uzak_ayar() if os.environ.get("TELEGRAM_TOKEN") else tg_ayar.varsayilan()
+    atlanan = sorted({k for k, _ in bildirim if not tg_acik.get(k, True)})
+    if atlanan:
+        print("Telegram'da kapalı türler gönderilmedi:", ", ".join(atlanan))
+    telegram([m for k, m in bildirim if tg_acik.get(k, True)])
 
     # 8) Yaz
     gecerli_coinler = {c["s"] for c in coinler}
