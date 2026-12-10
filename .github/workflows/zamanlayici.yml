@@ -33,11 +33,15 @@ jobs:
           # Pompa radarı: önceki sonucu 'pompa' dalından al, her turda tara ve yayınla
           PD="$RUNNER_TEMP/pompa"; mkdir -p "$PD"
           if git fetch -q --depth=1 origin pompa 2>/dev/null; then
-            git archive FETCH_HEAD pompa.json | tar -x -C "$PD" || true
+            git archive FETCH_HEAD | tar -x -C "$PD" || true   # pompa.json, telegram_ayar.json
           fi
           pompa_tur() {
-            timeout 600 python pompa.py --dosya "$PD/pompa.json" $1 || { echo "  pompa radarı hata verdi"; return 0; }
-            ( cd "$PD" && rm -rf .git && git init -q -b pompa && git add pompa.json \
+            # Telegram komutları (/kapat uyari, /ac pompa, /ayarlar): kullanıcının bildirim ayarı
+            timeout 60 python tg_ayar.py --dosya "$PD/telegram_ayar.json" || echo "  Telegram ayarı okunamadı"
+            timeout 600 python pompa.py --dosya "$PD/pompa.json" --tg-ayar "$PD/telegram_ayar.json" $1 \
+              || echo "  pompa radarı hata verdi"
+            [ -f "$PD/pompa.json" ] || [ -f "$PD/telegram_ayar.json" ] || return 0
+            ( cd "$PD" && rm -rf .git && git init -q -b pompa && git add -A \
               && git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
                  commit -q -m "Pompa radarı $(date -u +%H:%MZ)" \
               && git push -q -f "https://x-access-token:${GH_TOKEN}@github.com/${REPO}.git" pompa ) || echo "  pompa yayınlanamadı"
@@ -45,6 +49,7 @@ jobs:
           pompa_tur --gecmis-gerekirse   # geçmiş testi yoksa / 7 günden eskiyse (birkaç dakika sürer)
           tg() {  # Telegram mesajı (secret yoksa sessizce geçer; token loglara yazılmaz)
             [ -n "$TELEGRAM_TOKEN" ] && [ -n "$TELEGRAM_CHAT_ID" ] || return 0
+            python tg_ayar.py --dosya "$RUNNER_TEMP/pompa/telegram_ayar.json" --acik-mi durdu || { echo "  durdu bildirimi kapalı"; return 0; }
             kod=$(curl -s -o /dev/null -w "%{http_code}" "https://api.telegram.org/bot${TELEGRAM_TOKEN}/sendMessage" \
               --data-urlencode "chat_id=${TELEGRAM_CHAT_ID}" --data-urlencode "text=$1") || kod=hata
             echo "  Telegram: $kod"

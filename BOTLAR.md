@@ -293,6 +293,17 @@ hiçbir alarmın yetişemeyeceği hızda çalışır.
 
 Alarmın amacı tahmin değil, riski zamanında haber vermektir.
 
+## 📲 Telegram bildirim ayarları (sunucu)
+
+Paneldeki alarm seçenekleri yalnızca o cihazdaki tarayıcı alarmını yönetir; Telegram mesajlarını sunucu gönderir.
+Hangi türlerin gönderileceği `tg_ayar.py` ile Telegram'dan seçilir: `/kapat uyari`, `/ac pompa`, `/kapat hepsi`,
+`/ayarlar` (panel → Alarm → "📲 Telegram bildirimleri" düğmeleri botu bu komutla açar). Zamanlayıcı 5 dakikada bir
+yalnızca `TELEGRAM_CHAT_ID` sohbetinden gelen komutları uygular, ayarı `pompa` dalında `telegram_ayar.json`'a yazar;
+saatlik analiz, pompa radarı ve "botlar durdu" uyarısı göndermeden önce buna bakar.
+
+Türler: guclu, islem, btc, pompa, delist, haftalik, durdu (varsayılan açık) · karar, uyari, denetci (varsayılan kapalı).
+`TELEGRAM_SEVIYE=az` ayrıca uygulanmaya devam eder.
+
 ## 🚀 Pompa radarı (hacimli yükseliş)
 
 Saatlik botlar yalnızca hacmi yüksek (günlük ≥ 5 milyon $) ve aşırı oynak olmayan (24 saatlik aralık ≤ %25) coinleri
