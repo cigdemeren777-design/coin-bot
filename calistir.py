@@ -587,6 +587,8 @@ def calistir(semboller=None, genel=None, simdi=None, izlenen=("BTCUSDT", "ETHUSD
         for eski in (VERI / "coin").glob("*.json"):
             if eski.stem not in gecerli_coinler:
                 eski.unlink()  # artık analiz edilmeyen coinin eski detayı kalmasın
+    # Panelin saniyede bir yokladığı küçük dosya: yeni analiz yayınlandı mı? (ozet.json büyük, her saniye indirilmez)
+    yaz(VERI / "surum.json", {"guncelleme": simdi})
     yaz(VERI / "ozet.json", {
         "guncelleme": simdi,
         "sure_sn": round(time.time() - bas),
