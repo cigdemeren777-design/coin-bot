@@ -177,7 +177,7 @@ ya da üstünde olması demektir (AL'ların en güçlü %30'u). Zayıf AL'lar ya
 "🟢 GÜÇLÜ AL SİNYALİ" mesajı gelir: skora göre sıralı, en fazla 15 coin, aynı coin en fazla 4 saatte bir
 (`calistir.al_bildirimi`). Mesaj, kârlı bir işlem kuralı yoksa işlem takibinin açılmadığını da söyler. İşlemi açılan
 coin ayrı "🟢 AL … (güçlü sinyal)" mesajıyla bildirilir. Güçlü AL mesajları her Telegram seviyesinde gönderilir.
-Panelin **🔔 Alarm** sekmesinde de **"🟢 Güçlü AL sinyali"** seçeneği var (varsayılan açık). Sayfa açıkken, 10 dakikada bir yenilenen analizde bir coin güçlü AL'a girince ses, titreşim ve bildirimle haber verir. Aynı coin için en fazla 4 saatte bir.
+Panelin **🔔 Alarm** sekmesinde de **"🟢 Güçlü AL sinyali"** seçeneği var (varsayılan açık). Sayfa açıkken panel küçük `surum.json` dosyasını saniyede bir yoklar. Yeni analiz yayınlanınca `ozet.json` hemen indirilir ve bir coin güçlü AL'a girdiyse ses, titreşim ve bildirimle haber verir. Aynı coin için en fazla 4 saatte bir.
 
 **Delist alarmı:** her çalışmada Binance'in delist duyuruları kontrol edilir; analiz edilen ya da açık işlemi olan bir
 coin için duyuru çıkarsa Telegram'a bildirim gelir ve panelde Coinler sekmesinin başında 30 gün gösterilir (kaynak
