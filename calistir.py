@@ -129,7 +129,43 @@ def al_bildirimi(hafiza, durum, esik, fiyatlar, zaman_sn, kur, islem_acik=True, 
     return "\n".join(satir)
 
 
-def haftalik_ozet(hafiza, zaman_sn, btc_trend, karne_kayit, islem_gecmis, acik_islem, kur):
+def portfoy_satirlari(portfoy, kur):
+    """Her coin için bir satır: durum, kapanış, 50 günlük ortalamaya uzaklık ve o yarının ne yapması gerektiği."""
+    out = []
+    for s, d in portfoy["coinler"].items():
+        ad = s[:-4]
+        if not d:
+            out.append(f"  {ad}: veri alınamadı")
+            continue
+        fark = f"{'+' if d['fark_yuzde'] >= 0 else '−'}%{abs(d['fark_yuzde']):.1f}".replace(".", ",")
+        out.append(f"  {'🟢' if d['ici'] else '🟡'} {ad}: {'AL / TUT' if d['ici'] else 'BEKLE'} — kapanış {tl(d['kapanis'], kur)}, "
+                   f"ortalamaya göre {fark} → " + (f"{ad} yarısı {ad}'de" if d["ici"] else f"{ad} yarısı dolarda (USDT)"))
+    w = portfoy["agirlik"]
+    dolar = round((1 - sum(w.values())) * 100)
+    out.append("  Dağılım: " + " · ".join(f"{s[:-4]} %{round(v * 100)}" for s, v in w.items()) + f" · dolar (USDT) %{dolar}")
+    return out
+
+
+def portfoy_mesaji(portfoy, degisen, kur):
+    """Trend portföyünde bir ya da iki coinin durumu değişince giden Telegram mesajı."""
+    satir = ["📈 TREND PORTFÖYÜ DEĞİŞTİ (BTC + ETH)"]
+    for s, ici in degisen.items():
+        ad = s[:-4]
+        satir.append(f"{'🟢' if ici else '🟡'} {ad}: {'AL / TUT' if ici else 'BEKLE (SAT)'} — günlük kapanış 50 günlük ortalamanın "
+                     + ("üstüne çıktı." if ici else "altına indi.")
+                     + (f"\n  Ne yapmalı: portföyün {ad} yarısıyla {ad} al; kapanış ortalamanın altına inene kadar tut." if ici
+                        else f"\n  Ne yapmalı: elindeki {ad}'yi sat, o yarı dolarda (USDT) beklesin; kapanış tekrar ortalamanın "
+                             "üstüne çıkınca AL / TUT bildirimi gelir."))
+    satir.append("Güncel durum:")
+    satir += portfoy_satirlari(portfoy, kur)
+    satir.append("Kural: paranın trend için ayırdığın kısmının yarısı BTC, yarısı ETH içindir; her yarı kendi 50 günlük "
+                 "ortalamasının üstündeyse o coinde, altındaysa dolarda bekler. Karar günde bir (03:00 TSİ) değişebilir; "
+                 "acele yok, gün içinde uygulaman yeterli (geri testte 1 gün geç uygulamak da işe yaradı). Spot, kaldıraçsız. "
+                 f"Panel: {PANEL}botlar.html")
+    return "\n".join(satir)
+
+
+def haftalik_ozet(hafiza, zaman_sn, portfoy, karne_kayit, islem_gecmis, acik_islem, kur):
     """Pazartesi 09:00 TSİ'den (06:00 UTC) sonraki ilk çalışmada haftada bir özet mesajı; o hafta gönderildiyse None."""
     an = datetime.datetime.fromtimestamp(zaman_sn, datetime.timezone.utc)
     yil, hafta, _ = an.isocalendar()
@@ -138,12 +174,9 @@ def haftalik_ozet(hafiza, zaman_sn, btc_trend, karne_kayit, islem_gecmis, acik_i
         return None
     hafiza["HAFTALIK"] = anahtar
     satir = ["📅 HAFTALIK ÖZET"]
-    if btc_trend:
-        fark = f"{btc_trend['fark_yuzde']:+.2f}".replace(".", ",")
-        satir.append(f"BTC trend: {'🟢 AL / TUT' if btc_trend['ici'] else '🟡 BEKLE'} — kapanış {tl(btc_trend['kapanis'], kur)}, "
-                     f"50 günlük ortalamaya göre %{fark}.\n  Ne yapmalı: "
-                     + ("BTC al; elinde varsa tut." + strateji.pozisyon_metni(btc_trend) if btc_trend["ici"]
-                        else "BTC alma; elinde varsa sat ve bekle."))
+    if portfoy and any(portfoy["coinler"].values()):
+        satir.append("Trend portföyü (yarısı BTC, yarısı ETH; her yarı kendi 50 günlük ortalamasına göre):")
+        satir += portfoy_satirlari(portfoy, kur)
     k = karne_kayit or {}
     if k.get("bas") and k.get("son", 0) > k["bas"]:
         bas = datetime.datetime.fromtimestamp(k["bas"] / 1000, datetime.timezone.utc).strftime("%d.%m.%Y")
@@ -152,8 +185,8 @@ def haftalik_ozet(hafiza, zaman_sn, btc_trend, karne_kayit, islem_gecmis, acik_i
             if k.get("kur_bas") and kur:
                 return "₺" + f"{10000 * v * kur / k['kur_bas']:,.0f}".replace(",", ".")
             return f"%{(v - 1) * 100:+.2f}".replace(".", ",")
-        satir.append(f"Canlı karne (başlangıç {bas}, 10.000 TL ile): strateji {para(k['deger'])}, "
-                     f"BTC'yi tutmak {para(k['tut'])}; {k.get('islem', 0)} alım/satım.")
+        satir.append(f"Canlı karne (başlangıç {bas}, 10.000 TL ile): trend portföyü {para(k['deger'])}, "
+                     f"yalnız BTC trendi {para(k['btc'])}, BTC'yi tutmak {para(k['tut'])}; {k.get('islem', 0)} alım/satım.")
     hafta_once = zaman_sn - 7 * 86400
     son = [x for x in islem_gecmis if x.get("bitis", 0) >= hafta_once]
     if son or acik_islem:
@@ -443,14 +476,34 @@ def calistir(semboller=None, genel=None, simdi=None, izlenen=("BTCUSDT", "ETHUSD
         btc_trend = strateji.btc_trend_durumu(genel.veri("BTCUSDT").mumlar("1d"))
     except VeriYok:
         btc_trend = None
-    btc_trend_degisti = None
-    if btc_trend:
+    if btc_trend:  # (eski alan; panel ve işlem filtresi kullanır — bildirim artık trend portföyünden gider)
         eski_bt = hafiza.get("BTC_TREND") or {}
         if "ici" in eski_bt and eski_bt["ici"] != btc_trend["ici"]:
-            btc_trend_degisti = btc_trend["ici"]
             eski_bt["degisim"] = simdi
         hafiza["BTC_TREND"] = {"ici": btc_trend["ici"], "degisim": eski_bt.get("degisim")}
         btc_trend["degisim"] = eski_bt.get("degisim")
+    # Trend portföyü (BTC + ETH, her biri kendi 50 günlük ortalamasına göre; strateji.PORTFOY): canlıda izlenen strateji
+    portfoy_gunluk = {}
+    for s in strateji.PORTFOY:
+        try:
+            portfoy_gunluk[s] = genel.veri(s).mumlar("1d")
+        except VeriYok:
+            pass
+    portfoy = strateji.trend_portfoy(portfoy_gunluk)
+    trend_degisen = {}  # {sembol: yeni durum (True = AL / TUT)}
+    eski_tr = dict(hafiza.get("TREND") or {})
+    if "BTCUSDT" not in eski_tr and hafiza.get("BTC_TREND"):
+        eski_tr["BTCUSDT"] = dict(hafiza["BTC_TREND"])  # BTC'nin önceki durumu korunur (ilk çalışmada sahte değişim yok)
+    for s, d in portfoy["coinler"].items():
+        if not d:
+            continue
+        e = dict(eski_tr.get(s) or {})
+        if "ici" in e and e["ici"] != d["ici"]:
+            trend_degisen[s] = d["ici"]
+            e["degisim"] = simdi
+        eski_tr[s] = {"ici": d["ici"], "degisim": e.get("degisim")}
+        d["degisim"] = e.get("degisim")
+    hafiza["TREND"] = eski_tr
     acik_islem = hafiza.setdefault("ISLEM", {})
     islem_gecmis = hafiza.setdefault("ISLEM_GECMIS", [])
     islem_acilan, islem_kapanan = islem.guncelle(acik_islem, islem_gecmis, islem_durum, genel, zaman_sn, simdi, kural,
@@ -470,10 +523,13 @@ def calistir(semboller=None, genel=None, simdi=None, izlenen=("BTCUSDT", "ETHUSD
                         "metin": f"KESİN AL — giriş {x['giris']:g}, " + (
                             f"hedef {x['hedef']:g} (%{x['hedef_yuzde']:+}), " if x.get("hedef") else "hedef yok (izleyen stop), ")
                         + f"stop {x['stop']:g} (%{x['stop_yuzde']:+}), en fazla {x.get('vade_saat', 72)} saat"})
-    if btc_trend_degisti is not None:
-        olaylar.append({"zaman": simdi, "tur": "btc_trend", "sembol": "BTCUSDT",
-                        "metin": ("BTC trend: AL / TUT — günlük kapanış 50 günlük ortalamanın üstüne çıktı; BTC al, elinde varsa tut" if btc_trend_degisti
-                                  else "BTC trend: BEKLE — günlük kapanış 50 günlük ortalamanın altına indi; elinde BTC varsa sat, yoksa alma")})
+    for s, ici in trend_degisen.items():
+        ad = s[:-4]
+        olaylar.append({"zaman": simdi, "tur": "btc_trend", "sembol": s,
+                        "metin": (f"Trend portföyü — {ad}: AL / TUT (günlük kapanış 50 günlük ortalamanın üstüne çıktı); "
+                                  f"portföyün {ad} yarısıyla {ad} al" if ici else
+                                  f"Trend portföyü — {ad}: BEKLE (günlük kapanış 50 günlük ortalamanın altına indi); "
+                                  f"elindeki {ad}'yi sat, o yarı dolarda beklesin")})
     islem_ad = {"STOP": "⛔ acil zarar-durdur", "SURE": "⌛ süre doldu", "AL_BITTI": "🔴 AL bitti",
                 "HEDEF": "✅ hedefe ulaştı"}
 
@@ -525,6 +581,8 @@ def calistir(semboller=None, genel=None, simdi=None, izlenen=("BTCUSDT", "ETHUSD
                                                    usdt_try)
     except VeriYok:
         pass
+    if len(portfoy_gunluk) == len(strateji.PORTFOY):
+        hafiza["PORTFOY_KARNE"] = strateji.portfoy_karne(hafiza.get("PORTFOY_KARNE"), portfoy_gunluk, usdt_try)
     bildirim = []  # [(tür, metin)]; tür tg_ayar.KATEGORI anahtarı
     for x in yeni_kesin:
         bildirim.append(("denetci", f"🟢 KESİN AL {x['sembol']}\n  AL (giriş): {tl(x['giris'], usdt_try)}\n"
@@ -533,21 +591,15 @@ def calistir(semboller=None, genel=None, simdi=None, izlenen=("BTCUSDT", "ETHUSD
                         + f"  Zarar-durdur: {tl(x['stop'], usdt_try)} (%{x['stop_yuzde']:+})\n"
                         f"  En fazla {x.get('vade_saat', 72)} saat tutulur\n"
                         f"  {kesin_gerekce(x)}"))
-    if btc_trend_degisti is not None:
-        bildirim.append(("btc", "🟢 BTC TREND: AL / TUT\n  BTC günlük kapanışı 50 günlük ortalamanın üstüne çıktı "
-                         f"({tl(btc_trend['kapanis'], usdt_try)}).\n  Ne yapmalı: BTC al; elinde varsa tutmaya devam et. "
-                         "Kapanış ortalamanın altına inene kadar tutulur." + strateji.pozisyon_metni(btc_trend)
-                         if btc_trend_degisti else
-                         "🟡 BTC TREND: BEKLE (SAT)\n  BTC günlük kapanışı 50 günlük ortalamanın altına indi "
-                         f"({tl(btc_trend['kapanis'], usdt_try)}).\n  Ne yapmalı: elinde BTC varsa sat; yoksa alma, bekle. "
-                         "Kapanış tekrar ortalamanın üstüne çıkınca AL / TUT bildirimi gelir."))
+    if trend_degisen:
+        bildirim.append(("btc", portfoy_mesaji(portfoy, trend_degisen, usdt_try)))
     for x in islem_acilan:
         bildirim.append(("islem", f"🟢 AL {x['sembol']} (güçlü sinyal)\n  AL: {tl(x['giris'], usdt_try)}\n"
                         f"  Acil zarar-durdur: {tl(x['stop'], usdt_try)} (%{x['stop_yuzde']:+})\n"
                         + hedef_satiri(x) +
                         f"  SAT: {satis_kurali(x)}\n"
                         f"  Büyüklük: AL işlemlerine ayırdığın payın en fazla %{x['pozisyon']:g} kadarı (stopa değerse kayıp bu "
-                        "payın %1 kadarı). Sermaye planı önerisi: paranın ana kısmı (ör. %80) BTC trendde, AL işlemlerine en "
+                        "payın %1 kadarı). Sermaye planı önerisi: paranın ana kısmı (ör. %80) trend portföyünde (BTC + ETH), AL işlemlerine en "
                         "fazla %20 — panel → Hesap"))
     for x in islem_kapanan:
         bildirim.append(("islem", f"🔴 SAT {x['sembol']} — {islem_ad[x['sonuc']]}\n  Satış fiyatı: {tl(x['cikis'], usdt_try)} "
@@ -579,7 +631,7 @@ def calistir(semboller=None, genel=None, simdi=None, izlenen=("BTCUSDT", "ETHUSD
                                     f"{'; '.join(rapor['botlar'][str(no)]['notlar'][-2:])}"))
     if os.environ.get("TELEGRAM_SEVIYE", "hepsi").strip().lower() == "az":
         bildirim = bildirim[:onemli_n]  # az: BTC trend, işlem aç / kapa, delist ve haftalık özet
-    haftalik = haftalik_ozet(hafiza, zaman_sn, btc_trend, hafiza.get("BTC_KARNE"), islem_gecmis, acik_islem, usdt_try)
+    haftalik = haftalik_ozet(hafiza, zaman_sn, portfoy, hafiza.get("PORTFOY_KARNE"), islem_gecmis, acik_islem, usdt_try)
     if haftalik:
         bildirim.append(("haftalik", haftalik))
     # Kullanıcının Telegram'dan / panelden kapattığı türler gönderilmez (tg_ayar.py)
@@ -607,6 +659,7 @@ def calistir(semboller=None, genel=None, simdi=None, izlenen=("BTCUSDT", "ETHUSD
         "kesin_al": kesin_liste,
         "btc_trend": btc_trend,
         "btc_karne": hafiza.get("BTC_KARNE"),
+        "trend_portfoy": {**portfoy, "karne": hafiza.get("PORTFOY_KARNE")},
         "delist": sorted((hafiza.get("DELIST") or {}).get("liste", []), key=lambda x: -x["zaman"]),
         "islemler": {"acik": sorted(acik_islem.values(), key=lambda x: -x["zaman"]),
                      "son": list(reversed(islem_gecmis[-40:])), "ist": islem.istatistik(islem_gecmis),

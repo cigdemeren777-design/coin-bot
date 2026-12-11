@@ -105,6 +105,45 @@ class StratejiTestleri(unittest.TestCase):
         self.assertEqual((d["deger"], d["islem"]), (1.0, 0))
         self.assertIsNone(strateji.canli_karne(None, seri(f[:10])["1d"]))
 
+    def test_trend_portfoy(self):
+        yuk, dus = [100 * 1.01 ** i for i in range(100)], [100 * 0.99 ** i for i in range(100)]
+        p = strateji.trend_portfoy({"BTCUSDT": seri(yuk)["1d"], "ETHUSDT": seri(dus)["1d"]})
+        self.assertTrue(p["coinler"]["BTCUSDT"]["ici"])
+        self.assertFalse(p["coinler"]["ETHUSDT"]["ici"])
+        self.assertEqual(p["agirlik"], {"BTCUSDT": 0.5, "ETHUSDT": 0.0})
+        p = strateji.trend_portfoy({"BTCUSDT": seri(yuk)["1d"]})  # ETH verisi yoksa ETH payı beklemede
+        self.assertIsNone(p["coinler"]["ETHUSDT"])
+        self.assertEqual(p["agirlik"]["ETHUSDT"], 0.0)
+
+    def test_portfoy_karne(self):
+        k = strateji.KOMISYON / 100
+        yuk, dus = [100 * 1.01 ** i for i in range(100)], [100 * 0.99 ** i for i in range(100)]
+        ilk = strateji.portfoy_karne(None, {"BTCUSDT": seri(yuk)["1d"], "ETHUSDT": seri(dus)["1d"]}, 40.0)
+        self.assertEqual(ilk["ici"], {"BTCUSDT": True, "ETHUSDT": False})
+        self.assertAlmostEqual(ilk["pay"]["BTCUSDT"], 0.5 / (1 - 0.5 * k))  # komisyon nakitten ödendi
+        self.assertEqual(ilk["pay"]["ETHUSDT"], 0.0)
+        self.assertAlmostEqual(ilk["deger"], 1 - 0.5 * k)
+        self.assertEqual((ilk["islem"], ilk["kur_bas"], ilk["bas"]), (1, 40.0, 99 * GUN))
+        same = strateji.portfoy_karne(ilk, {"BTCUSDT": seri(yuk)["1d"], "ETHUSDT": seri(dus)["1d"]})
+        self.assertEqual(same["deger"], ilk["deger"])  # aynı gün iki kez sayılmaz
+        # 1. gün: BTC +%10 (yarısı içeride → portföy +%5 civarı), ETH düz; 2. gün ETH sert yükselip trende girer
+        btc2 = yuk + [yuk[-1] * 1.1, yuk[-1] * 1.1]
+        eth2 = dus + [dus[-1], dus[-1] * 1.5]
+        k2 = strateji.portfoy_karne(ilk, {"BTCUSDT": seri(btc2)["1d"], "ETHUSDT": seri(eth2)["1d"]})
+        self.assertAlmostEqual(k2["gecmis"][1][1], ilk["deger"] * (1 + ilk["pay"]["BTCUSDT"] * 0.1), places=5)
+        self.assertTrue(k2["ici"]["ETHUSDT"])
+        self.assertEqual(k2["islem"], 2)
+        # ETH'ye girerken nakit (≈ %47,6) yarıdan az: eldeki nakitle sınırlı, hiç borç yok
+        self.assertAlmostEqual(sum(k2["pay"].values()), 1.0, places=6)
+        self.assertGreater(k2["pay"]["ETHUSDT"], 0.4)
+        self.assertAlmostEqual(k2["tut"], (1 - k) * 1.1)  # 2. gün BTC düz
+        self.assertAlmostEqual(k2["btc"], (1 - k) * 1.1)
+        self.assertEqual(len(k2["gecmis"]), 3)
+        # ikisi de trendin dışında başlarsa komisyon yok, değer 1
+        d = strateji.portfoy_karne(None, {"BTCUSDT": seri(dus)["1d"], "ETHUSDT": seri(dus)["1d"]})
+        self.assertEqual((d["deger"], d["islem"], d["btc"]), (1.0, 0, 1.0))
+        self.assertIsNone(strateji.portfoy_karne(None, {"BTCUSDT": seri(yuk[:10])["1d"], "ETHUSDT": seri(dus)["1d"]}))
+
 
 if __name__ == "__main__":
     unittest.main()

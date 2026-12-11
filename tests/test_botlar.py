@@ -260,6 +260,11 @@ class BotTestleri(unittest.TestCase):
         self.assertIn("KARAR:", sohbetler["BTCUSDT"][-1]["metin"])
         self.assertEqual(o["karne"]["bekleyen"], 2)
         self.assertEqual(o["bot_karne"]["bekleyen"], 1)  # botların görüşleri canlı karne için kaydedildi
+        tp = o["trend_portfoy"]  # canlı strateji: BTC + ETH trend portföyü ve ileriye dönük karnesi
+        self.assertEqual(set(tp["coinler"]), {"BTCUSDT", "ETHUSDT"})
+        self.assertTrue(all(v in (0.0, 0.5) for v in tp["agirlik"].values()))
+        if tp["karne"]:
+            self.assertEqual(set(tp["karne"]["ici"]), {"BTCUSDT", "ETHUSDT"})
         calistir.calistir(["BTCUSDT", "ETHUSDT"], SahteGenel(5), simdi="2026-01-02T01:00:00+00:00")
         c = self.ozet()
         biten = [k for k in c["karne"]["son"] if k["sonuc"] is not None]
@@ -672,21 +677,41 @@ class HaftalikOzetTesti(unittest.TestCase):
     def test_haftada_bir_pazartesi_sabah(self):
         import datetime
         pz = datetime.datetime(2026, 12, 14, 7, 0, tzinfo=datetime.timezone.utc).timestamp()  # pazartesi 10:00 TSİ
-        bt = {"ici": True, "kapanis": 70000.0, "fark_yuzde": 3.5}
+        bt = {"coinler": {"BTCUSDT": {"ici": True, "kapanis": 70000.0, "fark_yuzde": 3.5},
+                          "ETHUSDT": {"ici": False, "kapanis": 2000.0, "fark_yuzde": -4.0}},
+              "agirlik": {"BTCUSDT": 0.5, "ETHUSDT": 0.0}}
         k = {"bas": int((pz - 6 * 86400) * 1000), "son": int((pz - 86400) * 1000), "kur_bas": 40.0, "deger": 1.1,
-             "tut": 1.2, "islem": 1}
+             "tut": 1.2, "btc": 1.05, "islem": 1}
         g = [{"bitis": pz - 3600, "net": 1.0}, {"bitis": pz - 9 * 86400, "net": -5.0}]
         h = {}
         m = calistir.haftalik_ozet(h, pz, bt, k, g, {}, 40.0)
         self.assertIn("HAFTALIK", m)
-        self.assertIn("AL / TUT", m)
+        self.assertIn("BTC: AL / TUT", m)
+        self.assertIn("ETH: BEKLE", m)
+        self.assertIn("BTC %50 · ETH %0 · dolar (USDT) %50", m)
         self.assertIn("₺11.000", m)  # 10.000 TL × 1,1 (kur değişmedi)
+        self.assertIn("₺10.500", m)  # yalnız BTC trendi kıyası
         self.assertIn("1 kapandı", m)  # 9 gün önce kapanan sayılmaz
         self.assertIsNone(calistir.haftalik_ozet(h, pz + 900, bt, k, g, {}, 40.0))  # aynı hafta ikinci kez yok
         self.assertIsNone(calistir.haftalik_ozet({}, pz - 2 * 3600, bt, k, g, {}, 40.0))  # 06:00 UTC'den önce
         self.assertIsNone(calistir.haftalik_ozet({}, pz + 86400, bt, k, g, {}, 40.0))  # salı
         self.assertIsNotNone(calistir.haftalik_ozet(h, pz + 7 * 86400, bt, k, g, {}, 40.0))  # sonraki hafta
         self.assertIn("Panel:", calistir.haftalik_ozet({}, pz, None, None, [], {}, None))
+
+    def test_portfoy_mesaji(self):
+        p = {"coinler": {"BTCUSDT": {"ici": False, "kapanis": 47000.0, "fark_yuzde": -29.4},
+                         "ETHUSDT": {"ici": True, "kapanis": 2100.0, "fark_yuzde": 1.2}},
+             "agirlik": {"BTCUSDT": 0.0, "ETHUSDT": 0.5}}
+        m = calistir.portfoy_mesaji(p, {"ETHUSDT": True}, None)
+        self.assertIn("TREND PORTFÖYÜ", m)
+        self.assertIn("ETH: AL / TUT", m)
+        self.assertIn("ETH yarısıyla ETH al", m)
+        self.assertIn("BTC: BEKLE", m)  # değişmeyen coinin güncel durumu da yazılır
+        self.assertIn("dolar (USDT) %50", m)
+        self.assertNotIn("BTC yarısıyla", m)
+        m = calistir.portfoy_mesaji(p, {"BTCUSDT": False}, None)
+        self.assertIn("BTC: BEKLE (SAT)", m)
+        self.assertIn("elindeki BTC'yi sat", m)
 
 
 class SatisZamaniTesti(unittest.TestCase):

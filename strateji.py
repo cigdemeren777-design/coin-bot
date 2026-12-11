@@ -194,6 +194,81 @@ def canli_karne(kayit, btc_gunluk, kur=None, n=SMA):
     return kayit
 
 
+# Trend portföyü (Aralık 2026 araştırması, ARASTIRMA.md): paranın yarısı BTC, yarısı ETH için ayrılır; her yarı kendi
+# 50 günlük ortalamasına göre AL / TUT ya da BEKLE (dolarda). 680 coinlik (delist dahil) 2017–2026 verisinde, sonuçlara
+# bakmadan sabitlenen 17 aday arasında önceden yazılmış kuralların hepsini geçen tek fikir buydu: tek başına BTC
+# trendinden yüksek yıllık getiri (iki yarıda da), daha küçük en büyük düşüş ve 1 gün geç işlemde de üstünlük.
+PORTFOY = ("BTCUSDT", "ETHUSDT")
+PORTFOY_PAY = 0.5
+
+
+def trend_portfoy(gunlukler, n=SMA):
+    """Canlı portföy sinyali. gunlukler: {sembol: kapanmış günlük mumlar}. Dönüş: {"coinler": {sembol: durum ya da
+    None}, "agirlik": {sembol: hedef pay (0 / PORTFOY_PAY)}}; durum btc_trend_durumu biçiminde."""
+    coinler = {s: (btc_trend_durumu(gunlukler[s], n) if gunlukler.get(s) else None) for s in PORTFOY}
+    return {"coinler": coinler,
+            "agirlik": {s: PORTFOY_PAY if d and d["ici"] else 0.0 for s, d in coinler.items()}}
+
+
+def portfoy_karne(kayit, gunlukler, kur=None, n=SMA):
+    """Trend portföyünün İLERİYE DÖNÜK canlı takibi (canli_karne gibi; geriye bakmaz). Bir coinin sinyali AL / TUT'a
+    dönünce o coine portföy değerinin PORTFOY_PAY kadarı (eldeki nakitle sınırlı) yatırılır, BEKLE'ye dönünce o coin
+    tamamen satılır; arada paylar fiyatla birlikte kayar (her gün yeniden dengelenmez, geri testteki gibi). Her alış /
+    satışta taraf başına %KOMISYON düşülür. Kıyas için aynı günden: BTC'yi tutmak (tut) ve tek başına BTC trendi (btc).
+    gecmis: [[gün, portföy, BTC tut, BTC trend]]."""
+    k = KOMISYON / 100
+    seriler = {s: {m.t // GUN * GUN: m.c for m in gunlukler.get(s) or []} for s in PORTFOY}
+    gunler = sorted(set.intersection(*[set(v) for v in seriler.values()]))
+    if len(gunler) < n:
+        return kayit
+
+    def ici_mi(s, i):
+        son = [seriler[s][g] for g in gunler[i - n + 1:i + 1]]
+        return son[-1] > sum(son) / n
+    if not kayit or kayit.get("son", 0) < gunler[n - 1]:
+        i = len(gunler) - 1
+        ici = {s: ici_mi(s, i) for s in PORTFOY}
+        pay = {s: PORTFOY_PAY if ici[s] else 0.0 for s in PORTFOY}
+        maliyet = sum(pay.values()) * k  # komisyon nakitten ödenir: paylar kalan değere göre
+        kayit = {"bas": gunler[i], "son": gunler[i], "kur_bas": kur, "ici": ici,
+                 "pay": {s: v / (1 - maliyet) for s, v in pay.items()},
+                 "islem": sum(map(int, ici.values())), "deger": 1 - maliyet, "tut": 1 - k,
+                 "btc": 1 - k if ici["BTCUSDT"] else 1.0}
+        kayit["gecmis"] = [[gunler[i], round(kayit["deger"], 6), round(kayit["tut"], 6), round(kayit["btc"], 6)]]
+        return kayit
+    kayit = {**kayit, "ici": dict(kayit["ici"]), "pay": dict(kayit["pay"]), "gecmis": list(kayit.get("gecmis") or [])}
+    for i, g in enumerate(gunler):
+        if g <= kayit["son"]:
+            continue
+        r = {s: seriler[s][g] / seriler[s][gunler[i - 1]] - 1 for s in PORTFOY}
+        p = sum(kayit["pay"][s] * r[s] for s in PORTFOY)
+        kayit["deger"] *= 1 + p
+        kayit["pay"] = {s: kayit["pay"][s] * (1 + r[s]) / (1 + p) for s in PORTFOY}
+        kayit["tut"] *= 1 + r["BTCUSDT"]
+        if kayit["ici"]["BTCUSDT"]:
+            kayit["btc"] *= 1 + r["BTCUSDT"]
+        for s in PORTFOY:
+            yeni = ici_mi(s, i)
+            if yeni == kayit["ici"][s]:
+                continue
+            if yeni:
+                nakit = max(0.0, 1 - sum(kayit["pay"].values()))
+                tutar = min(PORTFOY_PAY, nakit / (1 + k))  # komisyon da nakitten ödenir
+            else:
+                tutar = kayit["pay"][s]
+            kayit["pay"][s] = tutar if yeni else 0.0
+            kayit["deger"] *= 1 - tutar * k
+            kayit["pay"] = {x: v / (1 - tutar * k) for x, v in kayit["pay"].items()}
+            kayit["islem"] += 1
+            kayit["ici"][s] = yeni
+            if s == "BTCUSDT":
+                kayit["btc"] *= 1 - k
+        kayit["son"] = g
+        kayit["gecmis"].append([g, round(kayit["deger"], 6), round(kayit["tut"], 6), round(kayit["btc"], 6)])
+    kayit["gecmis"] = kayit["gecmis"][-400:]
+    return kayit
+
+
 VOL_ONERI = 0.4  # canlı büyüklük önerisi: vol40 her iki yarıda da temelden iyiydi (Aralık 2026); 'vol' fikri katı
 # kuralı tam geçmediği için (vol80 fark yaratmadı) karar kuralını değil, yalnızca öneriyi etkiler
 

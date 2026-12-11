@@ -1,0 +1,140 @@
+# Araştırma: en kârlı ve sağlam yöntem hangisi? (Aralık 2026)
+
+Bu sistem yalnızca izler ve bildirir: emir göndermez, borsa anahtarı kullanmaz. Aşağıdaki sonuçlar geçmiş veriyle
+yapılan sınamalardır. Geçmiş sonuç geleceği garanti etmez.
+
+## Kısa sonuç
+
+- **Canlıya alınan yöntem: trend portföyü.** Trend için ayrılan paranın yarısı BTC'ye, yarısı ETH'ye ayrılır. Her
+  yarı, kendi coininin günlük kapanışı 50 günlük ortalamanın üstündeyse o coinde durur. Altındaysa dolarda (USDT)
+  bekler.
+- 2018-03 ile 2026-12 arasında, taraf başına %0,15 maliyetle sonuçlar şöyle:
+
+  | | Yıllık getiri | En büyük düşüş | 1 gün geç işlemde |
+  |---|---|---|---|
+  | Trend portföyü | **%47,0** | −%56,5 | %44,0 |
+  | Önceki strateji: yalnız BTC trendi | %42,7 | −%58,5 | %34,5 |
+  | BTC al-tut | %17,4 | −%76,6 | – |
+- **Fark küçük.** 1 gün geç işlemde, farklı ortalama uzunluklarının 8'inin 6'sında trend portföyü daha iyi. Ama 2
+  yıllık kayan dilimlerin yarısında yalnız BTC daha iyiydi.
+- Asıl kazanç iki yönde:
+  - risk iki coine yayılıyor;
+  - insanın geç uygulamasına (bildirim 03:00 TSİ'de geliyor) daha dayanıklı.
+- **Saatlik botların AL sinyalleri hâlâ kârlı bir işlem kuralına dönmüyor.** Coin seçmede rastgeleden iyiler, ama
+  komisyon ve düşen altcoin piyasası bu farkı yiyor.
+
+## 1. Günlük stratejiler (uzun geçmiş, çok coin)
+
+### Veri
+- Binance'teki tüm USDT coinlerinin günlük mumları: 680 coin. Bunların 196'sı borsadan çıkarılmış (delist) coin;
+  kaynakları Binance'in herkese açık arşivi.
+- Dönem: 2017-08 ile 2026-12 arası.
+- Toplayan: `gunluk_veri.py` (iş: `.github/workflows/arastirma-veri.yml`; çıktı `gunluk` dalında).
+- Karar t gününün kapanışında verilir ve t → t+1 getirisine uygulanır, yani geleceği görmez.
+- Pozisyonlar fiyatla kayar; her gün yeniden dengelenmez. Maliyet taraf başına %0,15 (komisyon + kayma).
+
+### Ön kayıt (sonuçlara bakmadan önce sabitlendi)
+
+**Tek varlık adayları.** BTC'de sınandı, diğer coinlerde doğrulandı:
+
+| Kod | Kural |
+|---|---|
+| S0 (temel, önceki canlı kural) | kapanış > 50 günlük ortalama |
+| S1 | ortalama topluluğu: 20 / 50 / 100 / 200 günlük ortalamaların üstünde olma oranı kadar pozisyon |
+| S2 | momentum topluluğu: 20 / 40 / 80 / 160 günlük getirilerin artıda olma oranı kadar pozisyon |
+| S3 | kırılım: önceki N günün en yükseğini aşınca gir, N/2 günün en düşüğünün altına inince çık. (N, N/2): (20, 10), (55, 20), (100, 50) |
+| S4 | bantlı 50 günlük ortalama: %1, %2, %3 bant |
+| S5 | ortalama kesişimi: 10/50, 20/100, 50/200 |
+
+**Çok varlık adayları.** Evren o günkü hacme göre seçilir; geleceği görmez ve delist edilen coinleri de içerir:
+
+| Kod | Kural |
+|---|---|
+| M1 | BTC + ETH, her biri kendi 50 günlük ortalamasına göre (yarı yarıya) |
+| M2 | en hacimli 10 coin, her biri kendi 50 günlük ortalamasına göre |
+| M3 | en hacimli 10 coin, S1 topluluk ağırlığıyla |
+| M4 | göreli güç: en hacimli 20 coinden son L günde en çok yükselen K tanesi, haftalık; BTC trendde değilse nakit |
+| M5 | BTC / ETH arasında ikili momentum |
+
+**Karar kuralı.** Bir fikir temeli ancak beş şartın hepsini sağlarsa geçer:
+1. tüm varyantları tüm dönemde temelden yüksek yıllık getiri verir;
+2. her iki yarıda da temelden yüksek yıllık getiri verir;
+3. en büyük düşüşü temelden en fazla 5 puan kötüdür;
+4. 1 gün gecikmeyle de temelden iyidir;
+5. tek varlık fikirlerinde, diğer coinlerin yarısından fazlasında Sharpe'ta temeli geçer.
+
+### Sonuçlar (2018-03-05 → 2026-12-10)
+
+| Strateji | Yıllık | En büyük düşüş | Sharpe | 1. yarı | 2. yarı | 1 gün geç |
+|---|---|---|---|---|---|---|
+| BTC al-tut | %17,4 | −%76,6 | 0,57 | %16,5 | %18,3 | %17,4 |
+| **S0 temel (yalnız BTC trendi)** | %42,7 | −%58,5 | 1,06 | %54,0 | %32,3 | %34,5 |
+| S1 topluluk | %33,8 | −%52,8 | 0,95 | %43,3 | %24,9 | %34,2 |
+| S2 momentum | %35,4 | −%47,1 | 0,98 | %50,4 | %21,9 | %31,0 |
+| S3 kırılım 55/20 | %29,5 | −%38,6 | 0,92 | %43,1 | %17,2 | %30,9 |
+| S4 bant %1 | %41,0 | −%57,2 | 1,02 | %47,8 | %34,5 | %39,1 |
+| S5 kesişim 10/50 | %32,6 | −%54,4 | 0,87 | %43,2 | %22,7 | %27,1 |
+| **M1 BTC + ETH** | **%47,0** | **−%56,5** | **1,09** | **%60,8** | **%34,4** | **%44,0** |
+| M2 en hacimli 10 coin | %21,1 | −%74,1 | 0,63 | %46,2 | %0,2 | %24,6 |
+| M4 göreli güç (en çok yükselen) | −%16 … −%41 | −%94 … −%99,6 | | | | |
+| M5 ikili momentum | %31 … %37 | −%67 … −%69 | | | | |
+
+Tüm çıktı `arastirma/sonuc_aralik2026.txt` dosyasında.
+
+**Karar:** önceden yazılmış şartların hepsini yalnızca M1 geçti. Bu yüzden canlıya alındı.
+
+### Sağlamlık (karardan sonra; kararı değiştirmez, dürüstlük için)
+
+- **Farklı ortalama uzunlukları** (30 … 200 gün):
+  - gecikmesiz işlemde M1, 8 uzunluğun 4'ünde daha iyi;
+  - 1 gün geç işlemde 8'in 6'sında daha iyi;
+  - ortalama yıllık getiri: gecikmesiz %39,5'e karşı %37,7; geç işlemde %39,0'a karşı %35,1.
+- **Maliyet ve gecikme:** %0,10 – %0,40 maliyet ve 0 – 2 gün gecikmenin her birleşiminde M1 önde (+4 … +9,6 puan).
+- **Üçte birler:** 1. ve 3. dönemde M1 önde, 2. dönemde (2021 – 2024) yalnız BTC önde.
+- **2 yıllık kayan dilimler:** 28 dilimin 14'ünde M1 önde. Bu sonuç yazı-tura gibi.
+- **Yorum:**
+  - Trend takibi kesin olarak işe yarıyor: her varyant al-tutu, çok daha küçük düşüşlerle geçti.
+  - Varyantlar arasındaki farklar ise büyük ölçüde şans.
+  - M1'in avantajı küçük ama iki varlığa yayılması ve gecikmeye dayanıklılığı mantıklı.
+- **Önemli uyarı:** en çok yükselen altcoinleri kovalamak (M4) her varyantta parayı neredeyse sıfırladı.
+
+## 2. Saatlik botlar ve işlem kuralları (geri test dökümü, 119 coin, 2024 – 2026)
+
+Bu bölümde geri testin araştırma dökümü (`arastirma` dalı) kullanıldı. Dökümden geri testin ileri doğrulaması yerelde
+birebir yeniden üretildi; `ust10_72` için GitHub'daki testle aynı sonuç çıktı (3414 işlem).
+
+- **Kâr hedefli satış:** hedef düştükçe kazanan oranı artıyor ama ortalama kâr düşüyor.
+
+  | Satış | İşlem başı net |
+  |---|---|
+  | hedefsiz | −0,14 |
+  | +%15 hedef | −0,06 |
+  | +%12 hedef | −0,10 |
+  | +%10 hedef | −0,14 |
+
+  11 Aralık'taki taze veriyle GitHub testinde rakamlar biraz farklı ama sıralama aynı. Hiçbiri seçim şartını geçmedi.
+- **En güçlü %10 sinyal, 72 saat tut (`ust10_72`):**
+  - işlem başı net +0,42, ama yalnızca 6 dönemin 3'ünde kârlı;
+  - kârın çoğu, coinin 24 saatte %10'dan fazla düştüğü ve BTC'nin de düştüğü "çöküş sonrası" anlardan geliyor;
+  - bu fikir modelsiz, basit kurallar olarak denendi; görülmemiş 2024 verisinde tutarlı çıkmadı.
+- **Rastgele alım kıyası:** sinyale bakmadan her coinde her an alıp 72 saat tutmak işlem başına −%0,46 kaybettirdi.
+  - Botların seçtikleri 6 dönemin 5'inde bundan iyi; yani coin seçmede gerçek bir bilgi var.
+  - Ama düşen altcoin piyasasında bu, kâra dönmeye yetmiyor.
+  - Bu kıyas artık her geri testte raporlanıyor (`rastgele72`) ve panelde gösteriliyor.
+
+## Yeniden üretmek
+
+Gereken: numpy. Yalnızca araştırma için; canlı sistem numpy kullanmaz.
+
+```
+git fetch origin gunluk && git show origin/gunluk:gunluk_uzun.json.xz > /tmp/g.json.xz
+cd arastirma
+python3 degerlendir.py /tmp/g.json.xz     # ön kayıtlı değerlendirme ve karar
+python3 saglam.py /tmp/g.json.xz          # ortalama uzunluğu, maliyet, gecikme, dönem, ağırlık
+python3 saglam2.py /tmp/g.json.xz         # gecikmeli sağlamlık ve 2 yıllık kayan dilimler
+```
+
+## Sırada
+
+- Canlı karne trend portföyünü ilk günden itibaren kağıt üstünde izliyor. Geri testle sapma olursa erken görülecek.
+- Araştırma verisi her pazar yenileniyor. Yeni fikirler aynı ön kayıt yöntemiyle, önce bu veride sınanacak.

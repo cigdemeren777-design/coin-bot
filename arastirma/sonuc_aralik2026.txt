@@ -1,0 +1,64 @@
+680 coin; 2017-08-17 → 2026-12-10
+Dönem 2018-03-05 → 2026-12-10 yarı 2022-07-23
+
+== Kıyas ==
+BTC al-tut               CAGR   +17.4%  düşüş  -76.6%  Sharpe  0.57  Calmar  0.23  toplam      +309% | yarılar  +16.5/ +18.3  gecikmeli  +17.4
+
+== Tek varlık (BTC) ==
+S0_sma50                 CAGR   +42.7%  düşüş  -58.5%  Sharpe  1.06  Calmar  0.73  toplam     +2164% | yarılar  +54.0/ +32.3  gecikmeli  +34.5
+S1_topluluk              CAGR   +33.8%  düşüş  -52.8%  Sharpe  0.95  Calmar  0.64  toplam     +1186% | yarılar  +43.3/ +24.9  gecikmeli  +34.2
+S2_momentum              CAGR   +35.4%  düşüş  -47.1%  Sharpe  0.98  Calmar  0.75  toplam     +1330% | yarılar  +50.4/ +21.9  gecikmeli  +31.0
+S3_kirilim20/10          CAGR   +30.2%  düşüş  -55.7%  Sharpe  0.88  Calmar  0.54  toplam      +909% | yarılar  +41.3/ +19.8  gecikmeli  +26.8
+S3_kirilim55/20          CAGR   +29.5%  düşüş  -38.6%  Sharpe  0.92  Calmar  0.76  toplam      +868% | yarılar  +43.1/ +17.2  gecikmeli  +30.9
+S3_kirilim100/50         CAGR   +34.4%  düşüş  -52.4%  Sharpe  0.96  Calmar  0.66  toplam     +1238% | yarılar  +62.5/ +11.1  gecikmeli  +28.8
+S4_bant1                 CAGR   +41.0%  düşüş  -57.2%  Sharpe  1.02  Calmar  0.72  toplam     +1934% | yarılar  +47.8/ +34.5  gecikmeli  +39.1
+S4_bant2                 CAGR   +37.7%  düşüş  -53.7%  Sharpe  0.97  Calmar  0.70  toplam     +1559% | yarılar  +48.1/ +28.1  gecikmeli  +30.8
+S4_bant3                 CAGR   +35.2%  düşüş  -54.2%  Sharpe  0.93  Calmar  0.65  toplam     +1312% | yarılar  +45.5/ +25.7  gecikmeli  +30.6
+S5_kesisim10/50          CAGR   +32.6%  düşüş  -54.4%  Sharpe  0.87  Calmar  0.60  toplam     +1087% | yarılar  +43.2/ +22.7  gecikmeli  +27.1
+S5_kesisim20/100         CAGR   +26.7%  düşüş  -60.2%  Sharpe  0.76  Calmar  0.44  toplam      +698% | yarılar  +37.4/ +16.8  gecikmeli  +30.1
+S5_kesisim50/200         CAGR   +11.0%  düşüş  -66.8%  Sharpe  0.46  Calmar  0.16  toplam      +150% | yarılar  +21.3/  +1.6  gecikmeli  +11.0
+
+-- temelin komşuları (bilgi; aday değil) --
+sma30                    CAGR   +27.3%  düşüş  -52.2%  Sharpe  0.78  Calmar  0.52  toplam      +728% | yarılar  +41.4/ +14.5  gecikmeli  +30.7
+sma40                    CAGR   +46.8%  düşüş  -51.2%  Sharpe  1.12  Calmar  0.91  toplam     +2798% | yarılar  +64.5/ +30.9  gecikmeli  +44.6
+sma60                    CAGR   +42.9%  düşüş  -61.4%  Sharpe  1.06  Calmar  0.70  toplam     +2198% | yarılar  +57.9/ +29.4  gecikmeli  +34.7
+sma80                    CAGR   +38.3%  düşüş  -53.0%  Sharpe  0.97  Calmar  0.72  toplam     +1618% | yarılar  +60.6/ +19.1  gecikmeli  +33.4
+sma100                   CAGR   +40.1%  düşüş  -38.8%  Sharpe  1.01  Calmar  1.03  toplam     +1827% | yarılar  +56.5/ +25.4  gecikmeli  +42.3
+
+== Çok varlık ==
+M1_btc_eth               CAGR   +47.0%  düşüş  -56.5%  Sharpe  1.09  Calmar  0.83  toplam     +2840% | yarılar  +60.8/ +34.4  gecikmeli  +44.0
+M2_sepet10               CAGR   +21.1%  düşüş  -74.1%  Sharpe  0.63  Calmar  0.29  toplam      +437% | yarılar  +46.2/  +0.2  gecikmeli  +24.6
+M3_sepet10_topluluk      CAGR   +24.4%  düşüş  -68.9%  Sharpe  0.70  Calmar  0.35  toplam      +580% | yarılar  +48.1/  +4.5  gecikmeli  +24.9
+M4_guc30/3               CAGR   -19.3%  düşüş  -94.2%  Sharpe  0.14  Calmar -0.21  toplam       -85% | yarılar   -1.9/ -33.6  gecikmeli  -37.2
+M4_guc60/3               CAGR   -40.8%  düşüş  -99.6%  Sharpe -0.28  Calmar -0.41  toplam       -99% | yarılar  -10.3/ -61.0  gecikmeli  -47.6
+M4_guc90/3               CAGR   -30.4%  düşüş  -99.3%  Sharpe -0.11  Calmar -0.31  toplam       -96% | yarılar  +10.3/ -56.0  gecikmeli  -46.6
+M4_guc60/5               CAGR   -15.8%  düşüş  -95.2%  Sharpe  0.09  Calmar -0.17  toplam       -78% | yarılar  +19.0/ -40.4  gecikmeli  -30.9
+M5_ikili30               CAGR   +33.0%  düşüş  -69.0%  Sharpe  0.80  Calmar  0.48  toplam     +1121% | yarılar  +38.2/ +27.9  gecikmeli  +31.5
+M5_ikili60               CAGR   +36.8%  düşüş  -66.6%  Sharpe  0.85  Calmar  0.55  toplam     +1461% | yarılar  +40.9/ +32.8  gecikmeli  +32.2
+M5_ikili90               CAGR   +31.4%  düşüş  -67.3%  Sharpe  0.78  Calmar  0.47  toplam     +1001% | yarılar  +29.2/ +33.7  gecikmeli  +24.6
+
+== Diğer coinlerde doğrulama (tek varlık; Sharpe, temel S0'a karşı) ==
+295 coin
+S1_topluluk              temeli geçtiği coin 68/295  ortanca Sharpe farkı -0.093
+S2_momentum              temeli geçtiği coin 69/295  ortanca Sharpe farkı -0.138
+S3_kirilim20/10          temeli geçtiği coin 152/295  ortanca Sharpe farkı +0.003
+S3_kirilim55/20          temeli geçtiği coin 124/295  ortanca Sharpe farkı -0.019
+S3_kirilim100/50         temeli geçtiği coin 89/295  ortanca Sharpe farkı -0.148
+S4_bant1                 temeli geçtiği coin 166/295  ortanca Sharpe farkı +0.009
+S4_bant2                 temeli geçtiği coin 161/295  ortanca Sharpe farkı +0.009
+S4_bant3                 temeli geçtiği coin 147/295  ortanca Sharpe farkı -0.000
+S5_kesisim10/50          temeli geçtiği coin 199/295  ortanca Sharpe farkı +0.086
+S5_kesisim20/100         temeli geçtiği coin 114/295  ortanca Sharpe farkı -0.074
+S5_kesisim50/200         temeli geçtiği coin 62/295  ortanca Sharpe farkı -0.319
+
+== Karar (ön kayıt) ==
+S1 kaldı {'S1_topluluk': ['tüm dönem', 'yarılar', 'gecikme', 'diğer coinler']}
+S2 kaldı {'S2_momentum': ['tüm dönem', 'yarılar', 'gecikme', 'diğer coinler']}
+S3 kaldı {'S3_kirilim20/10': ['tüm dönem', 'yarılar', 'gecikme'], 'S3_kirilim55/20': ['tüm dönem', 'yarılar', 'gecikme', 'diğer coinler'], 'S3_kirilim100/50': ['tüm dönem', 'yarılar', 'gecikme', 'diğer coinler']}
+S4 kaldı {'S4_bant1': ['tüm dönem', 'yarılar'], 'S4_bant2': ['tüm dönem', 'yarılar', 'gecikme'], 'S4_bant3': ['tüm dönem', 'yarılar', 'gecikme', 'diğer coinler']}
+S5 kaldı {'S5_kesisim10/50': ['tüm dönem', 'yarılar', 'gecikme'], 'S5_kesisim20/100': ['tüm dönem', 'yarılar', 'gecikme', 'diğer coinler'], 'S5_kesisim50/200': ['tüm dönem', 'yarılar', 'düşüş', 'gecikme', 'diğer coinler']}
+M1 GEÇTİ {}
+M2 kaldı {'M2_sepet10': ['tüm dönem', 'yarılar', 'düşüş', 'gecikme']}
+M3 kaldı {'M3_sepet10_topluluk': ['tüm dönem', 'yarılar', 'düşüş', 'gecikme']}
+M4 kaldı {'M4_guc30/3': ['tüm dönem', 'yarılar', 'düşüş', 'gecikme'], 'M4_guc60/3': ['tüm dönem', 'yarılar', 'düşüş', 'gecikme'], 'M4_guc90/3': ['tüm dönem', 'yarılar', 'düşüş', 'gecikme'], 'M4_guc60/5': ['tüm dönem', 'yarılar', 'düşüş', 'gecikme']}
+M5 kaldı {'M5_ikili30': ['tüm dönem', 'yarılar', 'düşüş', 'gecikme'], 'M5_ikili60': ['tüm dönem', 'yarılar', 'düşüş', 'gecikme'], 'M5_ikili90': ['tüm dönem', 'yarılar', 'düşüş', 'gecikme']}
