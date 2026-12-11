@@ -1148,6 +1148,59 @@ def islem_simulasyonu(noktalar, kural, giris_esigi=None, stop_atr=ISLEM_STOP_ATR
     return out
 
 
+BILDIRIM_PAY = 0.10    # Telegram güçlü AL bildirimi: AL skorlarının en güçlü %10'u (araştırma: ARASTIRMA.md bölüm 3)
+BILDIRIM_HEDEF = 10.0  # %: "fiyat zarar-durdurdan önce bu kadar yükseldi mi?"
+BILDIRIM_VADE = 72     # saat
+
+
+def hedef_olasiligi(noktalar, kural, esik, hedef=BILDIRIM_HEDEF, vade=BILDIRIM_VADE, stop_atr=ISLEM_STOP_ATR, tek=True):
+    """Bildirimdeki olasılık satırı için: karar AL ve skor en az 'esik' olan sinyalden sonra 'vade' saat içinde fiyat
+    önce +hedef %'ye mi (hedef), önce zarar-durdura mı (stop, canlıdaki gibi en fazla %10) ulaştı, yoksa hiçbirine mi?
+    Saat saat yürür; aynı saatte ikisi de görülürse stop sayılır (temkinli). tek: bir coinde sinyalin sonucu belli
+    olana kadar yeni sinyal sayılmaz (bildirim gibi); tek=False: her saat ayrı sayılır (kıyas: rastgele coin, rastgele
+    saat). Sonrasında 'vade' saatlik verisi olmayan sinyal sayılmaz. Dönüş: {adet, hedef, stop}."""
+    anahtar, coinler = _anahtar(kural), {}
+    out = {"adet": 0, "hedef": 0, "stop": 0}
+    for x in noktalar:
+        coinler.setdefault(x["s"], []).append(x)
+    for liste in coinler.values():
+        liste.sort(key=lambda x: x["T"])
+        i, n = 0, len(liste)
+        while i < n:
+            x = liste[i]
+            sk = x.get(anahtar)
+            if sk is None or sk < esik or not _al_karari(x, kural) or x.get(f"r{vade}") is None or not x.get("c"):
+                i += 1
+                continue
+            oran = min(stop_atr * x["atr"], ISLEM_EN_FAZLA_STOP / 100) if x.get("atr") else ISLEM_EN_FAZLA_STOP / 100
+            stop, hf, bitis = x["c"] * (1 - oran), x["c"] * (1 + hedef / 100), x["T"] + vade * SAAT
+            j, sonuc = i + 1, None
+            while j < n and liste[j]["T"] <= bitis and liste[j]["T"] - liste[j - 1]["T"] == SAAT:
+                if liste[j].get("l", math.inf) <= stop:
+                    sonuc = "stop"
+                elif liste[j].get("hi", -math.inf) >= hf:
+                    sonuc = "hedef"
+                if sonuc:
+                    break
+                j += 1
+            out["adet"] += 1
+            if sonuc:
+                out[sonuc] += 1
+            if not tek:
+                i += 1
+                continue
+            son = liste[j]["T"] if sonuc else bitis
+            while i < n and liste[i]["T"] <= son:
+                i += 1
+    return out
+
+
+def _olasilik_orani(say):
+    n = say.get("adet") or 0
+    return {"adet": n, "hedef_oran": round(say["hedef"] / n * 100, 1) if n else None,
+            "stop_oran": round(say["stop"] / n * 100, 1) if n else None}
+
+
 def _islem_ozeti(islemler):
     if not islemler:
         return {"adet": 0, "kazanan": None, "ort_brut": None, "ort_net": None, "ss": None, "ort_saat": None}
@@ -1313,11 +1366,13 @@ def ileri_dogrulama(noktalar, nolar):
     # Her adayın çıkışı ve BTC filtresi öğrenme döneminde seçilir; adaylar hiç görmediği dönemlerde karşılaştırılır.
     havuz_k = {ad: [] for ad in KESIN_ADAYLARI}
     dilim_havuz, islem_havuz, taban_havuz = [], {ad: [] for ad in ISLEM_ADAYLARI}, []
+    bildirim_say = {"sinyal": {"adet": 0, "hedef": 0, "stop": 0}, "rastgele": {"adet": 0, "hedef": 0, "stop": 0}}
     for kat, (egitim, sinama, model) in zip(katlar, hazirlik):
         _hazirla(egitim, nolar, model)
         kurallar_k = kesin_adaylari(egitim, nolar, model, al_secilen)
         esikler = {"ust": kurallar_k["ust"]["kesin"]["esik"],  # öğrenme dönemindeki AL skorlarının en güçlü %30'u
                    "ust10": _pay_esigi(egitim, kurallar_k["agirlikli"], ESIK_PAYLARI["ust10"])}
+        bil_esik = _pay_esigi(egitim, kurallar_k["agirlikli"], BILDIRIM_PAY)
         _hazirla(sinama, nolar, model)
         dilim_havuz += [x for x in sinama if _al_karari(x, kurallar_k["agirlikli"])]
         kat["islem"] = {}
@@ -1329,6 +1384,13 @@ def ileri_dogrulama(noktalar, nolar):
         isl = islem_simulasyonu(sinama, RASTGELE, cikis="sure", vade=72)  # kıyas: sinyale bakmadan her an al
         taban_havuz += isl
         kat["islem"]["rastgele72"] = _islem_ozeti(isl)
+        # Telegram güçlü AL bildirimindeki olasılık: öğrenme dönemindeki en güçlü %10 eşiği, hiç görülmemiş dönemde
+        kat["bildirim"] = {"esik": bil_esik}
+        for ad, (kr, es) in {"sinyal": (kurallar_k["agirlikli"], bil_esik), "rastgele": (RASTGELE, -math.inf)}.items():
+            say = hedef_olasiligi(sinama, kr, es, tek=ad == "sinyal")
+            for a in say:
+                bildirim_say[ad][a] += say[a]
+            kat["bildirim"][ad] = _olasilik_orani(say)
         anahtar = _anahtar(kurallar_k["agirlikli"])
         kat["kesin"] = {}
         for ad, kural in kurallar_k.items():
@@ -1361,6 +1423,7 @@ def ileri_dogrulama(noktalar, nolar):
         "skor_dilimleri": skor_dilimleri(dilim_havuz, anahtar),
         "islem": {**islem_ist, "rastgele72": _islem_ozeti(taban_havuz), "secilen": islem_secilen, "karli_donem": islem_karli,
                   "adaylar": {ad: dict(a) for ad, a in ISLEM_ADAYLARI.items()}},
+        "bildirim": {ad: _olasilik_orani(say) for ad, say in bildirim_say.items()},
     }
 
 
@@ -1422,6 +1485,14 @@ def analiz(noktalar, nolar):
                       "komisyon": KOMISYON, "hedef": a.get("hedef"),
                       # bilgi amaçlı hedef: seçilen kuralla kârla kapanan işlemlerin ortanca (brüt) kazancı
                       "referans_hedef_yuzde": (dogrulama["islem"].get(secilen) or {}).get("kazanan_ortanca")}
+    # Telegram güçlü AL bildirimi: AL skorlarının en güçlü %10'u (tüm veriyle) ve hiç görülmemiş dönemlerde ölçülen
+    # olasılık (vade saat içinde zarar-durdurdan önce +hedef %; aynı ölçü rastgele girişte)
+    bil = dogrulama.get("bildirim") or {}
+    kural["bildirim"] = {"esik": round(max(al_sk[min(len(al_sk) - 1, int(len(al_sk) * (1 - BILDIRIM_PAY)))],
+                                           kural["al"]["esik"]), 2)
+                         if al_sk and kural["al"]["secilen"] != "esit" else None,
+                         "pay": BILDIRIM_PAY, "hedef_yuzde": BILDIRIM_HEDEF, "vade_saat": BILDIRIM_VADE,
+                         "en_fazla_stop": ISLEM_EN_FAZLA_STOP, "sinyal": bil.get("sinyal"), "rastgele": bil.get("rastgele")}
     return {"taban": model["taban"], "ist": model["ist"], "kural": kural, "rejim": model["rejim_bilgi"],
             "dogrulama": dogrulama, "tutarlilik": donem_tutarliligi(noktalar, nolar)}
 
@@ -1478,7 +1549,7 @@ def rapor(sonuc, noktalar, nolar, adlar, sure, coin_sayisi):
         "botlar": botlar,
         "kural": sonuc["kural"],
         "karsilastirma": {"al": d["al"], "kesin": d["kesin"], "skor_dilimleri": d.get("skor_dilimleri", []),
-                          "islem": {**d.get("islem", {}), "komisyon": KOMISYON}},
+                          "islem": {**d.get("islem", {}), "komisyon": KOMISYON}, "bildirim": d.get("bildirim")},
         "katlar": katlar,
         "test_edilemeyen": sorted(TEST_EDILEMEZ - {70}),
     }

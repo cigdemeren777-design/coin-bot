@@ -757,6 +757,19 @@ class AlBildirimTesti(unittest.TestCase):
         # işlemi açılan coin ayrı mesajla bildirilir; eşik yoksa hiç bildirim yok
         self.assertIsNone(calistir.al_bildirimi({}, d(D=9.0), 7.0, f, 0, None, True, {"DUSDT"}))
         self.assertIsNone(calistir.al_bildirimi({}, d(D=9.0), None, f, 0, None))
+        # bildirim ayarı: en güçlü %10 ve gerçekçi beklenti satırı (geri testin hiç görmediği dönemlerden)
+        bil = {"esik": 7.0, "pay": 0.10, "hedef_yuzde": 10.0, "vade_saat": 72, "en_fazla_stop": 10.0,
+               "sinyal": {"adet": 2900, "hedef_oran": 30.4, "stop_oran": 24.6},
+               "rastgele": {"adet": 9000, "hedef_oran": 20.5, "stop_oran": 22.0}}
+        m = calistir.al_bildirimi({}, d(B=12.0), 7.0, f, 0, None, False, (), bil)
+        self.assertIn("en güçlü %10'u", m)
+        self.assertIn("2900 sinyal", m)
+        self.assertIn("önce +%10'a ulaşan %30", m)
+        self.assertIn("takılan %25", m)
+        self.assertIn("ikisi de olmayan %45", m)
+        self.assertIn("Rastgele bir coinde: %20 · %22 · %58", m)
+        self.assertNotIn("Gerçekçi", calistir.al_bildirimi({}, d(B=12.0), 7.0, f, 0, None, False, (),
+                                                            {**bil, "sinyal": None}))
 
 
 class DelistTesti(unittest.TestCase):

@@ -97,12 +97,39 @@ def sat_hatirlatmalari(acik_islem, zaman_sn, kur):
     return out
 AL_BILDIRIM_ARA = 4 * 3600  # aynı coin için AL bildirimi en fazla 4 saatte bir (AL ↔ BEKLE gidip gelirse yağmur olmasın)
 AL_BILDIRIM_EN_FAZLA = 15
+# Geri test sonucunda bildirim eşiği yoksa (eski sonuç): yerel ölçüm, aynı yöntem (geritest.hedef_olasiligi;
+# 116 coin, 2024-2026, 6 hiç görülmemiş dönem, AL skorlarının en güçlü %10'u, 72 saat, zarar-durdur en fazla %10)
+BILDIRIM_YEDEK = {"pay": 0.10, "hedef_yuzde": 10.0, "vade_saat": 72, "en_fazla_stop": 10.0, "yedek": True,
+                  "sinyal": {"adet": 1276, "hedef_oran": 27.0, "stop_oran": 25.2},
+                  "rastgele": {"adet": 1073994, "hedef_oran": 19.9, "stop_oran": 20.4}}
 
 
-def al_bildirimi(hafiza, durum, esik, fiyatlar, zaman_sn, kur, islem_acik=True, haric=()):
+def _yuzde(v):
+    return f"%{v:.0f}"
+
+
+def olasilik_satiri(bil):
+    """Bildirimdeki gerçekçi beklenti satırı (geri testin hiç görmediği dönemlerde ölçülen) ya da None."""
+    s, r = (bil or {}).get("sinyal") or {}, (bil or {}).get("rastgele") or {}
+    if not s.get("adet") or s.get("hedef_oran") is None or r.get("hedef_oran") is None:
+        return None
+    v, st = bil.get("vade_saat", 72), bil.get("en_fazla_stop", 10)
+    arada = max(0.0, 100 - s["hedef_oran"] - s["stop_oran"])
+    return (f"  Gerçekçi beklenti (geri test, hiç görülmemiş dönemler, {s['adet']} sinyal), {v} saat içinde: "
+            f"önce +%{bil.get('hedef_yuzde', 10):g}'a ulaşan {_yuzde(s['hedef_oran'])} · önce zarar-durdura "
+            f"(en fazla −%{st:g}) takılan {_yuzde(s['stop_oran'])} · ikisi de olmayan {_yuzde(arada)}. "
+            f"Rastgele bir coinde: {_yuzde(r['hedef_oran'])} · {_yuzde(r['stop_oran'])} · "
+            f"{_yuzde(max(0.0, 100 - r['hedef_oran'] - r['stop_oran']))}. "
+            + ("Yani sinyal coinin daha çok hareket edeceğini gösteriyor, yönünü değil: yükselme de düşme de rastgele "
+               "bir coinden daha olası. Kazanç garantisi değil." if s["stop_oran"] >= r["stop_oran"] else
+               "Kazanç garantisi değil, yalnızca rastgeleden biraz daha iyi bir olasılık."))
+
+
+def al_bildirimi(hafiza, durum, esik, fiyatlar, zaman_sn, kur, islem_acik=True, haric=(), bildirim=None):
     """Yalnızca GÜÇLÜ AL için tek toplu Telegram mesajı (skora göre sıralı) ya da None. Güçlü AL: karar AL ve skor en az
-    işlem giriş eşiği (AL'ların en güçlü %30'u). Bir coin güçlü AL'a yeni girdiğinde bildirilir; aynı coin en fazla 4
-    saatte bir. durum: {sembol: (karar, fiyat)}; haric: bu çalışmada işlemi açılan (ayrı mesajla bildirilen) coinler."""
+    bildirim eşiği (geri testte AL'ların en güçlü %10'u; bildirim: kural['bildirim'], mesaja gerçekçi olasılık satırı da
+    eklenir). Bir coin güçlü AL'a yeni girdiğinde bildirilir; aynı coin en fazla 4 saatte bir.
+    durum: {sembol: (karar, fiyat)}; haric: bu çalışmada işlemi açılan (ayrı mesajla bildirilen) coinler."""
     guclu = {} if esik is None else {s: k[3] for s, (k, _) in durum.items()
                                      if k[0] == "AL" and k[3] is not None and k[3] >= esik}
     onceki = set(hafiza.get("GUCLU_AL", []))
@@ -121,7 +148,12 @@ def al_bildirimi(hafiza, durum, esik, fiyatlar, zaman_sn, kur, islem_acik=True, 
         satir.append(f"  {s.removesuffix('USDT')}: {tl(fiyatlar[s], kur)} · skor {skor}")
     if len(yeni) > AL_BILDIRIM_EN_FAZLA:
         satir.append(f"  … ve {len(yeni) - AL_BILDIRIM_EN_FAZLA} coin daha")
-    satir.append(f"  Güçlü AL: skor en az {esik:g} (AL sinyallerinin en güçlü %30'u). "
+    pay = round(((bildirim or {}).get("pay") or 0.30) * 100)
+    satir.append(f"  Güçlü AL: skor en az {esik:g} (AL sinyallerinin en güçlü %{pay}'u).".replace(".", ",", 1))
+    ol = olasilik_satiri(bildirim)
+    if ol:
+        satir.append(ol)
+    satir.append("  "
                  + ("Bu sinyallerle işlem takibi açılır; ayrıntı ayrı mesajda." if islem_acik else
                     "Şu an geri testte kârlı bir işlem kuralı yok, bu yüzden işlem takibi açılmadı: izleme listesi olarak "
                     "kullan, gerçek parayla girersen küçük tut ve borsaya zarar-durdur emri koy.")
@@ -332,6 +364,11 @@ def calistir(semboller=None, genel=None, simdi=None, izlenen=("BTCUSDT", "ETHUSD
         dilim = (geritest.get("karsilastirma") or {}).get("skor_dilimleri") or []
         if len(dilim) == 10:
             kural["islem"] = {**(kural.get("islem") or {}), "giris_esigi": dilim[7]["skor_alt"]}
+    if kural and not (kural.get("bildirim") or {}).get("esik"):
+        # eski geri test sonucunda bildirim eşiği yok: skor dilimlerinden AL'ların en güçlü %10'unun sınırı
+        dilim = (geritest.get("karsilastirma") or {}).get("skor_dilimleri") or []
+        if len(dilim) == 10:
+            kural["bildirim"] = {**BILDIRIM_YEDEK, "esik": dilim[9]["skor_alt"]}
     onceki = hafiza.setdefault("ONCEKI", {})  # {etiket: {no: uyarının başladığı zaman}}
     kayitlar = hafiza.setdefault("KARNE", [])
     kesin_kayit = hafiza.setdefault("KESIN", [])
@@ -693,8 +730,9 @@ def calistir(semboller=None, genel=None, simdi=None, izlenen=("BTCUSDT", "ETHUSD
                         "  Ne yapmalı: elinde varsa satmayı düşün; çıkarma öncesi fiyat genelde sert düşer, sonra satılamaz."
                         + ("\n  Bu coinde açık AL işlemi var." if x["sembol"] in acik_islem else "")))
     ia = islem.ayarlar(kural)
-    al_mesaj = al_bildirimi(hafiza, islem_durum, ia["giris_esigi"], fiyatlar, zaman_sn, usdt_try, ia["acik"],
-                            {x["sembol"] for x in islem_acilan})
+    bildirim_ayar = (kural or {}).get("bildirim") or {}
+    al_mesaj = al_bildirimi(hafiza, islem_durum, bildirim_ayar.get("esik", ia["giris_esigi"]), fiyatlar, zaman_sn,
+                            usdt_try, ia["acik"], {x["sembol"] for x in islem_acilan}, bildirim_ayar or None)
     if al_mesaj:
         bildirim.append(("guclu", al_mesaj))
     onemli_n = len(bildirim)  # buraya kadarki mesajlar her seviyede gönderilir
@@ -747,7 +785,7 @@ def calistir(semboller=None, genel=None, simdi=None, izlenen=("BTCUSDT", "ETHUSD
         "delist": sorted((hafiza.get("DELIST") or {}).get("liste", []), key=lambda x: -x["zaman"]),
         "islemler": {"acik": sorted(acik_islem.values(), key=lambda x: -x["zaman"]),
                      "son": list(reversed(islem_gecmis[-40:])), "ist": islem.istatistik(islem_gecmis),
-                     "ayar": islem.ayarlar(kural), "risk": islem.RISK},
+                     "ayar": islem.ayarlar(kural), "risk": islem.RISK, "bildirim": (kural or {}).get("bildirim")},
         "kesin_adaylar": adaylar[:8],
         "kesin_kriterler": kesin.kriterler(kural),
         "kural": kural_ozeti(kural, geritest, btc_rejim),
