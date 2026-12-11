@@ -1,0 +1,34 @@
+name: Araştırma verisi (tüm coinlerin uzun günlük geçmişi)
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "17 3 * * 0"   # her pazar 03:17 UTC
+permissions:
+  contents: write
+concurrency:
+  group: arastirma-veri
+  cancel-in-progress: false
+jobs:
+  veri:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Tüm USDT coinlerinin günlük mumlarını topla (delist edilenler dahil; yalnızca okuma)
+        run: python gunluk_veri.py
+      - name: Yayınla (gunluk dalı; yalnızca araştırma için, canlı kararlar kullanmaz)
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          rm -rf yayin && mkdir yayin
+          cp veri/gunluk_uzun.json.xz yayin/
+          cd yayin
+          git init -q -b gunluk
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -q -m "Günlük mumlar $(date -u +%Y-%m-%dT%H:%MZ)"
+          git push -q -f "https://x-access-token:${TOKEN}@github.com/${GITHUB_REPOSITORY}.git" gunluk
