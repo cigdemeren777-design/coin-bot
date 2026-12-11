@@ -165,6 +165,30 @@ def portfoy_mesaji(portfoy, degisen, kur):
     return "\n".join(satir)
 
 
+def uydu_mesaji(durum, degisen, giren, cikan, eski_durum, kur):
+    """Uydu listesinde durum ya da üyelik değişince giden Telegram mesajı."""
+    pay = f"uydu payının 1/{strateji.UYDU_ADET} kadarı"
+    satir = ["🛰️ UYDU LİSTESİ DEĞİŞTİ (BTC ve ETH dışındaki büyük coinler)"]
+    for s, ici in degisen.items():
+        ad = s[:-4]
+        satir.append(f"{'🟢' if ici else '🟡'} {ad}: " + (f"AL / TUT — {pay} ile {ad} al; 50 günlük ortalamanın altına inene kadar tut."
+                                                         if ici else f"BEKLE (SAT) — elindeki {ad}'yi sat, o pay dolarda beklesin."))
+    for s in giren:
+        d = durum.get(s)
+        satir.append(f"➕ {s[:-4]} listeye girdi (son 90 günde en büyük {strateji.UYDU_ADET} coin arasında): "
+                     + (f"trendde, {pay} ile al." if d and d["ici"] else "şimdilik BEKLE, alma."))
+    for s in cikan:
+        satir.append(f"➖ {s[:-4]} listeden çıktı: " + (f"elinde varsa sat." if (eski_durum.get(s) or {}).get("ici")
+                                                       else "zaten BEKLE'deydi, bir şey yapma."))
+    if durum:
+        satir.append("Güncel liste: " + " · ".join(f"{'🟢' if d['ici'] else '🟡'} {s[:-4]}" for s, d in durum.items()))
+    satir.append(f"Kural: trend için ayırdığın paranın %{round(strateji.UYDU_PAY * 100)}'si uyduya ayrılır (kalanı BTC + ETH "
+                 f"portföyünde); her uydu coinine bu payın 1/{strateji.UYDU_ADET} kadarı düşer; coin kendi 50 günlük ortalamasının üstündeyse "
+                 "coinde, altındaysa dolarda. Uydu geçmişte tek başına iyi ama son 4 yılda zayıftı: küçük tut. "
+                 f"Panel: {PANEL}botlar.html")
+    return "\n".join(satir)
+
+
 def haftalik_ozet(hafiza, zaman_sn, portfoy, karne_kayit, islem_gecmis, acik_islem, kur):
     """Pazartesi 09:00 TSİ'den (06:00 UTC) sonraki ilk çalışmada haftada bir özet mesajı; o hafta gönderildiyse None."""
     an = datetime.datetime.fromtimestamp(zaman_sn, datetime.timezone.utc)
@@ -177,6 +201,10 @@ def haftalik_ozet(hafiza, zaman_sn, portfoy, karne_kayit, islem_gecmis, acik_isl
     if portfoy and any(portfoy["coinler"].values()):
         satir.append("Trend portföyü (yarısı BTC, yarısı ETH; her yarı kendi 50 günlük ortalamasına göre):")
         satir += portfoy_satirlari(portfoy, kur)
+    ud = (hafiza.get("UYDU") or {}).get("durum") or {}
+    if ud:
+        satir.append(f"Uydu listesi (trend payının %{round(strateji.UYDU_PAY * 100)}'si): "
+                     + " · ".join(f"{'🟢' if d['ici'] else '🟡'} {s[:-4]}" for s, d in ud.items()))
     k = karne_kayit or {}
     if k.get("bas") and k.get("son", 0) > k["bas"]:
         bas = datetime.datetime.fromtimestamp(k["bas"] / 1000, datetime.timezone.utc).strftime("%d.%m.%Y")
@@ -504,6 +532,48 @@ def calistir(semboller=None, genel=None, simdi=None, izlenen=("BTCUSDT", "ETHUSD
         eski_tr[s] = {"ici": d["ici"], "degisim": e.get("degisim")}
         d["degisim"] = e.get("degisim")
     hafiza["TREND"] = eski_tr
+    # Uydu listesi (BTC ve ETH dışındaki büyük coinler, trend payının %20'si; strateji.UYDU_*): liste 30 günde bir
+    # yenilenir, her coinin trend durumu her saat kontrol edilir
+    uydu = dict(hafiza.get("UYDU") or {})
+    zaman_ms = int(zaman_sn * 1000)
+    uydu_degisen, uydu_giren, uydu_cikan = {}, [], []
+    eski_uydu_durum = dict(uydu.get("durum") or {})
+    try:
+        if not uydu.get("uyeler") or zaman_ms - uydu.get("secim", 0) >= strateji.UYDU_SECIM_GUN * 86_400_000:
+            g_u = {}
+            for s in strateji.uydu_adaylari(genel.tum_tickerlar(), zaman_ms):
+                try:
+                    g_u[s] = genel.veri(s).mumlar("1d")
+                except Exception:  # yeni ya da verisi alınamayan coin aday olmaz
+                    continue
+            yeni = strateji.uydu_sec(g_u)
+            if yeni:
+                eski_uye = uydu.get("uyeler") or []
+                if eski_uye:
+                    uydu_giren = [x for x in yeni if x not in eski_uye]
+                    uydu_cikan = [x for x in eski_uye if x not in yeni]
+                uydu["uyeler"], uydu["secim"] = yeni, zaman_ms
+    except Exception as e:
+        print("Uydu listesi seçilemedi:", str(e)[:150])
+    uyeler = uydu.get("uyeler") or []
+    uydu_gunluk, uydu_durum = {}, {}
+    for s in set(uyeler) | set(uydu_cikan) | set((hafiza.get("UYDU_KARNE") or {}).get("pay") or {}):
+        try:
+            uydu_gunluk[s] = genel.veri(s).mumlar("1d")
+        except Exception:
+            continue
+    for s in uyeler:
+        d = strateji.btc_trend_durumu(uydu_gunluk[s]) if s in uydu_gunluk else None
+        if not d:
+            continue
+        e = dict(eski_uydu_durum.get(s) or {})
+        if "ici" in e and e["ici"] != d["ici"] and s not in uydu_giren:
+            uydu_degisen[s] = d["ici"]
+            e["degisim"] = simdi
+        d["degisim"] = e.get("degisim")
+        uydu_durum[s] = d
+    uydu["durum"] = {x: {"ici": d["ici"], "degisim": d.get("degisim")} for x, d in uydu_durum.items()}
+    hafiza["UYDU"] = uydu
     acik_islem = hafiza.setdefault("ISLEM", {})
     islem_gecmis = hafiza.setdefault("ISLEM_GECMIS", [])
     islem_acilan, islem_kapanan = islem.guncelle(acik_islem, islem_gecmis, islem_durum, genel, zaman_sn, simdi, kural,
@@ -530,6 +600,14 @@ def calistir(semboller=None, genel=None, simdi=None, izlenen=("BTCUSDT", "ETHUSD
                                   f"portföyün {ad} yarısıyla {ad} al" if ici else
                                   f"Trend portföyü — {ad}: BEKLE (günlük kapanış 50 günlük ortalamanın altına indi); "
                                   f"elindeki {ad}'yi sat, o yarı dolarda beklesin")})
+    for s, ici in uydu_degisen.items():
+        olaylar.append({"zaman": simdi, "tur": "btc_trend", "sembol": s,
+                        "metin": f"Uydu listesi — {s[:-4]}: " + ("AL / TUT (50 günlük ortalamanın üstüne çıktı)" if ici
+                                                                 else "BEKLE (50 günlük ortalamanın altına indi)")})
+    for s in uydu_giren:
+        olaylar.append({"zaman": simdi, "tur": "btc_trend", "sembol": s, "metin": f"Uydu listesine girdi: {s[:-4]}"})
+    for s in uydu_cikan:
+        olaylar.append({"zaman": simdi, "tur": "btc_trend", "sembol": s, "metin": f"Uydu listesinden çıktı: {s[:-4]}"})
     islem_ad = {"STOP": "⛔ acil zarar-durdur", "SURE": "⌛ süre doldu", "AL_BITTI": "🔴 AL bitti",
                 "HEDEF": "✅ hedefe ulaştı"}
 
@@ -583,6 +661,8 @@ def calistir(semboller=None, genel=None, simdi=None, izlenen=("BTCUSDT", "ETHUSD
         pass
     if len(portfoy_gunluk) == len(strateji.PORTFOY):
         hafiza["PORTFOY_KARNE"] = strateji.portfoy_karne(hafiza.get("PORTFOY_KARNE"), portfoy_gunluk, usdt_try)
+    if uyeler and uydu_gunluk:
+        hafiza["UYDU_KARNE"] = strateji.sepet_karne(hafiza.get("UYDU_KARNE"), uydu_gunluk, uyeler, 1 / strateji.UYDU_ADET)
     bildirim = []  # [(tür, metin)]; tür tg_ayar.KATEGORI anahtarı
     for x in yeni_kesin:
         bildirim.append(("denetci", f"🟢 KESİN AL {x['sembol']}\n  AL (giriş): {tl(x['giris'], usdt_try)}\n"
@@ -593,6 +673,8 @@ def calistir(semboller=None, genel=None, simdi=None, izlenen=("BTCUSDT", "ETHUSD
                         f"  {kesin_gerekce(x)}"))
     if trend_degisen:
         bildirim.append(("btc", portfoy_mesaji(portfoy, trend_degisen, usdt_try)))
+    if uydu_degisen or uydu_giren or uydu_cikan:
+        bildirim.append(("uydu", uydu_mesaji(uydu_durum, uydu_degisen, uydu_giren, uydu_cikan, eski_uydu_durum, usdt_try)))
     for x in islem_acilan:
         bildirim.append(("islem", f"🟢 AL {x['sembol']} (güçlü sinyal)\n  AL: {tl(x['giris'], usdt_try)}\n"
                         f"  Acil zarar-durdur: {tl(x['stop'], usdt_try)} (%{x['stop_yuzde']:+})\n"
@@ -660,6 +742,8 @@ def calistir(semboller=None, genel=None, simdi=None, izlenen=("BTCUSDT", "ETHUSD
         "btc_trend": btc_trend,
         "btc_karne": hafiza.get("BTC_KARNE"),
         "trend_portfoy": {**portfoy, "karne": hafiza.get("PORTFOY_KARNE")},
+        "uydu": {"uyeler": uyeler, "secim": uydu.get("secim"), "durum": uydu_durum, "karne": hafiza.get("UYDU_KARNE"),
+                 "adet": strateji.UYDU_ADET, "pay": strateji.UYDU_PAY},
         "delist": sorted((hafiza.get("DELIST") or {}).get("liste", []), key=lambda x: -x["zaman"]),
         "islemler": {"acik": sorted(acik_islem.values(), key=lambda x: -x["zaman"]),
                      "son": list(reversed(islem_gecmis[-40:])), "ist": islem.istatistik(islem_gecmis),

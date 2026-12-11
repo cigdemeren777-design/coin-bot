@@ -83,6 +83,11 @@ class SahteGenel(Genel):
     def korku(self):
         return [(self.rnd.randint(5, 95), 0), (50, 0)]
 
+    def tum_tickerlar(self):  # ağsız: uydu listesi adayları
+        t = int(time.time() * 1000)
+        return [{"symbol": s, "quoteVolume": str(v), "lastPrice": "1", "closeTime": t}
+                for s, v in (("BTCUSDT", 9e9), ("USDCUSDT", 8e9), ("ETHUSDT", 5e9), ("SOLUSDT", 2e9), ("XRPUSDT", 1e9))]
+
     def delist_json(self, url):
         return {"data": {"catalogs": [{"articles": []}]}}
 

@@ -98,6 +98,20 @@ Tüm çıktı `arastirma/sonuc_aralik2026.txt` dosyasında.
   - M1'in avantajı küçük ama iki varlığa yayılması ve gecikmeye dayanıklılığı mantıklı.
 - **Önemli uyarı:** en çok yükselen altcoinleri kovalamak (M4) her varyantta parayı neredeyse sıfırladı.
 
+### Diğer coinler ve uydu listesi (karardan sonra, kullanıcı isteği üzerine)
+
+- **Tek tek coinlerde 50 günlük trend** (en az 2 yıl verisi olan 397 coin): trend, coinlerin %93'ünde al-tutu geçiyor
+  ama yalnız %37'si kârlı. Ortanca yıllık getiri trendle −%12,5, al-tutla −%44,5. Yani trend kaybı küçültüyor,
+  küçük coinleri kârlı yapmıyor.
+- **BTC + ETH'ye büyük coin eklemek** (o günkü en hacimli coinler, en az 365 günlük, 30 günde bir yeniden seçim;
+  G3 – G6, önceden kayıtlı): hepsi elendi, son yarıda yıllık %11 – 19 (BTC + ETH: %34,4). BNB'yi elle eklemek
+  (%61,1) geçmişe bakılarak seçildiği ve yarılar şartını geçemediği için geçersiz.
+- **Uydu (BTC/ETH hariç en büyük 6, her biri kendi trendiyle):** yıllık %45,3, en büyük düşüş −%59,9, ama ilk yarı
+  %82,4, son yarı yalnız %15,7; 1 gün geç işlemde %42,9. 4'lü %42,8, 8'li %39,8; aynı 6'yı al-tut %27,4 (−%78,4).
+- **%80 BTC + ETH + %20 uydu:** yıllık %48,0, düşüş −%56,1, yarılar %68,0 / %30,4, geç işlemde %44,5. Yalnız
+  BTC + ETH'den (%47,0) farkı gürültü düzeyinde; bu yüzden uydu ana karar değil, küçük paylı ayrı bir liste olarak
+  canlıya alındı (`strateji.uydu_sec`, `strateji.sepet_karne`).
+
 ## 2. Saatlik botlar ve işlem kuralları (geri test dökümü, 119 coin, 2024 – 2026)
 
 Bu bölümde geri testin araştırma dökümü (`arastirma` dalı) kullanıldı. Dökümden geri testin ileri doğrulaması yerelde

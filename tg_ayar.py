@@ -24,6 +24,7 @@ KATEGORI = {
     "guclu": ("🟢 Güçlü AL sinyali", True),
     "islem": ("📈 AL işlemi aç / sat / satış zamanı hatırlatması", True),
     "btc": ("📈 Trend portföyü değişimi (BTC / ETH: AL / TUT ↔ BEKLE)", True),
+    "uydu": ("🛰️ Uydu listesi: diğer büyük coinler AL / TUT ↔ BEKLE", True),
     "pompa": ("🚀 Hacimli yükseliş (pompa radarı)", True),
     "delist": ("⚠️ Delist duyurusu", True),
     "haftalik": ("📊 Haftalık özet", True),

@@ -147,6 +147,13 @@ sağlamlık notları [ARASTIRMA.md](ARASTIRMA.md). Canlı karne de portföyü, y
 günden itibaren kağıt üstünde karşılaştırır. Araştırma verisi `gunluk_veri.py` ile her pazar `gunluk` dalına
 toplanır (`arastirma-veri.yml`).
 
+**Uydu listesi (Aralık 2026'dan itibaren, isteğe bağlı küçük pay).** BTC ve ETH dışındaki en büyük 6 coin (en az 1
+yıldır işlem gören, son 90 günün ortalama hacmine göre; stabil coin, hisse ve kaldıraçlı tokenler hariç) 30 günde bir
+seçilir. Önerilen pay trend parasının %20'si, her coine bunun 1/6 kadarı; her coin kendi 50 günlük ortalamasının
+üstündeyse AL / TUT, altındaysa BEKLE. Durum değişince, listeye coin girip çıkınca Telegram'a "🛰️ UYDU LİSTESİ
+DEĞİŞTİ" gelir (kategori `uydu`, `/ayar` ile kapatılabilir). Kendi canlı karnesi vardır. Geri testte tek başına son 4
+yılda zayıf kaldığı için ana portföye alınmadı (ayrıntı [ARASTIRMA.md](ARASTIRMA.md)).
+
 **Canlı karne (Aralık 2026'dan itibaren):** bot, kaydın başladığı günden sonra kapanan her günü bir kez işleyerek
 stratejiyi kağıt üstünde uygular (geriye dönük değil, sonradan değiştirilemez): "10.000 TL ile başlasaydın" strateji
 ne olurdu, BTC'yi alıp hiç satmasaydın ne olurdu, dolarda bekleseydin ne olurdu. Her durum değişiminde %0,1 komisyon
