@@ -136,6 +136,32 @@ birebir yeniden üretildi; `ust10_72` için GitHub'daki testle aynı sonuç çı
   - Ama düşen altcoin piyasasında bu, kâra dönmeye yetmiyor.
   - Bu kıyas artık her geri testte raporlanıyor (`rastgele72`) ve panelde gösteriliyor.
 
+## 3. Kısa vadeli AL sinyalleri daha güvenilir yapılabilir mi? (11 Aralık 2026)
+
+Ön kayıt: [arastirma/sinyal_onkayit.md](arastirma/sinyal_onkayit.md) (sonuçlardan önce yazıldı). Aynı 6 sınama dönemi,
+72 saat tutma, zarar-durdur en fazla %10, maliyet %0,2. Soru: sinyal sonrası 72 saatte stoptan önce +%10 görülür mü?
+
+| Aday | İşlem | Net / işlem | +%10 (stoptan önce) | Gün ort. | Dönemler | Sonuç |
+|---|---|---|---|---|---|---|
+| Rastgele giriş | 6590 | −0,55 | %20,5 | −0,55 | – | taban |
+| C1 bugünkü güçlü AL (en üst %10) | 3564 | +0,52 | %30,4 | +1,08 | 4/6 kârlı | elendi |
+| C2 24 saatte ≤ −%10 | 3583 | +0,59 | %35,5 | +0,08 | 4/6 | elendi |
+| C3 C2 + BTC düşüşte | 3354 | +0,65 | %35,4 | −0,09 | 4/6 | elendi |
+| C4 72 saatte ≤ −%20 | 1112 | +2,81 | %45,1 | +1,50 | 5/6 | şartları geçti, sonra düştü (aşağıda) |
+| C5 güçlü AL + 24 saatte ≤ −%5 | 2813 | +1,08 | %32,4 | +0,65 | 4/6 | elendi |
+| C6 öğrenen model, üst %2 | 1048 | −0,12 | %43,5 | −1,42 | 3/6 | elendi |
+| C7 öğrenen model, üst %5 | 2021 | +0,40 | %43,3 | −0,88 | 4/6 | elendi |
+
+- **C4 neden kabul edilmedi:** test, delist olan coinlerde sinyalden sonraki verisi eksik noktaları saymıyordu
+  (hayatta kalan yanlılığı). Bu işlemler son fiyattan satılmış sayılınca kârlı dönem 6'da 4'e iniyor (son üç
+  dönem −0,5 / −0,1 / +0,7); 5. şart geçilmiyor. Ayrıca kârın tamamı birkaç piyasa çöküşü gününden geliyor: 291
+  günün en iyi 10'u çıkarılınca toplam zarara dönüyor, ortanca işlem −%0,8 / −%1,5. Eşik −%15 / −%25 / −%30
+  yapılınca sonuç çok değişiyor.
+- **Öğrenen model** +%10'a ulaşma oranını iki katına çıkarıyor (%43), ama stopa takılma da artıyor: seçtiği
+  coinler sadece daha oynak. Net getiri rastgeleden iyi değil.
+- **Sonuç:** kısa vadeli sinyalleri güvenilir biçimde iyileştiren bir kural bulunamadı; canlı sinyaller
+  değiştirilmedi. En güçlü sinyaller rastgeleden biraz iyi (+%10'a ulaşma %30'a karşı %20) ama tutarlı değil.
+
 ## Yeniden üretmek
 
 Gereken: numpy. Yalnızca araştırma için; canlı sistem numpy kullanmaz.
