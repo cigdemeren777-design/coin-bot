@@ -629,11 +629,19 @@ function surumYokla(){if(!O||SY.mesgul||Date.now()<SY.bekle||(document.hidden&&!
     .catch(()=>{SY.bekle=Date.now()+30000}).finally(()=>{SY.mesgul=false})}
 // Güçlü AL alarmı: saatlik analizde bir coin güçlü AL'a (karar AL, skor ≥ işlem giriş eşiği) yeni girince;
 // aynı coin en fazla 4 saatte bir (Telegram'daki sunucu bildirimiyle aynı kural)
-function gucluSet(o){const e=o&&o.islemler&&o.islemler.ayar&&o.islemler.ayar.giris_esigi;if(e==null)return new Map();
+// Güçlü AL eşiği: geri testin bildirim eşiği (AL'ların en güçlü %10'u); yoksa eski işlem giriş eşiği
+function gucluEsik(o){const i=o&&o.islemler;if(!i)return null;const b=i.bildirim;return b&&b.esik!=null?b.esik:(i.ayar?i.ayar.giris_esigi:null)}
+function gucluPay(o){const b=o&&o.islemler&&o.islemler.bildirim;return Math.round(((b&&b.pay)||0.3)*100)}
+// Gerçekçi beklenti (geri testin hiç görmediği dönemler): kısa ve uzun metin
+function gucluOlasilik(o,uzun){const b=o&&o.islemler&&o.islemler.bildirim,s=b&&b.sinyal,r=b&&b.rastgele;if(!s||!s.adet||s.hedef_oran==null||!r||r.hedef_oran==null)return "";
+  const y=v=>"%"+Math.round(v),h=b.hedef_yuzde||10,v=b.vade_saat||72;
+  return uzun?`Gerçekçi beklenti (geri test, hiç görülmemiş dönemler, ${s.adet} sinyal), ${v} saat içinde: önce <b>+%${h}'a ulaşan ${y(s.hedef_oran)}</b> · önce zarar-durdura (en fazla −%${b.en_fazla_stop||10}) takılan ${y(s.stop_oran)} · ikisi de olmayan ${y(Math.max(0,100-s.hedef_oran-s.stop_oran))}. Rastgele bir coinde: ${y(r.hedef_oran)} · ${y(r.stop_oran)}. ${s.stop_oran>=r.stop_oran?"Yani sinyal coinin daha çok hareket edeceğini gösteriyor, yönünü değil: yükselme de düşme de rastgele bir coinden daha olası. Kazanç garantisi değil.":"Kazanç garantisi değil, yalnızca rastgeleden biraz daha iyi bir olasılık."}`
+    :`${v} saatte önce +%${h}: ${y(s.hedef_oran)} (rastgele ${y(r.hedef_oran)}), önce stop: ${y(s.stop_oran)}`}
+function gucluSet(o){const e=gucluEsik(o);if(e==null)return new Map();
   return new Map(o.coinler.filter(c=>c.k==="AL"&&c.sk!=null&&c.sk>=e).map(c=>[c.s,c]))}
-function gucluKontrol(o){const eski=gucluSet(O),yeni=gucluSet(o),t=Date.now(),e=o.islemler.ayar.giris_esigi;let deg=false;
+function gucluKontrol(o){const eski=gucluSet(O),yeni=gucluSet(o),t=Date.now(),e=gucluEsik(o),ol=gucluOlasilik(o,false);let deg=false;
   for(const[s,c]of yeni){if(eski.has(s)||t-(AY.gucluSon[s]||0)<4*3600000)continue;AY.gucluSon[s]=t;deg=true;
-    alarmTetik("yukari",`🟢 Güçlü AL: ${kisa(s)}`,`Fiyat ${fy(c.f)} · skor ${String(c.sk).replace(".",",")} (güçlü eşik ${String(e).replace(".",",")}). ${o.islemler.ayar.acik===false?"Şu an kârlı işlem kuralı yok: izleme sinyali, gerçek parayla girersen küçük tut ve zarar-durdur emri koy.":"İşlem takibi açılırsa ayrıca haber verilir."}`)}
+    alarmTetik("yukari",`🟢 Güçlü AL: ${kisa(s)}`,`Fiyat ${fy(c.f)} · skor ${String(c.sk).replace(".",",")} (güçlü eşik ${String(e).replace(".",",")}).${ol?" "+ol+".":""} ${o.islemler.ayar.acik===false?"Şu an kârlı işlem kuralı yok: izleme sinyali, gerçek parayla girersen küçük tut ve zarar-durdur emri koy.":"İşlem takibi açılırsa ayrıca haber verilir."}`)}
   if(deg){for(const s in AY.gucluSon)if(t-AY.gucluSon[s]>86400000)delete AY.gucluSon[s];alarmKaydet()}}
 function alarmBaslat(){AR.acilis=Date.now();alarmSemboller();setInterval(zamanKontrol,5000);setInterval(veriTazele,600000);setInterval(surumYokla,1000);pompaYukle();setInterval(pompaYukle,20000);tgAyarYukle();setInterval(tgAyarYukle,30000);
   // Başka sekmede/pencerede alarm ayarı değişince bu sekme de uysun (yoksa eski ayarı geri yazıp kapatılan alarmı çaldırır)
@@ -649,7 +657,7 @@ function alarmSekme(){const I=acikIslemler(),kutu=(k,m,ic)=>`<label class="secim
   <div style="display:flex;gap:8px;flex-wrap:wrap;margin:12px 0 6px"><button class="dugme${AY.acik?" kapat":""}" id="alarmDugme">${AY.acik?"🔕 Alarmı kapat":"🔔 Alarmı aç"}</button><button class="tab" id="alarmDene">🔊 Deneme alarmı</button></div><div id="alarmDurum" class="msg"></div>
   <h3>Otomatik alarmlar <span class="muted" style="font-weight:400">(yalnızca bu cihazdaki tarayıcı alarmı)</span></h3><p class="muted" style="margin-top:-4px">Buradaki seçenekler Telegram mesajlarını etkilemez; Telegram'a gelenleri aşağıdaki <a href="#tgSunucu">📲 Telegram bildirimleri</a> bölümünden aç/kapat.</p>
   ${kutu("stop",`⛔ <b>Açık işlemlerin zarar-durduru</b>: fiyat zarar-durdura değince, %1 kala ve satış zamanı gelince; yeni işlem açılınca ya da kapanınca da haber verir. <span class="muted">${I.length?`(${I.length} açık işlem: ${I.map(x=>esc(kisa(x.sembol))).join(", ")})`:"(şu an açık işlem yok)"}</span>`)}
-  ${kutu("guclu",`🟢 <b>Güçlü AL sinyali</b>: saatlik analizde bir coin güçlü AL'a girince (karar AL ve skor en az ${O.islemler&&O.islemler.ayar&&O.islemler.ayar.giris_esigi!=null?String(O.islemler.ayar.giris_esigi).replace(".",","):"–"}, AL'ların en güçlü %30'u). Aynı coin en fazla 4 saatte bir. <span class="muted">(şu an ${gucluSet(O).size?[...gucluSet(O).keys()].map(s=>esc(kisa(s))).join(", "):"güçlü AL yok"}; panel yeni analizi saniyede bir yoklar; analiz yayınlanınca saniyeler içinde belirir)</span>`)}
+  ${kutu("guclu",`🟢 <b>Güçlü AL sinyali</b>: saatlik analizde bir coin güçlü AL'a girince (karar AL ve skor en az ${gucluEsik(O)!=null?String(gucluEsik(O)).replace(".",","):"–"}, AL'ların en güçlü %${gucluPay(O)}'u). Aynı coin en fazla 4 saatte bir. ${gucluOlasilik(O,true)} <span class="muted">(şu an ${gucluSet(O).size?[...gucluSet(O).keys()].map(s=>esc(kisa(s))).join(", "):"güçlü AL yok"}; panel yeni analizi saniyede bir yoklar; analiz yayınlanınca saniyeler içinde belirir)</span>`)}
   ${kutu("trend",`📈 <b>Trend çizgisi (BTC ve ETH)</b>: fiyat, günlük kapanışta trend portföyünü değiştirecek seviyeyi geçince. <div id="trendCanli" class="muted"></div>`)}
   ${kutu("pompa",`🚀 <b>Hacimli yükseliş (pompa radarı)</b>: Binance'teki <b>tüm</b> USDT coinlerinde son 1-3 saatte %${PM&&PM.kural?PM.kural.yukselis:6}+ yükseliş ve olağanın ${PM&&PM.kural?PM.kural.hacim_kat:5}+ katı hacim (SHELL gibi taranmayan küçük coinler dahil). Sunucu 5 dakikada bir tarar. <b>AL sinyali değildir.</b>`)}
   ${kutu("ani",`⚡ <b>Ani hareket</b>: ${ANI_DK} dakika içinde, coinin olağan oynaklığının çok üstünde yükseliş ya da düşüş (BTC, ETH, açık işlemler ve fiyat alarmı kurduğun coinler).`)}
@@ -721,8 +729,8 @@ function bayatBoya(){const el=$("bayat");if(!el||!O||!O.guncelleme)return;const 
   el.innerHTML=dk>=120?`<div class="uyari-kutu" style="border-left-color:#ff6b6b">⚠️ <b>Botlar ${dk>=1440?Math.floor(dk/1440)+" gün "+Math.floor(dk%1440/60)+" saattir":Math.floor(dk/60)+" saat "+dk%60+" dakikadır"} çalışmadı.</b> Aşağıdaki sinyaller ve işlemler eski olabilir. Zamanlayıcı gecikmeyi kendiliğinden düzeltmeye çalışır; düzelmezse GitHub → Actions → "Coin İzleme Botları" → Run workflow ile elle başlatılabilir.</div>`:""}
 setInterval(bayatBoya,60000);
 // Şu an güçlü AL'da olan coinler (en üstte, her yeni analizde güncellenir; dokununca coin açılır)
-function gucluSeritBoya(){const el=$("gucluSerit");if(!el||!O)return;const g=[...gucluSet(O).values()].sort((a,b)=>b.sk-a.sk),e=O.islemler&&O.islemler.ayar&&O.islemler.ayar.giris_esigi;
-  el.innerHTML=g.length?`<div class="uyari-kutu" style="border-left-color:#3ad29f">🟢 <b>Güçlü AL (${g.length}):</b> ${g.map(c=>`<a href="#" data-gucluac="${esc(c.s)}"><b>${esc(kisa(c.s))}</b></a> ${fy(c.f)} · skor ${String(c.sk).replace(".",",")}`).join(" &nbsp;·&nbsp; ")} <span class="muted">(skor en az ${String(e).replace(".",",")}; ${zamanYaz(O.guncelleme)})</span></div>`:"";
+function gucluSeritBoya(){const el=$("gucluSerit");if(!el||!O)return;const g=[...gucluSet(O).values()].sort((a,b)=>b.sk-a.sk),e=gucluEsik(O),ol=gucluOlasilik(O,false);
+  el.innerHTML=g.length?`<div class="uyari-kutu" style="border-left-color:#3ad29f">🟢 <b>Güçlü AL (${g.length}):</b> ${g.map(c=>`<a href="#" data-gucluac="${esc(c.s)}"><b>${esc(kisa(c.s))}</b></a> ${fy(c.f)} · skor ${String(c.sk).replace(".",",")}`).join(" &nbsp;·&nbsp; ")} <span class="muted">(skor en az ${String(e).replace(".",",")}, AL'ların en güçlü %${gucluPay(O)}'u${ol?"; "+ol:""}; ${zamanYaz(O.guncelleme)})</span></div>`:"";
   el.querySelectorAll("[data-gucluac]").forEach(a=>a.onclick=ev=>{ev.preventDefault();ac(a.dataset.gucluac)})}
 // ---- 🚀 Pompa radarı: sunucu (zamanlayıcı) 5 dakikada bir Binance'teki tüm USDT coinlerinde hacimli yükseliş arar,
 // sonucu 'pompa' dalına yazar. Panel 20 sn'de bir okur; yeni tespit en üstte belirir, alarm açıksa çalar.

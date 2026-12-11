@@ -396,6 +396,29 @@ class GeriTestTestleri(unittest.TestCase):
         self.assertNotEqual(d1["islem"]["secilen"], "rastgele72")
         self.assertGreaterEqual(d1["islem"]["rastgele72"]["adet"], max(d1["islem"][a]["adet"] for a in geritest.ISLEM_ADAYLARI
                                                                         if geritest.ISLEM_ADAYLARI[a]["vade"] == 72))
+        # Telegram güçlü AL bildirimi için olasılık: sinyal ve rastgele giriş, dönem dönem ve birleşik
+        for ad in ("sinyal", "rastgele"):
+            self.assertIn("hedef_oran", d1["bildirim"][ad])
+            self.assertIn(ad, d1["katlar"][0]["bildirim"])
+
+    def test_hedef_olasiligi(self):
+        """Önce hedef mi önce stop mu: saat saat yürür, aynı saatte ikisi varsa stop; sonucu belli olana kadar aynı
+        coinde yeni sinyal sayılmaz; sonrasında yeterli verisi olmayan sinyal sayılmaz."""
+        S = geritest.SAAT
+        kural = {"al": {"secilen": "agirlikli", "esik": 1.0}}
+        def seri(sembol, fiyatlar, sk):  # fiyatlar: [(kapanış, en yüksek, en düşük)]
+            return [{"s": sembol, "T": i * S, "c": c, "hi": h, "l": l, "atr": 0.02, "sk": sk[i] if i < len(sk) else 0.0,
+                     "r72": 0.0 if i + 72 < len(fiyatlar) else None} for i, (c, h, l) in enumerate(fiyatlar)]
+        duz = [(100, 100, 100)] * 80
+        hedef = duz[:5] + [(108, 111, 107)] + duz[6:]           # 5. saatte +%11: hedef
+        stop = duz[:5] + [(95, 96, 93)] + duz[6:]               # 5. saatte −%7 (stop 3×%2 = %6): stop
+        ikisi = duz[:5] + [(100, 112, 93)] + duz[6:]            # aynı saatte ikisi: stop sayılır
+        sk = [5.0, 5.0, 5.0, 0.0, 0.0, 0.0, 0.0, 5.0]           # 0-2. saat sinyal (tek sayılır), 7. saat yeni sinyal
+        n = geritest.hedef_olasiligi(seri("A", hedef, sk) + seri("B", stop, sk[:1]) + seri("C", ikisi, sk[:1])
+                                     + seri("D", duz, sk[:1]), kural, 3.0)
+        self.assertEqual(n, {"adet": 5, "hedef": 1, "stop": 2})  # A: hedef + 7. saatteki yeni sinyal (sonuçsuz)
+        self.assertEqual(geritest.hedef_olasiligi(seri("A", hedef, sk), kural, 6.0)["adet"], 0)  # eşiğin altı
+        self.assertEqual(geritest._olasilik_orani(n), {"adet": 5, "hedef_oran": 20.0, "stop_oran": 40.0})
 
     def test_rejime_gore_agirlik(self):
         """Bir bot boğa piyasasında doğru, ayıda ters çalışıyorsa: genel ağırlığı ~0 olur ama rejimli kural bunu

@@ -162,6 +162,24 @@ birebir yeniden üretildi; `ust10_72` için GitHub'daki testle aynı sonuç çı
 - **Sonuç:** kısa vadeli sinyalleri güvenilir biçimde iyileştiren bir kural bulunamadı; canlı sinyaller
   değiştirilmedi. En güçlü sinyaller rastgeleden biraz iyi (+%10'a ulaşma %30'a karşı %20) ama tutarlı değil.
 
+### Telegram güçlü AL bildirimi (11 Aralık 2026, kullanıcı isteği)
+
+- Telegram'a artık AL skorlarının en güçlü %10'u gider (önceki eşik "%30" idi, ama aynı skoru alan çok sinyal
+  olduğu için pratikte AL'ların yaklaşık %60'ını geçiriyordu). Her mesaja geri testin hiç görmediği dönemlerde
+  ölçülen gerçekçi beklenti satırı eklenir (`geritest.hedef_olasiligi`, her geri testte yeniden ölçülür).
+- Canlı skorla (rejimli) ilk ölçüm, 6 dönem, 72 saat, zarar-durdur en fazla %10:
+
+  | | Önce +%10 | Önce zarar-durdur | Hiçbiri |
+  |---|---|---|---|
+  | En güçlü %10 (1276 sinyal) | %27,0 | %25,2 | %48 |
+  | Eski eşik (2865 sinyal) | %26,5 | %25,4 | %48 |
+  | Rastgele coin, rastgele saat | %19,9 | %20,4 | %60 |
+
+- Yorum: sinyaller hem yükselme hem düşme olasılığını artırıyor; yani daha çok hareket edecek coini buluyor, yönü
+  değil. Dönemlere göre de tutarsız (en güçlü %10'un +%10 oranı dönemlerde %12,5 ile %40,7 arası). Eşiği
+  yükseltmek bildirim sayısını azaltır ama kaliteyi pek değiştirmez. (Bölüm 3'teki %30 / %20 karşılaştırması
+  başka skorla ve seyrek rastgele örneklemle yapılmıştı; burada aynı yöntemle ölçüldü.)
+
 ## Yeniden üretmek
 
 Gereken: numpy. Yalnızca araştırma için; canlı sistem numpy kullanmaz.
