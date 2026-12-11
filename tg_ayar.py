@@ -23,7 +23,7 @@ import urllib.request
 KATEGORI = {
     "guclu": ("🟢 Güçlü AL sinyali", True),
     "islem": ("📈 AL işlemi aç / sat / satış zamanı hatırlatması", True),
-    "btc": ("🟡 BTC trend değişimi (AL / TUT ↔ BEKLE)", True),
+    "btc": ("📈 Trend portföyü değişimi (BTC / ETH: AL / TUT ↔ BEKLE)", True),
     "pompa": ("🚀 Hacimli yükseliş (pompa radarı)", True),
     "delist": ("⚠️ Delist duyurusu", True),
     "haftalik": ("📊 Haftalık özet", True),
@@ -32,7 +32,7 @@ KATEGORI = {
     "uyari": ("🔔 Tek tek bot uyarıları", False),
     "denetci": ("🛡️ Denetçi ve eski Kesin AL sonuçları", False),
 }
-EK_AD = {"guclual": "guclu", "güçlü": "guclu", "islemler": "islem", "işlem": "islem", "trend": "btc", "haftalık": "haftalik",
+EK_AD = {"guclual": "guclu", "güçlü": "guclu", "islemler": "islem", "işlem": "islem", "trend": "btc", "portföy": "btc", "portfoy": "btc", "haftalık": "haftalik",
          "uyarı": "uyari", "uyarilar": "uyari", "uyarılar": "uyari", "denetçi": "denetci", "kararlar": "karar"}
 RAW = "https://raw.githubusercontent.com/{repo}/pompa/telegram_ayar.json"
 

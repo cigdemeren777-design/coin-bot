@@ -390,6 +390,12 @@ class GeriTestTestleri(unittest.TestCase):
         self.assertEqual({c: x["adet"] for c, x in d1["katlar"][1]["al"].items()},  # kararlar aynı, sonuç farklı
                          {c: x["adet"] for c, x in d2["katlar"][1]["al"].items()})
         self.assertNotEqual(d1["katlar"][1]["al"]["esit"]["isabet"], d2["katlar"][1]["al"]["esit"]["isabet"])
+        # kıyas (rastgele alım) raporlanır ama işlem kuralı olarak seçilemez
+        self.assertIn("rastgele72", d1["islem"])
+        self.assertIn("rastgele72", d1["katlar"][0]["islem"])
+        self.assertNotEqual(d1["islem"]["secilen"], "rastgele72")
+        self.assertGreaterEqual(d1["islem"]["rastgele72"]["adet"], max(d1["islem"][a]["adet"] for a in geritest.ISLEM_ADAYLARI
+                                                                        if geritest.ISLEM_ADAYLARI[a]["vade"] == 72))
 
     def test_rejime_gore_agirlik(self):
         """Bir bot boğa piyasasında doğru, ayıda ters çalışıyorsa: genel ağırlığı ~0 olur ama rejimli kural bunu

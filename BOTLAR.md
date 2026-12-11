@@ -138,8 +138,14 @@ BTC trend (50 günlük ortalamanın üstündeyse BTC tut = AL / TUT, altındaysa
 BTC ve tüm coinler al-tut. BTC trendi ayrıca Binance'teki tüm BTC geçmişinde 50 / 100 / 200 günlük ortalamalarla
 sağlamlık kontrolünden geçer (en iyisini seçmek için değil; sonuç tek bir ayara bağlı mı diye).
 
-**Canlı sinyal:** her saat BTC'nin son kapanmış günlük mumu 50 günlük ortalamayla kıyaslanır; durum değişince
-(AL / TUT ↔ BEKLE) panelde ve Telegram'da bildirilir.
+**Canlı sinyal: trend portföyü (Aralık 2026'dan itibaren).** Trend için ayrılan paranın yarısı BTC'ye, yarısı ETH'ye
+ayrılır; her yarı kendi coininin son kapanmış günlük mumu 50 günlük ortalamasının üstündeyse o coinde (AL / TUT),
+altındaysa dolarda bekler (BEKLE). Her saat kontrol edilir; bir coinin durumu değişince panelde ve Telegram'da
+("📈 TREND PORTFÖYÜ DEĞİŞTİ") bildirilir, mesajda iki coinin güncel durumu ve dağılım da yazar. Seçim, 680 coinlik
+(delist dahil) 2017–2026 verisinde önceden kayıtlı 17 adayla yapılan araştırmaya dayanır: ayrıntı ve dürüst
+sağlamlık notları [ARASTIRMA.md](ARASTIRMA.md). Canlı karne de portföyü, yalnız BTC trendini ve BTC'yi tutmayı aynı
+günden itibaren kağıt üstünde karşılaştırır. Araştırma verisi `gunluk_veri.py` ile her pazar `gunluk` dalına
+toplanır (`arastirma-veri.yml`).
 
 **Canlı karne (Aralık 2026'dan itibaren):** bot, kaydın başladığı günden sonra kapanan her günü bir kez işleyerek
 stratejiyi kağıt üstünde uygular (geriye dönük değil, sonradan değiştirilemez): "10.000 TL ile başlasaydın" strateji

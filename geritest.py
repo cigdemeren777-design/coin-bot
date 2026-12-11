@@ -1194,6 +1194,9 @@ ISLEM_ADAYLARI = {
     # daha az ama daha güçlü işlem: en güçlü %10 sinyal + testi geçen 72 saat tutma
     "ust10_72": {"esik": "ust10", "cikis": "sure", "vade": 72, "filtre": None},
 }
+# Kıyas (seçime girmez): sinyale bakmadan her coinde her an al, 72 saat tut (aynı zarar-durdur, aynı komisyon).
+# Bir kural bundan iyiyse coin seçmede gerçekten bir şey biliyor demektir; piyasa düşerken bu bile zarar edebilir.
+RASTGELE = {"al": {"secilen": "agirlikli", "esik": -math.inf}}
 ESIK_PAYLARI = {"ust": 0.30, "ust10": 0.10}  # giriş eşiği: öğrenme dönemindeki AL skorlarının en güçlü bu kadarı
 ISLEM_EN_AZ = 100       # bir işlem kuralının seçilebilmesi için hiç görülmemiş dönemlerde en az işlem
 ISLEM_DONEM_EN_AZ = 20  # bir dönemin kârlı sayılması için en az işlem
@@ -1309,7 +1312,7 @@ def ileri_dogrulama(noktalar, nolar):
     #   genis     her AL kararı + teyit (çok daha fazla sinyal)
     # Her adayın çıkışı ve BTC filtresi öğrenme döneminde seçilir; adaylar hiç görmediği dönemlerde karşılaştırılır.
     havuz_k = {ad: [] for ad in KESIN_ADAYLARI}
-    dilim_havuz, islem_havuz = [], {ad: [] for ad in ISLEM_ADAYLARI}
+    dilim_havuz, islem_havuz, taban_havuz = [], {ad: [] for ad in ISLEM_ADAYLARI}, []
     for kat, (egitim, sinama, model) in zip(katlar, hazirlik):
         _hazirla(egitim, nolar, model)
         kurallar_k = kesin_adaylari(egitim, nolar, model, al_secilen)
@@ -1323,6 +1326,9 @@ def ileri_dogrulama(noktalar, nolar):
                                     cikis=a["cikis"], vade=a["vade"], filtre=a["filtre"], hedef=a.get("hedef"))
             islem_havuz[ad] += isl
             kat["islem"][ad] = _islem_ozeti(isl)
+        isl = islem_simulasyonu(sinama, RASTGELE, cikis="sure", vade=72)  # kıyas: sinyale bakmadan her an al
+        taban_havuz += isl
+        kat["islem"]["rastgele72"] = _islem_ozeti(isl)
         anahtar = _anahtar(kurallar_k["agirlikli"])
         kat["kesin"] = {}
         for ad, kural in kurallar_k.items():
@@ -1353,7 +1359,7 @@ def ileri_dogrulama(noktalar, nolar):
         "al": {**al, "secilen": al_secilen, "kazanma": kazanma},
         "kesin": {**kesin_ist, "secilen": kesin_secilen, "kazanma": k_kazanma, "karli_donem": karli_donem},
         "skor_dilimleri": skor_dilimleri(dilim_havuz, anahtar),
-        "islem": {**islem_ist, "secilen": islem_secilen, "karli_donem": islem_karli,
+        "islem": {**islem_ist, "rastgele72": _islem_ozeti(taban_havuz), "secilen": islem_secilen, "karli_donem": islem_karli,
                   "adaylar": {ad: dict(a) for ad, a in ISLEM_ADAYLARI.items()}},
     }
 
