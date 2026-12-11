@@ -145,5 +145,39 @@ class StratejiTestleri(unittest.TestCase):
         self.assertIsNone(strateji.portfoy_karne(None, {"BTCUSDT": seri(yuk[:10])["1d"], "ETHUSDT": seri(dus)["1d"]}))
 
 
+    def test_uydu_secimi(self):
+        t0 = 1_000 * GUN
+        tick = [{"symbol": "BTCUSDT", "quoteVolume": "9e9", "lastPrice": "1", "closeTime": t0},
+                {"symbol": "USDCUSDT", "quoteVolume": "8e9", "lastPrice": "1", "closeTime": t0},
+                {"symbol": "SOLUSDT", "quoteVolume": "5e8", "lastPrice": "1", "closeTime": t0},
+                {"symbol": "ESKIUSDT", "quoteVolume": "9e8", "lastPrice": "1", "closeTime": t0 - 5 * GUN},
+                {"symbol": "XRPUSDT", "quoteVolume": "6e8", "lastPrice": "1", "closeTime": t0},
+                {"symbol": "SOLBTC", "quoteVolume": "9e9", "lastPrice": "1", "closeTime": t0}]
+        self.assertEqual(strateji.uydu_adaylari(tick, t0), ["XRPUSDT", "SOLUSDT"])
+
+        def m(n, hacim):
+            return [Mum([i * GUN, 1, 1, 1, 1, 1, i * GUN + 1, hacim, 1, 0.5]) for i in range(n)]
+        g = {"SOLUSDT": m(400, 5.0), "XRPUSDT": m(400, 7.0), "YENIUSDT": m(100, 99.0), "ETHUSDT": m(400, 50.0)}
+        self.assertEqual(strateji.uydu_sec(g, adet=6), ["XRPUSDT", "SOLUSDT"])  # yeni coin ve ETH hariç
+        self.assertEqual(strateji.uydu_sec(g, adet=1), ["XRPUSDT"])
+
+    def test_sepet_karne(self):
+        k = strateji.KOMISYON / 100
+        yuk, dus = [100 * 1.01 ** i for i in range(100)], [100 * 0.99 ** i for i in range(100)]
+        g = {"AUSDT": seri(yuk)["1d"], "BUSDT": seri(dus)["1d"]}
+        ilk = strateji.sepet_karne(None, g, ["AUSDT", "BUSDT"], 1 / 6)
+        self.assertEqual(set(ilk["pay"]), {"AUSDT"})  # yalnız trenddeki alınır
+        self.assertAlmostEqual(ilk["deger"], 1 - k / 6)
+        self.assertEqual(ilk["islem"], 1)
+        # A +%10; sonra A listeden çıkarılır: satılır
+        g2 = {"AUSDT": seri(yuk + [yuk[-1] * 1.1])["1d"], "BUSDT": seri(dus + [dus[-1]])["1d"]}
+        k2 = strateji.sepet_karne(ilk, g2, ["BUSDT"], 1 / 6)
+        self.assertEqual(k2["pay"], {})
+        self.assertEqual(k2["islem"], 2)
+        self.assertAlmostEqual(k2["deger"], ilk["deger"] * (1 + ilk["pay"]["AUSDT"] * 0.1) * (1 - k * 1.1 / 6 / (1 + 0.1 / 6)),
+                               places=4)
+        self.assertEqual(len(k2["gecmis"]), 2)
+        self.assertEqual(strateji.sepet_karne(k2, g2, ["BUSDT"], 1 / 6)["deger"], k2["deger"])  # gün iki kez sayılmaz
+
 if __name__ == "__main__":
     unittest.main()

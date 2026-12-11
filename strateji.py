@@ -269,6 +269,107 @@ def portfoy_karne(kayit, gunlukler, kur=None, n=SMA):
     return kayit
 
 
+# Uydu listesi (kullanıcı isteği, Aralık 2026): BTC ve ETH dışındaki büyük coinler, trend payının küçük bir kısmıyla.
+# Seçim geleceği görmeden: en az UYDU_YAS gündür işlem gören, son UYDU_HACIM_GUN günün ortalama hacmine göre en büyük
+# UYDU_ADET coin; liste UYDU_SECIM_GUN günde bir yenilenir. Her coin kendi 50 günlük ortalamasına göre AL / TUT ya da
+# BEKLE, her biri uydu payının 1/UYDU_ADET'i. Geri test (2018–2026, %0,15 maliyet): uydu tek başına yıllık %45,3, en büyük
+# düşüş −%59,9, ama son 4 yılda yalnızca %15,7 (BTC + ETH %34,4); trend payının %80'i BTC + ETH, %20'si uydu: yıllık
+# %48,0, düşüş −%56,1 (yalnız BTC + ETH: %47,0, −%56,5). Önceden kayıtlı şartları geçmediği için ana portföye girmedi.
+UYDU_ADET, UYDU_YAS, UYDU_HACIM_GUN, UYDU_SECIM_GUN, UYDU_PAY = 6, 365, 90, 30, 0.2
+
+
+def uydu_adaylari(tickerlar, simdi_ms, n=25):
+    """Uydu için aday USDT coinleri: stabil / hisse / kaldıraçlı değil, işlem görüyor, BTC ve ETH dışında; 24 saatlik
+    hacme göre ilk n (asıl sıralama günlük mumlarla uydu_sec'te)."""
+    from botlar.ortak import HISSE_TOKENLARI, STABIL
+    out = []
+    for t in tickerlar:
+        s = t.get("symbol", "")
+        taban = s[:-4]
+        if (not s.endswith("USDT") or s in PORTFOY or taban in STABIL or taban in HISSE_TOKENLARI
+                or taban.endswith(("UP", "DOWN", "BULL", "BEAR", "USD"))):
+            continue
+        if simdi_ms - int(t.get("closeTime", 0)) > 2 * GUN or float(t.get("lastPrice", 0) or 0) <= 0:
+            continue
+        out.append((float(t.get("quoteVolume", 0) or 0), s))
+    return [s for _, s in sorted(out, reverse=True)[:n]]
+
+
+def uydu_sec(gunlukler, adet=UYDU_ADET, yas=UYDU_YAS, n=UYDU_HACIM_GUN):
+    """{sembol: günlük mumlar} → en az 'yas' günlük geçmişi olanlar arasından son n günün ortalama $ hacmine göre en
+    büyük 'adet' coin (BTC ve ETH hariç)."""
+    puan = []
+    for s, m in gunlukler.items():
+        if s in PORTFOY or not m or len(m) < yas:
+            continue
+        son = m[-n:]
+        puan.append((sum(x.qv for x in son) / len(son), s))
+    return [s for _, s in sorted(puan, reverse=True)[:adet]]
+
+
+def sepet_karne(kayit, gunlukler, uyeler, pay, n=SMA):
+    """Değişen üyeli trend sepetinin İLERİYE DÖNÜK canlı takibi (uydu listesi için). Her üye kendi 50 günlük
+    ortalamasının üstüne çıkınca sepet değerinin 'pay' kadarıyla (eldeki nakitle sınırlı) alınır, altına inince ya da
+    listeden çıkınca satılır; paylar fiyatla kayar. Taraf başına %KOMISYON. gecmis: [[gün, değer]].
+    gunlukler: {sembol: kapanmış günlük mumlar} (üyeler ve elde tutulanlar için)."""
+    k = KOMISYON / 100
+    seriler = {s: {m.t // GUN * GUN: m.c for m in v} for s, v in gunlukler.items() if v}
+    takvim = sorted(set().union(*[set(v) for v in seriler.values()])) if seriler else []
+    if not takvim:
+        return kayit
+
+    def ici_mi(s, g):
+        sr = seriler.get(s)
+        if not sr or g not in sr:
+            return False
+        gun = [x for x in sorted(sr) if x <= g][-n:]
+        if len(gun) < n:
+            return False
+        return sr[g] > sum(sr[x] for x in gun) / n
+
+    def islem(kayit, g):
+        """g gününün kapanışındaki kararlar: listede olmayanı ya da trendden düşeni sat, trende gireni al."""
+        for s in list(kayit["pay"]):
+            if s not in uyeler or not ici_mi(s, g):
+                tutar = kayit["pay"].pop(s)
+                kayit["deger"] *= 1 - tutar * k
+                kayit["pay"] = {x: v / (1 - tutar * k) for x, v in kayit["pay"].items()}
+                kayit["islem"] += 1
+        for s in uyeler:
+            if s not in kayit["pay"] and ici_mi(s, g):
+                nakit = max(0.0, 1 - sum(kayit["pay"].values()))
+                tutar = min(pay, nakit / (1 + k))
+                if tutar <= 0:
+                    continue
+                kayit["deger"] *= 1 - tutar * k
+                kayit["pay"] = {x: v / (1 - tutar * k) for x, v in kayit["pay"].items()}
+                kayit["pay"][s] = tutar / (1 - tutar * k)
+                kayit["islem"] += 1
+    if not kayit:
+        kayit = {"bas": takvim[-1], "son": takvim[-1], "deger": 1.0, "pay": {}, "islem": 0}
+        islem(kayit, takvim[-1])
+        kayit["gecmis"] = [[takvim[-1], round(kayit["deger"], 6)]]
+        return kayit
+    kayit = {**kayit, "pay": dict(kayit["pay"]), "gecmis": list(kayit.get("gecmis") or [])}
+    onceki = kayit["son"]
+    for g in takvim:
+        if g <= kayit["son"]:
+            continue
+        p, yeni_pay = 0.0, {}
+        for s, v in kayit["pay"].items():
+            sr = seriler.get(s) or {}
+            r = sr[g] / sr[onceki] - 1 if g in sr and onceki in sr else 0.0
+            p += v * r
+            yeni_pay[s] = v * (1 + r)
+        kayit["deger"] *= 1 + p
+        kayit["pay"] = {s: v / (1 + p) for s, v in yeni_pay.items()}
+        islem(kayit, g)
+        kayit["son"] = onceki = g
+        kayit["gecmis"].append([g, round(kayit["deger"], 6)])
+    kayit["gecmis"] = kayit["gecmis"][-400:]
+    return kayit
+
+
 VOL_ONERI = 0.4  # canlı büyüklük önerisi: vol40 her iki yarıda da temelden iyiydi (Aralık 2026); 'vol' fikri katı
 # kuralı tam geçmediği için (vol80 fark yaratmadı) karar kuralını değil, yalnızca öneriyi etkiler
 
