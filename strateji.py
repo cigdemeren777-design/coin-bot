@@ -395,7 +395,7 @@ def btc_trend_durumu(btc_gunluk, n=SMA):
     son = [m.c for m in btc_gunluk[-n:]]
     ort = sum(son) / n
     po = pozisyon_onerisi(btc_gunluk)
-    return {"ici": son[-1] > ort, "kapanis": son[-1], "ortalama": round(ort, 2),
+    return {"ici": son[-1] > ort, "kapanis": son[-1], "ortalama": float(f"{ort:.6g}"),
             "fark_yuzde": round((son[-1] / ort - 1) * 100, 2), "gun": btc_gunluk[-1].t,
             "pozisyon": po[0] if po else None, "oynaklik": po[1] if po else None}
 
