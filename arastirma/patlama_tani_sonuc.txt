@@ -1,0 +1,14 @@
+680 coin 2017-08-17 → 2026-12-10
+A6 sinyal 7434 isabet % 32.9
+Sinyal günü hacmi zaten ≥3× ortanca: %95; o gün getirisi ortanca %11.2
+  zaten hareketli (hacim ≥3×): 7064 sinyal, isabet %34.0
+  henüz sakin (hacim <3×): 370 sinyal, isabet %11.6
+Taban (tüm), (sakin günler): %5.5, %4.0
+
+A6 sinyallerinden sonraki 3 gün (7434): önce +%20: %22, önce −%10: %62, hiçbiri %16
+  3 gün sonu getiri ortalama %-2.0, ortanca %-6.1; en derin düşüş ortanca %-13.8; en yüksek ortanca %+12.4
+  stop 0.1 hedef 0.2: net ort %-2.04, kârlı %29
+  stop 0.2 hedef 0.2: net ort %-1.67, kârlı %40
+  stop 0.2 hedef 0.4: net ort %-1.98, kârlı %32
+  stop None hedef None: net ort %-2.30, kârlı %32
+  stop 0.3 hedef 0.5: net ort %-1.63, kârlı %33
