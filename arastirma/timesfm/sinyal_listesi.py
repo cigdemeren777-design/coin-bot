@@ -1,6 +1,6 @@
 """Canlıdaki 'Güçlü AL' bildirimlerinin (ilk %10) ileri yürüyen listesini çıkarır: her sinyal için coin, saat, fiyat ve
 72 saatte önce +%10 mu / önce stop mu sonucu. geritest.hedef_olasiligi ile aynı kurallar (tek=True).
-Kullanım: python sinyal_listesi.py noktalar.json.xz rejimli cikti.json"""
+Kullanım: python sinyal_listesi.py noktalar.json.xz rejimli cikti.json [bant]"""
 import json
 import math
 import sys
@@ -33,7 +33,7 @@ def liste(noktalar, kural, esik, hedef=g.BILDIRIM_HEDEF, vade=g.BILDIRIM_VADE, s
                 if sonuc:
                     break
                 j += 1
-            out.append({"s": x["s"], "T": x["T"], "c": x["c"], "sonuc": sonuc})
+            out.append({"s": x["s"], "T": x["T"], "c": x["c"], "sonuc": sonuc, "sk": sk})
             son = liste_[j]["T"] if sonuc else bitis
             while i < n and liste_[i]["T"] <= son:
                 i += 1
@@ -47,10 +47,14 @@ for bas, bit in g.donemler(nok):
     sinama = [x for x in nok if bas <= x["T"] < bit]
     model = g.model_ogren(egitim, nolar)
     g._hazirla(egitim, nolar, model)
-    kr = g.kesin_adaylari(egitim, nolar, model, sys.argv[2])["agirlikli"]
+    kk = g.kesin_adaylari(egitim, nolar, model, sys.argv[2])
+    kr = kk["agirlikli"]
     e10 = g._pay_esigi(egitim, kr, g.BILDIRIM_PAY)
     g._hazirla(sinama, nolar, model)
-    hepsi += liste([dict(x) for x in sinama], kr, e10)
+    if len(sys.argv) > 4 and sys.argv[4] == "bant":  # doğrulama grubu: ilk %30 ile ilk %10 eşiği arası
+        hepsi += [r for r in liste([dict(x) for x in sinama], kr, kk["ust"]["kesin"]["esik"]) if r["sk"] < e10]
+    else:
+        hepsi += liste([dict(x) for x in sinama], kr, e10)
     print(len(hepsi), flush=True)
 with open(sys.argv[3], "w") as f:
     json.dump(hepsi, f)
