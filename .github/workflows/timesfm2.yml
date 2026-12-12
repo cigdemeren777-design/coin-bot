@@ -1,0 +1,65 @@
+name: Araştırma - TimesFM yan kullanımları (oynaklık, hacim, süzgeç)
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: timesfm2
+  cancel-in-progress: false
+jobs:
+  tahmin:
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    strategy:
+      fail-fast: false
+      matrix:
+        is: [oynaklik, sinyal, h0, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, h14, h15, h16, h17, h18, h19]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: TimesFM kur (yalnızca CPU)
+        run: |
+          pip install -q torch --index-url https://download.pytorch.org/whl/cpu
+          pip install -q "timesfm[torch]" numpy
+      - name: Günlük veriyi al
+        run: |
+          git fetch -q origin gunluk
+          git show origin/gunluk:gunluk_uzun.json.xz > gunluk_uzun.json.xz
+      - name: Tahmin üret (yalnızca geçmişe bakarak)
+        env:
+          IS: ${{ matrix.is }}
+        run: |
+          mkdir -p cikti
+          case "$IS" in
+            oynaklik) python arastirma/timesfm/tahmin2.py oynaklik gunluk_uzun.json.xz cikti/oynaklik.json ;;
+            sinyal) python arastirma/timesfm/tahmin2.py sinyal gunluk_uzun.json.xz cikti/sinyal_tahmin.json arastirma/timesfm/sinyaller.json ;;
+            h*) python arastirma/timesfm/tahmin2.py hacim gunluk_uzun.json.xz "cikti/hacim_${IS#h}.json" "${IS#h}" 20 ;;
+          esac
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tahmin-${{ matrix.is }}
+          path: cikti/
+  yayinla:
+    needs: tahmin
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: yayin
+          merge-multiple: true
+      - name: Yayınla (timesfm2 dalı; yalnızca araştırma)
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          cd yayin
+          ls -la
+          for f in *.json; do xz -9 "$f"; done
+          git init -q -b timesfm2
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -q -m "TimesFM yan kullanım tahminleri $(date -u +%Y-%m-%dT%H:%MZ)"
+          git push -q -f "https://x-access-token:${TOKEN}@github.com/${GITHUB_REPOSITORY}.git" timesfm2
