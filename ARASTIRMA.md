@@ -194,6 +194,29 @@ birebir yeniden üretildi; `ust10_72` için GitHub'daki testle aynı sonuç çı
 
 Nakit faizi basit varsayımdır (nakitteki pay günlük bileşik faiz kazanır); esnek ürün ve borsa riski kullanıcıya aittir.
 
+## 4. Büyük yükseliş + hacim patlaması önceden bilinebilir mi? (12 Aralık 2026)
+
+Ön kayıt: [arastirma/patlama_onkayit.md](arastirma/patlama_onkayit.md). 680 coin (196 delist), günlük, test yılları
+2019 – 2026 (her yıl yalnız öncesiyle). Olay: sonraki 3 günde +%20 ve hacim ≥ 5 × 30 gün ortancası (taban %5,3).
+Sonuç: [arastirma/patlama_sonuc.txt](arastirma/patlama_sonuc.txt).
+
+| Aday | Olay oranı | Kat (lift) | Net / işlem | Sonuç |
+|---|---|---|---|---|
+| A1 sessiz birikim | %10,2 | 1,9 | +%0,20 | elendi |
+| A2 sıkışma | %3,6 | 0,6 | +%0,04 | elendi |
+| A3 kırılım öncesi | %14,4 | 2,6 | +%0,42 | elendi |
+| A4 yankı | %9,3 | 1,6 | −%0,13 | elendi |
+| A5 küçük coin + artan hacim | %11,9 | 2,1 | +%0,32 | elendi |
+| A6 öğrenen model, üst %1 | %32,9 | 5,8 | −%2,16 | elendi |
+| A7 öğrenen model, üst %5 | %22,1 | 4,1 | −%0,70 | elendi |
+
+- Model patlamaları 5,8 kat daha sık bilir, ama sinyallerin %95'i patlamanın başladığı gün (hacim zaten ≥ 3 ×,
+  günün ortanca getirisi +%11). Sonraki 3 günde %62'si önce −%10'a, %22'si önce +%20'ye ulaştı; ortanca −%6.
+  Hiçbir stop / hedef bileşimi kâr etmedi (tanı: [arastirma/patlama_tani_sonuc.txt](arastirma/patlama_tani_sonuc.txt)).
+- Coin henüz sakinken verilen sinyal 8 yılda yalnız 370 (olay oranı %11,6, taban %4).
+- Sonuç: fiyat ve hacim geçmişinden patlamayı başlamadan önce kârlı biçimde bilmek mümkün olmadı. Pompa radarı
+  mesajına bu sonuç eklendi. Sıradaki: herkese açık katalizörler (Binance listeleme duyuruları, ön kayıt B).
+
 ## Yeniden üretmek
 
 Gereken: numpy. Yalnızca araştırma için; canlı sistem numpy kullanmaz.

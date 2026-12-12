@@ -157,6 +157,8 @@ def mesaj(yeni, kur, kn, gecmis):
                      f"{yuzde(kn['f24']['ortalama'])} ({kn['f24']['adet']} tespit).")
     satir.append("⚠️ Bu bir AL sinyali değil, haber: pompaların çoğu geri verir. Kovalamak riskli; girersen küçük "
                  "miktarla ve zarar-durdur emriyle (ör. %8 altı) gir.")
+    satir.append("8 yıllık günlük veri (680 coin, delist dahil): hacim patlaması başlamış coinlerin sonraki 3 gününde "
+                 "%62'si önce −%10'a düştü, yalnız %22'si önce +%20'ye çıktı; ortanca sonuç −%6.")
     satir.append(f"Panel: {PANEL}botlar.html")
     return satir
 
