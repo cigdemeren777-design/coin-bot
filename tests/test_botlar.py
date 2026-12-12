@@ -775,6 +775,27 @@ class AlBildirimTesti(unittest.TestCase):
                                                             {**bil, "sinyal": None}))
 
 
+    def test_sakin_coin_etiketi_ve_izleme(self):
+        import calistir
+        import strateji
+        h, f = {}, {"AUSDT": 1.0, "BUSDT": 2.0}
+        d = {"AUSDT": (("AL", 0, 0, 9.0), 1.0), "BUSDT": (("AL", 0, 0, 8.0), 2.0)}
+        o = {"AUSDT": 0.02, "BUSDT": 0.08}  # başlangıç eşiği 0,0431: A sakin, B değil
+        m = calistir.al_bildirimi(h, d, 7.0, f, 1000, None, False, (), None, o.get)
+        self.assertIn("A: 1 $ · skor 9,0 · 💤 sakin coin", m)
+        self.assertNotIn("skor 8,0 · 💤", m)
+        self.assertIn("bildirim engellenmiyor", m)
+        k = h["SAKIN"]["kayit"]
+        self.assertEqual([(x["s"], x["sakin"]) for x in k], [("AUSDT", True), ("BUSDT", False)])
+        strateji.sakin_izle(k, {"AUSDT": 0.89, "BUSDT": 2.21}, 1000 + 3600)
+        self.assertEqual([x["sonuc"] for x in k], ["stop", "hedef"])
+        kr = strateji.sakin_karne(k)
+        self.assertEqual((kr["sakin"]["fark"], kr["diger"]["fark"]), (-100.0, 100.0))
+        # oynaklık verilmezse (ya da alınamazsa) etiket yok, kayıt yok
+        m = calistir.al_bildirimi({}, d, 7.0, f, 0, None, False, (), None, lambda s: None)
+        self.assertNotIn("💤", m)
+
+
 class VadeliTesti(unittest.TestCase):
     def test_vadeli_duyurusu(self):
         import calistir

@@ -125,11 +125,12 @@ def olasilik_satiri(bil):
                "Kazanç garantisi değil, yalnızca rastgeleden biraz daha iyi bir olasılık."))
 
 
-def al_bildirimi(hafiza, durum, esik, fiyatlar, zaman_sn, kur, islem_acik=True, haric=(), bildirim=None):
+def al_bildirimi(hafiza, durum, esik, fiyatlar, zaman_sn, kur, islem_acik=True, haric=(), bildirim=None, oynaklik=None):
     """Yalnızca GÜÇLÜ AL için tek toplu Telegram mesajı (skora göre sıralı) ya da None. Güçlü AL: karar AL ve skor en az
     bildirim eşiği (geri testte AL'ların en güçlü %10'u; bildirim: kural['bildirim'], mesaja gerçekçi olasılık satırı da
     eklenir). Bir coin güçlü AL'a yeni girdiğinde bildirilir; aynı coin en fazla 4 saatte bir.
-    durum: {sembol: (karar, fiyat)}; haric: bu çalışmada işlemi açılan (ayrı mesajla bildirilen) coinler."""
+    durum: {sembol: (karar, fiyat)}; haric: bu çalışmada işlemi açılan (ayrı mesajla bildirilen) coinler.
+    oynaklik: sembol → son 30 günün günlük oynaklığı (ya da None); verilirse sakin coinler etiketlenir ve izlenir."""
     guclu = {} if esik is None else {s: k[3] for s, (k, _) in durum.items()
                                      if k[0] == "AL" and k[3] is not None and k[3] >= esik}
     onceki = set(hafiza.get("GUCLU_AL", []))
@@ -142,10 +143,27 @@ def al_bildirimi(hafiza, durum, esik, fiyatlar, zaman_sn, kur, islem_acik=True, 
     hafiza["AL_BILDIRIM"] = son
     if not yeni:
         return None
+    sakinlar = set()
+    if oynaklik is not None:
+        iz = hafiza.setdefault("SAKIN", {"gecmis": [], "kayit": []})
+        for s, sk in yeni:
+            try:
+                o = oynaklik(s)
+            except Exception:  # veri alınamazsa etiketlenmez
+                o = None
+            if o is None:
+                continue
+            sakin = o < strateji.sakin_esigi(iz["gecmis"])
+            iz["gecmis"] = (iz["gecmis"] + [round(o, 6)])[-2000:]
+            iz["kayit"] = (iz["kayit"] + [{"s": s, "t": zaman_sn, "f": fiyatlar[s], "o": round(o, 6), "sakin": sakin,
+                                           "skor": round(sk, 2)}])[-500:]
+            if sakin:
+                sakinlar.add(s)
     satir = [f"🟢 GÜÇLÜ AL SİNYALİ ({len(yeni)} coin)"]
     for s, sk in yeni[:AL_BILDIRIM_EN_FAZLA]:
         skor = f"{sk:.1f}".replace(".", ",")
-        satir.append(f"  {s.removesuffix('USDT')}: {tl(fiyatlar[s], kur)} · skor {skor}")
+        satir.append(f"  {s.removesuffix('USDT')}: {tl(fiyatlar[s], kur)} · skor {skor}"
+                     + (" · 💤 sakin coin" if s in sakinlar else ""))
     if len(yeni) > AL_BILDIRIM_EN_FAZLA:
         satir.append(f"  … ve {len(yeni) - AL_BILDIRIM_EN_FAZLA} coin daha")
     pay = round(((bildirim or {}).get("pay") or 0.30) * 100)
@@ -153,6 +171,9 @@ def al_bildirimi(hafiza, durum, esik, fiyatlar, zaman_sn, kur, islem_acik=True, 
     ol = olasilik_satiri(bildirim)
     if ol:
         satir.append(ol)
+    if sakinlar:
+        satir.append("  💤 sakin coin: son 30 günü sakin geçmiş. Geçmiş testte bu tür sinyaller daha zayıf çıktı ama kanıt "
+                     "yetersiz; bildirim engellenmiyor, canlıda izleniyor (panel → Sakin coin izlemesi).")
     satir.append("  "
                  + ("Bu sinyallerle işlem takibi açılır; ayrıntı ayrı mesajda." if islem_acik else
                     "Şu an geri testte kârlı bir işlem kuralı yok, bu yüzden işlem takibi açılmadı: izleme listesi olarak "
@@ -792,8 +813,10 @@ def calistir(semboller=None, genel=None, simdi=None, izlenen=("BTCUSDT", "ETHUSD
         bildirim.append(("vadeli", vadeli_mesaji(x, fiyatlar.get(x["sembol"]), usdt_try)))
     ia = islem.ayarlar(kural)
     bildirim_ayar = (kural or {}).get("bildirim") or {}
+    strateji.sakin_izle((hafiza.get("SAKIN") or {}).get("kayit", []), fiyatlar, zaman_sn)
     al_mesaj = al_bildirimi(hafiza, islem_durum, bildirim_ayar.get("esik", ia["giris_esigi"]), fiyatlar, zaman_sn,
-                            usdt_try, ia["acik"], {x["sembol"] for x in islem_acilan}, bildirim_ayar or None)
+                            usdt_try, ia["acik"], {x["sembol"] for x in islem_acilan}, bildirim_ayar or None,
+                            lambda s: strateji.gunluk_oynaklik(genel.veri(s).mumlar("1d"), zaman_sn * 1000))
     if al_mesaj:
         bildirim.append(("guclu", al_mesaj))
     onemli_n = len(bildirim)  # buraya kadarki mesajlar her seviyede gönderilir
@@ -844,6 +867,9 @@ def calistir(semboller=None, genel=None, simdi=None, izlenen=("BTCUSDT", "ETHUSD
         "uydu": {"uyeler": uyeler, "secim": uydu.get("secim"), "durum": uydu_durum, "karne": hafiza.get("UYDU_KARNE"),
                  "adet": strateji.UYDU_ADET, "pay": strateji.UYDU_PAY},
         "delist": sorted((hafiza.get("DELIST") or {}).get("liste", []), key=lambda x: -x["zaman"]),
+        "sakin": {"karne": strateji.sakin_karne((hafiza.get("SAKIN") or {}).get("kayit", [])),
+                  "esik": round(strateji.sakin_esigi((hafiza.get("SAKIN") or {}).get("gecmis", [])), 5),
+                  "son": list(reversed((hafiza.get("SAKIN") or {}).get("kayit", [])[-30:]))},
         "vadeli": {"liste": sorted((hafiza.get("VADELI") or {}).get("liste", []), key=lambda x: -x["zaman"]),
                    "bulgu": VADELI_BULGU},
         "islemler": {"acik": sorted(acik_islem.values(), key=lambda x: -x["zaman"]),
