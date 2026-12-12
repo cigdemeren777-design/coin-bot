@@ -1,0 +1,8 @@
+=== Kural S: sakin coinlerde AL bildirimi gönderme
+  G1 1. yarı: tümü +5.4 puan (n=611) | kalan +5.3 (n=358) | elenen +5.5 (n=253)
+  G1 2. yarı: tümü +5.6 puan (n=611) | kalan +10.9 (n=302) | elenen +0.3 (n=309)
+  G1 tümü: tümü +5.5 puan (n=1222) | kalan +7.9 (n=660) | elenen +2.7 (n=562)
+  G2 1. yarı: tümü +6.3 puan (n=876) | kalan +7.2 (n=483) | elenen +5.1 (n=393)
+  G2 2. yarı: tümü -0.9 puan (n=876) | kalan +5.8 (n=468) | elenen -8.6 (n=408)
+  G2 tümü: tümü +2.7 puan (n=1752) | kalan +6.5 (n=951) | elenen -1.9 (n=801)
+KARAR S: ✗ ✓ ✓  geçmedi
