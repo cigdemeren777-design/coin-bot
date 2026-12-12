@@ -1,0 +1,23 @@
+48971885648
+completed success
+  EK: --kataloglar 49,93,50,51,128,157,161 --haric arastirma/katalizor_ilk_ornek_idler.json --yalniz-vadeli
+katalog 49 4000 duyuru
+sayfa 49 alınamadı: https://www.binance.com/bapi/composite/v1/public/cms/article/list/query: HTTP Error 429: Too Many Requests
+katalog 93 2400 duyuru
+sayfa 1 alınamadı: https://www.binance.com/bapi/composite/v1/public/cms/article/list/query: HTTP Error 429: Too Many Requests
+katalog 50 0 duyuru
+sayfa 1 alınamadı: https://www.binance.com/bapi/composite/v1/public/cms/article/list/query: HTTP Error 429: Too Many Requests
+katalog 51 0 duyuru
+sayfa 1 alınamadı: https://www.binance.com/bapi/composite/v1/public/cms/article/list/query: HTTP Error 429: Too Many Requests
+katalog 128 0 duyuru
+sayfa 1 alınamadı: https://www.binance.com/bapi/composite/v1/public/cms/article/list/query: HTTP Error 429: Too Many Requests
+katalog 157 0 duyuru
+sayfa 1 alınamadı: https://www.binance.com/bapi/composite/v1/public/cms/article/list/query: HTTP Error 429: Too Many Requests
+katalog 161 0 duyuru
+21 vadeli listeleme duyurusu (ilk örnek hariç)
+1 ölçülen olay {'F': 1, 'S': 0, 'M': 0, 'D': 0}
+F 15 dk fazla24 {'adet': 1, 'ort': -5.17, 'ortanca': -5.17, 'pozitif': 0.0, 'yillar': {'2025': -5.17}, 'artis_ort': -5.79}
+F 15 dk r24 {'adet': 1, 'ort': -6.92, 'ortanca': -6.92, 'pozitif': 0.0, 'yillar': {'2025': -6.92}, 'artis_ort': -5.79}
+F 15 dk r72 {'adet': 1, 'ort': -6.94, 'ortanca': -6.94, 'pozitif': 0.0, 'yillar': {'2025': -6.94}, 'artis_ort': -5.79}
+
+[exited with code 0]
