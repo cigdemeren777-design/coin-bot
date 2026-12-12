@@ -13,16 +13,16 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 from botlar.ortak import binance, json_getir  # noqa: E402
 
 DUYURU = ("https://www.binance.com/bapi/composite/v1/public/cms/article/list/query"
-          "?type=1&catalogId=48&pageNo={}&pageSize=50")
+          "?type=1&catalogId={}&pageNo={}&pageSize=50")
 DK = 60_000
 GECIKMELER = (1, 5, 15, 60)
 
 
-def duyurular(en_fazla_sayfa=80):
+def duyurular(katalog=48, en_fazla_sayfa=80):
     out, gorulen = [], set()
     for p in range(1, en_fazla_sayfa + 1):
         try:
-            d = json_getir(DUYURU.format(p), deneme=3)
+            d = json_getir(DUYURU.format(katalog, p), deneme=3)
         except Exception as e:
             print("sayfa", p, "alınamadı:", str(e)[:120], flush=True)
             break
@@ -120,8 +120,23 @@ def ozet(olaylar, tur, e, alan="fazla24"):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--cikti", default="katalizor.json")
+    ap.add_argument("--kataloglar", default="48", help="virgülle duyuru katalogları")
+    ap.add_argument("--haric", help="bu id'leri atla (json liste: önceki örnek)")
+    ap.add_argument("--yalniz-vadeli", action="store_true", help="yalnız 'Futures Will Launch … Perpetual' duyuruları")
     a = ap.parse_args()
-    d = duyurular()
+    d, gor = [], set()
+    for k in a.kataloglar.split(","):
+        dk = duyurular(int(k))
+        print("katalog", k, len(dk), "duyuru", flush=True)
+        for x in dk:
+            if x["id"] not in gor:
+                gor.add(x["id"]); d.append(x)
+    if a.haric:
+        haric = set(json.load(open(a.haric)))
+        d = [x for x in d if x["id"] not in haric]
+    if a.yalniz_vadeli:
+        d = [x for x in d if re.search(r"will (launch|list)", x["baslik"], re.I) and re.search(r"perpetual", x["baslik"], re.I)]
+        print(len(d), "vadeli listeleme duyurusu (ilk örnek hariç)", flush=True)
     print(len(d), "duyuru;", time.strftime("%Y-%m-%d", time.gmtime(min(x["t"] for x in d) / 1000)) if d else "", "→",
           time.strftime("%Y-%m-%d", time.gmtime(max(x["t"] for x in d) / 1000)) if d else "", flush=True)
     try:

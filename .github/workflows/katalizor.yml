@@ -1,6 +1,11 @@
 name: Araştırma - listeleme duyurusu katalizörü
 on:
   workflow_dispatch:
+    inputs:
+      ek:
+        description: "katalizor.py için ek argümanlar"
+        required: false
+        default: ""
 permissions:
   contents: write
 concurrency:
@@ -16,13 +21,16 @@ jobs:
         with:
           python-version: "3.12"
       - name: Duyuruları ve çevresindeki fiyatları ölç (yalnızca herkese açık veri, yalnız okuma)
-        run: python arastirma/katalizor.py --cikti katalizor.json
+        env:
+          EK: ${{ inputs.ek }}
+        run: python arastirma/katalizor.py --cikti katalizor.json $EK
       - name: Yayınla (katalizor dalı; yalnızca araştırma)
         env:
           TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           rm -rf yayin && mkdir yayin
           cp katalizor.json yayin/
+          git fetch -q origin katalizor && git show origin/katalizor:katalizor.json > yayin/katalizor_onceki.json || true
           cd yayin
           git init -q -b katalizor
           git config user.name "github-actions[bot]"
