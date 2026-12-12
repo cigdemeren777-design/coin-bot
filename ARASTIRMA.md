@@ -244,6 +244,30 @@ M1 (%47,0, Sharpe 1,09) değişmedi.
 Vadeli kontrat duyurusu bilgi notu (kullanıcı isteği, 12 Aralık 2026): doğrulanmamış bulgu olarak etiketli; izlenen
 coinlerden biri için duyuru çıkınca Telegram'a (kategori `vadeli`) ve panele not düşer. Alım / satım sinyali değildir.
 
+## 5. Google TimesFM (hazır zaman serisi tahmin modeli) işe yarar mı? (12 Aralık 2026)
+
+Model: TimesFM 2.5 (200M, Apache-2.0), ayarsız; her tahmin yalnızca o ana kadarki veriyi görür. 3.0'ın ağırlıkları
+ticari olmayan lisanslı olduğundan kullanılmadı. Ön kayıtlar: `arastirma/timesfm_onkayit.md`,
+`arastirma/timesfm/onkayit2.md`. Tahminler GitHub Actions'ta üretildi (`timesfm.yml`, `timesfm2.yml`; dallar
+`timesfm`, `timesfm2`). **Dört kullanımın hiçbiri geçmedi; canlıya bir şey alınmadı.**
+
+- **Yön tahmini** ([sonuç](arastirma/timesfm_sonuc.txt)): 7 günlük yön isabeti BTC %50,3 / ETH %50,9 ("hep
+  yükselir" %52,0 / %50,6). Tahmine göre tut / nakit: 7 gün %8,9, 1 gün −%8,4, M1 + süzgeç %18,7 yıllık; M1 %47,0.
+  Çok işlem (1.100–1.600) maliyeti büyütüyor.
+- **Oynaklık tahminiyle pay ayarlama** ([sonuç](arastirma/timesfm/sonuc2.txt)): model aralığı gerçekleşen hareketi
+  son 30 günün oynaklığından biraz daha iyi sıralıyor (Spearman 0,18 / 0,15 BTC'de), ama portföyde fark yok:
+  %44,9 (Sharpe 1,11) vs M1 %47,0 (1,09); 1 gün geç işlemde geride.
+- **Hacim anormalliği uyarısı:** TimesFM'in olağan dışı hacim işaretinden sonra 3 günde önce −%10 oranı tabanın
+  1,28 / 1,31 katı; basit "hacim ≥ 3 × son 30 gün ortancası" kuralı 1,37 / 1,42 kat. Model basit kuraldan kötü.
+  (Hacim patlaması sonrası düşüş riski zaten pompa uyarısında yazıyor.)
+- **AL bildirimlerine süzgeç** (1.218 Güçlü AL sinyali): modelin "düşer" dediklerini elemek 1. yarıda +1,4 puan
+  iyileştirdi, 2. yarıda 4 puan kötüleştirdi (elenenler daha iyiydi). Bilgi: dar aralıklı (sakin) sinyallerde önce
+  hedef %17,7 / önce stop %23,4; geniş aralıklılarda %41,6 / %32,3. Ön kayıtlı bir şart değil, ileride ayrıca
+  sınanabilir.
+
+Özet: model düzenli seriler (satış, enerji) için tasarlanmış; coin fiyatında yön de, kullanılabilir bir ek bilgi
+de çıkmadı.
+
 ## Yeniden üretmek
 
 Gereken: numpy. Yalnızca araştırma için; canlı sistem numpy kullanmaz.
