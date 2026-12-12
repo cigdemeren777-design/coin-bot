@@ -1,0 +1,43 @@
+name: Araştırma - Google TimesFM tahmin testi
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: timesfm
+  cancel-in-progress: false
+jobs:
+  tahmin:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: TimesFM ve numpy kur (yalnızca CPU)
+        run: |
+          pip install -q torch --index-url https://download.pytorch.org/whl/cpu
+          pip install -q "timesfm[torch]" numpy
+      - name: Günlük veriyi al
+        run: |
+          git fetch -q origin gunluk
+          git show origin/gunluk:gunluk_uzun.json.xz > arastirma/gunluk_uzun.json.xz
+      - name: Her gün için yalnız geçmişe bakarak tahmin üret, sonra değerlendir
+        working-directory: arastirma
+        run: |
+          python timesfm_test.py tahmin gunluk_uzun.json.xz timesfm_tahmin.json
+          python timesfm_test.py degerlendir gunluk_uzun.json.xz timesfm_tahmin.json | tee timesfm_sonuc.txt
+      - name: Yayınla (timesfm dalı; yalnızca araştırma)
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          rm -rf yayin && mkdir yayin
+          cp arastirma/timesfm_tahmin.json arastirma/timesfm_sonuc.txt yayin/
+          cd yayin
+          git init -q -b timesfm
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -q -m "TimesFM testi $(date -u +%Y-%m-%dT%H:%MZ)"
+          git push -q -f "https://x-access-token:${TOKEN}@github.com/${GITHUB_REPOSITORY}.git" timesfm
