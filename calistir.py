@@ -187,12 +187,15 @@ def portfoy_mesaji(portfoy, degisen, kur):
                      + ("üstüne çıktı." if ici else "altına indi.")
                      + (f"\n  Ne yapmalı: portföyün {ad} yarısıyla {ad} al; kapanış ortalamanın altına inene kadar tut." if ici
                         else f"\n  Ne yapmalı: elindeki {ad}'yi sat, o yarı dolarda (USDT) beklesin; kapanış tekrar ortalamanın "
-                             "üstüne çıkınca AL / TUT bildirimi gelir."))
+                             "üstüne çıkınca AL / TUT bildirimi gelir.\n  İpucu: beklerken USDT'yi borsanın her an çekilebilen "
+                             "(esnek) birikim ürününde tut; geri testte para zamanın yaklaşık yarısında dolarda kaldı, yıllık %4 "
+                             "faiz getiriyi yılda ~3 puan artırırdı (AL bildirimi gelince birikimden çek, sonra al)."))
     satir.append("Güncel durum:")
     satir += portfoy_satirlari(portfoy, kur)
     satir.append("Kural: paranın trend için ayırdığın kısmının yarısı BTC, yarısı ETH içindir; her yarı kendi 50 günlük "
                  "ortalamasının üstündeyse o coinde, altındaysa dolarda bekler. Karar günde bir (03:00 TSİ) değişebilir; "
-                 "acele yok, gün içinde uygulaman yeterli (geri testte 1 gün geç uygulamak da işe yaradı). Spot, kaldıraçsız. "
+                 "acele yok, gün içinde uygulaman yeterli (geri testte 1 gün geç uygulamak da işe yaradı). Spot, kaldıraçsız; "
+                 "komisyonu BNB ile ödemek maliyeti %0,1'den %0,075'e indirir. "
                  f"Panel: {PANEL}botlar.html")
     return "\n".join(satir)
 

@@ -81,11 +81,11 @@ def geri_al(x, n):
     return out
 
 
-def calistir(V, hedef, bas, bit=None, gecikme=0, maliyet=MALIYET, yeniden_dengele=None):
+def calistir(V, hedef, bas, bit=None, gecikme=0, maliyet=MALIYET, yeniden_dengele=None, maruz_dizi=False):
     """hedef: (S, n) ağırlık matrisi (i. günün kapanışında karar; nan = 0). Pozisyonlar sürüklenir (her gün yeniden
     dengelenmez); yalnızca bir coinin hedefi değişince o coin hedef ağırlığa getirilir (kalan nakitle sınırlı).
     yeniden_dengele: bu günlerde (bool dizi) tüm portföy hedefe getirilir.
-    Dönüş: günlük net getiri dizisi (bas+1 … bit), işlem sayısı, ortalama piyasada kalma."""
+    Dönüş: günlük net getiri dizisi (bas+1 … bit), işlem sayısı, ortalama piyasada kalma (maruz_dizi: günlük dizi)."""
     C = V.C
     bit = V.n - 1 if bit is None else bit
     W = np.nan_to_num(hedef)
@@ -129,6 +129,8 @@ def calistir(V, hedef, bas, bit=None, gecikme=0, maliyet=MALIYET, yeniden_dengel
         tutar = h * (1 + r)
         toplam = 1.0 - h.sum() + tutar.sum()
         h = tutar / toplam if toplam > 0 else np.zeros(S)
+    if maruz_dizi:
+        return np.array(gunluk), islem, np.array(maruz)
     return np.array(gunluk), islem, float(np.mean(maruz)) if maruz else 0.0
 
 
