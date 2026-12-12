@@ -386,6 +386,71 @@ def pozisyon_onerisi(btc_gunluk, hedef=VOL_ONERI, n=VOL_GUN):
     return round(min(1.0, hedef / v), 2), round(v, 3)
 
 
+# Sakin coin izlemesi (arastirma/timesfm/onkayit3.md): Güçlü AL bildiriminde coinin son 30 günlük oynaklığı önceki
+# sinyallerin alt üçte birindeyse "sakin" diye etiketlenir. Ön kayıtlı testi geçmedi (doğrulamada umut verici), bu yüzden
+# bildirim engellenmez; yalnızca canlı karne tutulur. Başlangıç eşiği: geri testteki 1.222 Güçlü AL'ın %33'lük dilimi.
+SAKIN_GUN, SAKIN_DILIM, SAKIN_EN_AZ, SAKIN_BAS_ESIK = 30, 33, 100, 0.0431
+SAKIN_HEDEF, SAKIN_STOP, SAKIN_VADE = 10.0, 10.0, 72
+
+
+def gunluk_oynaklik(mumlar, simdi_ms, n=SAKIN_GUN):
+    """Bugünden önceki son n günün günlük log getirilerinin standart sapması (bugünün açık mumu katılmaz) ya da None."""
+    bugun = simdi_ms // GUN * GUN
+    k = [m.c for m in mumlar if m.t < bugun and m.c > 0][-(n + 1):]
+    if len(k) < 21:
+        return None
+    r = [math.log(b / a) for a, b in zip(k, k[1:])]
+    ort = sum(r) / len(r)
+    return math.sqrt(sum((x - ort) ** 2 for x in r) / (len(r) - 1))
+
+
+def sakin_esigi(gecmis):
+    """Önceki sinyallerin oynaklıklarının %33'lük dilimi (doğrusal ara değer); az veri varsa başlangıç eşiği."""
+    if len(gecmis) < SAKIN_EN_AZ:
+        return SAKIN_BAS_ESIK
+    x = sorted(gecmis)
+    i = (len(x) - 1) * SAKIN_DILIM / 100
+    a = int(i)
+    return x[a] + (x[min(a + 1, len(x) - 1)] - x[a]) * (i - a)
+
+
+def sakin_izle(kayitlar, fiyatlar, zaman_sn):
+    """Açık izleme kayıtlarını o anki fiyatla günceller: önce +%10 → hedef, önce −%10 → stop, 72 saat → süre."""
+    for k in kayitlar:
+        if k.get("sonuc"):
+            continue
+        f = fiyatlar.get(k["s"])
+        if f:
+            k["son_fiyat"] = f
+            k["tepe"] = max(k.get("tepe", k["f"]), f)
+            k["dip"] = min(k.get("dip", k["f"]), f)
+            if f >= k["f"] * (1 + SAKIN_HEDEF / 100):
+                k["sonuc"] = "hedef"
+            elif f <= k["f"] * (1 - SAKIN_STOP / 100):
+                k["sonuc"] = "stop"
+        if not k.get("sonuc") and zaman_sn - k["t"] >= SAKIN_VADE * 3600:
+            k["sonuc"] = "sure"
+        if k.get("sonuc"):
+            k["bitis"] = zaman_sn
+            k["getiri"] = round((k.get("son_fiyat", k["f"]) / k["f"] - 1) * 100, 2)
+    return kayitlar
+
+
+def sakin_karne(kayitlar):
+    """Sakin ve diğer Güçlü AL'lar için: adet, biten, önce hedef / önce stop oranı (%) ve fark (puan)."""
+    out = {}
+    for ad, grup in (("sakin", [k for k in kayitlar if k.get("sakin")]),
+                     ("diger", [k for k in kayitlar if k.get("sakin") is False])):
+        biten = [k for k in grup if k.get("sonuc")]
+        h = sum(k["sonuc"] == "hedef" for k in biten)
+        st = sum(k["sonuc"] == "stop" for k in biten)
+        n = len(biten)
+        out[ad] = {"adet": len(grup), "biten": n, "hedef": round(h / n * 100, 1) if n else None,
+                   "stop": round(st / n * 100, 1) if n else None,
+                   "fark": round((h - st) / n * 100, 1) if n else None}
+    return out
+
+
 def btc_trend_durumu(btc_gunluk, n=SMA):
     """Canlı sinyal: son kapanmış günlük mumun kapanışı n günlük ortalamanın üstünde mi.
     Dönüş: {"ici": bool, "kapanis", "ortalama", "fark_yuzde", "gun", "pozisyon", "oynaklik"} ya da None.

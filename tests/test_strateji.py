@@ -181,3 +181,21 @@ class StratejiTestleri(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class SakinTesti(unittest.TestCase):
+    def test_oynaklik_esik_ve_sure(self):
+        import math
+        f = [100 * (1.02 if i % 2 else 1.0) for i in range(40)]
+        mm = seri(f)["1d"]
+        o = strateji.gunluk_oynaklik(mm, 40 * GUN)
+        r = [math.log(b / a) for a, b in zip(f[9:40], f[10:40])]
+        ort = sum(r) / len(r)
+        self.assertAlmostEqual(o, math.sqrt(sum((x - ort) ** 2 for x in r) / (len(r) - 1)))
+        self.assertEqual(strateji.gunluk_oynaklik(mm, 39 * GUN + 5), strateji.gunluk_oynaklik(mm[:-1], 39 * GUN + 5))
+        self.assertIsNone(strateji.gunluk_oynaklik(mm[:10], 40 * GUN))
+        self.assertEqual(strateji.sakin_esigi([0.01] * 50), strateji.SAKIN_BAS_ESIK)
+        self.assertAlmostEqual(strateji.sakin_esigi([i / 100 for i in range(101)]), 0.33)
+        k = [{"s": "X", "t": 0, "f": 1.0, "sakin": True}]
+        strateji.sakin_izle(k, {}, 72 * 3600)
+        self.assertEqual(k[0]["sonuc"], "sure")

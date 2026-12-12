@@ -268,8 +268,9 @@ ticari olmayan lisanslı olduğundan kullanılmadı. Ön kayıtlar: `arastirma/t
 Sakin coin süzgeci (ön kayıt `arastirma/timesfm/onkayit3.md`, [sonuç](arastirma/timesfm/sakin_sonuc.txt)): son 30 günün
 oynaklığı önceki sinyallerin alt üçte birindeyse bildirim gönderme. Hiç bakılmamış doğrulama grubunda (skoru ilk %10
 ile %30 arası, 1.752 sinyal) işe yaradı (+2,7 → +6,5 puan), Güçlü AL'ın 2. yarısında da (+5,6 → +10,9); ama Güçlü
-AL'ın 1. yarısında hiç fark yok (+5,4 → +5,3). Şart 1 sağlanmadığı için **geçmedi**; canlıya alınmadı. Umut verici
-olduğu için canlı veride izlenmeye değer.
+AL'ın 1. yarısında hiç fark yok (+5,4 → +5,3). Şart 1 sağlanmadığı için **geçmedi**; bildirim engellenmiyor. Umut verici
+olduğu için (kullanıcı onayıyla) canlıda yalnızca izleniyor: Güçlü AL mesajında “💤 sakin coin” etiketi, panelde
+“Sakin coin izlemesi” kartı (sakin ve diğer sinyallerin önce +%10 / önce −%10 karnesi).
 
 Özet: model düzenli seriler (satış, enerji) için tasarlanmış; coin fiyatında yön de, kullanılabilir bir ek bilgi
 de çıkmadı.
