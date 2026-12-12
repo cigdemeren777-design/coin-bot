@@ -1,0 +1,23 @@
+
+== temel
+M1 (kıyas)                     yıllık % 47.0  düşüş % -56.5  Sharpe 1.09  Calmar 0.83  yarılar %60.8 / %34.4 (Sharpe 1.17 / 1.00)  işlem 332  piyasada %51
+E1 ortalama birleşimi          yıllık % 42.2  düşüş % -52.1  Sharpe 1.04  Calmar 0.81  yarılar %64.5 / %23.0 (Sharpe 1.24 / 0.79)  işlem 921  piyasada %51
+V1 oynaklık sınırı             yıllık % 44.5  düşüş % -52.5  Sharpe 1.21  Calmar 0.85  yarılar %56.9 / %33.0 (Sharpe 1.37 / 1.03)  işlem 624  piyasada %44
+V2 oynaklığa göre paylaştırma  yıllık % 43.8  düşüş % -55.4  Sharpe 1.08  Calmar 0.79  yarılar %58.4 / %30.5 (Sharpe 1.19 / 0.97)  işlem 756  piyasada %49
+
+== 1 gün geç
+M1 (kıyas)                     yıllık % 44.0  düşüş % -58.2  Sharpe 1.03  Calmar 0.76  yarılar %71.1 / %21.3 (Sharpe 1.29 / 0.71)  işlem 332  piyasada %51
+E1 ortalama birleşimi          yıllık % 41.8  düşüş % -56.7  Sharpe 1.02  Calmar 0.74  yarılar %71.7 / %17.2 (Sharpe 1.32 / 0.63)  işlem 922  piyasada %51
+V1 oynaklık sınırı             yıllık % 37.8  düşüş % -56.2  Sharpe 1.07  Calmar 0.67  yarılar %58.0 / %20.2 (Sharpe 1.38 / 0.71)  işlem 623  piyasada %44
+V2 oynaklığa göre paylaştırma  yıllık % 41.2  düşüş % -56.3  Sharpe 1.03  Calmar 0.73  yarılar %68.2 / %18.5 (Sharpe 1.31 / 0.67)  işlem 756  piyasada %49
+
+== maliyet %0,25
+M1 (kıyas)                     yıllık % 44.3  düşüş % -57.6  Sharpe 1.04  Calmar 0.77  yarılar %57.8 / %32.0 (Sharpe 1.14 / 0.95)  işlem 332  piyasada %51
+E1 ortalama birleşimi          yıllık % 39.4  düşüş % -53.3  Sharpe 0.99  Calmar 0.74  yarılar %61.4 / %20.4 (Sharpe 1.20 / 0.72)  işlem 921  piyasada %51
+V1 oynaklık sınırı             yıllık % 41.9  düşüş % -53.5  Sharpe 1.16  Calmar 0.78  yarılar %54.2 / %30.6 (Sharpe 1.32 / 0.98)  işlem 624  piyasada %44
+V2 oynaklığa göre paylaştırma  yıllık % 40.7  düşüş % -56.6  Sharpe 1.03  Calmar 0.72  yarılar %54.9 / %27.8 (Sharpe 1.14 / 0.91)  işlem 756  piyasada %49
+
+Karar:
+E1 ortalama birleşimi          ✗ ✗ ✗  geçmedi
+V1 oynaklık sınırı             ✗ ✗ ✗  geçmedi
+V2 oynaklığa göre paylaştırma  ✗ ✗ ✗  geçmedi

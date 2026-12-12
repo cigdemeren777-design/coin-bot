@@ -27,6 +27,7 @@ KATEGORI = {
     "uydu": ("🛰️ Uydu listesi: diğer büyük coinler AL / TUT ↔ BEKLE", True),
     "pompa": ("🚀 Hacimli yükseliş (pompa radarı)", True),
     "delist": ("⚠️ Delist duyurusu", True),
+    "vadeli": ("📉 Vadeli işlem duyurusu (bilgi notu: geçmişte çoğunlukla düşüş)", True),
     "haftalik": ("📊 Haftalık özet", True),
     "durdu": ("⚠️ Botlar durdu / yeniden çalışıyor", True),
     "karar": ("⏸️ Karar değişimi (AL → BEKLE vb.)", False),

@@ -235,6 +235,15 @@ işlem gören 96 coin-olayı ölçüldü ([arastirma/katalizor_sonuc1.txt](arast
   duyuru ve bunlardan 1 ölçülebilir olay çıktı ([sonuç](arastirma/katalizor_dogrulama_sonuc.txt)). 40 olay şartı
   sağlanamadı: uyarı canlıya alınmadı. İleride yeni duyurular birikirse yeniden sınanabilir.
 
+### Trend portföyü iyileştirmesi (ön kayıt: arastirma/portfoy2_onkayit.md)
+
+[arastirma/portfoy2_sonuc.txt](arastirma/portfoy2_sonuc.txt): 30/50/100 ortalama birleşimi (yıllık %42,2), oynaklığa
+göre küçültme (%44,5, Sharpe 1,21 ama 1 gün geç işlemde avantaj kayboluyor), oynaklığa göre paylaştırma (%43,8);
+M1 (%47,0, Sharpe 1,09) değişmedi.
+
+Vadeli kontrat duyurusu bilgi notu (kullanıcı isteği, 12 Aralık 2026): doğrulanmamış bulgu olarak etiketli; izlenen
+coinlerden biri için duyuru çıkınca Telegram'a (kategori `vadeli`) ve panele not düşer. Alım / satım sinyali değildir.
+
 ## Yeniden üretmek
 
 Gereken: numpy. Yalnızca araştırma için; canlı sistem numpy kullanmaz.

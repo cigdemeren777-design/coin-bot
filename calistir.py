@@ -308,6 +308,56 @@ def delist_kontrol(hafiza, bilinen, zaman_sn, getir=None):
     return yeni
 
 
+# Vadeli (futures) kontrat duyurusu: araştırmada (ARASTIRMA.md, listeleme duyuruları) duyuru anında spotta işlem
+# gören coin 38 olayın %84'ünde düştü. Yeni örnekle doğrulanamadı: yalnız bilgi notu, alım / satım sinyali değil.
+VADELI_URL = ("https://www.binance.com/bapi/composite/v1/public/cms/article/list/query"
+              "?type=1&catalogId=48&pageNo=1&pageSize=20")
+VADELI_BULGU = {"olay": 38, "dusen": 84, "r24": -6.5, "r72": -9.0, "donem": "2020-2025"}
+
+
+def vadeli_kontrol(hafiza, bilinen, zaman_sn, getir):
+    """Yeni 'Futures Will Launch … Perpetual' duyurularından izlenen coinleri ilgilendirenler.
+    hafiza["VADELI"] = {"gorulen": [id], "liste": [...]}; dönüş: yeni kayıtlar."""
+    import re
+    kayit = hafiza.setdefault("VADELI", {"gorulen": [], "liste": []})
+    try:
+        d = getir(VADELI_URL)
+    except Exception as e:
+        print("Vadeli duyuruları alınamadı:", str(e)[:150], file=sys.stderr)
+        return []
+    ilk, gorulen, yeni = not kayit["gorulen"], set(kayit["gorulen"]), []
+    for kat in (d.get("data") or {}).get("catalogs") or []:
+        for a in kat.get("articles") or []:
+            id_, baslik, t = str(a.get("id") or a.get("code")), a.get("title") or "", int(a.get("releaseDate") or 0)
+            if id_ in gorulen:
+                continue
+            gorulen.add(id_)
+            if not (re.search(r"will (launch|list)", baslik, re.I) and re.search(r"perpetual", baslik, re.I)):
+                continue
+            if ilk and t and zaman_sn * 1000 - t > 86_400_000:  # ilk çalışmada yalnız son 24 saat
+                continue
+            adlar = set(re.findall(r"\b([A-Z0-9]{2,15})USDT\b", baslik)) | set(re.findall(r"\(([A-Z0-9]{2,15})\)", baslik))
+            for k in sorted(adlar):
+                if k in bilinen:
+                    yeni.append({"sembol": bilinen[k], "baslik": baslik, "zaman": t // 1000 if t else zaman_sn, "id": id_})
+    kayit["gorulen"] = sorted(gorulen)[-300:]
+    sinir = zaman_sn - 14 * 86400
+    kayit["liste"] = [x for x in kayit["liste"] + yeni if x["zaman"] >= sinir]
+    return yeni
+
+
+def vadeli_mesaji(x, fiyat, kur):
+    b = VADELI_BULGU
+    return (f"📉 VADELİ İŞLEM DUYURUSU: {x['sembol'][:-4]}\n  {x['baslik']}\n"
+            + (f"  Şu anki fiyat: {tl(fiyat, kur)}\n" if fiyat else "")
+            + f"  Bilgi (doğrulanmamış bulgu): {b['donem']} arasındaki {b['olay']} benzer duyurunun %{b['dusen']}'ünde coin "
+            f"düştü; 24 saatte BTC'ye göre ortalama −%{str(-b['r24']).replace('.', ',')}, 72 saatte "
+            f"−%{-b['r72']:g}. Vadeli işlem gelince açığa "
+            "satış mümkün olur. Yeni örnekle doğrulanamadı (yeterli olay yok), bu yüzden sinyal değil not.\n"
+            "  Ne yapmalı: elinde varsa satmayı ya da zarar-durdur koymayı düşünebilirsin; karar senin. Yeni alım için "
+            f"acele etme. Panel: {PANEL}botlar.html")
+
+
 KESIN_ACIK = False
 
 
@@ -626,6 +676,12 @@ def calistir(semboller=None, genel=None, simdi=None, izlenen=("BTCUSDT", "ETHUSD
     olaylar = []
     bilinen = {s[:-4]: s for s in set(fiyatlar) | set(acik_islem) | set(izlenen) if s.endswith("USDT")}
     yeni_delist = delist_kontrol(hafiza, bilinen, zaman_sn, genel.delist_json)
+    bilinen_v = {**bilinen, **{s[:-4]: s for s in (hafiza.get("UYDU") or {}).get("uyeler") or []}}
+    yeni_vadeli = (vadeli_kontrol(hafiza, bilinen_v, zaman_sn, genel.duyuru_json)
+                   if hasattr(genel, "duyuru_json") else [])
+    for x in yeni_vadeli:
+        olaylar.append({"zaman": simdi, "tur": "vadeli", "sembol": x["sembol"],
+                        "metin": f"Vadeli kontrat duyurusu (bilgi; geçmişte çoğunlukla düşüş): {x['baslik']}"})
     for x in yeni_delist:
         olaylar.append({"zaman": simdi, "tur": "delist", "sembol": x["sembol"], "metin": f"Delist duyurusu: {x['baslik']}"})
     for x in yeni_kesin:
@@ -732,6 +788,8 @@ def calistir(semboller=None, genel=None, simdi=None, izlenen=("BTCUSDT", "ETHUSD
         bildirim.append(("delist", f"⚠️ DELİST: Binance {x['sembol']} coinini listeden çıkaracağını duyurdu.\n  {x['baslik']}\n"
                         "  Ne yapmalı: elinde varsa satmayı düşün; çıkarma öncesi fiyat genelde sert düşer, sonra satılamaz."
                         + ("\n  Bu coinde açık AL işlemi var." if x["sembol"] in acik_islem else "")))
+    for x in yeni_vadeli:
+        bildirim.append(("vadeli", vadeli_mesaji(x, fiyatlar.get(x["sembol"]), usdt_try)))
     ia = islem.ayarlar(kural)
     bildirim_ayar = (kural or {}).get("bildirim") or {}
     al_mesaj = al_bildirimi(hafiza, islem_durum, bildirim_ayar.get("esik", ia["giris_esigi"]), fiyatlar, zaman_sn,
@@ -786,6 +844,8 @@ def calistir(semboller=None, genel=None, simdi=None, izlenen=("BTCUSDT", "ETHUSD
         "uydu": {"uyeler": uyeler, "secim": uydu.get("secim"), "durum": uydu_durum, "karne": hafiza.get("UYDU_KARNE"),
                  "adet": strateji.UYDU_ADET, "pay": strateji.UYDU_PAY},
         "delist": sorted((hafiza.get("DELIST") or {}).get("liste", []), key=lambda x: -x["zaman"]),
+        "vadeli": {"liste": sorted((hafiza.get("VADELI") or {}).get("liste", []), key=lambda x: -x["zaman"]),
+                   "bulgu": VADELI_BULGU},
         "islemler": {"acik": sorted(acik_islem.values(), key=lambda x: -x["zaman"]),
                      "son": list(reversed(islem_gecmis[-40:])), "ist": islem.istatistik(islem_gecmis),
                      "ayar": islem.ayarlar(kural), "risk": islem.RISK, "bildirim": (kural or {}).get("bildirim")},

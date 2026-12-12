@@ -88,6 +88,9 @@ class SahteGenel(Genel):
         return [{"symbol": s, "quoteVolume": str(v), "lastPrice": "1", "closeTime": t}
                 for s, v in (("BTCUSDT", 9e9), ("USDCUSDT", 8e9), ("ETHUSDT", 5e9), ("SOLUSDT", 2e9), ("XRPUSDT", 1e9))]
 
+    def duyuru_json(self, url):  # ağsız: vadeli duyuruları
+        return {"data": {"catalogs": []}}
+
     def delist_json(self, url):
         return {"data": {"catalogs": [{"articles": []}]}}
 
@@ -770,6 +773,26 @@ class AlBildirimTesti(unittest.TestCase):
         self.assertIn("Rastgele bir coinde: %20 · %22 · %58", m)
         self.assertNotIn("Gerçekçi", calistir.al_bildirimi({}, d(B=12.0), 7.0, f, 0, None, False, (),
                                                             {**bil, "sinyal": None}))
+
+
+class VadeliTesti(unittest.TestCase):
+    def test_vadeli_duyurusu(self):
+        import calistir
+        d = {"data": {"catalogs": [{"articles": [
+            {"id": 1, "title": "Binance Futures Will Launch USDⓈ-M SOLUSDT and FOOUSDT Perpetual Contract",
+             "releaseDate": 1_797_000_000_000},
+            {"id": 2, "title": "Binance Will List Foo (FOO)", "releaseDate": 1_797_000_000_000},
+            {"id": 3, "title": "Binance Futures Will Launch USDⓈ-M XRPUSDT Perpetual Contract",
+             "releaseDate": 1_796_000_000_000}]}]}}
+        h = {}
+        y = calistir.vadeli_kontrol(h, {"SOL": "SOLUSDT", "XRP": "XRPUSDT"}, 1_797_003_600, lambda u: d)
+        self.assertEqual([x["sembol"] for x in y], ["SOLUSDT"])  # listelenen ama izlenmeyen FOO ve eski XRP yok
+        self.assertEqual(calistir.vadeli_kontrol(h, {"SOL": "SOLUSDT"}, 1_797_007_200, lambda u: d), [])  # tekrar yok
+        m = calistir.vadeli_mesaji(y[0], 25.0, None)
+        self.assertIn("VADELİ İŞLEM DUYURUSU: SOL", m)
+        self.assertIn("−%6,5", m)
+        self.assertIn("sinyal değil", m)
+        self.assertEqual(calistir.vadeli_kontrol({}, {}, 0, lambda u: (_ for _ in ()).throw(OSError("yok"))), [])
 
 
 class DelistTesti(unittest.TestCase):
