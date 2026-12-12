@@ -180,6 +180,20 @@ birebir yeniden üretildi; `ust10_72` için GitHub'daki testle aynı sonuç çı
   yükseltmek bildirim sayısını azaltır ama kaliteyi pek değiştirmez. (Bölüm 3'teki %30 / %20 karşılaştırması
   başka skorla ve seyrek rastgele örneklemle yapılmıştı; burada aynı yöntemle ölçüldü.)
 
+### Kuralı değiştirmeden getiri: nakde faiz ve komisyon (12 Aralık 2026)
+
+`arastirma/nakit_maliyet.py` (M1, 2018-03 → 2026-12). Trend parası zamanın %48,9'unda nakitte kaldı (2018 %79, 2022
+%75, 2020 %28); yılda ~38 alım / satım.
+
+| | Yıllık getiri | En büyük düşüş | Son 4 yıl |
+|---|---|---|---|
+| Varsayım (%0,15 maliyet, nakit faizsiz) | %47,0 | −%56,5 | %34,4 |
+| Nakde yıllık %4 faiz | %49,9 | −%55,1 | %37,0 |
+| Maliyet %0,075 (komisyon BNB ile) | %49,1 | −%55,7 | – |
+| İkisi birlikte | %52,0 | −%54,3 | – |
+
+Nakit faizi basit varsayımdır (nakitteki pay günlük bileşik faiz kazanır); esnek ürün ve borsa riski kullanıcıya aittir.
+
 ## Yeniden üretmek
 
 Gereken: numpy. Yalnızca araştırma için; canlı sistem numpy kullanmaz.

@@ -1,0 +1,22 @@
+Dönem 2018-03-05 → 2026-12-10 (8.8 yıl)
+
+Piyasada ortalama %51.1, nakitte %48.9; yılda ortalama 37.9 alım/satım
+Nakit oranı yarılar: ['%50.1', '%47.6']
+Yıllara göre nakitte kalma: {'2018': '%79', '2019': '%47', '2020': '%28', '2021': '%36', '2022': '%75', '2023': '%33', '2024': '%39', '2025': '%56', '2026': '%51'}
+
+1) Nakde faiz (maliyet %0,15):
+  yıllık %0 faiz: yıllık getiri %47.0  düşüş %-56.5  yarılar %60.8 / %34.4  toplam %2840
+  yıllık %2 faiz: yıllık getiri %48.4  düşüş %-55.8  yarılar %62.4 / %35.7  toplam %3100
+  yıllık %4 faiz: yıllık getiri %49.9  düşüş %-55.1  yarılar %64.0 / %37.0  toplam %3378
+  yıllık %6 faiz: yıllık getiri %51.3  düşüş %-54.5  yarılar %65.6 / %38.2  toplam %3674
+  yıllık %8 faiz: yıllık getiri %52.7  düşüş %-53.9  yarılar %67.1 / %39.4  toplam %3989
+
+2) İşlem maliyeti (taraf başına, faizsiz):
+  %0.150: yıllık getiri %47.02  düşüş %-56.5  toplam %2840
+  %0.100: yıllık getiri %48.38  düşüş %-55.9  toplam %3088
+  %0.075: yıllık getiri %49.07  düşüş %-55.7  toplam %3220
+  %0.050: yıllık getiri %49.76  düşüş %-55.4  toplam %3357
+  %0.000: yıllık getiri %51.15  düşüş %-54.8  toplam %3649
+
+3) İkisi birlikte (maliyet %0,075 + nakde %4 faiz):
+  yıllık getiri %52.0  düşüş %-54.3  toplam %3828
