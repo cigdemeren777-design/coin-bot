@@ -217,6 +217,12 @@ Sonuç: [arastirma/patlama_sonuc.txt](arastirma/patlama_sonuc.txt).
 - Sonuç: fiyat ve hacim geçmişinden patlamayı başlamadan önce kârlı biçimde bilmek mümkün olmadı. Pompa radarı
   mesajına bu sonuç eklendi. Sıradaki: herkese açık katalizörler (Binance listeleme duyuruları, ön kayıt B).
 
+### İkinci dalga: patlamadan sonra kazancını koruyan coinler (ön kayıt Ek C)
+
+[arastirma/ikinci_dalga_sonuc.txt](arastirma/ikinci_dalga_sonuc.txt): 7 gün sonra hâlâ +%15 üstünde olan coinleri
+al, −%20 stop, 30 gün. C3 (coin ve BTC trendde) işlem başına +%6,4, ama 8 yılın yalnız 4'ünde kârlı (2021 +%30,
+2025 −%5, 2026 −%4), ortanca işlem −%20. Şart (6/8 yıl) sağlanmadı; canlıya alınmadı.
+
 ## Yeniden üretmek
 
 Gereken: numpy. Yalnızca araştırma için; canlı sistem numpy kullanmaz.
