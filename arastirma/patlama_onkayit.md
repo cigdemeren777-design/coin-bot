@@ -48,3 +48,15 @@ BTC getirisi düşülerek fazla getiri de hesaplanır. Duyurudan önceki 24 saat
 Geçme şartı (e = 15 dakika için; GitHub zamanlayıcısının gerçekçi gecikmesi): en az 50 olay, ortalama net fazla
 getiri ≥ +%1, ortanca > 0, olayların görüldüğü takvim yıllarının en az %60'ında ortalama > 0.
 Geçerse canlıda duyuru takibi + bildirim olarak eklenir; geçmezse eklenmez.
+
+## Ek C (12 Aralık 2026, sonuçlara bakılmadan önce): patlama sonrası tutunma ("ikinci dalga")
+Patlama günü e: günlük en yüksek ≥ önceki kapanış +%20 ve hacim ≥ 5 × önceki günün 30 gün ortancası (A4 ile aynı).
+Sinyal (e + w günü kapanışında; arada yeni patlama olsa da ilk patlamaya göre):
+- C1: w = 7, kapanış ≥ patlama öncesi kapanışın +%15'i.
+- C2: w = 14, kapanış ≥ patlama öncesi kapanışın +%15'i.
+- C3: C1 + coin ve BTC kendi 50 günlük ortalamasının üstünde.
+İşlem: sinyal günü kapanışında al; −%20 zarar-durdur, en fazla 30 gün; maliyet %0,3; bir coinde aynı anda tek işlem;
+delist olursa son fiyattan sat. Kıyas: aynı yaş filtresiyle rastgele coin-günleri, aynı çıkış.
+Test yılları 2019 – 2026. Geçme şartları (hepsi): işlem başına ortalama net ≥ +%3 ve rastgeleden en az 3 puan iyi;
+8 yılın en az 6'sında ortalama > 0; gün bazında ortalama > 0 ve en az 100 farklı gün; en iyi 10 gün çıkarılınca
+toplam > 0; 1 gün geç girişte ortalama > 0.
