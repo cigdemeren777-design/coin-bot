@@ -223,6 +223,18 @@ Sonuç: [arastirma/patlama_sonuc.txt](arastirma/patlama_sonuc.txt).
 al, −%20 stop, 30 gün. C3 (coin ve BTC trendde) işlem başına +%6,4, ama 8 yılın yalnız 4'ünde kârlı (2021 +%30,
 2025 −%5, 2026 −%4), ortanca işlem −%20. Şart (6/8 yıl) sağlanmadı; canlıya alınmadı.
 
+### Listeleme duyuruları (ön kayıt B ve D)
+
+2318 "yeni listeleme" duyurusu (2017 – 2026, `arastirma/katalizor.py`, GitHub Actions'ta); duyuru anında spotta
+işlem gören 96 coin-olayı ölçüldü ([arastirma/katalizor_sonuc1.txt](arastirma/katalizor_sonuc1.txt)).
+- Duyurudan 1 / 5 / 15 / 60 dk sonra almak her türde zarar ettirdi (15 dk, 24 saat, BTC'ye göre, maliyet sonrası:
+  vadeli listeleme −%6,5, marjin / Earn ekleme −%3,6, yeni coin −%8,6). İlk 5 dakikadaki sıçrama ortalama +%1.
+  B geçmedi.
+- Vadeli kontrat duyurusundan sonra spot coin 38 olayın %84'ünde düştü (24 saatte ort. −%6,5, 72 saatte −%9). Bu
+  sonradan bulunduğu için yeni örnekle doğrulanacaktı (D); diğer kataloglarda ilk örnek dışında yalnız 21 vadeli
+  duyuru ve bunlardan 1 ölçülebilir olay çıktı ([sonuç](arastirma/katalizor_dogrulama_sonuc.txt)). 40 olay şartı
+  sağlanamadı: uyarı canlıya alınmadı. İleride yeni duyurular birikirse yeniden sınanabilir.
+
 ## Yeniden üretmek
 
 Gereken: numpy. Yalnızca araştırma için; canlı sistem numpy kullanmaz.
