@@ -151,7 +151,7 @@ def test3(yol_s, yol_t):
     for n, (orta, q10, q90) in zip(T["sira"], T["t"]):
         x = S[n]
         kayit.append((x["T"], x["sonuc"], orta >= x["c"], (q90 - q10) / x["c"]))
-    kayit.sort()
+    kayit.sort(key=lambda r: r[0])
 
     def olcu(liste):
         if not liste:

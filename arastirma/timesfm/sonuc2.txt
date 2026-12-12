@@ -1,0 +1,28 @@
+=== Test 1: oynaklık tahminiyle pay ayarlama
+  BTCUSDT: gerçekleşen 7 günlük hareketle ilişki (Spearman) model 0.181, son 30 gün oynaklığı 0.157
+  ETHUSDT: gerçekleşen 7 günlük hareketle ilişki (Spearman) model 0.147, son 30 gün oynaklığı 0.124
+  -- temel
+  M1 (kıyas)   yıllık %  47.0  düşüş % -56.5  Sharpe 1.09  yarılar %60.8 / %34.4 (Sharpe 1.17 / 1.00)  2025-10 sonrası %10.5  işlem 332  piyasada %51
+  O1           yıllık %  44.9  düşüş % -56.0  Sharpe 1.11  yarılar %59.7 / %31.4 (Sharpe 1.24 / 0.96)  2025-10 sonrası %8.9  işlem 796  piyasada %48
+  -- 1 gün geç
+  M1 (kıyas)   yıllık %  44.0  düşüş % -58.2  Sharpe 1.03  yarılar %71.1 / %21.3 (Sharpe 1.29 / 0.71)  2025-10 sonrası %-3.5  işlem 332  piyasada %51
+  O1           yıllık %  40.2  düşüş % -59.4  Sharpe 1.03  yarılar %66.1 / %18.3 (Sharpe 1.33 / 0.65)  2025-10 sonrası %-4.0  işlem 794  piyasada %48
+  -- maliyet %0,25
+  M1 (kıyas)   yıllık %  44.3  düşüş % -57.6  Sharpe 1.04  yarılar %57.8 / %32.0 (Sharpe 1.14 / 0.95)  2025-10 sonrası %8.9  işlem 332  piyasada %51
+  O1           yıllık %  41.8  düşüş % -57.1  Sharpe 1.06  yarılar %56.0 / %28.8 (Sharpe 1.19 / 0.90)  2025-10 sonrası %7.3  işlem 796  piyasada %48
+  KARAR O1: ✗ ✗ ✗ ✗  geçmedi
+
+=== Test 2: hacim anormalliği uyarısı
+  yari1: taban %28.6 (n=98163) | A %36.8 (n=4350, kat 1.28) | B %39.2 (n=11347, kat 1.37)
+  yari2: taban %20.3 (n=132869) | A %26.6 (n=4897, kat 1.31) | B %28.8 (n=11583, kat 1.42)
+  sonra: taban %19.1 (n=37814) | A %27.8 (n=1455, kat 1.45) | B %29.0 (n=2764, kat 1.52)
+  KARAR A: ✗ ✓ ✓ ✗  geçmedi
+
+=== Test 3: AL bildirimlerine süzgeç
+  1. yarı: tüm sinyaller +5.4 puan (n=609) | süzgeçten geçen +6.8 (n=367) | elenen +3.3 (n=242)
+  2. yarı: tüm sinyaller +5.4 puan (n=609) | süzgeçten geçen +1.4 (n=277) | elenen +8.7 (n=332)
+  tümü: tüm sinyaller +5.4 puan (n=1218) | süzgeçten geçen +4.5 (n=644) | elenen +6.4 (n=574)
+  KARAR F: ✗ ✗ ✓ ✓  geçmedi
+  bilgi dar aralık: önce stop %23.4, önce hedef %17.7 (n=406)
+  bilgi orta: önce stop %20.0, önce hedef %32.5 (n=406)
+  bilgi geniş aralık: önce stop %32.3, önce hedef %41.6 (n=406)
