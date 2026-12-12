@@ -304,6 +304,10 @@ class Genel:
         """Binance delist duyuruları (calistir.delist_kontrol); tek deneme, erişilemezse VeriYok."""
         return self._al("delist", lambda: json_getir(url, deneme=1))
 
+    def duyuru_json(self, url):
+        """Binance duyuru listesi (herhangi bir katalog); tek deneme, erişilemezse VeriYok."""
+        return self._al("duyuru:" + url, lambda: json_getir(url, deneme=1))
+
     def korku(self):
         """[(deger, zaman_s), ...] yeniden eskiye."""
         def uret():
