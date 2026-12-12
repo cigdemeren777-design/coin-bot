@@ -1,0 +1,26 @@
+7 günlük yön isabeti (bilgi):
+  BTCUSDT: model %50.3  'hep yükselir' %52.0  model 'yükselir' dediği günlerin oranı %39.0  | 2025-10 sonrası model %53.1 'hep yükselir' %41.0
+  ETHUSDT: model %50.9  'hep yükselir' %50.6  model 'yükselir' dediği günlerin oranı %41.1  | 2025-10 sonrası model %58.7 'hep yükselir' %41.5
+
+== temel
+M1 (kıyas)   yıllık %  47.0  düşüş % -56.5  Sharpe 1.09  yarılar %60.8 / %34.4  2025-10 sonrası %10.5  işlem 332  piyasada %51
+T7           yıllık %   8.9  düşüş % -66.2  Sharpe 0.41  yarılar %24.9 / %-5.0  2025-10 sonrası %-4.3  işlem 1127  piyasada %40
+T1           yıllık %  -8.4  düşüş % -75.3  Sharpe -0.07  yarılar %-6.8 / %-10.0  2025-10 sonrası %-19.2  işlem 1595  piyasada %37
+TM           yıllık %  18.7  düşüş % -44.5  Sharpe 0.71  yarılar %24.6 / %13.1  2025-10 sonrası %15.3  işlem 738  piyasada %28
+
+== 1 gün geç
+M1 (kıyas)   yıllık %  44.0  düşüş % -58.2  Sharpe 1.03  yarılar %71.1 / %21.3  2025-10 sonrası %-3.5  işlem 332  piyasada %51
+T7           yıllık %  21.2  düşüş % -65.5  Sharpe 0.69  yarılar %28.8 / %14.1  2025-10 sonrası %10.8  işlem 1127  piyasada %40
+T1           yıllık %   4.9  düşüş % -66.8  Sharpe 0.31  yarılar %-1.3 / %11.6  2025-10 sonrası %-18.9  işlem 1594  piyasada %36
+TM           yıllık %  20.2  düşüş % -48.8  Sharpe 0.75  yarılar %30.5 / %10.8  2025-10 sonrası %5.1  işlem 738  piyasada %28
+
+== maliyet %0,25
+M1 (kıyas)   yıllık %  44.3  düşüş % -57.6  Sharpe 1.04  yarılar %57.8 / %32.0  2025-10 sonrası %8.9  işlem 332  piyasada %51
+T7           yıllık %   2.2  düşüş % -74.8  Sharpe 0.25  yarılar %16.9 / %-10.6  2025-10 sonrası %-8.7  işlem 1127  piyasada %40
+T1           yıllık % -16.4  düşüş % -85.7  Sharpe -0.32  yarılar %-14.3 / %-18.4  2025-10 sonrası %-26.0  işlem 1595  piyasada %37
+TM           yıllık %  13.9  düşüş % -50.3  Sharpe 0.58  yarılar %19.4 / %8.6  2025-10 sonrası %12.5  işlem 738  piyasada %28
+
+Karar:
+T7           ✗ ✗ ✗ ✗  geçmedi
+T1           ✗ ✗ ✗ ✗  geçmedi
+TM           ✗ ✗ ✗ ✓  geçmedi
