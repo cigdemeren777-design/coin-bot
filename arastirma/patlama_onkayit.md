@@ -60,3 +60,12 @@ delist olursa son fiyattan sat. Kıyas: aynı yaş filtresiyle rastgele coin-gü
 Test yılları 2019 – 2026. Geçme şartları (hepsi): işlem başına ortalama net ≥ +%3 ve rastgeleden en az 3 puan iyi;
 8 yılın en az 6'sında ortalama > 0; gün bazında ortalama > 0 ve en az 100 farklı gün; en iyi 10 gün çıkarılınca
 toplam > 0; 1 gün geç girişte ortalama > 0.
+
+## Ek D (12 Aralık 2026): vadeli listeleme duyurusu → düşüş (B'de sonuca bakarak bulundu; yeni örnekle doğrulama)
+İlk örnekte (catalogId 48, 38 olay) vadeli kontrat duyurusundan 15 dk sonra spot coin 24 saatte BTC'ye göre ortalama
+−%6,5 (ortanca −%8,7). Bu sonradan bulunduğu için yalnız YENİ örnekte sınanır: diğer duyuru katalogları taranır,
+başlığı "Futures Will Launch" / "Perpetual Contract" içeren ve ilk örnekte olmayan (id'si
+`arastirma/katalizor_ilk_ornek_idler.json` içinde bulunmayan) duyurular; coin duyuru anında spotta işlem görüyor olmalı.
+Doğrulama şartı (hepsi): en az 40 olay; 15 dk sonra başlayan 24 saatlik BTC'ye göre fazla getirinin ortalaması ≤ −%2
+ve ortancası < 0; olayların en az %60'ında fazla getiri < 0.
+Doğrulanırsa: elinde coin olanlar için uyarı (Telegram + panel). Alım sinyali olarak KULLANILMAZ (açığa satış yok).
