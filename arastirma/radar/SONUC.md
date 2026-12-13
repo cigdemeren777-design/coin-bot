@@ -26,6 +26,8 @@ Yeni bir aile koşulları geçmedi. Ana izleme kuralı M1 olarak kaldı. M1 iki 
 | BTC | 88 | %29,55 | +%7,15 | −%1,82 | −%0,91 | −%23,57 |
 | ETH | 78 | %43,59 | +%7,86 | −%0,88 | +%1,23 | −%29,80 |
 
+[166 işlemin tarihleri, fiyatları ve masraf sonrası sonuçları](islemler.csv) UTC olarak kayıtlı. Her iki karar ile kâğıt uygulaması arasında bir gün var. Paneldeki hesap, seçilen net tutarı aşan kapanışları geçmişle karşılaştırır. İşlem sırasında fiyata dokunmak ile o getiriyle kapanmak farklıdır. Örneğin net %10 veya üstüyle BTC’de 88 işlemin 14’ü, ETH’de 78 işlemin 16’sı kapanmış. Bu gözlem kuralların seçimine katılmadı.
+
 Geçmiş işlemin ortalaması seyrek büyük hareketlere bağlıdır. Kazanç olasılığı, kâr hedefi ya da beklenen TL tutarı olarak kullanılmaz. İlk ve son takvim yılı kısmi. Günlük karar tarihi mumun açılış günüdür, kapanış ertesi gün 00.00 UTC olur. Her giriş bütçesi masraf dahil toplam değerin en çok yarısı. Diğer coin değer kazanmışsa nakit daha az olabilir. Eldeki paylar sürüklenir. Ana evrende gün boşluğu yok. D3 geçmişteki likit coinleri her gün yeniden seçer ve bugünkü aktiflik bayrağını kullanmaz.
 
 ## Saatlik karar
@@ -55,12 +57,14 @@ Python 3.12 ve NumPy sadece araştırma adımında gerekir. Arşivlerin SHA-256 
 cd arastirma/radar
 python kontrol.py
 python gunluk.py /arsiv/gunluk_uzun.json.xz gunluk.json
-python yeniden_oynat.py /arsiv/gunluk_uzun.json.xz
+python yeniden_oynat.py /arsiv/gunluk_uzun.json.xz --islemler islemler.csv
 python dokum.py /arsiv/noktalar.json.xz /tmp/radar.npz
 OPENBLAS_NUM_THREADS=1 python saatlik.py /tmp/radar.npz saatlik.json
 ```
 
 Bağımsız denetim için canlı defteri 3.203 gün boyunca yalnız o tarihte kapanmış mumlarla yürüttük. İşlem sayıları, net ortalamalar, ortancalar, nihai değer ve zirveden düşüş araştırma motoruyla uyuştu. Bu bir uygulama kontrolüdür. Ayrı bir piyasa örneklemi sayılmaz.
+
+Panel testinde Playwright ve Chromium yalnızca geliştirme makinesinde gerekir. Proje kökünde `python arastirma/radar/panel_kontrol.py --arsiv /arsiv/gunluk_uzun.json.xz` tarayıcının hesapladığı geçişleri ve bir sentlik giriş sınırını iki coin için her gün kontrol eder. `--arsiv` verilmezse ağ kesintisi, yedek kaynak, sahte veya eski veri, ücret, net hedef, 166 kapanış ve mobil yerleşim kontrolleri yine çalışır.
 
 ## İleri gözlem protokolü
 

@@ -1,5 +1,6 @@
 """Araştırma motorundan bağımsız olarak M1'in canlı defterini gün gün sınar."""
 import argparse
+import csv
 import datetime
 import hashlib
 import json
@@ -15,7 +16,7 @@ from botlar import radar
 from botlar.ortak import Mum
 
 
-def denetle(yol):
+def denetle(yol, cikti=None):
     rapor = json.loads(Path(__file__).with_name("gunluk.json").read_text())
     if hashlib.sha256(yol.read_bytes()).hexdigest() != rapor["sha256"]:
         raise ValueError("Günlük arşiv sürümü farklı")
@@ -48,10 +49,22 @@ def denetle(yol):
         assert math.isclose(statistics.median(r), kayit["ortanca"], abs_tol=1.e-5)
         assert math.isclose(statistics.mean(r), kayit["ortalama"], abs_tol=1.e-5)
         print(s, len(r), "işlem, net ortanca", statistics.median(r))
+    if cikti:
+        def saat(sn):
+            return datetime.datetime.fromtimestamp(sn, datetime.timezone.utc).isoformat()
+        with cikti.open("w", encoding="utf-8", newline="") as f:
+            yaz = csv.writer(f, lineterminator="\n")
+            yaz.writerow(("parite", "giris_karari_utc", "alis_utc", "alis_usdt", "cikis_karari_utc",
+                          "satis_utc", "satis_usdt", "gun", "net_yuzde"))
+            for x in k["biten"]:
+                yaz.writerow((x["s"], saat(x["bas"]-86400), saat(x["bas"]), x["giris"], saat(x["son"]-86400),
+                              saat(x["son"]), x["cikis"], (x["son"]-x["bas"])//86400, x["net"]))
     print(rapor["gun"], "gün, çarpan", round(deger, 5), "düşüş", round(dusus, 5))
 
 
 if __name__ == "__main__":
     p = argparse.ArgumentParser()
     p.add_argument('kaynak', type=Path)
-    denetle(p.parse_args().kaynak)
+    p.add_argument("--islemler", type=Path, help="Tüm kapanmış M1 kâğıt işlemlerini CSV olarak yaz")
+    a = p.parse_args()
+    denetle(a.kaynak, a.islemler)
