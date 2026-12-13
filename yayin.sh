@@ -15,6 +15,7 @@ for i in 1 2 3 4 5 6; do
   if [[ $1 == canli ]]; then
     rm -rf "$d/coin"
     cp -R veri/coin veri/hafiza.json veri/ozet.json veri/surum.json "$d/"
+    if [[ -f veri/grafik.json ]]; then cp veri/grafik.json "$d/"; fi
   else
     cp "veri/$1.json" "$d/"
   fi

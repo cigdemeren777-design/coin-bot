@@ -548,6 +548,17 @@ class BotTestleri(unittest.TestCase):
         self.assertTrue(kesin.kosullar({}, k, 1e9, 0.05, kural, None))  # BTC verisi yoksa verilmez
         self.assertTrue(any("BTC" in c for c in kesin.kriterler(kural)))
 
+    def test_grafik_isaretleri(self):
+        """Panel grafiği: karnedeki yalnızca karar DEĞİŞİMLERİ ve gönderilen Güçlü AL bildirimleri (30 gün)."""
+        h = {"KARNE": [{"sembol": "A", "karar": k, "fiyat": f, "zaman": t} for t, k, f in
+                       [(100, "BEKLE", 1.0), (200, "AL", 1.1), (300, "AL", 1.2), (400, "BEKLE", 1.3)]]}
+        calistir.al_bildirimi(h, {"A": (("AL", 9, 1, 15.0), 1.1)}, 12.0, {"A": 1.1}, 200, None)
+        g = calistir.grafik_isaretleri(h)
+        self.assertEqual(g["A"]["k"], [[100, "BEKLE", 1.0], [200, "AL", 1.1], [400, "BEKLE", 1.3]])
+        self.assertEqual(g["A"]["g"], [[200, 1.1, 15.0]])
+        calistir.al_bildirimi(h, {}, 12.0, {}, 200 + 31 * 86400, None)
+        self.assertNotIn("g", calistir.grafik_isaretleri(h)["A"])  # 30 günden eski bildirim düşer
+
     def test_islem_yol_mumlari_ve_vade(self):
         """15 dakikalık mumla erken stop; vade sonrası hareket sayılmaz; SURE çıkışı vadenin son mumunun kapanışı;
         kural okunamazsa yeni işlem açılmaz."""
