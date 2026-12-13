@@ -1,5 +1,6 @@
 """Botlar 1-10: Fiyat hareketleri."""
 import math
+from .ortak import VeriYok
 from .ortak import bot, uyari, normal, yuzde, para
 
 
@@ -59,6 +60,8 @@ def dip_7g(v, h):
 @bot(7, "52 Hafta Zirvesine Yakınlık", "Fiyat son 1 yılın zirvesine %3 kadar yaklaşırsa uyarır.")
 def yillik_zirve(v, h):
     g = v.mumlar("1d")[-365:]
+    if len(g) < 365:
+        raise VeriYok("365 kapanmış gün gerekli")
     tepe = max(x.h for x in g)
     f = v.fiyat()
     uzak = yuzde(tepe, f)

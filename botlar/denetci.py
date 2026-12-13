@@ -156,6 +156,7 @@ def _uyari_ver(v):
 # (bot no, senaryo, senaryo fonksiyonu, beklenen yön veya None=yön kontrol edilmez[, sakin piyasa hazırlığı])
 SINAVLAR = [
     (1, "1 saatte +%5", lambda v, g: v.son_mum("1h", 5), "yukari"),
+    (1, "1 saatte -%5", lambda v,g: v.son_mum("1h", -5), "asagi"),
     (2, "24 saatte +%12", lambda v, g: v.t.update(priceChangePercent="12"), "yukari"),
     (3, "24s zirvenin üstünde kapanış", lambda v, g: v.son_mum("1h", 2), "yukari"),
     (4, "24s dibin altında kapanış", lambda v, g: v.son_mum("1h", -2), "asagi"),
@@ -168,6 +169,7 @@ SINAVLAR = [
     (15, "Günlük MA50 yukarı geçiş", lambda v, g: _kayan(v, "1d", 3), "yukari", _ustte_kal("1d")),
     (21, "30 saat kesintisiz yükseliş", lambda v, g: v.trend("1h", 30, 0.5), "asagi"),
     (22, "30 saat kesintisiz düşüş", lambda v, g: v.trend("1h", 30, -0.5), "yukari"),
+    (16, "Kesintisiz yükseliş", lambda v,g: v.trend("1h", 4, 1), "yukari"),
     (31, "Üst bandın dışına +%3 fırlama", lambda v, g: v.son_mum("1h", 3), "yukari"),
     (32, "Alt bandın dışına -%3 düşüş", lambda v, g: v.son_mum("1h", -3), "asagi"),
     (37, "Uzun alt fitilli mum", lambda v, g: v.son_mum("1h", 0.1, lo=P * 0.98), "yukari"),
@@ -215,6 +217,8 @@ def sinav(botlar):
     fonk = {no: f for no, _, _, f in botlar}
     sonuc = {}
     for no, senaryo, hazirla, yon, *sakin in SINAVLAR:
+        if no in sonuc and not sonuc[no][0]:
+            continue
         if no not in fonk:
             continue
         try:
@@ -265,7 +269,8 @@ def _bagimsiz(no, v):
         return abs(m.c - m.o) / m.o >= 0.02
     if no == 41:
         m = v.mumlar("1h")
-        return m[-1].qv >= 3 * sum(x.qv for x in m[-25:-1]) / 24
+        toplam = sum(x.qv for x in m[-25:-1])
+        return toplam > 0 and m[-1].qv >= 3 * toplam / 24
     return None
 
 

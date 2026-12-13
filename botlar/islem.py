@@ -45,7 +45,9 @@ def ayarlar(kural):
     i = (kural or {}).get("islem") or {}
     return {"giris_esigi": i.get("giris_esigi"), "stop_atr": i.get("stop_atr", STOP_ATR),
             "vade_saat": i.get("vade_saat", VADE_SAAT), "komisyon": i.get("komisyon", KOMISYON),
-            "cikis": i.get("cikis", "al"), "filtre": i.get("filtre"), "acik": i.get("acik", True),
+            "cikis": i.get("cikis", "al"), "filtre": i.get("filtre"),
+            # kural (geri test sonucu) okunamadıysa yeni işlem AÇILMAZ: eşiksiz her AL işleme dönüşmesin
+            "acik": bool(i) and i.get("acik", True),
             "secilen": i.get("secilen"), "hedef": i.get("hedef"), "referans": i.get("referans_hedef_yuzde")}
 
 
@@ -85,6 +87,26 @@ def _kapat(x, neden, fiyat, simdi, tarih):
     return x
 
 
+ADIM = {"15m": 900_000, "1h": 3_600_000}
+
+
+def yol_mumlari(genel, s, bas_sn, bit_sn):
+    """İşlemin girişinden (bas_sn) vade sonuna (bit_sn) kadar TAMAMEN içinde kalan kapanmış mumlar ve adımı (ms).
+    Önce 15 dakikalık mumlar denenir (girişten sonraki ilk saat de kontrol edilir, en fazla ~15 dakika kör kalır;
+    vade sonrasındaki hareket sayılmaz); 15 dakikalık geçmiş girişe yetişmiyorsa saatlik mumlar."""
+    bas, bit = bas_sn * 1000, bit_sn * 1000
+    for aralik in ("15m", "1h"):
+        try:
+            m = genel.veri(s).mumlar(aralik)
+        except VeriYok:
+            continue
+        if not m or (aralik == "15m" and m[0].t > bas):
+            continue  # 15 dakikalık geçmiş (~75 saat) girişe yetişmiyor: saatliğe geç
+        adim = ADIM[aralik]
+        return [x for x in m if x.t >= bas and x.t + adim <= bit], adim
+    return [], None
+
+
 def guncelle(acik, gecmis, durum, genel, simdi, tarih, kural, btc_trend=None):
     """acik: {sembol: işlem}; gecmis: kapanan işlemler listesi; durum: {sembol: (karar, fiyat)} bu çalışmanın
     kararları; btc_trend: strateji.btc_trend_durumu sonucu. Dönüş: (açılanlar, kapananlar)."""
@@ -95,21 +117,20 @@ def guncelle(acik, gecmis, durum, genel, simdi, tarih, kural, btc_trend=None):
     for s in list(acik):
         x = acik[s]
         neden, fiyat = None, None
-        try:
-            for m in genel.veri(s).mumlar("1h"):
-                if not (x["zaman"] * 1000 <= m.t < (x["zaman"] + x["vade_saat"] * 3600) * 1000):
-                    continue
-                if m.l <= x["stop"]:  # aynı saatte ikisi de görüldüyse stop (temkinli, geri testteki gibi)
-                    neden, fiyat = "STOP", x["stop"]
-                    break
-                if x.get("hedef") and m.h >= x["hedef"]:
-                    neden, fiyat = "HEDEF", x["hedef"]
-                    break
-        except VeriYok:
-            pass
+        bit = x["zaman"] + x["vade_saat"] * 3600
+        yol, adim = yol_mumlari(genel, s, x["zaman"], bit)
+        for m in yol:
+            if m.l <= x["stop"]:  # aynı mumda ikisi de görüldüyse stop (temkinli, geri testteki gibi)
+                neden, fiyat = "STOP", x["stop"]
+                break
+            if x.get("hedef") and m.h >= x["hedef"]:
+                neden, fiyat = "HEDEF", x["hedef"]
+                break
         karar, simdi_fiyat = durum.get(s, (None, None))
-        if not neden and simdi - x["zaman"] >= x["vade_saat"] * 3600:
+        if not neden and simdi >= bit:
             neden = "SURE"
+            if yol and yol[-1].t + adim > bit - adim:  # vadenin son mumu kapanmışsa onun kapanışı (çalışma gecikse de)
+                fiyat = yol[-1].c
         elif not neden and x.get("cikis_kurali", "al") == "al" and karar is not None and karar[0] != "AL":
             neden = "AL_BITTI"
         if neden:

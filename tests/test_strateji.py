@@ -143,6 +143,9 @@ class StratejiTestleri(unittest.TestCase):
         d = strateji.portfoy_karne(None, {"BTCUSDT": seri(dus)["1d"], "ETHUSDT": seri(dus)["1d"]})
         self.assertEqual((d["deger"], d["islem"], d["btc"]), (1.0, 0, 1.0))
         self.assertIsNone(strateji.portfoy_karne(None, {"BTCUSDT": seri(yuk[:10])["1d"], "ETHUSDT": seri(dus)["1d"]}))
+        # ikisi de trendde başlarsa alış + komisyon eldeki nakdi aşmaz (borç yok)
+        iki = strateji.portfoy_karne(None, {"BTCUSDT": seri(yuk)["1d"], "ETHUSDT": seri(yuk)["1d"]})
+        self.assertLessEqual(sum(iki["pay"].values()), 1.0 + 1e-12)
 
 
     def test_uydu_secimi(self):
@@ -199,3 +202,8 @@ class SakinTesti(unittest.TestCase):
         k = [{"s": "X", "t": 0, "f": 1.0, "sakin": True}]
         strateji.sakin_izle(k, {}, 72 * 3600)
         self.assertEqual(k[0]["sonuc"], "sure")
+        # vade dolduktan sonra görülen fiyat hedef sayılmaz
+        k = [{"s": "X", "t": 0, "f": 1.0, "sakin": True}]
+        strateji.sakin_izle(k, {"X": 1.05}, 10 * 3600)
+        strateji.sakin_izle(k, {"X": 1.30}, 80 * 3600)
+        self.assertEqual((k[0]["sonuc"], k[0]["getiri"]), ("sure", 5.0))

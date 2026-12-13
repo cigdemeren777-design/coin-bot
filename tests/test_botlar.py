@@ -548,6 +548,42 @@ class BotTestleri(unittest.TestCase):
         self.assertTrue(kesin.kosullar({}, k, 1e9, 0.05, kural, None))  # BTC verisi yoksa verilmez
         self.assertTrue(any("BTC" in c for c in kesin.kriterler(kural)))
 
+    def test_islem_yol_mumlari_ve_vade(self):
+        """15 dakikalık mumla erken stop; vade sonrası hareket sayılmaz; SURE çıkışı vadenin son mumunun kapanışı;
+        kural okunamazsa yeni işlem açılmaz."""
+        from botlar import islem
+        t0 = 1_800_000_000
+        def mum(t, h, lo, c=100, o=100):
+            return Mum([t * 1000, o, h, lo, c, 1, t * 1000 + 1, 1, 1, 0.5])
+        gunluk = [mum(t0 - (40 - i) * 86400, 102, 98) for i in range(40)]
+        seri = {"15m": [], "1h": []}
+        class G:
+            def veri(self, s):
+                class V:
+                    def mumlar(self, a):
+                        return gunluk if a == "1d" else seri[a]
+                    def fiyat(self):
+                        return 130
+                return V()
+        kural = {"islem": {"giris_esigi": 5.0, "stop_atr": 3.0, "vade_saat": 24, "komisyon": 0.2, "cikis": "sure"}}
+        durum = {"A": (("AL", 10, 0, 6.0), 100.0)}
+        self.assertFalse(islem.ayarlar(None)["acik"])
+        self.assertEqual(islem.guncelle({}, [], durum, G(), t0, "t", None)[0], [])
+        acik = {}
+        islem.guncelle(acik, [], durum, G(), t0, "t", kural)
+        # girişten 15 dk sonra stopun altına iniş: saatlik mum henüz kapanmadan 15 dakikalıkla yakalanır
+        seri["15m"] = [mum(t0 + 900 * i, 101, 99) for i in range(1)] + [mum(t0 + 900, 100, 89)]
+        _, kap = islem.guncelle(acik, [], {}, G(), t0 + 1800, "t", kural)
+        self.assertEqual(kap[0]["sonuc"], "STOP")
+        # vade içinde stop yok, vadeden SONRA stopun altı: sayılmaz; çıkış fiyatı vadenin son saatlik mumunun kapanışı
+        acik = {}
+        islem.guncelle(acik, [], durum, G(), t0, "t", kural)
+        seri["15m"] = []  # 15 dakikalık geçmiş girişe yetişmiyor → saatlik
+        seri["1h"] = [mum(t0 + 3600 * i, 101, 99, c=100 + i * 0.2) for i in range(24)] + [mum(t0 + 24 * 3600, 100, 80)]
+        _, kap = islem.guncelle(acik, [], {}, G(), t0 + 26 * 3600, "t", kural)
+        self.assertEqual(kap[0]["sonuc"], "SURE")
+        self.assertAlmostEqual(kap[0]["cikis"], 100 + 23 * 0.2)  # şimdiki fiyat (130) değil
+
     def test_islem_takibi(self):
         """Güçlü AL'da alış (stop = giriş − 3 ATR), AL bitince / 24 saatte / stopta satış, %1 risk büyüklüğü."""
         from botlar import islem

@@ -229,6 +229,8 @@ def portfoy_karne(kayit, gunlukler, kur=None, n=SMA):
         i = len(gunler) - 1
         ici = {s: ici_mi(s, i) for s in PORTFOY}
         pay = {s: PORTFOY_PAY if ici[s] else 0.0 for s in PORTFOY}
+        olcek = max(1.0, sum(pay.values()) * (1 + k))  # alış + komisyon eldeki nakdi (1) aşmasın
+        pay = {s: v / olcek for s, v in pay.items()}
         maliyet = sum(pay.values()) * k  # komisyon nakitten ödenir: paylar kalan değere göre
         kayit = {"bas": gunler[i], "son": gunler[i], "kur_bas": kur, "ici": ici,
                  "pay": {s: v / (1 - maliyet) for s, v in pay.items()},
@@ -247,8 +249,9 @@ def portfoy_karne(kayit, gunlukler, kur=None, n=SMA):
         kayit["tut"] *= 1 + r["BTCUSDT"]
         if kayit["ici"]["BTCUSDT"]:
             kayit["btc"] *= 1 + r["BTCUSDT"]
-        for s in PORTFOY:
-            yeni = ici_mi(s, i)
+        hedef = {s: ici_mi(s, i) for s in PORTFOY}
+        for s in sorted(PORTFOY, key=hedef.get):  # önce satışlar: aynı gün alınan coin satılanın nakdini kullanabilsin
+            yeni = hedef[s]
             if yeni == kayit["ici"][s]:
                 continue
             if yeni:
@@ -355,6 +358,9 @@ def sepet_karne(kayit, gunlukler, uyeler, pay, n=SMA):
     for g in takvim:
         if g <= kayit["son"]:
             continue
+        if any(x not in seriler for x in uyeler):
+            break  # bir üyenin verisi bu çalışmada çekilemedi: yanlışlıkla satma, sonraki çalışmada dene (listeden
+            # çıkmış ve verisi artık gelmeyen eski coin beklenmez, eskisi gibi satılır)
         p, yeni_pay = 0.0, {}
         for s, v in kayit["pay"].items():
             sr = seriler.get(s) or {}
@@ -420,6 +426,8 @@ def sakin_izle(kayitlar, fiyatlar, zaman_sn):
         if k.get("sonuc"):
             continue
         f = fiyatlar.get(k["s"])
+        if zaman_sn - k["t"] >= SAKIN_VADE * 3600:
+            f = None  # vade dolmuş: vade sonrasındaki fiyat hedef / stop sayılmaz
         if f:
             k["son_fiyat"] = f
             k["tepe"] = max(k.get("tepe", k["f"]), f)

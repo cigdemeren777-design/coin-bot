@@ -419,6 +419,12 @@ class GeriTestTestleri(unittest.TestCase):
         self.assertEqual(n, {"adet": 5, "hedef": 1, "stop": 2})  # A: hedef + 7. saatteki yeni sinyal (sonuçsuz)
         self.assertEqual(geritest.hedef_olasiligi(seri("A", hedef, sk), kural, 6.0)["adet"], 0)  # eşiğin altı
         self.assertEqual(geritest._olasilik_orani(n), {"adet": 5, "hedef_oran": 20.0, "stop_oran": 40.0})
+        # vade içinde veri boşluğu olan ve sonucu görülmemiş sinyal (yolu yarım) sayılmaz; boşluktan önce
+        # hedefe ulaşmışsa sayılır
+        bosluklu = [x for x in seri("E", duz, sk[:1]) if x["T"] != 30 * S]
+        self.assertEqual(geritest.hedef_olasiligi(bosluklu, kural, 3.0)["adet"], 0)
+        bosluklu = [x for x in seri("E", hedef, sk[:1]) if x["T"] != 30 * S]
+        self.assertEqual(geritest.hedef_olasiligi(bosluklu, kural, 3.0), {"adet": 1, "hedef": 1, "stop": 0})
 
     def test_rejime_gore_agirlik(self):
         """Bir bot boğa piyasasında doğru, ayıda ters çalışıyorsa: genel ağırlığı ~0 olur ama rejimli kural bunu
