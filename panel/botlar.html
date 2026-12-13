@@ -9,7 +9,7 @@
 .serit{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px}.chip{font-size:12px;background:#141f31;border:1px solid #2a3951;border-radius:20px;padding:5px 10px;color:#c3cfe0}.chip.UYARI{border-color:#e3b04c}.chip.yukari{border-color:#1f7a57;color:#7ff0bf}.chip.asagi{border-color:#7a2a33;color:#ffa3ab}
 .rozet{font-size:11px;font-weight:700;margin-left:6px;display:inline-block}.NORMAL.yukarig{color:#7ff0bf}.NORMAL.asagig{color:#ffa3ab}.kural{display:inline-block;background:#1b2940;border-radius:10px;padding:2px 8px;font-size:12px;margin-left:4px}
 .yukseldi{animation:yk .9s ease-out}.dustu{animation:dk .9s ease-out}@keyframes yk{from{background:#1f7a5780}to{background:transparent}}@keyframes dk{from{background:#7a2a3380}to{background:transparent}}.canli-satir{background:#0b1220aa;border-radius:10px;padding:8px 10px;margin-top:8px}.dokum{background:#0b1220aa;border-radius:12px;padding:8px 10px;margin-top:10px}.katki{display:grid;grid-template-columns:52px minmax(0,1fr);gap:8px;font-size:13px;line-height:1.45;padding:5px 0;border-top:1px solid #22304a}.katki b{text-align:right}.katki.toplam{border-top:1px solid #3a4c6a;font-weight:600}
-.gbas{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px}.gbas .tab{padding:5px 10px;font-size:12px;margin-left:4px}.grb{min-height:38px;margin:8px 0 6px;font-variant-numeric:tabular-nums;line-height:1.5}.grc{min-height:364px;margin:0 -4px}button.geri{background:none;border:0;color:#a5c6ff;font-size:15px;cursor:pointer;padding:0}a{color:#a5c6ff}footer{margin-top:24px;color:#95a4ba;font-size:12px;line-height:1.6}
+.gbas{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px}.gbas .tab{padding:5px 10px;font-size:12px;margin-left:4px}.gzoom{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:8px}.gzoom .tab{padding:4px 12px;font-size:14px;margin:0}.gzoom .muted{font-size:11px}.plan{background:#1b2940;border-radius:12px;padding:9px 12px;font-size:13px;line-height:1.5;margin:0 0 8px}.grb{min-height:38px;margin:8px 0 6px;font-variant-numeric:tabular-nums;line-height:1.5}.grc{min-height:364px;margin:0 -4px}button.geri{background:none;border:0;color:#a5c6ff;font-size:15px;cursor:pointer;padding:0}a{color:#a5c6ff}footer{margin-top:24px;color:#95a4ba;font-size:12px;line-height:1.6}
 .tost{position:fixed;top:10px;left:50%;transform:translateX(-50%);z-index:50;width:min(560px,calc(100% - 20px));display:flex;flex-direction:column;gap:8px;pointer-events:none}.tost>div{pointer-events:auto;background:#1b2940;border:1px solid #3a4c6a;border-left:5px solid #e3b04c;border-radius:12px;padding:10px 12px;font-size:14px;box-shadow:0 8px 28px #000a;cursor:pointer}.tost>.kritik{border-left-color:#ff4d5e;background:#2a1820}.tost>.yukari{border-left-color:#3ad29f}.tost>.asagi{border-left-color:#ff8c95}.tost>.bilgi{border-left-color:#5b8cff}
 .dugme{border:0;border-radius:12px;background:#3865e9;color:#fff;padding:11px 18px;font-weight:700;font-size:15px;cursor:pointer}.dugme.kapat{background:#5a1f27}.secim{display:flex;gap:10px;align-items:flex-start;padding:9px 0;border-top:1px solid #22304a;font-size:14px;line-height:1.45;cursor:pointer}.secim input{margin-top:2px;width:18px;height:18px;flex:none}.secim.ic{margin-left:28px;border-top:0;padding-top:0}</style></head>
 <body><div id="tost" class="tost" aria-live="assertive"></div><main>
@@ -823,71 +823,120 @@ function pompaSekme(){if(!PM)return `<div class="card"><h2>🚀 Pompa radarı</h
 function basBoya(){const o=O;bayatBoya();gucluSeritBoya();pompaSeritBoya();$("botsay").textContent=`${o.botlar.length} bot`;$("piyasa").innerHTML=piyasaSerit();
   $("kur").innerHTML=o.usdt_try?`Fiyatlar <b>Türk lirası</b> (₺). Kur: 1 USDT = ₺<span id="kurv">${Number(KUR()).toLocaleString("tr-TR",{maximumFractionDigits:2})}</span> (Binance, canlı). Borsanda <b>COIN/TL</b> paritesine bakın; küçük farklar borsalar arası fiyat farkıdır.`:"Fiyatlar dolar (USDT) cinsinden.";
   $("zaman").textContent=`Son analiz (saatlik): ${zamanYaz(o.guncelleme)} · ${o.coinler.length} coin · ${o.sure_sn??"?"} sn`}
-// ===== Mum grafiği (coin detayı): mumlar tarayıcıdan Binance'ten; botun AL değişimleri, Güçlü AL bildirimleri,
-// işlemleri (giriş / stop / hedef / çıkış), eski Kesin AL'lar ve hacimli yükselişler üstüne işaretlenir. =====
+// ===== Mum grafiği (coin detayı): mumlar tarayıcıdan Binance'ten; botun AL dönemleri (yeşil zemin), Güçlü AL
+// bildirimleri, işlemleri (giriş / stop / hedef / çıkış), eski Kesin AL'lar ve hacimli yükselişler üstünde.
+// İki parmakla / tekerlekle yakınlaştırılır, sürükleyerek kaydırılır. =====
 const GR_ARALIK=[["15m","15 dk",900000],["1h","1 saat",3600000],["4h","4 saat",14400000],["1d","Günlük",86400000]];
 const oncekiAralik=()=>{try{return localStorage.getItem("grAralik")}catch{return null}};
-const GR={aralik:GR_ARALIK.find(x=>x[0]===oncekiAralik())?.[0]||"1h",bellek:new Map(),isaret:null,isaretT:0,zam:null};
+const GR={aralik:GR_ARALIK.find(x=>x[0]===oncekiAralik())?.[0]||"1h",bellek:new Map(),isaret:null,isaretT:0,zam:null,gor:null,kay:0,ctx:null,v:null,cizSirada:false};
 const grSaat=(t,iv)=>new Date(t).toLocaleString("tr-TR",iv==="1d"?{timeZone:"Europe/Istanbul",day:"2-digit",month:"2-digit"}:{timeZone:"Europe/Istanbul",day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"});
-function grafikKart(){return `<div class="card" id="grKart"><div class="gbas"><b>📈 Mum grafiği</b><span>${GR_ARALIK.map(([v,t])=>`<button class="tab ${GR.aralik===v?"on":""}" data-gr="${v}">${t}</button>`).join("")}</span></div><div id="grBilgi" class="grb muted">Mumlar yükleniyor…</div><div id="grCiz" class="grc"></div><div class="muted" id="grAlt" style="font-size:12px;line-height:1.5"></div></div>`}
+function grafikKart(){return `<div class="card" id="grKart"><div class="gbas"><b>📈 Mum grafiği</b><span>${GR_ARALIK.map(([v,t])=>`<button class="tab ${GR.aralik===v?"on":""}" data-gr="${v}">${t}</button>`).join("")}</span></div>
+  <div class="gzoom"><button class="tab" data-gz="-" title="Uzaklaştır">−</button><button class="tab" data-gz="+" title="Yakınlaştır">+</button><button class="tab" data-gz="0" title="Son mumlara dön">⟲ sıfırla</button><span class="muted">iki parmakla yakınlaştır · sağa-sola sürükle</span></div>
+  <div id="grBilgi" class="grb muted">Mumlar yükleniyor…</div><div id="grPlan"></div><div id="grCiz" class="grc"></div><div class="muted" id="grAlt" style="font-size:12px;line-height:1.5"></div></div>`}
 function grIsaretYukle(){if(GR.isaret&&Date.now()-GR.isaretT<300000)return Promise.resolve(GR.isaret);
   return al("grafik.json").then(d=>{GR.isaret=(d&&d.coin)||{};GR.isaretT=Date.now();return GR.isaret}).catch(()=>GR.isaret||{})}
 function grMumlar(s,iv){const k=s+"|"+iv,b=GR.bellek.get(k);if(b&&Date.now()-b.t<30000)return Promise.resolve(b.d);
   const a=new AbortController(),z=setTimeout(()=>a.abort(),12000);
-  return fetch(`${KLINE}?symbol=${encodeURIComponent(s)}&interval=${iv}&limit=120`,{signal:a.signal}).then(r=>{if(!r.ok)throw Error("Binance "+r.status);return r.json()})
+  return fetch(`${KLINE}?symbol=${encodeURIComponent(s)}&interval=${iv}&limit=500`,{signal:a.signal}).then(r=>{if(!r.ok)throw Error("Binance "+r.status);return r.json()})
     .then(l=>{const d=l.map(x=>({t:+x[0],o:+x[1],h:+x[2],l:+x[3],c:+x[4],v:+x[7]})).filter(m=>[m.o,m.h,m.l,m.c].every(v=>v>0&&isFinite(v))&&m.h>=m.l);
       if(!d.length)throw Error("mum yok");if(GR.bellek.size>40)GR.bellek.delete(GR.bellek.keys().next().value);GR.bellek.set(k,{t:Date.now(),d});return d})
     .finally(()=>clearTimeout(z))}
 function grafikBaslat(){const kart=$("grKart");if(!kart||!coinDetay)return;const s=coinDetay.sembol,iv=GR.aralik;
   kart.querySelectorAll("[data-gr]").forEach(b=>b.onclick=()=>{GR.aralik=b.dataset.gr;try{localStorage.setItem("grAralik",GR.aralik)}catch{}kart.querySelectorAll("[data-gr]").forEach(x=>x.classList.toggle("on",x===b));grafikBaslat()});
-  Promise.all([grMumlar(s,iv),grIsaretYukle()]).then(([d,is])=>{if(!coinDetay||coinDetay.sembol!==s||GR.aralik!==iv||!$("grCiz"))return;grafikCiz(s,iv,d,is[s]||{})})
+  kart.querySelectorAll("[data-gz]").forEach(b=>b.onclick=()=>{const z=b.dataset.gz;if(z==="0"){GR.gor=null;GR.kay=0}else if(GR.gor)GR.gor*=z==="+"?1/1.5:1.5;grCiz()});
+  Promise.all([grMumlar(s,iv),grIsaretYukle(),grMumlar(s,"1d").catch(()=>null)]).then(([d,is,gun])=>{if(!coinDetay||coinDetay.sembol!==s||GR.aralik!==iv||!$("grCiz"))return;GR.atr=grAtr(gun);grafikCiz(s,iv,d,is[s]||{})})
     .catch(e=>{const b=$("grBilgi");if(b&&coinDetay&&coinDetay.sembol===s)b.textContent="Mum verisi alınamadı ("+e.message+"). İnternet bağlantısını kontrol edip biraz sonra tekrar deneyin."});
   clearTimeout(GR.zam);GR.zam=setTimeout(()=>{if($("grKart")&&coinDetay&&coinDetay.sembol===s)grafikBaslat()},60000)}
+// Günlük ATR(14), botla aynı yöntem (Wilder); yalnızca kapanmış günlük mumlar
+function grAtr(g){if(!g)return null;const m=g.filter(x=>x.t+86400000<=Date.now());if(m.length<15)return null;
+  const tr=m.map((x,i)=>i?Math.max(x.h-x.l,Math.abs(x.h-m[i-1].c),Math.abs(x.l-m[i-1].c)):x.h-x.l);let v=tr.slice(0,14).reduce((a,b)=>a+b,0)/14;for(let i=14;i<tr.length;i++)v=(v*13+tr[i])/14;return v}
+// Alış / stop planı: açık işlem varsa onun seviyeleri; yoksa AL ise botun işlem kuralıyla hesaplanmış ÖRNEK plan
+function grPlan(s,fiyat){const I=O.islemler||{},a=I.ayar||{},k=(coinDetay&&coinDetay.karar)||{},acik=((I.acik)||[]).find(x=>x.sembol===s);
+  if(acik)return {tip:"islem",giris:acik.giris,stop:acik.stop,hedef:acik.hedef||acik.ref_hedef,x:acik};
+  if(k.karar!=="AL"||!(fiyat>0))return {tip:"yok"};
+  const atr=GR.atr,sa=a.stop_atr||3,kom=a.komisyon??0.2;if(!atr)return {tip:"atrsiz",giris:fiyat};
+  const stop=fiyat-Math.min(sa*atr,fiyat*.10),mesafe=(1-stop/fiyat)*100+kom,poz=Math.floor(10*Math.min(20,100*(I.risk||1)/mesafe))/10;
+  return {tip:"ornek",giris:fiyat,stop,poz,sa,atrY:atr/fiyat*100,esik:a.giris_esigi,skor:k.skor,acikKural:a.acik,vade:a.vade_saat||24,cikis:a.cikis}}
+function grPlanYaz(p){const el=$("grPlan");if(!el)return;const yzp=(x,y)=>yz((y/x-1)*100);
+  if(p.tip==="islem"){const x=p.x;el.innerHTML=`<div class="plan">📌 <b>Açık işlem (bot):</b> alış <b>${fy(x.giris)}</b> · zarar-durdur <b class="r">${fy(x.stop)}</b> (${yz(x.stop_yuzde)})${p.hedef?` · ${x.hedef?"hedef":"referans hedef"} <b class="g">${fy(p.hedef)}</b> (${yzp(x.giris,p.hedef)})`:""} · pozisyon sermayenin en fazla %${x.pozisyon} · satış: ${x.cikis_kurali==="sure"?"":"AL bitince ya da "}en geç ${zamanYaz(x.son_satis)}</div>`;return}
+  if(p.tip==="yok"){el.innerHTML=`<div class="plan muted">📌 Bot bu coinde şu an AL demiyor; alış / zarar-durdur planı gösterilmez.</div>`;return}
+  if(p.tip==="atrsiz"){el.innerHTML=`<div class="plan muted">📌 Günlük mum geçmişi alınamadı; zarar-durdur hesaplanamadı.</div>`;return}
+  const uyari=[];if(p.acikKural===false)uyari.push("Geri testte şu an kârlı bir işlem kuralı yok; bot kendisi işlem AÇMIYOR. Aşağıdaki yalnızca botun kuralıyla hesaplanmış örnektir.");
+  if(p.esik!=null&&p.skor!=null&&p.skor<p.esik)uyari.push(`Skor (${String(p.skor).replace(".",",")}) işlem eşiğinin (${String(p.esik).replace(".",",")}) altında: bot normalde bu sinyalle işlem açmaz.`);
+  el.innerHTML=`<div class="plan">📌 <b>Örnek plan (botun kuralı, şu anki fiyata göre):</b><br>Alış ≈ <b>${fy(p.giris)}</b> (şu anki fiyat) · zarar-durdur <b class="r">${fy(p.stop)}</b> (${yzp(p.giris,p.stop)}; ${p.sa} × günlük ATR, en fazla %10) · pozisyon: sermayenin en fazla <b>%${String(p.poz).replace(".",",")}</b>'i (stop'a değerse sermayenin ~%1'i gider) · satış: ${p.cikis==="sure"?"":"AL bitince ya da "}en geç ${p.vade} saat sonra.${uyari.length?`<div class="r" style="margin-top:4px">⚠️ ${uyari.join(" ")}</div>`:""}<div class="muted" style="margin-top:4px">Gerçek parayla girersen zarar-durduru borsaya emir olarak koy; bot emir vermez, yalnızca izler.</div></div>`}
 function grOlaylar(s,is){const l=[];let once=null;
   for(const [t,k,f] of is.k||[]){if(k==="AL"&&once!=="AL")l.push({t:t*1000,tip:"AL",f,m:"AL başladı · "+fy(f)});else if(once==="AL"&&k!=="AL")l.push({t:t*1000,tip:"BIT",f,m:"AL bitti → "+k+" · "+fy(f)});once=k}
   for(const [t,f,sk] of is.g||[])l.push({t:t*1000,tip:"G",f,m:"Güçlü AL bildirimi · skor "+String(sk).replace(".",",")+" · "+fy(f)});
   for(const x of [...((O.kesin_karne&&O.kesin_karne.son)||[]),...(O.kesin_al||[])])if(x.sembol===s&&x.zaman)l.push({t:x.zaman*1000,tip:"K",f:x.giris,m:"Kesin AL (eski) · "+fy(x.giris)+(x.sonuc?" · sonuç "+x.sonuc:"")});
   for(const x of (PM&&PM.kayitlar)||[])if(x.s===s)l.push({t:x.t,tip:"P",f:x.f,m:"Hacimli yükseliş "+yz(x.yukselis)+" · hacim "+Math.round(x.kat)+"×"});
   return l}
-function grafikCiz(s,iv,tum,is){const el=$("grCiz"),bilgi=$("grBilgi"),alt=$("grAlt");if(!el)return;
-  const adim=GR_ARALIK.find(x=>x[0]===iv)[2],W=Math.max(300,Math.round(el.clientWidth||600)),sag=64,gen=W-sag,H1=280,H2=60,H=H1+H2+24;
-  const d=tum.slice(-Math.max(30,Math.min(120,Math.floor(gen/5)))).map(m=>({...m})),n=d.length,bw=gen/n,bas=d[0].t,simdi=Date.now();
-  const canli=CANLI.f[s],sonM=d[n-1];if(canli&&simdi<sonM.t+adim){sonM.c=canli;sonM.h=Math.max(sonM.h,canli);sonM.l=Math.min(sonM.l,canli)}
-  const ema=[];let e=null;tum.slice(0,tum.length-n).forEach(m=>{e=e==null?m.c:e+(m.c-e)*2/21});d.forEach((m,i)=>{e=e==null?m.c:e+(m.c-e)*2/21;ema.push(tum.length-n+i>=19?e:null)});
-  const ix=t=>t<bas?-1:Math.min(n-1,Math.floor((t-bas)/adim)),X=i=>(i+.5)*bw;
-  const islem=[...((O.islemler&&O.islemler.acik)||[]),...((O.islemler&&O.islemler.son)||[])].filter(x=>x.sembol===s&&(x.bitis?x.bitis*1000:simdi)>=bas);
+function grafikCiz(s,iv,tum,is){const el=$("grCiz");if(!el)return;
+  if(!(GR.ctx&&GR.ctx.s===s&&GR.ctx.iv===iv)){GR.gor=null;GR.kay=0}
+  const ema=[];let e=null;tum.forEach((m,i)=>{e=e==null?m.c:e+(m.c-e)*2/21;ema.push(i>=19?e:null)});
+  const band=[];let ac=null;for(const [t,k] of is.k||[]){if(k==="AL"&&ac==null)ac=t*1000;else if(k!=="AL"&&ac!=null){band.push([ac,t*1000]);ac=null}}if(ac!=null)band.push([ac,Infinity]);
+  GR.ctx={s,iv,tum,is,ema,band,olay:grOlaylar(s,is)};
+  if(!el.querySelector("svg")){el.innerHTML=`<svg style="display:block;max-width:100%;touch-action:pan-y;user-select:none;-webkit-user-select:none" role="img"></svg>`;grEtkilesim(el.firstChild)}
+  grCiz();grAltYaz()}
+function grCiz(){const C=GR.ctx,el=$("grCiz"),svg=el&&el.querySelector("svg");if(!C||!svg)return;
+  const {s,iv,tum,ema,band,olay}=C,adim=GR_ARALIK.find(x=>x[0]===iv)[2],W=Math.max(300,Math.round(el.clientWidth||600)),sag=64,gen=W-sag,H1=280,H2=60,H=H1+H2+24;
+  const N=tum.length;if(GR.gor==null)GR.gor=Math.min(N,Math.max(30,Math.min(120,Math.floor(gen/5))));
+  GR.gor=Math.max(Math.min(15,N),Math.min(N,GR.gor));GR.kay=Math.max(0,Math.min(N-Math.round(GR.gor),GR.kay));
+  const son=N-Math.round(GR.kay),ilk=Math.max(0,son-Math.round(GR.gor)),simdi=Date.now();
+  const d=tum.slice(ilk,son).map(m=>({...m})),n=d.length,bw=gen/n,bas=d[0].t,bitis=d[n-1].t+adim,sonM=d[n-1];
+  const canli=CANLI.f[s];if(son===N&&canli&&simdi<bitis){sonM.c=canli;sonM.h=Math.max(sonM.h,canli);sonM.l=Math.min(sonM.l,canli)}
+  const X=i=>(i+.5)*bw,XT=t=>Math.max(0,Math.min(gen,(t-bas)/adim*bw)),ix=t=>{const i=Math.floor((t-bas)/adim);return i<0||(i>=n&&son<N)?-1:Math.min(n-1,i)};
+  const islem=[...((O.islemler&&O.islemler.acik)||[]),...((O.islemler&&O.islemler.son)||[])].filter(x=>x.sembol===s&&(x.bitis?x.bitis*1000:simdi)>=bas&&x.zaman*1000<bitis);
   let lo=Math.min(...d.map(m=>m.l)),hi=Math.max(...d.map(m=>m.h));
-  for(const x of islem)for(const v of [x.giris,x.stop,x.cikis])if(v>0){lo=Math.min(lo,v);hi=Math.max(hi,v)}
-  const pay=(hi-lo)*.06||hi*.01;lo-=pay;hi+=pay;
+  for(const x of islem)for(const v of [x.giris,x.stop])if(v>0){lo=Math.min(lo,v);hi=Math.max(hi,v)}
+  if(son===N){const p0=grPlan(s,sonM.c);if(p0.tip==="ornek"&&p0.stop>0)lo=Math.min(lo,p0.stop)}
+  const pay=(hi-lo)*.07||hi*.01;lo-=pay;hi+=pay;
   const Y=v=>10+(hi-v)/(hi-lo)*(H1-20),vmax=Math.max(...d.map(m=>m.v))||1;
   let h="";
+  for(const [a,b] of band)if(b>=bas&&a<bitis){const x1=XT(a),x2=XT(Math.min(b,bitis));h+=`<rect x="${x1}" y="0" width="${Math.max(2,x2-x1)}" height="${H1}" fill="#3ad29f" opacity=".09"/><rect x="${x1}" y="${H1-4}" width="${Math.max(2,x2-x1)}" height="4" fill="#3ad29f" opacity=".85"/>`}
   for(let j=0;j<=4;j++){const v=hi-(hi-lo)*(j+.5)/5,y=Y(v);h+=`<line x1="0" x2="${gen}" y1="${y}" y2="${y}" stroke="#22304a"/><text x="${gen+4}" y="${y+4}" fill="#95a4ba" font-size="11">${esc(fy(v))}</text>`}
   const etiketAra=Math.ceil(n/Math.max(2,Math.floor(gen/120)));
   d.forEach((m,i)=>{const x=X(i),r=m.c>=m.o?"#3ad29f":"#ff6b6b",w=Math.max(1,bw*.7);
     h+=`<line x1="${x}" x2="${x}" y1="${Y(m.h)}" y2="${Y(m.l)}" stroke="${r}"/><rect x="${x-w/2}" y="${Math.min(Y(m.o),Y(m.c))}" width="${w}" height="${Math.max(1,Math.abs(Y(m.o)-Y(m.c)))}" fill="${r}"/>`;
     const vh=m.v/vmax*(H2-6);h+=`<rect x="${x-w/2}" y="${H1+H2-vh}" width="${w}" height="${vh}" fill="${r}" opacity=".45"/>`;
-    if(i%etiketAra===0)h+=`<text x="${x}" y="${H-6}" fill="#95a4ba" font-size="11" text-anchor="${x<40?"start":x>gen-40?"end":"middle"}">${esc(grSaat(m.t,iv))}</text>`});
-  const ep=ema.map((v,i)=>v==null?null:X(i).toFixed(1)+","+Y(v).toFixed(1)).filter(Boolean);if(ep.length>1)h+=`<polyline points="${ep.join(" ")}" fill="none" stroke="#e3b04c" stroke-width="1.3" opacity=".9"/>`;
-  for(const x of islem){const i1=ix(x.zaman*1000),i2=x.bitis?ix(x.bitis*1000):n-1,x1=i1<0?0:X(i1),x2=x.bitis?X(i2<0?0:i2):gen;
+    if((n-1-i)%etiketAra===Math.floor(etiketAra/2))h+=`<text x="${x}" y="${H-6}" fill="#95a4ba" font-size="11" text-anchor="${x<40?"start":x>gen-40?"end":"middle"}">${esc(grSaat(m.t,iv))}</text>`});
+  const ep=ema.slice(ilk,son).map((v,i)=>v==null?null:X(i).toFixed(1)+","+Y(v).toFixed(1)).filter(Boolean);if(ep.length>1)h+=`<polyline points="${ep.join(" ")}" fill="none" stroke="#e3b04c" stroke-width="1.3" opacity=".9"/>`;
+  for(const x of islem){const t1=x.zaman*1000,t2=x.bitis?x.bitis*1000:simdi,x1=XT(t1),x2=x.bitis?XT(t2):gen;
     for(const [v,c] of [[x.giris,"#79caff"],[x.stop,"#ff6b6b"],[x.hedef,"#3ad29f"]])if(v>0&&v>=lo&&v<=hi)h+=`<line x1="${x1}" x2="${x2}" y1="${Y(v)}" y2="${Y(v)}" stroke="${c}" stroke-dasharray="5 3" stroke-width="1.4"/>`;
-    if(i1>=0)h+=`<circle cx="${x1}" cy="${Y(x.giris)}" r="4" fill="#79caff"/>`;
-    if(x.cikis>0&&x.bitis&&i2>=0&&x.cikis>=lo&&x.cikis<=hi)h+=`<circle cx="${x2}" cy="${Y(x.cikis)}" r="4" fill="#c79bff"/>`}
-  const fiyat=sonM.c,yf=Y(fiyat);h+=`<line x1="0" x2="${gen}" y1="${yf}" y2="${yf}" stroke="#a5c6ff" stroke-dasharray="2 3" opacity=".7"/><rect x="${gen}" y="${yf-9}" width="${sag}" height="18" rx="4" fill="#3865e9"/><text x="${gen+4}" y="${yf+4}" fill="#fff" font-size="11" font-weight="700">${esc(fy(fiyat))}</text>`;
-  const ol=grOlaylar(s,is),mumOl={},ust={},altS={};
-  for(const o of ol){const i=ix(o.t);if(i<0||o.t>simdi+adim)continue;(mumOl[i]??=[]).push(o);const m=d[i],x=X(i);
-    if(o.tip==="AL"||o.tip==="G"){const k=altS[i]=(altS[i]||0)+1,y=Y(m.l)+6+(k-1)*14;
-      h+=o.tip==="AL"?`<path d="M${x} ${y} l5 9 h-10 z" fill="#3ad29f"/>`:`<circle cx="${x}" cy="${y+5}" r="6.5" fill="#7ff0bf"/><text x="${x}" y="${y+9}" font-size="9" font-weight="800" text-anchor="middle" fill="#0b1220">G</text>`}
-    else{const k=ust[i]=(ust[i]||0)+1,y=Y(m.h)-6-(k-1)*14;
-      h+=o.tip==="BIT"?`<path d="M${x} ${y} l5 -9 h-10 z" fill="#95a4ba"/>`:`<circle cx="${x}" cy="${y-5}" r="6.5" fill="${o.tip==="K"?"#d7a8ff":"#e3b04c"}"/><text x="${x}" y="${y-1.5}" font-size="9" font-weight="800" text-anchor="middle" fill="#0b1220">${o.tip}</text>`}}
+    if(t1>=bas&&t1<bitis)h+=`<circle cx="${x1}" cy="${Y(x.giris)}" r="4" fill="#79caff"/>`;
+    if(x.cikis>0&&x.bitis&&t2>=bas&&t2<bitis&&x.cikis>=lo&&x.cikis<=hi)h+=`<circle cx="${x2}" cy="${Y(x.cikis)}" r="4" fill="#c79bff"/>`}
+  const plan=grPlan(s,son===N?sonM.c:null);
+  if(son===N&&(plan.tip==="ornek")){const x1=gen*.72;for(const [v,c,t] of [[plan.giris,"#79caff","alış"],[plan.stop,"#ff6b6b","stop"]])if(v>0){const y=Y(v);h+=`<line x1="${x1}" x2="${gen}" y1="${y}" y2="${y}" stroke="${c}" stroke-dasharray="5 3" stroke-width="1.6"/><text x="${x1}" y="${y-4}" fill="${c}" font-size="11" font-weight="700">${t}</text>`}}
+  if(son===N){const fiyat=sonM.c,yf=Y(fiyat);h+=`<line x1="0" x2="${gen}" y1="${yf}" y2="${yf}" stroke="#a5c6ff" stroke-dasharray="2 3" opacity=".7"/><rect x="${gen}" y="${yf-9}" width="${sag}" height="18" rx="4" fill="#3865e9"/><text x="${gen+4}" y="${yf+4}" fill="#fff" font-size="11" font-weight="700">${esc(fy(fiyat))}</text>`}
+  const mumOl={},ust={},alt={};
+  for(const o of olay){const i=ix(o.t);if(i<0||o.t>simdi+adim)continue;(mumOl[i]??=[]).push(o);if(o.tip==="AL"||o.tip==="BIT")continue;const m=d[i],x=X(i);
+    if(o.tip==="G"){if(alt[i])continue;alt[i]=1;const y=Y(m.l)+11;h+=`<circle cx="${x}" cy="${y}" r="6.5" fill="#7ff0bf"/><text x="${x}" y="${y+3.5}" font-size="9" font-weight="800" text-anchor="middle" fill="#0b1220">G</text>`}
+    else{const k=(ust[i]=ust[i]||new Set());if(k.has(o.tip))continue;k.add(o.tip);const y=Y(m.h)-11-(k.size-1)*15;
+      h+=`<circle cx="${x}" cy="${y}" r="6.5" fill="${o.tip==="K"?"#d7a8ff":"#e3b04c"}"/><text x="${x}" y="${y+3.5}" font-size="9" font-weight="800" text-anchor="middle" fill="#0b1220">${o.tip}</text>`}}
   h+=`<line id="grImlec" x1="0" x2="0" y1="0" y2="${H1+H2}" stroke="#a5c6ff" opacity="0"/>`;
-  el.innerHTML=`<svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" style="display:block;max-width:100%;touch-action:pan-y" role="img" aria-label="${esc(kisa(s))} mum grafiği">${h}</svg>`;
-  const svg=el.firstChild,imlec=svg.querySelector("#grImlec");
-  const yaz=i=>{const m=d[i],dg=(m.c/m.o-1)*100,o=(mumOl[i]||[]).map(x=>`<b>${esc(x.m)}</b>`).join(" · ");
-    bilgi.innerHTML=`${esc(grSaat(m.t,iv))}${i===n-1&&simdi<m.t+adim?" (açık mum)":""} · A ${esc(fy(m.o))} · Y ${esc(fy(m.h))} · D ${esc(fy(m.l))} · K <b>${esc(fy(m.c))}</b> <span class="${dg>=0?"g":"r"}">${yz(dg)}</span> · hacim ${Math.round(m.v).toLocaleString("tr-TR")} $${o?"<br>"+o:""}`};
-  const sec=ev=>{const r=svg.getBoundingClientRect(),i=Math.max(0,Math.min(n-1,Math.floor((ev.clientX-r.left)/r.width*W/bw)));imlec.setAttribute("x1",X(i));imlec.setAttribute("x2",X(i));imlec.setAttribute("opacity",".5");yaz(i)};
-  svg.onpointermove=sec;svg.onpointerdown=sec;svg.onpointerleave=()=>{imlec.setAttribute("opacity","0");yaz(n-1)};yaz(n-1);
-  const isa=is.k||is.g;
-  alt.innerHTML=`<span class="g">▲</span> AL başladı · <span class="muted">▼</span> AL bitti · <b style="color:#7ff0bf">G</b> Güçlü AL bildirimi · <b style="color:#d7a8ff">K</b> Kesin AL (eski) · <b style="color:#e3b04c">P</b> hacimli yükseliş (pompa radarı) · <span style="color:#e3b04c">—</span> EMA20 · işlem çizgileri: <span style="color:#79caff">giriş</span>, <span class="r">stop</span>, <span class="g">hedef</span>, <span style="color:#c79bff">● çıkış</span><br>Bir muma dokun / üstüne gel: o mumun fiyatları ve sinyalleri yukarıda yazar. Sinyal geçmişi son 30 gün${isa?"":" (bu coin için kayıt yok)"}; Güçlü AL bildirim kaydı 13.12.2026'dan beri tutuluyor. ${KUR()?"₺ fiyatlar bugünkü kurla çevrildi (geçmiş mumlar için yaklaşık). ":""}Hacim dolar (USDT) cinsinden. Grafik bilgi amaçlıdır; sinyaller emir değildir.`}
+  svg.setAttribute("viewBox",`0 0 ${W} ${H}`);svg.setAttribute("width",W);svg.setAttribute("height",H);svg.setAttribute("aria-label",kisa(s)+" mum grafiği");svg.innerHTML=h;
+  GR.v={d,n,bw,W,X,mumOl,adim,iv,band,son,N,secili:GR.v&&GR.v.secili};grPlanYaz(grPlan(s,CANLI.f[s]||tum[N-1].c));
+  grYaz(GR.v.secili!=null&&GR.v.secili<n?GR.v.secili:n-1,false)}
+function grYaz(i,imlecli){const V=GR.v,b=$("grBilgi"),svg=$("grCiz")&&$("grCiz").querySelector("svg");if(!V||!b||!svg)return;const m=V.d[i],dg=(m.c/m.o-1)*100,simdi=Date.now();
+  const alda=V.band.some(([a,z])=>m.t+V.adim>a&&m.t<z),o=(V.mumOl[i]||[]).map(x=>`<b>${esc(x.m)}</b>`);
+  if(alda&&!o.length)o.push('<span class="g">bot bu mumda AL diyordu</span>');
+  b.innerHTML=`${esc(grSaat(m.t,V.iv))}${i===V.n-1&&V.son===V.N&&simdi<m.t+V.adim?" (açık mum)":""} · A ${esc(fy(m.o))} · Y ${esc(fy(m.h))} · D ${esc(fy(m.l))} · K <b>${esc(fy(m.c))}</b> <span class="${dg>=0?"g":"r"}">${yz(dg)}</span> · hacim ${Math.round(m.v).toLocaleString("tr-TR")} $${o.length?"<br>"+o.join(" · "):""}`;
+  const im=svg.querySelector("#grImlec");if(im){im.setAttribute("x1",V.X(i));im.setAttribute("x2",V.X(i));im.setAttribute("opacity",imlecli?".5":"0")}}
+function grEtkilesim(svg){const P=new Map();let g=null;
+  const ciz=()=>{if(GR.cizSirada)return;GR.cizSirada=true;requestAnimationFrame(()=>{GR.cizSirada=false;grCiz()})};
+  const mumPx=()=>{const r=svg.getBoundingClientRect();return GR.v?r.width/GR.v.W*GR.v.bw:5};
+  const sec=ev=>{const V=GR.v;if(!V)return;const r=svg.getBoundingClientRect(),i=Math.max(0,Math.min(V.n-1,Math.floor((ev.clientX-r.left)/r.width*V.W/V.bw)));V.secili=i;grYaz(i,true)};
+  svg.addEventListener("pointerdown",ev=>{P.set(ev.pointerId,ev.clientX);try{svg.setPointerCapture(ev.pointerId)}catch(_){}
+    if(P.size===1){g={tip:"tek",x:ev.clientX,kay:GR.kay,oynadi:false};sec(ev)}
+    else if(P.size===2){const [a,b]=[...P.values()];g={tip:"iki",d:Math.abs(a-b)||1,gor:GR.gor}}});
+  svg.addEventListener("pointermove",ev=>{if(!P.has(ev.pointerId)){if(ev.pointerType==="mouse")sec(ev);return}P.set(ev.pointerId,ev.clientX);if(!g)return;
+    if(g.tip==="iki"&&P.size>=2){const [a,b]=[...P.values()];GR.gor=g.gor*g.d/(Math.abs(a-b)||1);ciz()}
+    else if(g.tip==="tek"){const dx=ev.clientX-g.x;if(Math.abs(dx)>6)g.oynadi=true;if(g.oynadi){GR.kay=g.kay+dx/mumPx();ciz()}else sec(ev)}});
+  const birak=ev=>{P.delete(ev.pointerId);if(!P.size){g=null;if(GR.v)GR.v.secili=null}else if(P.size===1){const [x]=[...P.values()];g={tip:"tek",x,kay:GR.kay,oynadi:true}}};
+  svg.addEventListener("pointerup",birak);svg.addEventListener("pointercancel",birak);
+  svg.addEventListener("pointerleave",ev=>{if(ev.pointerType==="mouse"&&GR.v){GR.v.secili=null;grYaz(GR.v.n-1,false)}});
+  svg.addEventListener("wheel",ev=>{ev.preventDefault();if(Math.abs(ev.deltaX)>Math.abs(ev.deltaY))GR.kay-=ev.deltaX/mumPx();else GR.gor*=ev.deltaY>0?1.15:1/1.15;ciz()},{passive:false})}
+function grAltYaz(){const alt=$("grAlt"),C=GR.ctx;if(!alt||!C)return;const isa=C.is.k||C.is.g;
+  alt.innerHTML=`<span style="background:#3ad29f33;border-bottom:3px solid #3ad29f;padding:0 6px">&nbsp;</span> bot AL diyordu · <b style="color:#7ff0bf">G</b> Güçlü AL bildirimi · <b style="color:#d7a8ff">K</b> Kesin AL (eski) · <b style="color:#e3b04c">P</b> hacimli yükseliş (pompa radarı) · <span style="color:#e3b04c">—</span> EMA20 · işlem çizgileri: <span style="color:#79caff">giriş</span>, <span class="r">stop</span>, <span class="g">hedef</span>, <span style="color:#c79bff">● çıkış</span><br>Bir muma dokun: o mumun fiyatları ve sinyalleri yukarıda yazar. AL dönemleri son 30 gün${isa?"":" (bu coin için kayıt yok)"}; Güçlü AL bildirim kaydı 13.12.2026'dan beri tutuluyor. ${KUR()?"₺ fiyatlar bugünkü kurla çevrildi (geçmiş mumlar için yaklaşık). ":""}Hacim dolar (USDT) cinsinden. Grafik bilgi amaçlıdır; sinyaller emir değildir.`}
 Promise.all([al("ozet.json"),al("geritest.json").catch(()=>null),al("strateji.json").catch(()=>null)]).then(([o,g,st])=>{O=o;GT=g;ST=st;basBoya();ciz();canliBaglan();alarmBaslat()})
   .catch(e=>{$("zaman").textContent="Bot verisi henüz yok — botlar yeni yapıyla ilk kez çalıştığında burada görünecek. ("+e.message+")"});
 </script>
