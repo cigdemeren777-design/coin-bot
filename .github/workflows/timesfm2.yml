@@ -2,7 +2,7 @@ name: Araştırma - TimesFM yan kullanımları (oynaklık, hacim, süzgeç)
 on:
   workflow_dispatch:
 permissions:
-  contents: write
+  contents: read
 concurrency:
   group: timesfm2
   cancel-in-progress: false
@@ -43,6 +43,8 @@ jobs:
           path: cikti/
   yayinla:
     needs: tahmin
+    permissions:
+      contents: write
     if: always()
     runs-on: ubuntu-latest
     steps:

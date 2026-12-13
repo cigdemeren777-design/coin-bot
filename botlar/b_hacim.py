@@ -1,5 +1,5 @@
 """Botlar 41-50: Hacim."""
-from .ortak import bot, uyari, normal, yon_of, kapanislar, yuzde, para
+from .ortak import VeriYok, bot, uyari, normal, yon_of, kapanislar, yuzde, para
 
 
 def _milyon(x):
@@ -23,6 +23,8 @@ def hacimsiz(v, h):
     d = yuzde(m[-1].c, m[-7].c)
     son = sum(x.qv for x in m[-6:]) / 6
     ort = sum(x.qv for x in m[-168:]) / 168
+    if not ort:
+        raise VeriYok("Hacim tabanı yok")
     if abs(d) >= 2 and son < ort:
         return uyari(f"6 saatte %{d:+.2f} ama hacim zayıf — hareket güvenilmez",
                      "asagi" if d > 0 else "yukari")
@@ -63,8 +65,10 @@ def vwap(v, h):
     m = v.mumlar("1h")
 
     def hesap(p):
-        tv = sum((x.h + x.l + x.c) / 3 * x.v for x in p)
-        return tv / sum(x.v for x in p)
+        hacim = sum(x.v for x in p)
+        if not hacim:
+            raise VeriYok("VWAP hacmi yok")
+        return sum(x.qv for x in p) / hacim
     once, simdi = hesap(m[-25:-1]), hesap(m[-24:])
     if m[-2].c <= once and m[-1].c > simdi:
         return uyari(f"Fiyat VWAP'ın ({para(simdi)}) üstüne çıktı", "yukari")
@@ -118,6 +122,8 @@ def mfi(v, h):
             poz += akis
         elif tp_b < tp_a:
             neg += akis
+    if not poz and not neg:
+        return normal("MFI yönlü akış yok")
     deger = 100 - 100 / (1 + poz / neg) if neg else 100
     if deger >= 80:
         return uyari(f"MFI {deger:.0f} — aşırı para girişi", "asagi")

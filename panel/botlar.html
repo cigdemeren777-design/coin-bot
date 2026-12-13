@@ -108,7 +108,10 @@ function gozle(){if(gozcu)gozcu.disconnect();gorunen.clear();const satirlar=docu
   gozcu=new IntersectionObserver(es=>{for(const e of es){if(e.isIntersecting)gorunen.add(e.target.dataset.coin);else gorunen.delete(e.target.dataset.coin)}canliAbone()},{rootMargin:"300px 0px"});
   satirlar.forEach(r=>gozcu.observe(r))}
 // Veri 'veri' dalında; GitHub Pages'te raw.githubusercontent.com üzerinden okunur
-const VERI=(()=>{const q=new URLSearchParams(location.search).get("veri");if(q)return q;
+const VERI=(()=>{const q=new URLSearchParams(location.search).get("veri");
+  // Güvenlik: yalnızca aynı sitedeki göreli yol ya da bu reponun kendi ham adresi kabul edilir. Başka bir siteden
+  // gelen veri panelde kod çalıştırıp bu tarayıcıda kayıtlı alarm / Telegram bilgilerini okuyabilirdi.
+  if(q&&(/^(\.{0,2}\/)?[\w\-\/]+\/$/.test(q)&&!q.includes("//")||q.startsWith("https://raw.githubusercontent.com/cigdemeren777-design/coin-bot/")&&!/\.\.|%2e|\\/i.test(q)))return q;
   const h=location.hostname;if(h.endsWith(".github.io")){const sahip=h.split(".")[0],repo=location.pathname.split("/")[1];return `https://raw.githubusercontent.com/${sahip}/${repo}/veri/`}
   return "../veri/"})();
 let ST=null,O=null,GT=null,sekme={"#alarm":"ALARM","#hesap":"HESAP"}[location.hash]||"COINLER",filtre="HEPSI",arama="",sira="h",coinDetay=null,detaySekme="BOTLAR";

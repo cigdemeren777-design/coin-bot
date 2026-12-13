@@ -36,10 +36,16 @@ GENEL_ETIKET = "PIYASA"
 KONSENSUS = 70
 
 
-def oku(yol, varsayilan):
+def oku(yol, varsayilan, bozuksa_hata=False):
+    """JSON dosyası; yoksa varsayılan. bozuksa_hata: dosya var ama okunamıyorsa sessizce sıfırlamak yerine hata ver
+    (hafıza bozulunca açık işlemler, karneler ve uyarı geçmişi silinip boş hafızayla üzerine yazılmasın)."""
     try:
         return json.loads(yol.read_text(encoding="utf-8"))
-    except (FileNotFoundError, json.JSONDecodeError):
+    except FileNotFoundError:
+        return varsayilan
+    except json.JSONDecodeError:
+        if bozuksa_hata:
+            raise
         return varsayilan
 
 
@@ -132,6 +138,7 @@ def sakin_kaydet(hafiza, coinler, fiyatlar, zaman_sn, oynaklik):
     if oynaklik is None:
         return sakinlar
     iz = hafiza.setdefault("SAKIN", {"gecmis": [], "kayit": []})
+    esik = strateji.sakin_esigi(iz["gecmis"])  # aynı çalışmadaki coinler birbirinin eşiğini değiştirmesin
     for s, sk in coinler:
         try:
             o = oynaklik(s)
@@ -139,9 +146,10 @@ def sakin_kaydet(hafiza, coinler, fiyatlar, zaman_sn, oynaklik):
             o = None
         if o is None or not fiyatlar.get(s):
             continue
-        sakin = o < strateji.sakin_esigi(iz["gecmis"])
+        sakin = o < esik
         iz["gecmis"] = (iz["gecmis"] + [round(o, 6)])[-2000:]
         iz["kayit"] = (iz["kayit"] + [{"s": s, "t": zaman_sn, "f": fiyatlar[s], "o": round(o, 6), "sakin": sakin,
+                                       "esik": round(esik, 6),
                                        "skor": round(sk, 2) if sk is not None else None}])[-500:]
         if sakin:
             sakinlar.add(s)
@@ -438,7 +446,9 @@ def calistir(semboller=None, genel=None, simdi=None, izlenen=("BTCUSDT", "ETHUSD
     genel = genel or Genel()
     simdi = simdi or datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds")
     zaman_sn = datetime.datetime.fromisoformat(simdi).timestamp()
-    hafiza = oku(VERI / "hafiza.json", {})
+    hafiza = oku(VERI / "hafiza.json", {}, bozuksa_hata=True)
+    if not isinstance(hafiza, dict) or (not hafiza and (VERI / "ozet.json").exists()):
+        raise RuntimeError("hafiza.json boş ya da bozuk ama önceki çalışmanın verisi var: sıfırdan başlanmadı")
     geritest = oku(VERI / "geritest.json", {})
     kural = geritest.get("kural")  # geri testin seçtiği karar kuralı ve bot ağırlıkları
     if kural and "secilen" not in (kural.get("islem") or {}) and not (kural.get("islem") or {}).get("giris_esigi"):

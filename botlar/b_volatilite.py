@@ -39,6 +39,8 @@ def bb_sikisma(v, h):
 def atr_patlama(v, h):
     a = [x for x in atr_seri(v.mumlar("1h")) if x is not None]
     ort = sum(a[-101:-1]) / 100
+    if not ort:
+        raise VeriYok("ATR tabanı yok")
     if a[-1] >= 2 * ort:
         return uyari(f"Volatilite patladı: ATR normalin {a[-1] / ort:.1f} katı")
     return normal(f"ATR normalin {a[-1] / ort:.2f} katı")
@@ -49,7 +51,7 @@ def sessizlik(v, h):
     g = v.mumlar("1d")
     a = atr_seri(g)
     oran = [a[i] / g[i].c * 100 for i in range(len(g) - 60, len(g)) if a[i] is not None and g[i].c > 0]
-    if len(oran) < 30 or not any(oran):
+    if len(oran) < 60 or not any(oran):
         raise VeriYok("Günlük ATR için veri yetersiz")
     if oran[-1] <= min(oran[:-1]):
         return uyari(f"Günlük ATR %{oran[-1]:.2f} — 60 günün en sakin dönemi")
@@ -90,6 +92,8 @@ def gun_araligi(v, h):
     g = v.mumlar("1d")
     ar = [x.h - x.l for x in g[-21:]]
     ort = sum(ar[:-1]) / 20
+    if not ort:
+        raise VeriYok("Aralık tabanı yok")
     if ar[-1] >= 2 * ort:
         yon = "yukari" if g[-1].c > g[-1].o else "asagi"
         return uyari(f"Günlük aralık normalin {ar[-1] / ort:.1f} katı", yon)

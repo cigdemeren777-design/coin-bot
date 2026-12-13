@@ -151,7 +151,7 @@ def mesaj(yeni, kur, kn, gecmis):
     g = (gecmis or {}).get("ozet") or {}
     if g.get("f24"):
         satir.append(f"Geçmişte bu tür yükselişlerden 24 saat sonra fiyat %{g['f24']['yukselen']:.0f} oranında daha "
-                     f"yukarıdaydı, ortalama {yuzde(g['f24']['ortalama'])} ({g['adet']} örnek).")
+                     f"yukarıdaydı, ortalama {yuzde(g['f24']['ortalama'])} ({g['f24']['adet']} örnek).")
     if (kn.get("f24") or {}).get("adet", 0) >= 5:
         satir.append(f"Radar karnesi: 24 saat sonra yükselen %{kn['f24']['yukselen']:.0f}, ortalama "
                      f"{yuzde(kn['f24']['ortalama'])} ({kn['f24']['adet']} tespit).")

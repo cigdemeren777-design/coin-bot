@@ -121,6 +121,8 @@ def hukum(ist, no, en_az_n, en_az_kume, z_esik=Z_ESIK):
         if iddia == 0:
             return "ise_yariyor"  # iddiası yok ama uyarısı sonrası hareketi gerçekten değiştiriyor: bilgi taşıyor
         return "ise_yariyor" if (y["z"] > 0) == (iddia > 0) else "ters"
+    if not any(k != "!" and s["n"] >= en_az_n and s["kume"] >= en_az_kume for k,s in ist.items()):
+        return "az_veri"
     uyan = ters = 0
     for k, s in ist.items():
         if k == "!" or s.get("n", 0) < en_az_n or s.get("kume", 0) < en_az_kume or abs(s.get("z", 0)) <= z_esik:

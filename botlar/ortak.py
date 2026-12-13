@@ -96,13 +96,16 @@ def _taban(sembol):
 
 def _normallestir(olaylar):
     """[(t_ms, oran)] → [(t_ms, 8 saatlik eşdeğer oran %)]; ödeme aralığı olaylardan çıkarılır."""
-    olaylar = sorted(olaylar)
-    if len(olaylar) < 2:
-        return [(t, r * 100) for t, r in olaylar]
-    araliklar = sorted(b[0] - a[0] for a, b in zip(olaylar, olaylar[1:]) if b[0] > a[0])
-    aralik = araliklar[len(araliklar) // 2] if araliklar else 8 * 3_600_000
-    kat = 8 * 3_600_000 / max(aralik, 3_600_000)
-    return [(t, r * 100 * kat) for t, r in olaylar]
+    # İlk ödemenin süresi bilinmiyor. Yalnız geçmiş aralığı kullan.
+    sirali = sorted(dict(olaylar).items())
+    out = []
+    for (once, _), (t, r) in zip(sirali, sirali[1:]):
+        saat = round((t - once) / 3_600_000)
+        if saat in (1, 2, 4, 8) and abs(t - once - saat * 3_600_000) <= 60_000:
+            out.append((t, r * 800 / saat))
+    if not out:
+        raise VeriYok("Ödeme süresi doğrulanamadı")
+    return out
 
 
 def _fonlama_binance(sembol, bas_ms, bit_ms):
@@ -214,8 +217,21 @@ class Veri:
         def uret():
             ham = binance(f"/api/v3/klines?symbol={self.sembol}&interval={aralik}"
                           f"&limit={self.ARALIK_LIMIT[aralik]}")
-            simdi = int(time.time() * 1000)
-            mumlar = [Mum(x) for x in ham if int(x[6]) < simdi]
+            adim = {"15m": 900000, "1h": 3600000, "1d": 86400000}[aralik]
+            bit = self.genel.kesit_ms // adim * adim
+            try:
+                mumlar = [Mum(x) for x in ham if int(x[6]) < bit]
+            except (KeyError, IndexError, TypeError, ValueError, OverflowError) as e:
+                raise VeriYok("Mum biçimi hatalı") from e
+            # Bozuk değerli mum kabul edilmez. Son kapanmış mum, kesimden hemen önceki mum olmalı (bayat veri değil).
+            # Aradaki boşluklar (Binance bakımları) reddedilmez: tüm coini kaybetmeye değmez.
+            for x in mumlar:
+                if (not all(math.isfinite(y) for y in (x.o, x.h, x.l, x.c, x.v, x.qv, x.tb))
+                        or not 0 < x.l <= min(x.o, x.c) <= max(x.o, x.c) <= x.h
+                        or not 0 <= x.tb <= x.v * (1 + 1e-9) or x.qv < 0 or x.n < 0):
+                    raise VeriYok("Mum değeri geçersiz")
+            if mumlar and mumlar[-1].t != bit - adim:
+                raise VeriYok(f"Son kapanmış {aralik} mum güncel değil")
             if len(mumlar) < self.EN_AZ_MUM[aralik]:
                 raise VeriYok(f"geçmiş kısa: {len(mumlar)} adet {aralik} mum (en az {self.EN_AZ_MUM[aralik]})")
             return mumlar
@@ -276,6 +292,7 @@ class Genel:
     """Sembolden bağımsız veriler (korku-açgözlülük, toplam piyasa) ve semboller arası paylaşım."""
 
     def __init__(self):
+        self.kesit_ms = int(time.time() * 1000)  # tur başına tek kesim: tüm coinlerin "kapanmış mum" sınırı aynı
         self._veriler = {}
         self._onbellek = {}
         self.semboller = []  # analiz edilen coin evreni (göreli güç botları kıyas için kullanır)
@@ -378,6 +395,8 @@ def sma_seri(d, n):
 
 
 def ema_seri(d, n):
+    if not d or n <= 0:
+        raise VeriYok("EMA girdisi geçersiz")
     a = 2 / (n + 1)
     out, v = [], d[0]
     for x in d:
@@ -387,17 +406,17 @@ def ema_seri(d, n):
 
 
 def rsi_seri(d, n=14):
-    if len(d) <= n + 1:
+    if len(d) < n + 1:
         raise VeriYok("RSI için veri yetersiz")
     out = [None] * (n + 1)
     kaz = sum(max(d[i] - d[i - 1], 0) for i in range(1, n + 1)) / n
     kay = sum(max(d[i - 1] - d[i], 0) for i in range(1, n + 1)) / n
-    out[n] = 100 - 100 / (1 + kaz / kay) if kay else 100.0
+    out[n] = 100 - 100 / (1 + kaz / kay) if kay else (100.0 if kaz else 50.0)
     for i in range(n + 1, len(d)):
         fark = d[i] - d[i - 1]
         kaz = (kaz * (n - 1) + max(fark, 0)) / n
         kay = (kay * (n - 1) + max(-fark, 0)) / n
-        out.append(100 - 100 / (1 + kaz / kay) if kay else 100.0)
+        out.append(100 - 100 / (1 + kaz / kay) if kay else (100.0 if kaz else 50.0))
     return out[:len(d)]
 
 
@@ -414,6 +433,8 @@ def stdev(d):
 
 
 def bollinger(d, n=20, k=2.0):
+    if len(d) < n or n <= 0:
+        raise VeriYok("Bollinger geçmişi kısa")
     p = d[-n:]
     o = sum(p) / n
     s = stdev(p)
@@ -428,6 +449,8 @@ def gercek_aralik(m):
 
 
 def atr_seri(m, n=14):
+    if len(m) < n or n <= 0:
+        raise VeriYok("ATR geçmişi kısa")
     tr = gercek_aralik(m)
     out, v = [], sum(tr[:n]) / n
     for i, x in enumerate(tr):

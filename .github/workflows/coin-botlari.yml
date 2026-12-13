@@ -21,10 +21,16 @@ jobs:
         run: python -m unittest discover -b -s tests
       - name: Önceki veriyi al (veri dalı)
         run: |
+          # Dal indirilemezse (geçici ağ hatası) iş DURUR: eskiden bu "ilk çalışma" sanılıp boş hafızayla dalın
+          # üzerine yazılabiliyordu (karneler ve açık işlemler silinirdi). Dal gerçekten yoksa (ilk kurulum) devam eder.
           mkdir -p veri
-          if git fetch --depth=1 origin veri; then
+          if git ls-remote --exit-code --heads origin veri >/dev/null; then
+            git fetch --depth=1 origin refs/heads/veri
             git archive FETCH_HEAD | tar -x -C veri
+            python3 -c "import json,sys; h=json.load(open('veri/hafiza.json')); sys.exit(0 if isinstance(h, dict) and h else 'hafıza boş ya da bozuk')"
           else
+            code=$?
+            if [ "$code" -ne 2 ]; then echo "veri dalına ulaşılamadı (kod $code)"; exit 1; fi
             echo "veri dalı henüz yok, ilk çalışma"
           fi
       - name: Tüm coinleri analiz et (yalnızca izleme, anahtar/emir yok)
@@ -36,20 +42,5 @@ jobs:
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
           TELEGRAM_SEVIYE: ${{ vars.TELEGRAM_SEVIYE || 'hepsi' }}  # 'az': yalnızca BTC trend, işlemler, delist, haftalık özet
         run: python calistir.py
-      - name: Veriyi yayınla (veri dalı, geçmiş tutulmaz)
-        env:
-          TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          # Geri test bu çalışma sürerken yeni sonuç yayınladıysa onu ezme
-          if git fetch -q --depth=1 origin veri; then
-            git archive FETCH_HEAD geritest.json 2>/dev/null | tar -x -C veri || true
-            git archive FETCH_HEAD strateji.json 2>/dev/null | tar -x -C veri || true
-          fi
-          cd veri
-          git init -q -b veri
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add -A
-          git commit -q -m "Bot verisi $(date -u +%Y-%m-%dT%H:%MZ)"
-          # Bu dal yalnızca son veriyi tutar; her saat üzerine yazılır, böylece repo şişmez.
-          git push -q -f "https://x-access-token:${TOKEN}@github.com/${GITHUB_REPOSITORY}.git" veri
+      - name: Veriyi yayınla (veri dalı, geçmiş tutulmaz; geri test / strateji sonuçlarını ezmeden)
+        run: bash yayin.sh canli

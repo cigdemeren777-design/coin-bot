@@ -62,6 +62,8 @@ def ma50(v, h):
 
 
 def adx(m, n=14):
+    if n <= 0 or len(m) < 2 * n:
+        raise VeriYok("ADX geçmişi kısa")
     pdm, ndm, tr = [], [], []
     for a, b in zip(m, m[1:]):
         yukari, asagi = b.h - a.h, a.l - b.l

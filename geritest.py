@@ -1151,6 +1151,7 @@ def islem_simulasyonu(noktalar, kural, giris_esigi=None, stop_atr=ISLEM_STOP_ATR
 BILDIRIM_PAY = 0.10    # Telegram güçlü AL bildirimi: AL skorlarının en güçlü %10'u (araştırma: ARASTIRMA.md bölüm 3)
 BILDIRIM_HEDEF = 10.0  # %: "fiyat zarar-durdurdan önce bu kadar yükseldi mi?"
 BILDIRIM_VADE = 72     # saat
+EN_UZUN_VADE = max(VADE, KESIN_VADE, BILDIRIM_VADE, *ISLEM_VADELER, *(c[2] for c in CIKISLAR))
 
 
 def hedef_olasiligi(noktalar, kural, esik, hedef=BILDIRIM_HEDEF, vade=BILDIRIM_VADE, stop_atr=ISLEM_STOP_ATR, tek=True):
@@ -1158,7 +1159,7 @@ def hedef_olasiligi(noktalar, kural, esik, hedef=BILDIRIM_HEDEF, vade=BILDIRIM_V
     önce +hedef %'ye mi (hedef), önce zarar-durdura mı (stop, canlıdaki gibi en fazla %10) ulaştı, yoksa hiçbirine mi?
     Saat saat yürür; aynı saatte ikisi de görülürse stop sayılır (temkinli). tek: bir coinde sinyalin sonucu belli
     olana kadar yeni sinyal sayılmaz (bildirim gibi); tek=False: her saat ayrı sayılır (kıyas: rastgele coin, rastgele
-    saat). Sonrasında 'vade' saatlik verisi olmayan sinyal sayılmaz. Dönüş: {adet, hedef, stop}."""
+    saat). Sonrasında 'vade' saatlik kesintisiz verisi olmayan (yolu yarım kalan) sinyal sayılmaz. Dönüş: {adet, hedef, stop}."""
     anahtar, coinler = _anahtar(kural), {}
     out = {"adet": 0, "hedef": 0, "stop": 0}
     for x in noktalar:
@@ -1183,6 +1184,9 @@ def hedef_olasiligi(noktalar, kural, esik, hedef=BILDIRIM_HEDEF, vade=BILDIRIM_V
                 if sonuc:
                     break
                 j += 1
+            if not sonuc and liste[j - 1]["T"] < bitis:  # veri boşluğu: yol tamamlanmadı, sonuç bilinmiyor
+                i += 1
+                continue
             out["adet"] += 1
             if sonuc:
                 out[sonuc] += 1
@@ -1326,7 +1330,7 @@ def ileri_dogrulama(noktalar, nolar):
     havuz = {c: [] for c in ("esit",) + ADAYLAR}
     sinama_toplam = sinama_yukselen = 0
     for bas, bit in donemler(noktalar):
-        egitim = [x for x in noktalar if x["T"] + VADE * SAAT <= bas]  # sonucu sınamaya taşan ölçüm öğrenilmez
+        egitim = [x for x in noktalar if x["T"] + EN_UZUN_VADE * SAAT <= bas]  # sonucu (72 saatlik çıkışlar dahil) sınamaya taşan ölçüm öğrenilmez
         sinama = [x for x in noktalar if bas <= x["T"] < bit]
         if len(egitim) < 200 or not sinama:
             continue
