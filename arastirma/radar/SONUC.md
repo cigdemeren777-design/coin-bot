@@ -1,5 +1,7 @@
 # CoinRadar 2 · 13 Aralık 2026
 
+**Kısa vadeli alım uyarısı kapalı.** [24 saatlik yükseliş sınavında](YON_SONUC.md) altı adayın hiçbiri koşulları karşılamadı. Günlük trend ve saatlik kâğıt kayıtları kendi vadelerinde okunmalıdır.
+
 [Ön kayıt](ONKAYIT.md) a5331ff sürümünde, hesaplardan önce sabitlendi. [Günlük sonuçlar](gunluk.json) ve [saatlik sonuçlar](saatlik.json) tüm adayları ve maliyet/gecikme birleşimlerini içerir. Veriler USDT cinsinden. TL kuru, vergi, borsa iflası, derinlik kaybı ve nakit getirisi modele dahil değil.
 
 ## Günlük karar

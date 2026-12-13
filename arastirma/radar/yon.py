@@ -42,7 +42,10 @@ def ozellikler(d):
     v24 = st.hizala(v, 24, np.sum)
     pay = np.divide(st.hizala(v, 4, np.sum), v24, out=np.zeros_like(c), where=v24 > 0)
     x = np.column_stack((f, gen1, gen24, r-btc[t-t.min()], yer, pay))
-    return uygun, donus, uygun & btc_var & np.isfinite(x).all(axis=1), x, sonra
+    # Sembol sınırındaki kısa pencerelerin ara değerlerini de sil. İlk 168 saat sınava ve eğitime kapalıdır.
+    model_uygun = uygun & btc_var & np.isfinite(x).all(axis=1)
+    x[~model_uygun] = np.nan
+    return uygun, donus, model_uygun, x, sonra
 
 
 def sigmoid(v):

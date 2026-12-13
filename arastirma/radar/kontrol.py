@@ -7,6 +7,7 @@ import numpy as np
 
 import gunluk
 import saatlik
+import yon
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 import geritest
 import ileri_rapor
@@ -131,6 +132,63 @@ class IleriKontroller(unittest.TestCase):
         d["H1"]["sonuclar"].append(d["H1"]["sonuclar"][0])
         with self.assertRaises(ValueError):
             ileri_rapor.rapor(d, son)
+
+
+class YonKontrolleri(unittest.TestCase):
+    def test_cifte_kosul(self):
+        d = dict(c=np.full(52, 100.))
+        sonra = np.arange(51, -1, -1)
+        d["c"][1] = 102.
+        d["c"][24:27] = [105., 102.25, 5000.]
+        i = np.array([0])
+        ust, net, eksik, birlikte = yon.olcum(d, sonra, i, 1, .0015)
+        self.assertTrue(ust[0])
+        self.assertLess(net[0], 0.)
+        self.assertFalse(birlikte[0])
+        d["c"][25] = 104.
+        self.assertTrue(yon.olcum(d, sonra, i, 1, .0015)[3][0])
+        sonra[0] = 24
+        self.assertFalse(yon.olcum(d, sonra, i, 1, .0015)[3][0])
+        sonra[0] = 0
+        self.assertTrue(yon.olcum(d, sonra, i, 1, .0015)[2][0])
+
+    def test_ayni_coin_vade_dolmadan_yeni_ornek_alma(self):
+        d = dict(T=np.arange(78), s=np.zeros(78, dtype=int), semboller=["A"])
+        self.assertEqual(yon.cakismasiz(d, np.ones(78), 1).tolist(), [0,26,52])
+
+    def test_gelecek_ozelliklere_sizmaz(self):
+        t = np.tile(np.arange(240), 2)
+        c = 100. + np.sin(t/12)
+        d = dict(T=t, s=np.repeat([0,1], 240), c=c, l=c-.1, hi=c+.1,
+                 h=np.full(480, 1.e7), v=np.full(480, 5.e5), ct=np.zeros(480),
+                 bt=np.ones(480), atr=np.full(480, .02), semboller=["ABCUSDT", "BTCUSDT"])
+        a = yon.ozellikler(d)
+        for k in ("c","l","hi","h","v","atr"):
+            d[k][t>201] *= 7.
+        b = yon.ozellikler(d)
+        for x,y in zip(a[:4],b[:4]):
+            np.testing.assert_allclose(x[t<=201], y[t<=201], equal_nan=True)
+        self.assertTrue(a[2].any())
+
+    def test_model_olcek_sadece_egitimden(self):
+        rng = np.random.default_rng(41)
+        x = rng.standard_normal((400, 7))
+        y = x[:, 0] > 0
+        model = yon.egit(x[:300], y[:300])
+        q = yon.tahmin(x[300:], model)[0]
+        x[301:] = 1.e10
+        self.assertAlmostEqual(q, yon.tahmin(x[300:], model)[0])
+        self.assertGreaterEqual(q, 0)
+        self.assertLessEqual(q, 1)
+        np.testing.assert_allclose(model["merkez"], np.mean(x[:300], axis=0))
+
+    def test_yuzde_yuz_ama_iki_gun_gecemez(self):
+        d = dict(T=np.arange(60), c=np.arange(100., 160.), s=np.zeros(60,dtype=int), semboller=["A"])
+        a = yon.deger(d, d["T"]<=33, np.zeros(60), np.arange(59, -1, -1), True)
+        self.assertEqual(a["isabet"], 100.)
+        self.assertFalse(a["gecti"])
+        self.assertFalse(a["kosullar"]["sayi"])
+        self.assertFalse(a["kosullar"]["gun"])
 
 
 if __name__ == '__main__':

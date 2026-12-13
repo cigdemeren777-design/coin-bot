@@ -26,6 +26,12 @@ P2’de fiyatın yükselme oranı %60,34 olmasına rağmen iki koşulu birlikte 
 
 İleri karne saat başına tek gözlemle P1 ve P2’yi 72 saatlik deneylerden ayrı tutar. Mevcut botların canlı puanları, denetçiler, seçilen evren, ağ ve tarama gecikmesi geçmiş sınavla aynı olmayabilir. 90 tam gün ve 100 olgunlaşmış sonuç ilk inceleme için asgari örneklerdir. Bir kuralın AL etiketine geçmesi ayrıca yeni ön kayıt ve bağımsız sınav gerektirir. Otomatik terfi yok.
 
+## Önceki ham kararların fiyat denetimi
+
+İlk sistemin ham AL puanları farklı kural sürümlerini içerir. Paneldeki bu ek kontrol, saklanan son 30 gün içindeki tüm bu kayıtları kapsar. Tarama fiyatı ile 24 saat dolduğunda kapanmış olan son 15 dakikalık mum karşılaştırılır. Bu süre tam 24 saatten en fazla 15 dakika kısa olabilir. Burada bir saatlik ek giriş gecikmesi uygulanmaz. Karşılaştırma P1 ve P2 sonuçlarına, model eğitimine veya seçim ölçütlerine eklenmez.
+
+Eski sonuçlarda fiyatın ölçüldüğü an bilinmiyorsa asıl değer korunup ayrı bir doğrulama saklanır. Hiç sonuç yoksa yalnız doğru kapanış bulununca karne tamamlanır. Her taramada en çok 20 geçmiş sorgusu yapılır. Geçerli fiyatı bulunamayanlar ve vadesi henüz gelmeyenler ayrıdır. Elde kalan fiyatlarla hesaplanan ortalama eksikler varken tüm kayıtları temsil etmez.
+
 ```sh
 cd arastirma/radar
 python dokum.py /arsiv/noktalar.json.xz /tmp/radar.npz

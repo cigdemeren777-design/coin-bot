@@ -23,8 +23,8 @@ import urllib.request
 KATEGORI = {
     "guclu": ("🔎 Yüksek puanlı saatlik deneme", True),
     "islem": ("📈 Kâğıt işlem açılışı, kapanışı ve vade hatırlatması", True),
-    "btc": ("📈 Trend portföyü değişimi (BTC / ETH: AL / TUT ↔ BEKLE)", True),
-    "uydu": ("🛰️ Uydu listesi: diğer büyük coinler AL / TUT ↔ BEKLE", True),
+    "btc": ("📈 Trend portföyü değişimi (BTC / ETH: trend başlangıcı ve bitişi)", True),
+    "uydu": ("🛰️ Uydu listesi: diğer büyük coinler trend başlangıcı ve bitişi", True),
     "pompa": ("🚀 Hacimli yükseliş (pompa radarı)", True),
     "delist": ("⚠️ Delist duyurusu", True),
     "vadeli": ("📉 Vadeli işlem duyurusu (bilgi notu: geçmişte çoğunlukla düşüş)", True),

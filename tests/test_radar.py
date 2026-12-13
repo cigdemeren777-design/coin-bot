@@ -134,6 +134,36 @@ class TrendTesti(unittest.TestCase):
 
 
 class SaatTesti(unittest.TestCase):
+    @patch("botlar.ortak.binance")
+    def test_yeni_coin_yalniz_grafik_acik_mum_ayiklanir(self, cek):
+        g = ortak.Genel()
+        g.kesit_ms = AN * 1000 + 6000
+        v = g.veri("YENIUSDT")
+
+        def yanit(yol):
+            adim, n = (GUN, 2) if "interval=1d" in yol else (SAAT, 53)
+            return [[(AN-i*adim)*1000, 10, 12, 8, 11 if i else 12, 100,
+                     (AN-(i-1)*adim)*1000-1, 1000, 1, 50] for i in range(n, -1, -1)]
+        cek.side_effect = yanit
+        with self.assertRaises(VeriYok):
+            v.mumlar("1h")
+        d = radar.fiyat_grafigi(v, AN+6)
+        self.assertEqual([len(d["1d"]), len(d["1h"])], [2, 53])
+        for aralik in ("1h", "1d"):
+            self.assertEqual(d[aralik][-1], [AN, 10, 12, 8, 11, 1000])
+            with self.assertRaises(VeriYok):
+                v.mumlar(aralik)
+        self.assertEqual(cek.call_count, 2)
+        self.assertEqual(radar.deney({}, g, AN, {"YENIUSDT": 20}, 2)["yon24"]["P1"]["acik"], 0)
+
+    @patch("botlar.ortak.binance")
+    def test_yeni_coin_bozuk_ve_bayat_grafik_reddi(self, cek):
+        g = ortak.Genel()
+        g.kesit_ms = AN * 1000
+        cek.side_effect = [[[(AN-GUN)*1000, 1, 3, 2, 3, 1, AN*1000-1, 100, 1, .5]],
+                           [[(AN-2*SAAT)*1000, 2, 3, 1, 2, 1, (AN-SAAT)*1000-1, 100, 1, .5]]]
+        self.assertEqual(radar.fiyat_grafigi(g.veri("YENIUSDT"), AN), {})
+
     def test_aday_sinyal_mumu_ve_yeni_coin(self):
         m = Piyasa().d["1h"]
         m[-1] = mum(AN, l=96., q=2e6)

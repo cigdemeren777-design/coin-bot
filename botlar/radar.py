@@ -7,7 +7,7 @@ import datetime as dt
 import math
 import statistics
 
-from .ortak import VeriYok, atr_seri
+from .ortak import KisaGecmis, VeriYok, atr_seri
 
 PARITELER = ("BTCUSDT", "ETHUSDT")
 SAAT = 3600
@@ -53,11 +53,15 @@ def fiyat_grafigi(v, simdi):
     out = {}
     for tur, adim, adet in (("1d", GUN, 240), ("1h", SAAT, 168)):
         try:
-            m = son_seri(v.mumlar(tur), int(simdi // adim) * adim, adim, adet)
-            if m:
-                out[tur] = ohlc(m, adim)
+            seri = v.mumlar(tur)
+        except KisaGecmis as e:
+            # Yalnızca çizim için. Botlar ve kâğıt defterleri VeriYok almaya devam eder.
+            seri = e.mumlar
         except VeriYok:
-            pass
+            continue
+        m = son_seri(seri, int(simdi // adim) * adim, adim, adet)
+        if m:
+            out[tur] = ohlc(m, adim)
     return out
 
 
@@ -293,7 +297,13 @@ def deney(hafiza, genel, simdi, puanlar, esik):
             eksik = d["eksik"] + sum(x["an"] + 25*SAAT <= saat for x in acik.values())
             toplam = z["n"] + eksik
             dogru = sum(x["dogru"] for x in d["sonuclar"])
-            yon24[ad] = dict(**z, yukari=sum(x["yukari"] for x in d["sonuclar"]), dogru=dogru,
+            bekleyen = sorted(acik.items(), key=lambda p: (-p[1]["an"], p[0]))
+            izlenen = [dict(s=s, an=x["an"], bitis=x["an"]+25*SAAT)
+                       for s, x in bekleyen[:6]]
+            son = [dict(s=x["s"], an=x["an"], son=x["son"], yukari=x["yukari"],
+                        net=x["net"], dogru=x["dogru"]) for x in
+                   sorted(d["sonuclar"], key=lambda x: -x["son"])[:6]]
+            yon24[ad] = dict(**z, izlenen=izlenen, son=son, yukari=sum(x["yukari"] for x in d["sonuclar"]), dogru=dogru,
                              belirsiz=eksik, toplam=toplam, isabet=round(100*dogru/toplam, 2) if toplam else None)
         else:
             ozet[ad] = z

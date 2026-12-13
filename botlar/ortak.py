@@ -31,6 +31,14 @@ class VeriYok(Exception):
     """Botun ihtiyaç duyduğu veri alınamadı."""
 
 
+class KisaGecmis(VeriYok):
+    """Biçimi ve kapanışı doğrulanmış seri grafik için yeterli olabilir."""
+
+    def __init__(self, mumlar, aralik, alt_sinir):
+        super().__init__(f"geçmiş kısa: {len(mumlar)} adet {aralik} mum (en az {alt_sinir})")
+        self.mumlar = mumlar
+
+
 class Sonuc:
     def __init__(self, uyari, mesaj, yon=None, egilim=None):
         self.uyari = bool(uyari)
@@ -263,7 +271,7 @@ class Veri:
             if mumlar and mumlar[-1].t != bit - adim:
                 raise VeriYok(f"Son kapanmış {aralik} mum güncel değil")
             if len(mumlar) < self.EN_AZ_MUM[aralik]:
-                raise VeriYok(f"geçmiş kısa: {len(mumlar)} adet {aralik} mum (en az {self.EN_AZ_MUM[aralik]})")
+                raise KisaGecmis(mumlar, aralik, self.EN_AZ_MUM[aralik])
             return mumlar
         return self._al(("mum", aralik), uret)
 

@@ -28,7 +28,7 @@ import urllib.request
 
 import strateji  # noqa: E402
 import tg_ayar  # noqa: E402
-from botlar import tum_botlar, GENEL_BOTLAR, denetci, sohbet, karne, kesin, bot_karne, islem, radar
+from botlar import tum_botlar, GENEL_BOTLAR, denetci, sohbet, karne, kesin, bot_karne, islem, radar, vade
 from botlar.ortak import Genel, VeriYok, evren, on_yukle, atr_seri, hisse_benzeri
 
 KOK = pathlib.Path(__file__).resolve().parent
@@ -204,7 +204,7 @@ def al_bildirimi(hafiza, durum, esik, fiyatlar, zaman_sn, kur, islem_acik=True, 
     if len(yeni) > AL_BILDIRIM_EN_FAZLA:
         satir.append(f"  … ve {len(yeni) - AL_BILDIRIM_EN_FAZLA} coin daha")
     pay = round(((bildirim or {}).get("pay") or 0.10) * 100)
-    satir.append(f"  İzleme eşiği en az {esik:g} (AL sinyallerinin en güçlü %{pay}'u).".replace(".", ",", 1))
+    satir.append(f"  İzleme eşiği en az {esik:g} (ham adayların en güçlü %{pay}'u).".replace(".", ",", 1))
     ol = olasilik_satiri(bildirim)
     if ol:
         satir.append(ol)
@@ -474,6 +474,7 @@ def _calistir_bot(fonk, v, h):
 
 def calistir(semboller=None, genel=None, simdi=None, izlenen=("BTCUSDT", "ETHUSDT")):
     bas = time.time()
+    canli_veri = genel is None
     genel = genel or Genel()
     simdi = simdi or datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds")
     zaman_sn = datetime.datetime.fromisoformat(simdi).timestamp()
@@ -693,6 +694,13 @@ def calistir(semboller=None, genel=None, simdi=None, izlenen=("BTCUSDT", "ETHUSD
     radar_ozet = radar.gunluk(defter, portfoy_gunluk, zaman_sn)
     deney_esik = radar.deney_esigi(kural) if guncel else None
     radar_ozet["deney"] = radar.deney(defter, genel, zaman_sn, deney_puan, deney_esik)
+    # Deneyin puanları ve kararları donduruldu. Eski ölçümleri tamamlarken bu turu etkileme.
+    if canli_veri:
+        n_teyit = vade.eksikleri_tamamla(kayitlar, zaman_sn)
+        if n_teyit:
+            print(f"Vadesi geçmiş {n_teyit} fiyat doğrulandı.")
+            karne_ist = karne.istatistik(kayitlar, al_kurali)
+    radar_ozet["ham24"] = vade.ozet(kayitlar, zaman_sn)
     portfoy = strateji.trend_portfoy(portfoy_gunluk)
     trend_degisen = trend_gecisleri(hafiza, portfoy, radar_ozet, simdi)
     # Uydu listesi (BTC ve ETH dışındaki büyük coinler, trend payının %20'si; strateji.UYDU_*): liste 30 günde bir
@@ -770,7 +778,7 @@ def calistir(semboller=None, genel=None, simdi=None, izlenen=("BTCUSDT", "ETHUSD
                         "metin": f"M1 · {ad} · " + ("Trend başladı" if ici else "Trend bitti")})
     for s, ici in uydu_degisen.items():
         olaylar.append({"zaman": simdi, "tur": "btc_trend", "sembol": s,
-                        "metin": f"Uydu listesi — {s[:-4]}: " + ("AL / TUT (50 günlük ortalamanın üstüne çıktı)" if ici
+                        "metin": f"Uydu listesi — {s[:-4]}: " + ("Trend başladı (50 günlük ortalamanın üstüne çıktı)" if ici
                                                                  else "BEKLE (50 günlük ortalamanın altına indi)")})
     for s in uydu_giren:
         olaylar.append({"zaman": simdi, "tur": "btc_trend", "sembol": s, "metin": f"Uydu listesine girdi: {s[:-4]}"})
@@ -855,7 +863,7 @@ def calistir(semboller=None, genel=None, simdi=None, izlenen=("BTCUSDT", "ETHUSD
     for x in yeni_delist:
         bildirim.append(("delist", f"⚠️ DELİST: Binance {x['sembol']} coinini listeden çıkaracağını duyurdu.\n  {x['baslik']}\n"
                         "  Pariteyi ve işlem son tarihini resmi duyurudan doğrula."
-                        + ("\n  Bu coinde açık AL işlemi var." if x["sembol"] in acik_islem else "")))
+                        + ("\n  Bu coinde açık kâğıt işlem var." if x["sembol"] in acik_islem else "")))
     for x in yeni_vadeli:
         bildirim.append(("vadeli", vadeli_mesaji(x, fiyatlar.get(x["sembol"]), usdt_try)))
     ia = islem.ayarlar(kural)
