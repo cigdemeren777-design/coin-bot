@@ -125,6 +125,29 @@ def olasilik_satiri(bil):
                "Kazanç garantisi değil, yalnızca rastgeleden biraz daha iyi bir olasılık."))
 
 
+def sakin_kaydet(hafiza, coinler, fiyatlar, zaman_sn, oynaklik):
+    """Güçlü AL alan coinleri (sembol, skor) sakin coin izlemesine kaydeder; sakin olanların kümesini döndürür.
+    oynaklik None ise ya da coinin verisi alınamazsa kayıt yapılmaz."""
+    sakinlar = set()
+    if oynaklik is None:
+        return sakinlar
+    iz = hafiza.setdefault("SAKIN", {"gecmis": [], "kayit": []})
+    for s, sk in coinler:
+        try:
+            o = oynaklik(s)
+        except Exception:  # veri alınamazsa etiketlenmez
+            o = None
+        if o is None or not fiyatlar.get(s):
+            continue
+        sakin = o < strateji.sakin_esigi(iz["gecmis"])
+        iz["gecmis"] = (iz["gecmis"] + [round(o, 6)])[-2000:]
+        iz["kayit"] = (iz["kayit"] + [{"s": s, "t": zaman_sn, "f": fiyatlar[s], "o": round(o, 6), "sakin": sakin,
+                                       "skor": round(sk, 2) if sk is not None else None}])[-500:]
+        if sakin:
+            sakinlar.add(s)
+    return sakinlar
+
+
 def al_bildirimi(hafiza, durum, esik, fiyatlar, zaman_sn, kur, islem_acik=True, haric=(), bildirim=None, oynaklik=None):
     """Yalnızca GÜÇLÜ AL için tek toplu Telegram mesajı (skora göre sıralı) ya da None. Güçlü AL: karar AL ve skor en az
     bildirim eşiği (geri testte AL'ların en güçlü %10'u; bildirim: kural['bildirim'], mesaja gerçekçi olasılık satırı da
@@ -143,22 +166,7 @@ def al_bildirimi(hafiza, durum, esik, fiyatlar, zaman_sn, kur, islem_acik=True, 
     hafiza["AL_BILDIRIM"] = son
     if not yeni:
         return None
-    sakinlar = set()
-    if oynaklik is not None:
-        iz = hafiza.setdefault("SAKIN", {"gecmis": [], "kayit": []})
-        for s, sk in yeni:
-            try:
-                o = oynaklik(s)
-            except Exception:  # veri alınamazsa etiketlenmez
-                o = None
-            if o is None:
-                continue
-            sakin = o < strateji.sakin_esigi(iz["gecmis"])
-            iz["gecmis"] = (iz["gecmis"] + [round(o, 6)])[-2000:]
-            iz["kayit"] = (iz["kayit"] + [{"s": s, "t": zaman_sn, "f": fiyatlar[s], "o": round(o, 6), "sakin": sakin,
-                                           "skor": round(sk, 2)}])[-500:]
-            if sakin:
-                sakinlar.add(s)
+    sakinlar = sakin_kaydet(hafiza, yeni, fiyatlar, zaman_sn, oynaklik)
     satir = [f"🟢 GÜÇLÜ AL SİNYALİ ({len(yeni)} coin)"]
     for s, sk in yeni[:AL_BILDIRIM_EN_FAZLA]:
         skor = f"{sk:.1f}".replace(".", ",")
@@ -792,8 +800,14 @@ def calistir(semboller=None, genel=None, simdi=None, izlenen=("BTCUSDT", "ETHUSD
         bildirim.append(("btc", portfoy_mesaji(portfoy, trend_degisen, usdt_try)))
     if uydu_degisen or uydu_giren or uydu_cikan:
         bildirim.append(("uydu", uydu_mesaji(uydu_durum, uydu_degisen, uydu_giren, uydu_cikan, eski_uydu_durum, usdt_try)))
+    oynaklik_al = lambda s: strateji.gunluk_oynaklik(genel.veri(s).mumlar("1d"), zaman_sn * 1000)  # noqa: E731
+    strateji.sakin_izle((hafiza.get("SAKIN") or {}).get("kayit", []), fiyatlar, zaman_sn)
+    sakin_islem = sakin_kaydet(hafiza, [(x["sembol"], x.get("skor")) for x in islem_acilan], fiyatlar, zaman_sn,
+                               oynaklik_al)
     for x in islem_acilan:
-        bildirim.append(("islem", f"🟢 AL {x['sembol']} (güçlü sinyal)\n  AL: {tl(x['giris'], usdt_try)}\n"
+        bildirim.append(("islem", f"🟢 AL {x['sembol']} (güçlü sinyal)"
+                        + (" · 💤 sakin coin (son 30 günü sakin; geçmişte bu tür sinyaller daha zayıftı, izleniyor)"
+                           if x["sembol"] in sakin_islem else "") + f"\n  AL: {tl(x['giris'], usdt_try)}\n"
                         f"  Acil zarar-durdur: {tl(x['stop'], usdt_try)} (%{x['stop_yuzde']:+})\n"
                         + hedef_satiri(x) +
                         f"  SAT: {satis_kurali(x)}\n"
@@ -813,10 +827,9 @@ def calistir(semboller=None, genel=None, simdi=None, izlenen=("BTCUSDT", "ETHUSD
         bildirim.append(("vadeli", vadeli_mesaji(x, fiyatlar.get(x["sembol"]), usdt_try)))
     ia = islem.ayarlar(kural)
     bildirim_ayar = (kural or {}).get("bildirim") or {}
-    strateji.sakin_izle((hafiza.get("SAKIN") or {}).get("kayit", []), fiyatlar, zaman_sn)
     al_mesaj = al_bildirimi(hafiza, islem_durum, bildirim_ayar.get("esik", ia["giris_esigi"]), fiyatlar, zaman_sn,
                             usdt_try, ia["acik"], {x["sembol"] for x in islem_acilan}, bildirim_ayar or None,
-                            lambda s: strateji.gunluk_oynaklik(genel.veri(s).mumlar("1d"), zaman_sn * 1000))
+                            oynaklik_al)
     if al_mesaj:
         bildirim.append(("guclu", al_mesaj))
     onemli_n = len(bildirim)  # buraya kadarki mesajlar her seviyede gönderilir
