@@ -8,6 +8,8 @@ Karne: her yeni karar o anki fiyatla kaydedilir; 24 saat sonra fiyata bakılıp 
   SAT   doğru: 24 saatte fiyat düştü
   BEKLE doğru: 24 saatte fiyat ±%2'den fazla oynamadı (beklemek kaçırılmış bir şeye mal olmadı)
 """
+import math
+
 VADE_SN = 24 * 3600
 BEKLE_BANDI = 2.0       # %
 EN_AZ_PUAN = 6          # bundan az görüş varsa kesin karar verilmez
@@ -27,12 +29,12 @@ def kod(s):
 
 def skor(sonuclar, agirlik):
     """Geri testte ölçülen ağırlıklarla toplam puan (yükseliş olasılığına katkıların toplamı, yüzde puan)."""
-    t = 0.0
+    katkilar = []
     for no, s in sonuclar.items():
         k = kod(s) if no != 70 else None
         if k:
-            t += agirlik.get(str(no), {}).get(k, 0.0)
-    return t
+            katkilar.append(agirlik.get(str(no), {}).get(k, 0.0))
+    return math.fsum(katkilar)
 
 
 def esit_puan(gecerli):
@@ -130,13 +132,20 @@ def _dogru_mu(k, degisim):
     return abs(degisim) <= BEKLE_BANDI
 
 
-def degerlendir(kayitlar, fiyatlar, simdi):
+def degerlendir(kayitlar, fiyatlar, simdi, vade_fiyati=None):
     """Vadesi dolan kayıtları güncel fiyatla değerlendirir. fiyatlar: {sembol: fiyat}."""
     for k in kayitlar:
         if k.get("sonuc") is not None or simdi - k["zaman"] < VADE_SN:
             continue
-        f = fiyatlar.get(k["sembol"])
-        if not f:
+        if vade_fiyati is not None:
+            fiyat = vade_fiyati(k["sembol"], k["zaman"] + VADE_SN)
+            if not fiyat:
+                continue
+            f, an = fiyat
+            k["olcum_sn"] = an
+        else:
+            f = fiyatlar.get(k["sembol"])
+        if not f or not k.get("fiyat"):
             continue
         d = (f - k["fiyat"]) / k["fiyat"] * 100
         k["sonuc"] = _dogru_mu(k["karar"], d)

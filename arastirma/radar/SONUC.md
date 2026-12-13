@@ -55,9 +55,12 @@ Python 3.12 ve NumPy sadece araştırma adımında gerekir. Arşivlerin SHA-256 
 cd arastirma/radar
 python kontrol.py
 python gunluk.py /arsiv/gunluk_uzun.json.xz gunluk.json
+python yeniden_oynat.py /arsiv/gunluk_uzun.json.xz
 python dokum.py /arsiv/noktalar.json.xz /tmp/radar.npz
 OPENBLAS_NUM_THREADS=1 python saatlik.py /tmp/radar.npz saatlik.json
 ```
+
+Bağımsız denetim için canlı defteri 3.203 gün boyunca yalnız o tarihte kapanmış mumlarla yürüttük. İşlem sayıları, net ortalamalar, ortancalar, nihai değer ve zirveden düşüş araştırma motoruyla uyuştu. Bu bir uygulama kontrolüdür. Ayrı bir piyasa örneklemi sayılmaz.
 
 ## İleri gözlem protokolü
 

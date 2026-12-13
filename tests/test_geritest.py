@@ -229,8 +229,10 @@ class GeriTestTestleri(unittest.TestCase):
     def test_kesin_sonucu(self):
         def mum(h, lo, c=100):
             return Mum([0, c, h, lo, c, 1, 0, 1, 1, 0.5])
+        def sirali(m):
+            return [Mum([i*SAAT, x.o, x.h, x.l, x.c, 1, 0, 1, 1, .5]) for i,x in enumerate(m)]
         def sonuc(m):
-            s, g = geritest._kesin_sonuc(m, 0, 100.0, 10.0)
+            s, g = geritest._kesin_sonuc(sirali(m), 0, 100.0, 10.0)
             return s, round(g, 6)
         dolgu = [mum(100, 90)] * 80  # sonuç ancak süre dolacak kadar veri varsa sayılır (erken bitenler kayırılmasın)
         self.assertEqual(sonuc([mum(100, 100)] + [mum(101, 99)] * 5 + [mum(111, 99)] + dolgu), ("HEDEF", 10.0))
@@ -239,11 +241,11 @@ class GeriTestTestleri(unittest.TestCase):
         self.assertEqual(sonuc(m), ("SURE", 2.0))
         self.assertEqual(geritest._kesin_sonuc(m[:30], 0, 100.0, 10.0), (None, None))  # henüz sonuçlanmadı
         # 24 saatlik çıkış: süre 24. saatte dolar
-        s24, g24 = geritest._kesin_sonuc(m, 0, 100.0, 10.0, 1.0, 1.0, 24)
+        s24, g24 = geritest._kesin_sonuc(sirali(m), 0, 100.0, 10.0, 1.0, 1.0, 24)
         self.assertEqual((s24, round(g24, 6)), ("SURE", 2.0))
         # izleyen stop (hedef 0): fiyat 130'a çıkınca stop 120'ye taşınır, 119'a inince kârla çıkılır
         iz = [mum(100, 100), mum(110, 99), mum(130, 121), mum(125, 119)] + dolgu
-        si, gi = geritest._kesin_sonuc(iz, 0, 100.0, 10.0, 0, 1.0)
+        si, gi = geritest._kesin_sonuc(sirali(iz), 0, 100.0, 10.0, 0, 1.0)
         self.assertEqual((si, round(gi, 6)), ("STOP", 20.0))
 
     def test_ortak_model_tekrari_saymaz(self):

@@ -28,7 +28,7 @@ import urllib.request
 
 import strateji  # noqa: E402
 import tg_ayar  # noqa: E402
-from botlar import tum_botlar, GENEL_BOTLAR, denetci, sohbet, karne, kesin, bot_karne, islem
+from botlar import tum_botlar, GENEL_BOTLAR, denetci, sohbet, karne, kesin, bot_karne, islem, radar
 from botlar.ortak import Genel, VeriYok, evren, on_yukle, atr_seri, hisse_benzeri
 
 KOK = pathlib.Path(__file__).resolve().parent
@@ -41,10 +41,12 @@ def oku(yol, varsayilan, bozuksa_hata=False):
     """JSON dosyası; yoksa varsayılan. bozuksa_hata: dosya var ama okunamıyorsa sessizce sıfırlamak yerine hata ver
     (hafıza bozulunca açık işlemler, karneler ve uyarı geçmişi silinip boş hafızayla üzerine yazılmasın)."""
     try:
-        return json.loads(yol.read_text(encoding="utf-8"))
+        def gecersiz(x):
+            raise ValueError("Geçersiz JSON sayısı")
+        return json.loads(yol.read_text(encoding="utf-8"), parse_constant=gecersiz)
     except FileNotFoundError:
         return varsayilan
-    except json.JSONDecodeError:
+    except (ValueError, UnicodeError):
         if bozuksa_hata:
             raise
         return varsayilan
@@ -52,7 +54,9 @@ def oku(yol, varsayilan, bozuksa_hata=False):
 
 def yaz(yol, veri):
     yol.parent.mkdir(parents=True, exist_ok=True)
-    yol.write_text(json.dumps(veri, ensure_ascii=False, separators=(",", ":")) + "\n", encoding="utf-8")
+    gecici = yol.with_suffix(yol.suffix + ".tmp")
+    gecici.write_text(json.dumps(veri, ensure_ascii=False, separators=(",", ":"), allow_nan=False) + "\n", encoding="utf-8")
+    gecici.replace(yol)
 
 
 def tl(x, kur):
@@ -76,7 +80,7 @@ def telegram(mesajlar):
         try:
             urllib.request.urlopen(f"https://api.telegram.org/bot{token}/sendMessage", veri, timeout=20)
         except Exception as e:
-            print("Telegram gönderilemedi:", e, file=sys.stderr)
+            print("Telegram gönderilemedi", type(e).__name__, getattr(e, "code", ""), file=sys.stderr)
 
 
 PANEL = "https://cigdemeren777-design.github.io/coin-bot/panel/"
@@ -92,23 +96,17 @@ def tsi_saat(zaman_sn):
 
 
 def sat_hatirlatmalari(acik_islem, zaman_sn, kur):
-    """Satış zamanı yaklaşan açık işlemler için bir kez '⏰ SATIŞ ZAMANI YAKLAŞIYOR' mesajı (işleme işaret konur)."""
+    """Mevcut kâğıt işlemin vadesini bir kez hatırlatır."""
     out = []
     for x in acik_islem.values():
         kalan = x.get("son_satis", 0) - zaman_sn
         if 0 < kalan <= SAT_HATIRLAT_SN and not x.get("hatirlatildi"):
             x["hatirlatildi"] = True
-            out.append(f"⏰ SATIŞ ZAMANI YAKLAŞIYOR: {x['sembol']}\n  {tsi_saat(x['son_satis'])} (TR saati, ~{round(kalan / 60)} dk "
-                       f"sonra) sat. Alış {tl(x['giris'], kur)}, zarar-durdur {tl(x['stop'], kur)}.\n  Bot bir sonraki "
-                       "çalışmada satış sinyali de gönderir; gerçek işlemdeysen bu saatte satmayı unutma.")
+            out.append(f"⏰ {x['sembol']} · Kâğıt işlemin vadesi {tsi_saat(x['son_satis'])} TSİ. "
+                       f"Giriş {tl(x['giris'], kur)}, stop {tl(x['stop'], kur)}. Emir gönderilmez.")
     return out
 AL_BILDIRIM_ARA = 4 * 3600  # aynı coin için AL bildirimi en fazla 4 saatte bir (AL ↔ BEKLE gidip gelirse yağmur olmasın)
 AL_BILDIRIM_EN_FAZLA = 15
-# Geri test sonucunda bildirim eşiği yoksa (eski sonuç): yerel ölçüm, aynı yöntem (geritest.hedef_olasiligi;
-# 116 coin, 2024-2026, 6 hiç görülmemiş dönem, AL skorlarının en güçlü %10'u, 72 saat, zarar-durdur en fazla %10)
-BILDIRIM_YEDEK = {"pay": 0.10, "hedef_yuzde": 10.0, "vade_saat": 72, "en_fazla_stop": 10.0, "yedek": True,
-                  "sinyal": {"adet": 1276, "hedef_oran": 27.0, "stop_oran": 25.2},
-                  "rastgele": {"adet": 1073994, "hedef_oran": 19.9, "stop_oran": 20.4}}
 
 
 def _yuzde(v):
@@ -118,28 +116,28 @@ def _yuzde(v):
 def olasilik_satiri(bil):
     """Bildirimdeki gerçekçi beklenti satırı (geri testin hiç görmediği dönemlerde ölçülen) ya da None."""
     s, r = (bil or {}).get("sinyal") or {}, (bil or {}).get("rastgele") or {}
-    if not s.get("adet") or s.get("hedef_oran") is None or r.get("hedef_oran") is None:
+    if not s.get("adet") or not r.get("adet") or any(
+            not isinstance(t.get(k), (int, float)) or not 0 <= t[k] <= 100
+            for t in (s, r) for k in ("hedef_oran", "stop_oran")):
         return None
     v, st = bil.get("vade_saat", 72), bil.get("en_fazla_stop", 10)
     arada = max(0.0, 100 - s["hedef_oran"] - s["stop_oran"])
-    return (f"  Gerçekçi beklenti (geri test, hiç görülmemiş dönemler, {s['adet']} sinyal), {v} saat içinde: "
+    return (f"  Geçmişteki fiyat temasları (geri test, {s['adet']} sinyal), {v} saat içinde: "
             f"önce +%{bil.get('hedef_yuzde', 10):g}'a ulaşan {_yuzde(s['hedef_oran'])} · önce zarar-durdura "
             f"(en fazla −%{st:g}) takılan {_yuzde(s['stop_oran'])} · ikisi de olmayan {_yuzde(arada)}. "
             f"Rastgele bir coinde: {_yuzde(r['hedef_oran'])} · {_yuzde(r['stop_oran'])} · "
             f"{_yuzde(max(0.0, 100 - r['hedef_oran'] - r['stop_oran']))}. "
-            + ("Yani sinyal coinin daha çok hareket edeceğini gösteriyor, yönünü değil: yükselme de düşme de rastgele "
-               "bir coinden daha olası. Kazanç garantisi değil." if s["stop_oran"] >= r["stop_oran"] else
-               "Kazanç garantisi değil, yalnızca rastgeleden biraz daha iyi bir olasılık."))
+            "Hedefe temas, masraf sonrası kazanç anlamına gelmez.")
 
 
-def sakin_kaydet(hafiza, coinler, fiyatlar, zaman_sn, oynaklik):
+def sakin_kaydet(hafiza, coinler, fiyatlar, zaman_sn, oynaklik, sabit_esik=None):
     """Güçlü AL alan coinleri (sembol, skor) sakin coin izlemesine kaydeder; sakin olanların kümesini döndürür.
     oynaklik None ise ya da coinin verisi alınamazsa kayıt yapılmaz."""
     sakinlar = set()
     if oynaklik is None:
         return sakinlar
     iz = hafiza.setdefault("SAKIN", {"gecmis": [], "kayit": []})
-    esik = strateji.sakin_esigi(iz["gecmis"])  # aynı çalışmadaki coinler birbirinin eşiğini değiştirmesin
+    esik = strateji.sakin_esigi(iz["gecmis"]) if sabit_esik is None else sabit_esik
     for s, sk in coinler:
         try:
             o = oynaklik(s)
@@ -174,14 +172,16 @@ def grafik_isaretleri(hafiza):
     return out
 
 
-def al_bildirimi(hafiza, durum, esik, fiyatlar, zaman_sn, kur, islem_acik=True, haric=(), bildirim=None, oynaklik=None):
+def al_bildirimi(hafiza, durum, esik, fiyatlar, zaman_sn, kur, islem_acik=True, haric=(), bildirim=None, oynaklik=None, sakin_esik=None):
     """Yalnızca GÜÇLÜ AL için tek toplu Telegram mesajı (skora göre sıralı) ya da None. Güçlü AL: karar AL ve skor en az
     bildirim eşiği (geri testte AL'ların en güçlü %10'u; bildirim: kural['bildirim'], mesaja gerçekçi olasılık satırı da
     eklenir). Bir coin güçlü AL'a yeni girdiğinde bildirilir; aynı coin en fazla 4 saatte bir.
     durum: {sembol: (karar, fiyat)}; haric: bu çalışmada işlemi açılan (ayrı mesajla bildirilen) coinler.
     oynaklik: sembol → son 30 günün günlük oynaklığı (ya da None); verilirse sakin coinler etiketlenir ve izlenir."""
-    guclu = {} if esik is None else {s: k[3] for s, (k, _) in durum.items()
-                                     if k[0] == "AL" and k[3] is not None and k[3] >= esik}
+    if not radar.pozitif(esik):
+        return None  # geçici veri kaybı bildirim durumunu sıfırlamasın
+    guclu = {s: k[3] for s, (k, _) in durum.items()
+             if k[0] == "AL" and radar.pozitif(k[3]) and k[3] >= esik and radar.pozitif(fiyatlar.get(s))}
     onceki = set(hafiza.get("GUCLU_AL", []))
     hafiza["GUCLU_AL"] = sorted(guclu)
     son = {s: t for s, t in hafiza.get("AL_BILDIRIM", {}).items() if zaman_sn - t < AL_BILDIRIM_ARA}
@@ -195,27 +195,23 @@ def al_bildirimi(hafiza, durum, esik, fiyatlar, zaman_sn, kur, islem_acik=True, 
     hafiza["GUCLU_GECMIS"] = gecmis[-3000:]
     if not yeni:
         return None
-    sakinlar = sakin_kaydet(hafiza, yeni, fiyatlar, zaman_sn, oynaklik)
-    satir = [f"🟢 GÜÇLÜ AL SİNYALİ ({len(yeni)} coin)"]
+    sakinlar = sakin_kaydet(hafiza, yeni, fiyatlar, zaman_sn, oynaklik, sakin_esik)
+    satir = [f"🔎 KÂĞIT DENEYİ · Güçlü puan ({len(yeni)} coin)"]
     for s, sk in yeni[:AL_BILDIRIM_EN_FAZLA]:
         skor = f"{sk:.1f}".replace(".", ",")
         satir.append(f"  {s.removesuffix('USDT')}: {tl(fiyatlar[s], kur)} · skor {skor}"
                      + (" · 💤 sakin coin" if s in sakinlar else ""))
     if len(yeni) > AL_BILDIRIM_EN_FAZLA:
         satir.append(f"  … ve {len(yeni) - AL_BILDIRIM_EN_FAZLA} coin daha")
-    pay = round(((bildirim or {}).get("pay") or 0.30) * 100)
-    satir.append(f"  Güçlü AL: skor en az {esik:g} (AL sinyallerinin en güçlü %{pay}'u).".replace(".", ",", 1))
+    pay = round(((bildirim or {}).get("pay") or 0.10) * 100)
+    satir.append(f"  İzleme eşiği en az {esik:g} (AL sinyallerinin en güçlü %{pay}'u).".replace(".", ",", 1))
     ol = olasilik_satiri(bildirim)
     if ol:
         satir.append(ol)
     if sakinlar:
-        satir.append("  💤 sakin coin: son 30 günü sakin geçmiş. Geçmiş testte bu tür sinyaller daha zayıf çıktı ama kanıt "
-                     "yetersiz; bildirim engellenmiyor, canlıda izleniyor (panel → Sakin coin izlemesi).")
-    satir.append("  "
-                 + ("Bu sinyallerle işlem takibi açılır; ayrıntı ayrı mesajda." if islem_acik else
-                    "Şu an geri testte kârlı bir işlem kuralı yok, bu yüzden işlem takibi açılmadı: izleme listesi olarak "
-                    "kullan, gerçek parayla girersen küçük tut ve borsaya zarar-durdur emri koy.")
-                 + f" Aynı coin en fazla 4 saatte bir bildirilir. Panel: {PANEL}botlar.html")
+        satir.append("💤 Son 30 günde düşük oynaklık, bildirim engellenmiyor.")
+    satir.append("İstatistiksel güven yetersiz. Yalnız izleme." +
+                 ("" if islem_acik else " Kâğıt işlem takibi açılmadı.") + f" {PANEL}radar.html")
     return "\n".join(satir)
 
 
@@ -238,47 +234,22 @@ def portfoy_satirlari(portfoy, kur):
 
 def portfoy_mesaji(portfoy, degisen, kur):
     """Trend portföyünde bir ya da iki coinin durumu değişince giden Telegram mesajı."""
-    satir = ["📈 TREND PORTFÖYÜ DEĞİŞTİ (BTC + ETH)"]
+    satir = ["📈 TREND PORTFÖYÜ · Kâğıt izleme"]
     for s, ici in degisen.items():
-        ad = s[:-4]
-        satir.append(f"{'🟢' if ici else '🟡'} {ad}: {'AL / TUT' if ici else 'BEKLE (SAT)'} — günlük kapanış 50 günlük ortalamanın "
-                     + ("üstüne çıktı." if ici else "altına indi.")
-                     + (f"\n  Ne yapmalı: portföyün {ad} yarısıyla {ad} al; kapanış ortalamanın altına inene kadar tut." if ici
-                        else f"\n  Ne yapmalı: elindeki {ad}'yi sat, o yarı dolarda (USDT) beklesin; kapanış tekrar ortalamanın "
-                             "üstüne çıkınca AL / TUT bildirimi gelir.\n  İpucu: beklerken USDT'yi borsanın her an çekilebilen "
-                             "(esnek) birikim ürününde tut; geri testte para zamanın yaklaşık yarısında dolarda kaldı, yıllık %4 "
-                             "faiz getiriyi yılda ~3 puan artırırdı (AL bildirimi gelince birikimden çek, sonra al)."))
-    satir.append("Güncel durum:")
+        satir.append(f"{s[:-4]} · " + ("Giriş koşulu oluştu." if ici else "Çıkış koşulu oluştu."))
     satir += portfoy_satirlari(portfoy, kur)
-    satir.append("Kural: paranın trend için ayırdığın kısmının yarısı BTC, yarısı ETH içindir; her yarı kendi 50 günlük "
-                 "ortalamasının üstündeyse o coinde, altındaysa dolarda bekler. Karar günde bir (03:00 TSİ) değişebilir; "
-                 "acele yok, gün içinde uygulaman yeterli (geri testte 1 gün geç uygulamak da işe yaradı). Spot, kaldıraçsız; "
-                 "komisyonu BNB ile ödemek maliyeti %0,1'den %0,075'e indirir. "
-                 f"Panel: {PANEL}botlar.html")
+    satir.append("M1 kapanış sinyalini izleyen gün 03.00 TSİ’de kâğıt üzerinde uygular. "
+                 "İki yönde de %0,15 gider varsayılır. Gerçek emir yok.")
+    satir.append(f"{PANEL}radar.html")
     return "\n".join(satir)
 
 
 def uydu_mesaji(durum, degisen, giren, cikan, eski_durum, kur):
-    """Uydu listesinde durum ya da üyelik değişince giden Telegram mesajı."""
-    pay = f"uydu payının 1/{strateji.UYDU_ADET} kadarı"
-    satir = ["🛰️ UYDU LİSTESİ DEĞİŞTİ (BTC ve ETH dışındaki büyük coinler)"]
+    satir = ["🛰️ Uydu deneyi · Yalnız izleme"]
     for s, ici in degisen.items():
-        ad = s[:-4]
-        satir.append(f"{'🟢' if ici else '🟡'} {ad}: " + (f"AL / TUT — {pay} ile {ad} al; 50 günlük ortalamanın altına inene kadar tut."
-                                                         if ici else f"BEKLE (SAT) — elindeki {ad}'yi sat, o pay dolarda beklesin."))
-    for s in giren:
-        d = durum.get(s)
-        satir.append(f"➕ {s[:-4]} listeye girdi (son 90 günde en büyük {strateji.UYDU_ADET} coin arasında): "
-                     + (f"trendde, {pay} ile al." if d and d["ici"] else "şimdilik BEKLE, alma."))
-    for s in cikan:
-        satir.append(f"➖ {s[:-4]} listeden çıktı: " + (f"elinde varsa sat." if (eski_durum.get(s) or {}).get("ici")
-                                                       else "zaten BEKLE'deydi, bir şey yapma."))
-    if durum:
-        satir.append("Güncel liste: " + " · ".join(f"{'🟢' if d['ici'] else '🟡'} {s[:-4]}" for s, d in durum.items()))
-    satir.append(f"Kural: trend için ayırdığın paranın %{round(strateji.UYDU_PAY * 100)}'si uyduya ayrılır (kalanı BTC + ETH "
-                 f"portföyünde); her uydu coinine bu payın 1/{strateji.UYDU_ADET} kadarı düşer; coin kendi 50 günlük ortalamasının üstündeyse "
-                 "coinde, altındaysa dolarda. Uydu geçmişte tek başına iyi ama son 4 yılda zayıftı: küçük tut. "
-                 f"Panel: {PANEL}botlar.html")
+        satir.append(f"{s[:-4]} · " + ("Ortalamanın üstüne çıktı" if ici else "Trend sona erdi"))
+    satir.extend(f"➕ {s[:-4]} izlemeye girdi" for s in giren)
+    satir.extend(f"➖ {s[:-4]} izleme dışı" for s in cikan)
     return "\n".join(satir)
 
 
@@ -290,7 +261,7 @@ def haftalik_ozet(hafiza, zaman_sn, portfoy, karne_kayit, islem_gecmis, acik_isl
     if an.weekday() != 0 or an.hour < 6 or hafiza.get("HAFTALIK") == anahtar:
         return None
     hafiza["HAFTALIK"] = anahtar
-    satir = ["📅 HAFTALIK ÖZET"]
+    satir = ["📅 HAFTALIK ÖZET · Kâğıt izleme"]
     if portfoy and any(portfoy["coinler"].values()):
         satir.append("Trend portföyü (yarısı BTC, yarısı ETH; her yarı kendi 50 günlük ortalamasına göre):")
         satir += portfoy_satirlari(portfoy, kur)
@@ -309,13 +280,13 @@ def haftalik_ozet(hafiza, zaman_sn, portfoy, karne_kayit, islem_gecmis, acik_isl
         satir.append(f"Canlı karne (başlangıç {bas}, 10.000 TL ile): trend portföyü {para(k['deger'])}, "
                      f"yalnız BTC trendi {para(k['btc'])}, BTC'yi tutmak {para(k['tut'])}; {k.get('islem', 0)} alım/satım.")
     hafta_once = zaman_sn - 7 * 86400
-    son = [x for x in islem_gecmis if x.get("bitis", 0) >= hafta_once]
+    son = [x for x in islem_gecmis if not x.get("eksik") and hafta_once <= x.get("bitis", 0) <= zaman_sn]
     if son or acik_islem:
         ort = sum(x["net"] for x in son) / len(son) if son else None
         satir.append(f"AL işlemleri (kağıt üstünde, son 7 gün): {len(son)} kapandı"
                      + (f", ortalama komisyon sonrası %{ort:+.2f}".replace(".", ",") + f", {sum(1 for x in son if x['net'] > 0)} kazançlı" if son else "")
                      + f"; {len(acik_islem)} açık.")
-    satir.append(f"Panel: {PANEL}")
+    satir.append(f"Panel: {PANEL}radar.html")
     return "\n".join(satir)
 
 
@@ -412,8 +383,7 @@ def vadeli_mesaji(x, fiyat, kur):
             f"düştü; 24 saatte BTC'ye göre ortalama −%{str(-b['r24']).replace('.', ',')}, 72 saatte "
             f"−%{-b['r72']:g}. Vadeli işlem gelince açığa "
             "satış mümkün olur. Yeni örnekle doğrulanamadı (yeterli olay yok), bu yüzden sinyal değil not.\n"
-            "  Ne yapmalı: elinde varsa satmayı ya da zarar-durdur koymayı düşünebilirsin; karar senin. Yeni alım için "
-            f"acele etme. Panel: {PANEL}botlar.html")
+            f"  {PANEL}radar.html")
 
 
 KESIN_ACIK = False
@@ -470,18 +440,18 @@ def calistir(semboller=None, genel=None, simdi=None, izlenen=("BTCUSDT", "ETHUSD
     hafiza = oku(VERI / "hafiza.json", {}, bozuksa_hata=True)
     if not isinstance(hafiza, dict) or (not hafiza and (VERI / "ozet.json").exists()):
         raise RuntimeError("hafiza.json boş ya da bozuk ama önceki çalışmanın verisi var: sıfırdan başlanmadı")
+    if (VERI / "ozet.json").exists():
+        radar.hafiza_kontrol(hafiza)
     geritest = oku(VERI / "geritest.json", {})
-    kural = geritest.get("kural")  # geri testin seçtiği karar kuralı ve bot ağırlıkları
-    if kural and "secilen" not in (kural.get("islem") or {}) and not (kural.get("islem") or {}).get("giris_esigi"):
-        # eski geri test sonucunda işlem eşiği yok: skor dilimlerinden AL'ların en güçlü %30'unun sınırı
-        dilim = (geritest.get("karsilastirma") or {}).get("skor_dilimleri") or []
-        if len(dilim) == 10:
-            kural["islem"] = {**(kural.get("islem") or {}), "giris_esigi": dilim[7]["skor_alt"]}
-    if kural and not (kural.get("bildirim") or {}).get("esik"):
-        # eski geri test sonucunda bildirim eşiği yok: skor dilimlerinden AL'ların en güçlü %10'unun sınırı
-        dilim = (geritest.get("karsilastirma") or {}).get("skor_dilimleri") or []
-        if len(dilim) == 10:
-            kural["bildirim"] = {**BILDIRIM_YEDEK, "esik": dilim[9]["skor_alt"]}
+    kural = geritest.get("kural") if isinstance(geritest, dict) else None
+    # Eski puan diliminden yeni eşik üretme. Deney için yalnız güncel eğitim çıktısını kabul et.
+    guncel = radar.guncel_mi(geritest, zaman_sn)
+    if not radar.kural_gecerli(kural):
+        kural = None
+    if kural and not guncel:
+        kural = {**kural, "islem": {**(kural.get("islem") or {}), "acik": False}, "bildirim": {}}
+    if not isinstance(geritest, dict):
+        geritest = {}
     onceki = hafiza.setdefault("ONCEKI", {})  # {etiket: {no: uyarının başladığı zaman}}
     kayitlar = hafiza.setdefault("KARNE", [])
     kesin_kayit = hafiza.setdefault("KESIN", [])
@@ -492,6 +462,8 @@ def calistir(semboller=None, genel=None, simdi=None, izlenen=("BTCUSDT", "ETHUSD
     if semboller is None:
         semboller = evren(genel, float(os.environ.get("COIN_MIN_HACIM", 5_000_000)),
                           int(os.environ.get("COIN_EN_FAZLA", 100)), ("BTCUSDT",) + tuple(izlenen))
+    if not semboller:
+        raise VeriYok("Tarama evreni boş. Son geçerli veri korunuyor.")
     genel.semboller = list(semboller)
     on_yukle(genel, semboller)
     hisse = []
@@ -529,17 +501,22 @@ def calistir(semboller=None, genel=None, simdi=None, izlenen=("BTCUSDT", "ETHUSD
     fiyatlar = {}
     for s in semboller:
         try:
-            fiyatlar[s] = genel.veri(s).fiyat()
+            f = genel.veri(s).fiyat()
+            if radar.pozitif(f):
+                fiyatlar[s] = f
         except VeriYok:
             pass
-    karne.degerlendir(kayitlar, fiyatlar, zaman_sn)
+    if not fiyatlar:
+        raise VeriYok("Hiçbir fiyat doğrulanamadı. Son geçerli veri korunuyor.")
+    vade_fiyati = radar.vade_okuyucu(genel, zaman_sn)
+    karne.degerlendir(kayitlar, fiyatlar, zaman_sn, vade_fiyati)
     kayitlar[:] = [k for k in kayitlar if zaman_sn - k["zaman"] < 30 * 86400]
     al_kurali = ((kural or {}).get("al") or {}).get("secilen", "esit")
     karne_ist = karne.istatistik(kayitlar, al_kurali)
     kesin_biten = kesin.takip(kesin_kayit, genel, zaman_sn)
     # Canlı bot karnesi: 24 saat önceki bot görüşlerini güncel fiyatla değerlendir
     bk = hafiza.setdefault("BOTKARNE", {})
-    bot_karne.degerlendir(bk, zaman_sn, fiyatlar)
+    bot_karne.degerlendir(bk, zaman_sn, fiyatlar, vade_fiyati)
     canli_ist = bot_karne.istatistik(bk)
 
     # 4) Denetçi
@@ -552,7 +529,7 @@ def calistir(semboller=None, genel=None, simdi=None, izlenen=("BTCUSDT", "ETHUSD
     piyasa = nesneler.get(GENEL_ETIKET, {})
     piyasa_gecerli = {n: s for n, s in piyasa.items() if n not in arizali}
     sohbetler, kararlar, karar_degisti, kesin_liste, adaylar, yeni_kesin = {}, {}, [], [], [], []
-    islem_durum = {}
+    islem_durum, deney_puan = {}, {}
     for etiket, sembol, _ in hedefler:
         if etiket == GENEL_ETIKET:
             continue
@@ -566,6 +543,8 @@ def calistir(semboller=None, genel=None, simdi=None, izlenen=("BTCUSDT", "ETHUSD
                                           denetci_notu.get(etiket, ()), etiket, kural)
         gecerli = {n: s for n, s in nesneler[etiket].items() if n not in arizali}
         k = karne.karar(gecerli, kural, piyasa_gecerli)
+        if guncel and kural and etiket in fiyatlar and kural.get("agirlik"):
+            deney_puan[etiket] = round(karne.skor({**piyasa_gecerli, **gecerli}, kural["agirlik"]), 2)
         kararlar[etiket] = {"karar": k[0], "yukari": k[1], "asagi": k[2], "skor": k[3]}
         if karne.agirlikli_mi(kural):  # coin sayfasında "skor nereden geliyor?" için
             kt_taban, kt = karne.katkilar(gecerli, kural, piyasa_gecerli)
@@ -641,12 +620,15 @@ def calistir(semboller=None, genel=None, simdi=None, izlenen=("BTCUSDT", "ETHUSD
             t = genel.veri(etiket).ticker()
         except VeriYok:
             t = {}
-        coinler.append({"s": etiket, "f": fiyatlar.get(etiket), "d": float(t.get("priceChangePercent", 0) or 0),
-                        "h": round(float(t.get("quoteVolume", 0) or 0)),
+        if not isinstance(t, dict):
+            t = {}
+        coinler.append({"s": etiket, "f": fiyatlar.get(etiket), "d": radar.sayi(t.get("priceChangePercent")),
+                        "h": round(radar.sayi(t.get("quoteVolume"))),
                         "u": sum(1 for x in sonuc.values() if x["durum"] == "UYARI"),
                         "k": kararlar[etiket]["karar"], "y": kararlar[etiket]["yukari"],
                         "a": kararlar[etiket]["asagi"], "sk": kararlar[etiket]["skor"]})
-        yaz(VERI / "coin" / f"{etiket}.json", {"sembol": etiket, "guncelleme": simdi, "karar": kararlar[etiket],
+        mumlar = radar.fiyat_grafigi(genel.veri(etiket), zaman_sn)
+        yaz(VERI / "coin" / f"{etiket}.json", {"sembol": etiket, "mumlar": mumlar, "guncelleme": simdi, "karar": kararlar[etiket],
                                                 "sonuclar": sonuc, "sohbet": sohbetler[etiket]})
     hafiza["ONCEKI"] = yeni_onceki
     # BTC trend sinyali (seyrek işlem stratejisi): son kapanmış günlük mum 50 günlük ortalamanın üstünde mi
@@ -667,13 +649,17 @@ def calistir(semboller=None, genel=None, simdi=None, izlenen=("BTCUSDT", "ETHUSD
             portfoy_gunluk[s] = genel.veri(s).mumlar("1d")
         except VeriYok:
             pass
+    defter = hafiza.setdefault("RADAR2", {})
+    radar_ozet = radar.gunluk(defter, portfoy_gunluk, zaman_sn)
+    deney_esik = radar.deney_esigi(kural) if guncel else None
+    radar_ozet["deney"] = radar.deney(defter, genel, zaman_sn, deney_puan, deney_esik)
     portfoy = strateji.trend_portfoy(portfoy_gunluk)
     trend_degisen = {}  # {sembol: yeni durum (True = AL / TUT)}
     eski_tr = dict(hafiza.get("TREND") or {})
     if "BTCUSDT" not in eski_tr and hafiza.get("BTC_TREND"):
         eski_tr["BTCUSDT"] = dict(hafiza["BTC_TREND"])  # BTC'nin önceki durumu korunur (ilk çalışmada sahte değişim yok)
     for s, d in portfoy["coinler"].items():
-        if not d:
+        if not d or not radar_ozet["gecerli"]:
             continue
         e = dict(eski_tr.get(s) or {})
         if "ici" in e and e["ici"] != d["ici"]:
@@ -687,6 +673,7 @@ def calistir(semboller=None, genel=None, simdi=None, izlenen=("BTCUSDT", "ETHUSD
     uydu = dict(hafiza.get("UYDU") or {})
     zaman_ms = int(zaman_sn * 1000)
     uydu_degisen, uydu_giren, uydu_cikan = {}, [], []
+    onceki_uyeler = list(uydu.get("uyeler") or [])
     eski_uydu_durum = dict(uydu.get("durum") or {})
     try:
         if not uydu.get("uyeler") or zaman_ms - uydu.get("secim", 0) >= strateji.UYDU_SECIM_GUN * 86_400_000:
@@ -707,7 +694,8 @@ def calistir(semboller=None, genel=None, simdi=None, izlenen=("BTCUSDT", "ETHUSD
         print("Uydu listesi seçilemedi:", str(e)[:150])
     uyeler = uydu.get("uyeler") or []
     uydu_gunluk, uydu_durum = {}, {}
-    for s in set(uyeler) | set(uydu_cikan) | set((hafiza.get("UYDU_KARNE") or {}).get("pay") or {}):
+    eski_karne = hafiza.get("UYDU_KARNE") or {}
+    for s in set(uyeler) | set(uydu_cikan) | set(eski_karne.get("pay") or {}) | set(eski_karne.get("uyeler") or []):
         try:
             uydu_gunluk[s] = genel.veri(s).mumlar("1d")
         except Exception:
@@ -727,7 +715,7 @@ def calistir(semboller=None, genel=None, simdi=None, izlenen=("BTCUSDT", "ETHUSD
     acik_islem = hafiza.setdefault("ISLEM", {})
     islem_gecmis = hafiza.setdefault("ISLEM_GECMIS", [])
     islem_acilan, islem_kapanan = islem.guncelle(acik_islem, islem_gecmis, islem_durum, genel, zaman_sn, simdi, kural,
-                                                 btc_trend)
+                                                 btc_trend, eksikler=hafiza.setdefault("ISLEM_EKSIK", []))
     kesin_semboller = {x["sembol"] for x in kesin_liste}
     for c in coinler:
         c["ks"] = c["s"] in kesin_semboller
@@ -752,10 +740,7 @@ def calistir(semboller=None, genel=None, simdi=None, izlenen=("BTCUSDT", "ETHUSD
     for s, ici in trend_degisen.items():
         ad = s[:-4]
         olaylar.append({"zaman": simdi, "tur": "btc_trend", "sembol": s,
-                        "metin": (f"Trend portföyü — {ad}: AL / TUT (günlük kapanış 50 günlük ortalamanın üstüne çıktı); "
-                                  f"portföyün {ad} yarısıyla {ad} al" if ici else
-                                  f"Trend portföyü — {ad}: BEKLE (günlük kapanış 50 günlük ortalamanın altına indi); "
-                                  f"elindeki {ad}'yi sat, o yarı dolarda beklesin")})
+                        "metin": f"M1 · {ad} · " + ("Giriş koşulu" if ici else "Çıkış koşulu")})
     for s, ici in uydu_degisen.items():
         olaylar.append({"zaman": simdi, "tur": "btc_trend", "sembol": s,
                         "metin": f"Uydu listesi — {s[:-4]}: " + ("AL / TUT (50 günlük ortalamanın üstüne çıktı)" if ici
@@ -767,14 +752,6 @@ def calistir(semboller=None, genel=None, simdi=None, izlenen=("BTCUSDT", "ETHUSD
     islem_ad = {"STOP": "⛔ acil zarar-durdur", "SURE": "⌛ süre doldu", "AL_BITTI": "🔴 AL bitti",
                 "HEDEF": "✅ hedefe ulaştı"}
 
-    def hedef_satiri(x):
-        if x.get("hedef"):
-            return f"  🎯 Hedef: {tl(x['hedef'], usdt_try)} (%{x['hedef_yuzde']:+}) — buraya çıkınca sat\n"
-        if x.get("ref_hedef"):
-            return (f"  🎯 Referans hedef (bilgi): {tl(x['ref_hedef'], usdt_try)} (%{x['ref_hedef_yuzde']:+}) — geri testte "
-                    "kârla kapanan işlemlerin yarısı en az bu kadar kazandı; kural burada satmaz, istersen kısmi kâr al\n")
-        return ""
-
     def satis_kurali(x):
         saat = f" — {tsi_saat(x['son_satis'])} (TR saati)" if x.get("son_satis") else ""
         if x.get("hedef"):
@@ -783,11 +760,11 @@ def calistir(semboller=None, genel=None, simdi=None, izlenen=("BTCUSDT", "ETHUSD
                 else f"AL bitince ya da en geç {x['vade_saat']} saat sonra{saat}")
     for x in islem_acilan:
         olaylar.append({"zaman": simdi, "tur": "islem_ac", "sembol": x["sembol"],
-                        "metin": f"AL işlemi: al {x['giris']:g}, acil zarar-durdur {x['stop']:.6g} (%{x['stop_yuzde']:+}), "
-                                 f"sat: {satis_kurali(x)}; önerilen büyüklük sermayenin en fazla %{x['pozisyon']:g}'i"})
+                        "metin": f"Kâğıt deney · giriş {x['giris']:g}, stop {x['stop']:.6g} (%{x['stop_yuzde']:+}), "
+                                 f"vade {satis_kurali(x)}"})
     for x in islem_kapanan:
         olaylar.append({"zaman": simdi, "tur": "islem_kapa", "sembol": x["sembol"],
-                        "metin": f"Sat ({islem_ad[x['sonuc']]}): {x['giris']:g} → {x['cikis']:g}, "
+                        "metin": f"Kâğıt çıkış ({islem_ad[x['sonuc']]}): {x['giris']:g} → {x['cikis']:g}, "
                                  f"%{x['getiri']:+} (komisyon sonrası %{x['net']:+})"})
     sonuc_ad = {"HEDEF": "✅ hedefe ulaştı", "STOP": "❌ zarar-durdura düştü", "SURE": "⌛ süre doldu"}
     for k in kesin_biten:
@@ -818,7 +795,10 @@ def calistir(semboller=None, genel=None, simdi=None, izlenen=("BTCUSDT", "ETHUSD
     if len(portfoy_gunluk) == len(strateji.PORTFOY):
         hafiza["PORTFOY_KARNE"] = strateji.portfoy_karne(hafiza.get("PORTFOY_KARNE"), portfoy_gunluk, usdt_try)
     if uyeler and uydu_gunluk:
-        hafiza["UYDU_KARNE"] = strateji.sepet_karne(hafiza.get("UYDU_KARNE"), uydu_gunluk, uyeler, 1 / strateji.UYDU_ADET)
+        if eski_karne and "uyeler" not in eski_karne:
+            eski_karne["uyeler"] = onceki_uyeler
+        hafiza["UYDU_KARNE"] = strateji.sepet_karne(eski_karne, uydu_gunluk, uyeler, 1 / strateji.UYDU_ADET,
+                                                      secim_ms=uydu.get("secim"))
     bildirim = []  # [(tür, metin)]; tür tg_ayar.KATEGORI anahtarı
     for x in yeni_kesin:
         bildirim.append(("denetci", f"🟢 KESİN AL {x['sembol']}\n  AL (giriş): {tl(x['giris'], usdt_try)}\n"
@@ -833,34 +813,29 @@ def calistir(semboller=None, genel=None, simdi=None, izlenen=("BTCUSDT", "ETHUSD
         bildirim.append(("uydu", uydu_mesaji(uydu_durum, uydu_degisen, uydu_giren, uydu_cikan, eski_uydu_durum, usdt_try)))
     oynaklik_al = lambda s: strateji.gunluk_oynaklik(genel.veri(s).mumlar("1d"), zaman_sn * 1000)  # noqa: E731
     strateji.sakin_izle((hafiza.get("SAKIN") or {}).get("kayit", []), fiyatlar, zaman_sn)
-    sakin_islem = sakin_kaydet(hafiza, [(x["sembol"], x.get("skor")) for x in islem_acilan], fiyatlar, zaman_sn,
-                               oynaklik_al)
+    # Aynı taramada işlem ve ayrı bildirim grupları için tek, önceden bilinen eşik.
+    sakin_esik = strateji.sakin_esigi((hafiza.get("SAKIN") or {}).get("gecmis", []))
+    sakin_kaydet(hafiza, [(x["sembol"], x.get("skor")) for x in islem_acilan], fiyatlar, zaman_sn,
+                 oynaklik_al, sakin_esik)
     for x in islem_acilan:
-        bildirim.append(("islem", f"🟢 AL {x['sembol']} (güçlü sinyal)"
-                        + (" · 💤 sakin coin (son 30 günü sakin; geçmişte bu tür sinyaller daha zayıftı, izleniyor)"
-                           if x["sembol"] in sakin_islem else "") + f"\n  AL: {tl(x['giris'], usdt_try)}\n"
-                        f"  Acil zarar-durdur: {tl(x['stop'], usdt_try)} (%{x['stop_yuzde']:+})\n"
-                        + hedef_satiri(x) +
-                        f"  SAT: {satis_kurali(x)}\n"
-                        f"  Büyüklük: AL işlemlerine ayırdığın payın en fazla %{x['pozisyon']:g} kadarı (stopa değerse kayıp bu "
-                        "payın %1 kadarı). Sermaye planı önerisi: paranın ana kısmı (ör. %80) trend portföyünde (BTC + ETH), AL işlemlerine en "
-                        "fazla %20 — panel → Hesap"))
+        bildirim.append(("islem", f"🧪 {x['sembol']} · Kâğıt deney başladı.\n"
+                         f"Giriş {tl(x['giris'], usdt_try)} · stop {tl(x['stop'], usdt_try)} · {x['vade_saat']} saat. "
+                         "Kısa vadeli kural güven eşiğini geçmedi. Emir gönderilmez."))
     for x in islem_kapanan:
-        bildirim.append(("islem", f"🔴 SAT {x['sembol']} — {islem_ad[x['sonuc']]}\n  Satış fiyatı: {tl(x['cikis'], usdt_try)} "
-                        f"(alış {tl(x['giris'], usdt_try)}, %{x['getiri']:+}, komisyon sonrası %{x['net']:+})\n"
-                        "  Ne yapmalı: gerçek işlemdeysen şimdi sat (zarar-durdur emri borsada çalıştıysa zaten satılmıştır)."))
+        bildirim.append(("islem", f"🧪 {x['sembol']} · Kâğıt deney kapandı · {islem_ad[x['sonuc']]}\n"
+                         f"Çıkış {tl(x['cikis'], usdt_try)} · net %{x['net']:+}. Gerçek emir yok."))
     bildirim += [("islem", m) for m in sat_hatirlatmalari(acik_islem, zaman_sn, usdt_try)]
     for x in yeni_delist:
         bildirim.append(("delist", f"⚠️ DELİST: Binance {x['sembol']} coinini listeden çıkaracağını duyurdu.\n  {x['baslik']}\n"
-                        "  Ne yapmalı: elinde varsa satmayı düşün; çıkarma öncesi fiyat genelde sert düşer, sonra satılamaz."
+                        "  Pariteyi ve işlem son tarihini resmi duyurudan doğrula."
                         + ("\n  Bu coinde açık AL işlemi var." if x["sembol"] in acik_islem else "")))
     for x in yeni_vadeli:
         bildirim.append(("vadeli", vadeli_mesaji(x, fiyatlar.get(x["sembol"]), usdt_try)))
     ia = islem.ayarlar(kural)
     bildirim_ayar = (kural or {}).get("bildirim") or {}
-    al_mesaj = al_bildirimi(hafiza, islem_durum, bildirim_ayar.get("esik", ia["giris_esigi"]), fiyatlar, zaman_sn,
+    al_mesaj = al_bildirimi(hafiza, islem_durum, bildirim_ayar.get("esik"), fiyatlar, zaman_sn,
                             usdt_try, ia["acik"], {x["sembol"] for x in islem_acilan}, bildirim_ayar or None,
-                            oynaklik_al)
+                            oynaklik_al, sakin_esik)
     if al_mesaj:
         bildirim.append(("guclu", al_mesaj))
     onemli_n = len(bildirim)  # buraya kadarki mesajlar her seviyede gönderilir
@@ -899,7 +874,7 @@ def calistir(semboller=None, genel=None, simdi=None, izlenen=("BTCUSDT", "ETHUSD
     yaz(VERI / "grafik.json", {"guncelleme": simdi, "coin": grafik_isaretleri(hafiza)})
     yaz(VERI / "surum.json", {"guncelleme": simdi})
     yaz(VERI / "ozet.json", {
-        "guncelleme": simdi,
+        "guncelleme": simdi, "radar": radar_ozet,
         "sure_sn": round(time.time() - bas),
         "izlenen": list(izlenen),
         "usdt_try": usdt_try,
@@ -913,7 +888,7 @@ def calistir(semboller=None, genel=None, simdi=None, izlenen=("BTCUSDT", "ETHUSD
                  "adet": strateji.UYDU_ADET, "pay": strateji.UYDU_PAY},
         "delist": sorted((hafiza.get("DELIST") or {}).get("liste", []), key=lambda x: -x["zaman"]),
         "sakin": {"karne": strateji.sakin_karne((hafiza.get("SAKIN") or {}).get("kayit", [])),
-                  "esik": round(strateji.sakin_esigi((hafiza.get("SAKIN") or {}).get("gecmis", [])), 5),
+                  "esik": round(sakin_esik, 5),
                   "son": list(reversed((hafiza.get("SAKIN") or {}).get("kayit", [])[-30:]))},
         "vadeli": {"liste": sorted((hafiza.get("VADELI") or {}).get("liste", []), key=lambda x: -x["zaman"]),
                    "bulgu": VADELI_BULGU},

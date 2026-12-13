@@ -310,7 +310,7 @@ def uydu_sec(gunlukler, adet=UYDU_ADET, yas=UYDU_YAS, n=UYDU_HACIM_GUN):
     return [s for _, s in sorted(puan, reverse=True)[:adet]]
 
 
-def sepet_karne(kayit, gunlukler, uyeler, pay, n=SMA):
+def sepet_karne(kayit, gunlukler, uyeler, pay, n=SMA, secim_ms=None):
     """Değişen üyeli trend sepetinin İLERİYE DÖNÜK canlı takibi (uydu listesi için). Her üye kendi 50 günlük
     ortalamasının üstüne çıkınca sepet değerinin 'pay' kadarıyla (eldeki nakitle sınırlı) alınır, altına inince ya da
     listeden çıkınca satılır; paylar fiyatla kayar. Taraf başına %KOMISYON. gecmis: [[gün, değer]].
@@ -330,15 +330,15 @@ def sepet_karne(kayit, gunlukler, uyeler, pay, n=SMA):
             return False
         return sr[g] > sum(sr[x] for x in gun) / n
 
-    def islem(kayit, g):
+    def islem(kayit, g, liste):
         """g gününün kapanışındaki kararlar: listede olmayanı ya da trendden düşeni sat, trende gireni al."""
         for s in list(kayit["pay"]):
-            if s not in uyeler or not ici_mi(s, g):
+            if s not in liste or not ici_mi(s, g):
                 tutar = kayit["pay"].pop(s)
                 kayit["deger"] *= 1 - tutar * k
                 kayit["pay"] = {x: v / (1 - tutar * k) for x, v in kayit["pay"].items()}
                 kayit["islem"] += 1
-        for s in uyeler:
+        for s in liste:
             if s not in kayit["pay"] and ici_mi(s, g):
                 nakit = max(0.0, 1 - sum(kayit["pay"].values()))
                 tutar = min(pay, nakit / (1 + k))
@@ -350,7 +350,10 @@ def sepet_karne(kayit, gunlukler, uyeler, pay, n=SMA):
                 kayit["islem"] += 1
     if not kayit:
         kayit = {"bas": takvim[-1], "son": takvim[-1], "deger": 1.0, "pay": {}, "islem": 0}
-        islem(kayit, takvim[-1])
+        # Bugün, kapanıştan sonra seçilmiş üyeleri dünkü kapanışta almış gibi gösterme.
+        liste = list(uyeler) if not secim_ms or secim_ms <= takvim[-1] + GUN else []
+        kayit["uyeler"] = liste
+        islem(kayit, takvim[-1], liste)
         kayit["gecmis"] = [[takvim[-1], round(kayit["deger"], 6)]]
         return kayit
     kayit = {**kayit, "pay": dict(kayit["pay"]), "gecmis": list(kayit.get("gecmis") or [])}
@@ -358,9 +361,11 @@ def sepet_karne(kayit, gunlukler, uyeler, pay, n=SMA):
     for g in takvim:
         if g <= kayit["son"]:
             continue
-        if any(x not in seriler for x in uyeler):
-            break  # bir üyenin verisi bu çalışmada çekilemedi: yanlışlıkla satma, sonraki çalışmada dene (listeden
-            # çıkmış ve verisi artık gelmeyen eski coin beklenmez, eskisi gibi satılır)
+        # Mumu, o kapanıştan önce bilinen üyelerle değerlendir. Yeni seçim geçmişe yazılamaz.
+        esik = secim_ms if secim_ms is not None else takvim[-1] + GUN
+        liste = list(uyeler) if g + GUN >= esik else list(kayit.get("uyeler", kayit["pay"]))
+        if g != onceki + GUN or any(g not in seriler.get(x, {}) for x in set(liste) | set(kayit["pay"])):
+            break  # eksik kapanışı ve delisti sıfır getiriyle doldurma
         p, yeni_pay = 0.0, {}
         for s, v in kayit["pay"].items():
             sr = seriler.get(s) or {}
@@ -369,7 +374,8 @@ def sepet_karne(kayit, gunlukler, uyeler, pay, n=SMA):
             yeni_pay[s] = v * (1 + r)
         kayit["deger"] *= 1 + p
         kayit["pay"] = {s: v / (1 + p) for s, v in yeni_pay.items()}
-        islem(kayit, g)
+        islem(kayit, g, liste)
+        kayit["uyeler"] = liste
         kayit["son"] = onceki = g
         kayit["gecmis"].append([g, round(kayit["deger"], 6)])
     kayit["gecmis"] = kayit["gecmis"][-400:]
@@ -463,10 +469,12 @@ def btc_trend_durumu(btc_gunluk, n=SMA):
     """Canlı sinyal: son kapanmış günlük mumun kapanışı n günlük ortalamanın üstünde mi.
     Dönüş: {"ici": bool, "kapanis", "ortalama", "fark_yuzde", "gun", "pozisyon", "oynaklik"} ya da None.
     pozisyon: oynaklığa göre önerilen büyüklük (strateji için ayrılan paranın payı, 0-1)."""
-    if len(btc_gunluk) < n:
+    if not btc_gunluk or n < 2 or len(btc_gunluk) < n:
         return None
     son = [m.c for m in btc_gunluk[-n:]]
-    ort = sum(son) / n
+    if not all(math.isfinite(x) and x > 0 for x in son):
+        return None
+    ort = math.fsum(son) / n
     po = pozisyon_onerisi(btc_gunluk)
     return {"ici": son[-1] > ort, "kapanis": son[-1], "ortalama": float(f"{ort:.6g}"),
             "fark_yuzde": round((son[-1] / ort - 1) * 100, 2), "gun": btc_gunluk[-1].t,
@@ -582,7 +590,7 @@ def calistir():
 
     def cek(s):
         try:
-            return s, {"1d": mumlar_cek(s, "1d", int(os.environ.get("STRATEJI_GUN", 1000)))}
+            return s, {"1d": mumlar_cek(s, "1d", int(os.environ.get("STRATEJI_GUN", 1000)), genel.kesit_ms)}
         except VeriYok:
             return s, None
     with ThreadPoolExecutor(6) as ex:
@@ -603,10 +611,10 @@ def calistir():
     if r.get("donem"):
         r["donem"]["delist"] = len(delist)
     try:
-        btc_uzun = mumlar_cek("BTCUSDT", "1d", 4000)
+        btc_uzun = mumlar_cek("BTCUSDT", "1d", 4000, genel.kesit_ms)
         r["btc_saglamlik"] = btc_saglamlik(btc_uzun)
         try:
-            eth_uzun = mumlar_cek("ETHUSDT", "1d", 4000)
+            eth_uzun = mumlar_cek("ETHUSDT", "1d", 4000, genel.kesit_ms)
         except VeriYok as e:
             print("ETH uzun geçmişi alınamadı:", e)
             eth_uzun = None

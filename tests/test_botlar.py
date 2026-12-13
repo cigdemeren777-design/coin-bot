@@ -6,6 +6,7 @@ import sys
 import tempfile
 import time
 import unittest
+from unittest.mock import patch
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 
@@ -261,7 +262,8 @@ class BotTestleri(unittest.TestCase):
         self.assertEqual(karne.istatistik(k, "esit")["toplam"]["adet"], 2)
 
     def test_karne_calistirmada_birikir(self):
-        calistir.calistir(["BTCUSDT", "ETHUSDT"], SahteGenel(4, .06), simdi="2026-01-01T00:00:00+00:00")
+        with patch("time.time", return_value=1767225600):
+            calistir.calistir(["BTCUSDT", "ETHUSDT"], SahteGenel(4, .06), simdi="2026-01-01T00:00:00+00:00")
         o, _, sohbetler = self.hepsi()
         self.assertEqual({x["s"] for x in o["coinler"]}, {"BTCUSDT", "ETHUSDT"})
         self.assertTrue(all(x["k"] in ("AL", "SAT", "BEKLE") for x in o["coinler"]))
@@ -273,10 +275,15 @@ class BotTestleri(unittest.TestCase):
         self.assertTrue(all(v in (0.0, 0.5) for v in tp["agirlik"].values()))
         if tp["karne"]:
             self.assertEqual(set(tp["karne"]["ici"]), {"BTCUSDT", "ETHUSDT"})
-        calistir.calistir(["BTCUSDT", "ETHUSDT"], SahteGenel(5), simdi="2026-01-02T01:00:00+00:00")
+        with patch("time.time", return_value=1767315600):
+            calistir.calistir(["BTCUSDT", "ETHUSDT"], SahteGenel(5), simdi="2026-01-02T01:00:00+00:00")
         c = self.ozet()
         biten = [k for k in c["karne"]["son"] if k["sonuc"] is not None]
         self.assertEqual(len(biten), 2)
+        self.assertTrue(all(x["olcum_sn"] == 1767312000 for x in biten))
+        self.assertTrue(c["radar"]["gecerli"])
+        self.assertFalse(c["radar"]["kisa_al"])
+        self.assertEqual(self.coin("BTCUSDT")["mumlar"]["1d"][-1][0], 1767312000)
         bk = c["bot_karne"]  # 25 saat sonra: önceki görüntü değerlendirildi, yenisi alındı
         self.assertEqual((bk["gun"], bk["olcum"], bk["bekleyen"]), (1, 2, 1))
         self.assertTrue(all(b["hukum"] == "az_veri" for b in bk["botlar"].values()))
@@ -602,7 +609,7 @@ class BotTestleri(unittest.TestCase):
         def mum(t, h, lo, c=100, o=100):
             return Mum([t * 1000, o, h, lo, c, 1, t * 1000 + 1, 1, 1, 0.5])
         gunluk = [mum(t0 - (40 - i) * 86400, 102, 98) for i in range(40)]  # günlük ATR ≈ 4
-        saatlik = {"A": [], "B": []}
+        saatlik = {"A": [mum(t0, 101, 99)], "B": []}
         class G:
             def veri(self, s):
                 class V:
@@ -617,18 +624,18 @@ class BotTestleri(unittest.TestCase):
         acilan, _ = islem.guncelle(acik, gecmis, durum, G(), t0, "t", kural)
         self.assertEqual([x["sembol"] for x in acilan], ["A"])
         self.assertAlmostEqual(acik["A"]["stop"], 90.0, places=6)  # 3 ATR = %12 ama en fazla %10
-        self.assertEqual(acik["A"]["pozisyon"], 10.0)  # %1 risk / %10 stop mesafesi
+        self.assertEqual(acik["A"]["pozisyon"], 9.8)  # %1 risk, %10 stop ve her iki yönde komisyon
         # AL bitti → sat
         _, kap = islem.guncelle(acik, gecmis, {"A": (("BEKLE", 1, 5, 0.0), 103.0)}, G(), t0 + 3600, "t", kural)
-        self.assertEqual((kap[0]["sonuc"], kap[0]["getiri"], kap[0]["net"]), ("AL_BITTI", 3.0, 2.8))
+        self.assertEqual((kap[0]["sonuc"], kap[0]["getiri"], kap[0]["net"]), ("AL_BITTI", 3.0, 2.79))  # 103 × 0,999 / 1,001 − 100
         self.assertNotIn("A", acik)
         # yeniden aç, sonra fiyat stopun altına iner → stop
         islem.guncelle(acik, gecmis, durum, G(), t0 + 7200, "t", kural)
-        saatlik["A"] = [mum(t0 + 3 * 3600, 101, 89)]
+        saatlik["A"] = [mum(t0 + 2 * 3600, 101, 99), mum(t0 + 3 * 3600, 101, 89)]
         _, kap = islem.guncelle(acik, gecmis, durum, G(), t0 + 4 * 3600, "t", kural)
         self.assertEqual(kap[0]["sonuc"], "STOP")
         # 24 saat dolunca, AL sürse bile sat
-        saatlik["A"] = []
+        saatlik["A"] = [mum(t0 + i * 3600, 101, 99) for i in range(72)]
         islem.guncelle(acik, gecmis, durum, G(), t0 + 5 * 3600, "t", kural)
         _, kap = islem.guncelle(acik, gecmis, durum, G(), t0 + 30 * 3600, "t", kural)
         self.assertEqual(kap[0]["sonuc"], "SURE")
@@ -656,11 +663,11 @@ class BotTestleri(unittest.TestCase):
         islem.guncelle(acik3, [], durum, G(), t0, "t", hed)
         self.assertAlmostEqual(acik3["A"]["hedef"], 108.0)
         self.assertEqual(acik3["A"]["hedef_yuzde"], 8.0)
-        saatlik["A"] = [mum(t0 + 3600, 105, 99), mum(t0 + 7200, 109, 101)]
+        saatlik["A"] = [mum(t0, 101, 99), mum(t0 + 3600, 105, 99), mum(t0 + 7200, 109, 101)]
         _, kap = islem.guncelle(acik3, [], durum, G(), t0 + 3 * 3600, "t", hed)
         self.assertEqual((kap[0]["sonuc"], kap[0]["getiri"]), ("HEDEF", 8.0))
         islem.guncelle(acik3, [], durum, G(), t0 + 4 * 3600, "t", hed)
-        saatlik["A"] = [mum(t0 + 5 * 3600, 109, 89)]
+        saatlik["A"] = [mum(t0 + 4 * 3600, 101, 99), mum(t0 + 5 * 3600, 109, 89)]
         _, kap = islem.guncelle(acik3, [], durum, G(), t0 + 6 * 3600, "t", hed)
         self.assertEqual(kap[0]["sonuc"], "STOP")
         # hedefsiz kural + referans: bilgi amaçlı hedef kaydedilir ama satış tetiklemez
@@ -760,13 +767,14 @@ class HaftalikOzetTesti(unittest.TestCase):
         m = calistir.portfoy_mesaji(p, {"ETHUSDT": True}, None)
         self.assertIn("TREND PORTFÖYÜ", m)
         self.assertIn("ETH: AL / TUT", m)
-        self.assertIn("ETH yarısıyla ETH al", m)
+        self.assertIn("Giriş koşulu oluştu", m)
+        self.assertNotIn("ETH yarısıyla ETH al", m)
         self.assertIn("BTC: BEKLE", m)  # değişmeyen coinin güncel durumu da yazılır
         self.assertIn("dolar (USDT) %50", m)
         self.assertNotIn("BTC yarısıyla", m)
         m = calistir.portfoy_mesaji(p, {"BTCUSDT": False}, None)
-        self.assertIn("BTC: BEKLE (SAT)", m)
-        self.assertIn("elindeki BTC'yi sat", m)
+        self.assertIn("BTC · Çıkış koşulu", m)
+        self.assertNotIn("elindeki BTC'yi sat", m)
 
 
 class SatisZamaniTesti(unittest.TestCase):
@@ -790,7 +798,8 @@ class AlBildirimTesti(unittest.TestCase):
         def d(**sk):  # {sembol: (karar, fiyat)}
             return {s + "USDT": (("AL" if v is not None else "BEKLE", 0, 0, v), f[s + "USDT"]) for s, v in sk.items()}
         m = calistir.al_bildirimi(h, d(A=8.0, B=12.0, C=3.0, D=None), 7.0, f, 1000, None, False)
-        self.assertIn("GÜÇLÜ AL SİNYALİ (2 coin)", m)
+        self.assertIn("KÂĞIT DENEYİ · Güçlü puan (2 coin)", m)
+        self.assertNotIn("GÜÇLÜ AL SİNYALİ", m)
         self.assertNotIn("C:", m)  # zayıf AL bildirilmez
         self.assertLess(m.index("B:"), m.index("A:"))  # yüksek skor önce
         self.assertIn("skor 12,0", m)
