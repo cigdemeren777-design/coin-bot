@@ -485,8 +485,11 @@ def calistir(semboller=None, genel=None, simdi=None, izlenen=("BTCUSDT", "ETHUSD
     hafiza = oku(VERI / "hafiza.json", {}, bozuksa_hata=True)
     if not isinstance(hafiza, dict) or (not hafiza and (VERI / "ozet.json").exists()):
         raise RuntimeError("hafiza.json boş ya da bozuk ama önceki çalışmanın verisi var: sıfırdan başlanmadı")
+    eski_ozet = oku(VERI / "ozet.json", {})
+    if not isinstance(eski_ozet, dict):
+        eski_ozet = {}
     if (VERI / "ozet.json").exists():
-        radar.hafiza_kontrol(hafiza)
+        radar.hafiza_kontrol(hafiza, eski_ozet)
     geritest = oku(VERI / "geritest.json", {})
     kural = geritest.get("kural") if isinstance(geritest, dict) else None
     # Eski puan diliminden yeni eşik üretme. Deney için yalnız güncel eğitim çıktısını kabul et.
@@ -697,7 +700,8 @@ def calistir(semboller=None, genel=None, simdi=None, izlenen=("BTCUSDT", "ETHUSD
     defter = hafiza.setdefault("RADAR2", {})
     radar_ozet = radar.gunluk(defter, portfoy_gunluk, zaman_sn)
     deney_esik = radar.deney_esigi(kural) if guncel else None
-    radar_ozet["deney"] = radar.deney(defter, genel, zaman_sn, deney_puan, deney_esik)
+    radar_ozet["deney"] = radar.deney(defter, genel, zaman_sn, deney_puan, deney_esik,
+                                          geritest.get("guncelleme") if guncel else None)
     # Deneyin puanları ve kararları donduruldu. Eski ölçümleri tamamlarken bu turu etkileme.
     if canli_veri:
         n_teyit = vade.eksikleri_tamamla(kayitlar, zaman_sn)
@@ -815,7 +819,6 @@ def calistir(semboller=None, genel=None, simdi=None, izlenen=("BTCUSDT", "ETHUSD
     for u in yeni_uyarilar:
         olaylar.append({"zaman": simdi, "tur": "uyari", "sembol": u["sembol"], "yon": u["yon"],
                         "metin": f"#{u['no']} {u['ad']}: {u['mesaj']}"})
-    eski_ozet = oku(VERI / "ozet.json", {})
     gecmis = (olaylar + eski_ozet.get("olaylar", []))[:400]
     eski_arizali = {int(n) for n, x in eski_ozet.get("denetim", {}).get("botlar", {}).items()
                     if x.get("durum") == denetci.ARIZALI}

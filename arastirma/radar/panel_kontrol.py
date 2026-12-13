@@ -228,6 +228,29 @@ def sinama(pw, tarayici, arsiv):
     r["ham24"] = dict(toplam=3, n=2, eksik=1, bekleyen=0, karli=0, yukari=1, ort=-.01)
     yenile()
     assert "Sonuç bekleniyor" in metin("direction") and "1 teyit bekliyor" in metin("audit")
+    p1 = r["deney"]["yon24"]["P1"]
+    iz = p1["izlenen"][0]
+    iz.update(an=t-6*3600, bitis=t+19*3600, karar_fiyat=.00000360, yol=[.00000361]*6)
+    yenile()
+    assert click("#direction .trace svg").count()==1
+    assert "6 / 25 saat" in metin("direction") and "0,00000361" in metin("direction")
+    # Yönü doğru, giriş saatini bekleyince kazancı olmayan bir örnek.
+    iz.update(an=t-25*3600, bitis=t, son=t, yol=[.00000361]*25, giris=.00000361, cikis=.00000361,
+              fiyat24=.00000361, yukari=True, dogru=False, karli=False, net=round(radar.net(1.,1.),7))
+    p1.update(acik=0, n=1, toplam=1, yukari=1, son=[iz], izlenen=[])
+    yenile()
+    assert "0 / 1 başarılı" in metin("direction") and "25 / 25 saat" in metin("direction")
+    assert "−%0,30" in metin("direction")
+    for w in (320,390,780,820,995,1440):
+        page.set_viewport_size({"width":w,"height":900})
+        assert click("body").evaluate("(e)=>e.scrollWidth") <= w, w
+    iz.update(net=31.5, karli=True, dogru=True)
+    p1.update(dogru=1,karli=1)
+    yenile()
+    assert "Kapanışlar doğrulanamadı" in metin("direction") and "1 / 1 başarılı" not in metin("direction")
+    iz["s"]="<em>ABC</em>USDT"
+    yenile()
+    assert not click("#direction em").count()
     click("#browse").click()
     click('[data-pick="PEPE"]').click()
     page.wait_for_selector("#note:has-text('Geçmiş kısa')")
