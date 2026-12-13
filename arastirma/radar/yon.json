@@ -1,0 +1,1240 @@
+{
+  "sha256": "ec35e5fed2e0d40a13cd90318cc0a6082ffa7ae78dd18d29e18d5f26037af085",
+  "gunluk_sha256": "32909a2671ee8fdca385d6520b2d356b96641dda43cef95d563c97a09e7511f8",
+  "kayit": 1563750,
+  "sembol": 99,
+  "katlar": [
+    {
+      "kat": 1,
+      "bas": "2025-03-08",
+      "bit": "2025-06-23",
+      "saat": 483720,
+      "son_egitim": 483642,
+      "esik_egitim": 483645,
+      "egitim": 57830,
+      "sinav": 87230,
+      "alt": 0.5,
+      "ust": 3.84,
+      "brier": 0.2434935,
+      "sabit_brier": 0.2419858,
+      "sabit_oran": 0.4139201,
+      "agirlik": [
+        -0.3516286,
+        -0.0003102,
+        -0.0324934,
+        -0.0834289,
+        -0.1247296,
+        0.037624,
+        0.0179344,
+        -0.1188842,
+        0.0315631,
+        -0.1308012,
+        0.1170366,
+        0.0030307,
+        -0.0735323,
+        0.0416007,
+        -0.0147067,
+        0.0273922,
+        -0.0416121
+      ]
+    },
+    {
+      "kat": 2,
+      "bas": "2025-06-23",
+      "bit": "2025-10-08",
+      "saat": 486296,
+      "son_egitim": 486216,
+      "esik_egitim": 486221,
+      "egitim": 72427,
+      "sinav": 88613,
+      "alt": 0.5,
+      "ust": 4.79,
+      "brier": 0.2477216,
+      "sabit_brier": 0.2479426,
+      "sabit_oran": 0.4129675,
+      "agirlik": [
+        -0.355622,
+        -0.0025434,
+        -0.0280575,
+        -0.0800195,
+        -0.1098572,
+        0.0150226,
+        0.0197783,
+        -0.1123491,
+        0.0134572,
+        -0.0962626,
+        0.0964522,
+        9.31e-05,
+        -0.0625087,
+        0.0546095,
+        -0.0193579,
+        0.0383737,
+        -0.0278449
+      ]
+    },
+    {
+      "kat": 3,
+      "bas": "2025-10-08",
+      "bit": "2026-01-23",
+      "saat": 488871,
+      "son_egitim": 488796,
+      "esik_egitim": 488796,
+      "egitim": 87202,
+      "sinav": 83479,
+      "alt": 0.5,
+      "ust": 3.94,
+      "brier": 0.2369573,
+      "sabit_brier": 0.235448,
+      "sabit_oran": 0.418339,
+      "agirlik": [
+        -0.3333313,
+        -0.0046984,
+        -0.0230507,
+        -0.0818402,
+        -0.116084,
+        0.0383958,
+        0.0272477,
+        -0.1154186,
+        0.0049258,
+        -0.0775217,
+        0.0724455,
+        0.0026893,
+        -0.0535167,
+        0.0326245,
+        -0.0218823,
+        0.0264565,
+        -0.03835
+      ]
+    },
+    {
+      "kat": 4,
+      "bas": "2026-01-23",
+      "bit": "2026-05-11",
+      "saat": 491447,
+      "son_egitim": 491370,
+      "esik_egitim": 491372,
+      "egitim": 101112,
+      "sinav": 79667,
+      "alt": 0.5,
+      "ust": 6.13,
+      "brier": 0.2391884,
+      "sabit_brier": 0.2380387,
+      "sabit_oran": 0.4122656,
+      "agirlik": [
+        -0.357833,
+        -0.0046885,
+        -0.0202152,
+        -0.0813147,
+        -0.1153684,
+        0.0327071,
+        0.0112441,
+        -0.102536,
+        0.0112815,
+        -0.0672917,
+        0.0701743,
+        -0.0005512,
+        -0.0331162,
+        0.0488813,
+        -0.0221932,
+        0.0214158,
+        -0.0292122
+      ]
+    },
+    {
+      "kat": 5,
+      "bas": "2026-05-11",
+      "bit": "2026-08-26",
+      "saat": 494022,
+      "son_egitim": 493944,
+      "esik_egitim": 493947,
+      "egitim": 114371,
+      "sinav": 77112,
+      "alt": 0.5,
+      "ust": 6.81,
+      "brier": 0.2373082,
+      "sabit_brier": 0.2348484,
+      "sabit_oran": 0.4095181,
+      "agirlik": [
+        -0.3686687,
+        -0.0015983,
+        -0.0111364,
+        -0.0765079,
+        -0.1132285,
+        0.0166082,
+        0.0159748,
+        -0.0791803,
+        0.0105063,
+        -0.0478732,
+        0.0578562,
+        0.0060993,
+        -0.0249073,
+        0.0395959,
+        -0.0304162,
+        0.0336994,
+        -0.0271028
+      ]
+    },
+    {
+      "kat": 6,
+      "bas": "2026-08-26",
+      "bit": "2026-12-11",
+      "saat": 496598,
+      "son_egitim": 496518,
+      "esik_egitim": 496523,
+      "egitim": 127262,
+      "sinav": 83539,
+      "alt": 0.5,
+      "ust": 5.45,
+      "brier": 0.2340861,
+      "sabit_brier": 0.2339287,
+      "sabit_oran": 0.4065707,
+      "agirlik": [
+        -0.3802018,
+        -0.0020855,
+        -0.0062985,
+        -0.0821339,
+        -0.0664602,
+        0.0147956,
+        0.0079032,
+        -0.0570906,
+        0.0079618,
+        -0.0423016,
+        0.0617414,
+        0.0189203,
+        -0.021488,
+        0.0144177,
+        -0.0192945,
+        0.0257238,
+        -0.0168871
+      ]
+    }
+  ],
+  "brier": 0.2399374,
+  "sabit_brier": 0.2388719,
+  "adaylar": {
+    "F": {
+      "n": 20145,
+      "eksik": 3,
+      "dogru": 7941,
+      "isabet": 39.4192107,
+      "net": -0.3713074,
+      "stres": -0.3878627,
+      "ham_yukari": 9440,
+      "net_kar": 8596,
+      "ortanca": -0.4660882,
+      "en_kotu": -87.5548829,
+      "en_iyi": 179.7899997,
+      "gun": 643,
+      "hafta": 93,
+      "gun_net": -0.3355449,
+      "gun_dogru": 39.5780666,
+      "net_alt": -0.6876082,
+      "dogru_alt": 36.3859948,
+      "en_iyi_bes_haric": -0.4111873,
+      "katlar": [
+        {
+          "kat": 1,
+          "n": 3526,
+          "basari": 1429,
+          "isabet": 40.5275099,
+          "net": -0.535009
+        },
+        {
+          "kat": 2,
+          "n": 3532,
+          "basari": 1557,
+          "isabet": 44.0826727,
+          "net": 0.1106774
+        },
+        {
+          "kat": 3,
+          "n": 3360,
+          "basari": 1274,
+          "isabet": 37.9166667,
+          "net": -0.7015251
+        },
+        {
+          "kat": 4,
+          "n": 3234,
+          "basari": 1238,
+          "isabet": 38.2807669,
+          "net": -0.3463717
+        },
+        {
+          "kat": 5,
+          "n": 3134,
+          "basari": 1196,
+          "isabet": 38.1620932,
+          "net": -0.2921909
+        },
+        {
+          "kat": 6,
+          "n": 3359,
+          "basari": 1247,
+          "isabet": 37.1241441,
+          "net": -0.4737842
+        }
+      ],
+      "matris": {
+        "0s_10bp": {
+          "n": 20922,
+          "eksik": 3,
+          "dogru": 9135,
+          "isabet": 43.6621738,
+          "net": -0.2859793,
+          "stres": -0.3018572
+        },
+        "0s_15bp": {
+          "n": 20922,
+          "eksik": 3,
+          "dogru": 8864,
+          "isabet": 42.3668865,
+          "net": -0.3856436,
+          "stres": -0.4015056
+        },
+        "0s_25bp": {
+          "n": 20922,
+          "eksik": 3,
+          "dogru": 8325,
+          "isabet": 39.790651,
+          "net": -0.584674,
+          "stres": -0.6005044
+        },
+        "1s_10bp": {
+          "n": 20145,
+          "eksik": 3,
+          "dogru": 8133,
+          "isabet": 40.3723008,
+          "net": -0.2716287,
+          "stres": -0.2882006
+        },
+        "1s_15bp": {
+          "n": 20145,
+          "eksik": 3,
+          "dogru": 7941,
+          "isabet": 39.4192107,
+          "net": -0.3713074,
+          "stres": -0.3878627
+        },
+        "1s_25bp": {
+          "n": 20145,
+          "eksik": 3,
+          "dogru": 7605,
+          "isabet": 37.7513031,
+          "net": -0.5703664,
+          "stres": -0.5868887
+        },
+        "2s_10bp": {
+          "n": 19425,
+          "eksik": 4,
+          "dogru": 7486,
+          "isabet": 38.5379665,
+          "net": -0.2680182,
+          "stres": -0.2893287
+        },
+        "2s_15bp": {
+          "n": 19425,
+          "eksik": 4,
+          "dogru": 7322,
+          "isabet": 37.6936937,
+          "net": -0.3677005,
+          "stres": -0.3889897
+        },
+        "2s_25bp": {
+          "n": 19425,
+          "eksik": 4,
+          "dogru": 7027,
+          "isabet": 36.1750322,
+          "net": -0.5667668,
+          "stres": -0.5880135
+        }
+      },
+      "kosullar": {
+        "sayi": true,
+        "gun": true,
+        "oran": false,
+        "donem": false,
+        "ort": false,
+        "bes": false,
+        "stres": false,
+        "alt": false,
+        "model": true
+      },
+      "gecti": false
+    },
+    "P0": {
+      "n": 5946,
+      "eksik": 0,
+      "dogru": 2481,
+      "isabet": 41.7255298,
+      "net": -0.2449354,
+      "stres": -0.2449354,
+      "ham_yukari": 2912,
+      "net_kar": 2722,
+      "ortanca": -0.3168256,
+      "en_kotu": -91.0694036,
+      "en_iyi": 79.6615479,
+      "gun": 597,
+      "hafta": 93,
+      "gun_net": 0.2908573,
+      "gun_dogru": 45.5051571,
+      "net_alt": -0.1635652,
+      "dogru_alt": 41.9338003,
+      "en_iyi_bes_haric": 0.0573294,
+      "katlar": [
+        {
+          "kat": 1,
+          "n": 726,
+          "basari": 340,
+          "isabet": 46.8319559,
+          "net": 0.2001666
+        },
+        {
+          "kat": 2,
+          "n": 575,
+          "basari": 282,
+          "isabet": 49.0434783,
+          "net": 0.584547
+        },
+        {
+          "kat": 3,
+          "n": 1029,
+          "basari": 405,
+          "isabet": 39.3586006,
+          "net": -0.5235298
+        },
+        {
+          "kat": 4,
+          "n": 845,
+          "basari": 367,
+          "isabet": 43.4319527,
+          "net": 0.0037503
+        },
+        {
+          "kat": 5,
+          "n": 1036,
+          "basari": 424,
+          "isabet": 40.9266409,
+          "net": -0.4030828
+        },
+        {
+          "kat": 6,
+          "n": 1735,
+          "basari": 663,
+          "isabet": 38.2132565,
+          "net": -0.5675415
+        }
+      ],
+      "matris": {
+        "0s_10bp": {
+          "n": 6070,
+          "eksik": 0,
+          "dogru": 2843,
+          "isabet": 46.8369028,
+          "net": -0.147932,
+          "stres": -0.147932
+        },
+        "0s_15bp": {
+          "n": 6070,
+          "eksik": 0,
+          "dogru": 2786,
+          "isabet": 45.8978583,
+          "net": -0.2477343,
+          "stres": -0.2477343
+        },
+        "0s_25bp": {
+          "n": 6070,
+          "eksik": 0,
+          "dogru": 2655,
+          "isabet": 43.7397035,
+          "net": -0.4470403,
+          "stres": -0.4470403
+        },
+        "1s_10bp": {
+          "n": 5946,
+          "eksik": 0,
+          "dogru": 2529,
+          "isabet": 42.5327952,
+          "net": -0.1451303,
+          "stres": -0.1451303
+        },
+        "1s_15bp": {
+          "n": 5946,
+          "eksik": 0,
+          "dogru": 2481,
+          "isabet": 41.7255298,
+          "net": -0.2449354,
+          "stres": -0.2449354
+        },
+        "1s_25bp": {
+          "n": 5946,
+          "eksik": 0,
+          "dogru": 2384,
+          "isabet": 40.094181,
+          "net": -0.444247,
+          "stres": -0.444247
+        },
+        "2s_10bp": {
+          "n": 5836,
+          "eksik": 0,
+          "dogru": 2355,
+          "isabet": 40.3529815,
+          "net": -0.1059226,
+          "stres": -0.1059226
+        },
+        "2s_15bp": {
+          "n": 5836,
+          "eksik": 0,
+          "dogru": 2313,
+          "isabet": 39.6333105,
+          "net": -0.2057669,
+          "stres": -0.2057669
+        },
+        "2s_25bp": {
+          "n": 5836,
+          "eksik": 0,
+          "dogru": 2237,
+          "isabet": 38.3310487,
+          "net": -0.4051567,
+          "stres": -0.4051567
+        }
+      },
+      "kosullar": {
+        "sayi": true,
+        "gun": true,
+        "oran": false,
+        "donem": false,
+        "ort": false,
+        "bes": true,
+        "stres": false,
+        "alt": false,
+        "model": true
+      },
+      "gecti": false
+    },
+    "P1": {
+      "n": 1364,
+      "eksik": 0,
+      "dogru": 646,
+      "isabet": 47.3607038,
+      "net": 0.4187526,
+      "stres": 0.4187526,
+      "ham_yukari": 753,
+      "net_kar": 690,
+      "ortanca": 0.0384534,
+      "en_kotu": -27.927386,
+      "en_iyi": 28.4499413,
+      "gun": 282,
+      "hafta": 85,
+      "gun_net": 0.1440298,
+      "gun_dogru": 47.0280085,
+      "net_alt": -0.5399287,
+      "dogru_alt": 40.5303469,
+      "en_iyi_bes_haric": -0.128368,
+      "katlar": [
+        {
+          "kat": 1,
+          "n": 301,
+          "basari": 145,
+          "isabet": 48.1727575,
+          "net": 0.5643841
+        },
+        {
+          "kat": 2,
+          "n": 255,
+          "basari": 105,
+          "isabet": 41.1764706,
+          "net": -0.1675092
+        },
+        {
+          "kat": 3,
+          "n": 257,
+          "basari": 130,
+          "isabet": 50.5836576,
+          "net": 0.6976285
+        },
+        {
+          "kat": 4,
+          "n": 133,
+          "basari": 66,
+          "isabet": 49.6240602,
+          "net": 1.8035157
+        },
+        {
+          "kat": 5,
+          "n": 128,
+          "basari": 44,
+          "isabet": 34.375,
+          "net": -1.3111645
+        },
+        {
+          "kat": 6,
+          "n": 290,
+          "basari": 156,
+          "isabet": 53.7931034,
+          "net": 0.6644302
+        }
+      ],
+      "matris": {
+        "0s_10bp": {
+          "n": 1374,
+          "eksik": 0,
+          "dogru": 721,
+          "isabet": 52.4745269,
+          "net": 0.6043899,
+          "stres": 0.6043899
+        },
+        "0s_15bp": {
+          "n": 1374,
+          "eksik": 0,
+          "dogru": 709,
+          "isabet": 51.6011645,
+          "net": 0.5038357,
+          "stres": 0.5038357
+        },
+        "0s_25bp": {
+          "n": 1374,
+          "eksik": 0,
+          "dogru": 687,
+          "isabet": 50.0,
+          "net": 0.303028,
+          "stres": 0.303028
+        },
+        "1s_10bp": {
+          "n": 1364,
+          "eksik": 0,
+          "dogru": 658,
+          "isabet": 48.2404692,
+          "net": 0.5192218,
+          "stres": 0.5192218
+        },
+        "1s_15bp": {
+          "n": 1364,
+          "eksik": 0,
+          "dogru": 646,
+          "isabet": 47.3607038,
+          "net": 0.4187526,
+          "stres": 0.4187526
+        },
+        "1s_25bp": {
+          "n": 1364,
+          "eksik": 0,
+          "dogru": 624,
+          "isabet": 45.7478006,
+          "net": 0.218115,
+          "stres": 0.218115
+        },
+        "2s_10bp": {
+          "n": 1357,
+          "eksik": 0,
+          "dogru": 633,
+          "isabet": 46.6470155,
+          "net": 0.4994749,
+          "stres": 0.4994749
+        },
+        "2s_15bp": {
+          "n": 1357,
+          "eksik": 0,
+          "dogru": 620,
+          "isabet": 45.6890199,
+          "net": 0.3990255,
+          "stres": 0.3990255
+        },
+        "2s_25bp": {
+          "n": 1357,
+          "eksik": 0,
+          "dogru": 603,
+          "isabet": 44.4362564,
+          "net": 0.1984273,
+          "stres": 0.1984273
+        }
+      },
+      "kosullar": {
+        "sayi": true,
+        "gun": true,
+        "oran": false,
+        "donem": false,
+        "ort": true,
+        "bes": false,
+        "stres": true,
+        "alt": false,
+        "model": true
+      },
+      "gecti": false
+    },
+    "P2": {
+      "n": 406,
+      "eksik": 0,
+      "dogru": 207,
+      "isabet": 50.9852217,
+      "net": 0.7956272,
+      "stres": 0.7956272,
+      "ham_yukari": 245,
+      "net_kar": 230,
+      "ortanca": 0.6116145,
+      "en_kotu": -17.6654076,
+      "en_iyi": 12.6934664,
+      "gun": 132,
+      "hafta": 65,
+      "gun_net": 0.1076389,
+      "gun_dogru": 48.9972612,
+      "net_alt": -0.6352511,
+      "dogru_alt": 39.9447409,
+      "en_iyi_bes_haric": -0.2179781,
+      "katlar": [
+        {
+          "kat": 1,
+          "n": 97,
+          "basari": 58,
+          "isabet": 59.7938144,
+          "net": 1.2657333
+        },
+        {
+          "kat": 2,
+          "n": 72,
+          "basari": 30,
+          "isabet": 41.6666667,
+          "net": -0.1461462
+        },
+        {
+          "kat": 3,
+          "n": 72,
+          "basari": 36,
+          "isabet": 50.0,
+          "net": 0.8026226
+        },
+        {
+          "kat": 4,
+          "n": 36,
+          "basari": 21,
+          "isabet": 58.3333333,
+          "net": 1.0304053
+        },
+        {
+          "kat": 5,
+          "n": 49,
+          "basari": 11,
+          "isabet": 22.4489796,
+          "net": -1.1122044
+        },
+        {
+          "kat": 6,
+          "n": 80,
+          "basari": 51,
+          "isabet": 63.75,
+          "net": 2.1298207
+        }
+      ],
+      "matris": {
+        "0s_10bp": {
+          "n": 408,
+          "eksik": 0,
+          "dogru": 234,
+          "isabet": 57.3529412,
+          "net": 0.9314383,
+          "stres": 0.9314383
+        },
+        "0s_15bp": {
+          "n": 408,
+          "eksik": 0,
+          "dogru": 229,
+          "isabet": 56.127451,
+          "net": 0.8305572,
+          "stres": 0.8305572
+        },
+        "0s_25bp": {
+          "n": 408,
+          "eksik": 0,
+          "dogru": 226,
+          "isabet": 55.3921569,
+          "net": 0.6290968,
+          "stres": 0.6290968
+        },
+        "1s_10bp": {
+          "n": 406,
+          "eksik": 0,
+          "dogru": 213,
+          "isabet": 52.4630542,
+          "net": 0.8964734,
+          "stres": 0.8964734
+        },
+        "1s_15bp": {
+          "n": 406,
+          "eksik": 0,
+          "dogru": 207,
+          "isabet": 50.9852217,
+          "net": 0.7956272,
+          "stres": 0.7956272
+        },
+        "1s_25bp": {
+          "n": 406,
+          "eksik": 0,
+          "dogru": 203,
+          "isabet": 50.0,
+          "net": 0.5942366,
+          "stres": 0.5942366
+        },
+        "2s_10bp": {
+          "n": 406,
+          "eksik": 0,
+          "dogru": 204,
+          "isabet": 50.2463054,
+          "net": 0.509556,
+          "stres": 0.509556
+        },
+        "2s_15bp": {
+          "n": 406,
+          "eksik": 0,
+          "dogru": 201,
+          "isabet": 49.5073892,
+          "net": 0.4090965,
+          "stres": 0.4090965
+        },
+        "2s_25bp": {
+          "n": 406,
+          "eksik": 0,
+          "dogru": 199,
+          "isabet": 49.0147783,
+          "net": 0.2084782,
+          "stres": 0.2084782
+        }
+      },
+      "kosullar": {
+        "sayi": true,
+        "gun": true,
+        "oran": false,
+        "donem": false,
+        "ort": true,
+        "bes": false,
+        "stres": true,
+        "alt": false,
+        "model": true
+      },
+      "gecti": false
+    },
+    "P3": {
+      "n": 7,
+      "eksik": 0,
+      "dogru": 7,
+      "isabet": 100.0,
+      "net": 6.2777177,
+      "stres": 6.2777177,
+      "ham_yukari": 7,
+      "net_kar": 7,
+      "ortanca": 4.9610258,
+      "en_kotu": 1.0060504,
+      "en_iyi": 14.6252637,
+      "gun": 2,
+      "hafta": 2,
+      "gun_net": 4.0811897,
+      "gun_dogru": 100.0,
+      "net_alt": 1.0060504,
+      "dogru_alt": 100.0,
+      "en_iyi_bes_haric": null,
+      "katlar": [
+        {
+          "kat": 1,
+          "n": 6,
+          "basari": 6,
+          "isabet": 100.0,
+          "net": 7.1563289
+        },
+        {
+          "kat": 2,
+          "n": 0,
+          "basari": 0,
+          "isabet": null,
+          "net": null
+        },
+        {
+          "kat": 3,
+          "n": 0,
+          "basari": 0,
+          "isabet": null,
+          "net": null
+        },
+        {
+          "kat": 4,
+          "n": 1,
+          "basari": 1,
+          "isabet": 100.0,
+          "net": 1.0060504
+        },
+        {
+          "kat": 5,
+          "n": 0,
+          "basari": 0,
+          "isabet": null,
+          "net": null
+        },
+        {
+          "kat": 6,
+          "n": 0,
+          "basari": 0,
+          "isabet": null,
+          "net": null
+        }
+      ],
+      "matris": {
+        "0s_10bp": {
+          "n": 7,
+          "eksik": 0,
+          "dogru": 7,
+          "isabet": 100.0,
+          "net": 7.1845662,
+          "stres": 7.1845662
+        },
+        "0s_15bp": {
+          "n": 7,
+          "eksik": 0,
+          "dogru": 7,
+          "isabet": 100.0,
+          "net": 7.0774351,
+          "stres": 7.0774351
+        },
+        "0s_25bp": {
+          "n": 7,
+          "eksik": 0,
+          "dogru": 7,
+          "isabet": 100.0,
+          "net": 6.8634933,
+          "stres": 6.8634933
+        },
+        "1s_10bp": {
+          "n": 7,
+          "eksik": 0,
+          "dogru": 7,
+          "isabet": 100.0,
+          "net": 6.3840487,
+          "stres": 6.3840487
+        },
+        "1s_15bp": {
+          "n": 7,
+          "eksik": 0,
+          "dogru": 7,
+          "isabet": 100.0,
+          "net": 6.2777177,
+          "stres": 6.2777177
+        },
+        "1s_25bp": {
+          "n": 7,
+          "eksik": 0,
+          "dogru": 7,
+          "isabet": 100.0,
+          "net": 6.0653738,
+          "stres": 6.0653738
+        },
+        "2s_10bp": {
+          "n": 7,
+          "eksik": 0,
+          "dogru": 6,
+          "isabet": 85.7142857,
+          "net": 3.4438066,
+          "stres": 3.4438066
+        },
+        "2s_15bp": {
+          "n": 7,
+          "eksik": 0,
+          "dogru": 6,
+          "isabet": 85.7142857,
+          "net": 3.3404144,
+          "stres": 3.3404144
+        },
+        "2s_25bp": {
+          "n": 7,
+          "eksik": 0,
+          "dogru": 6,
+          "isabet": 85.7142857,
+          "net": 3.1339392,
+          "stres": 3.1339392
+        }
+      },
+      "kosullar": {
+        "sayi": false,
+        "gun": false,
+        "oran": true,
+        "donem": false,
+        "ort": true,
+        "bes": false,
+        "stres": true,
+        "alt": true,
+        "model": false
+      },
+      "gecti": false
+    },
+    "P4": {
+      "n": 4,
+      "eksik": 0,
+      "dogru": 4,
+      "isabet": 100.0,
+      "net": 2.7485002,
+      "stres": 2.7485002,
+      "ham_yukari": 4,
+      "net_kar": 4,
+      "ortanca": 2.5134623,
+      "en_kotu": 1.0060504,
+      "en_iyi": 4.9610258,
+      "gun": 2,
+      "hafta": 2,
+      "gun_net": 2.1676836,
+      "gun_dogru": 100.0,
+      "net_alt": 1.0060504,
+      "dogru_alt": 100.0,
+      "en_iyi_bes_haric": null,
+      "katlar": [
+        {
+          "kat": 1,
+          "n": 3,
+          "basari": 3,
+          "isabet": 100.0,
+          "net": 3.3293168
+        },
+        {
+          "kat": 2,
+          "n": 0,
+          "basari": 0,
+          "isabet": null,
+          "net": null
+        },
+        {
+          "kat": 3,
+          "n": 0,
+          "basari": 0,
+          "isabet": null,
+          "net": null
+        },
+        {
+          "kat": 4,
+          "n": 1,
+          "basari": 1,
+          "isabet": 100.0,
+          "net": 1.0060504
+        },
+        {
+          "kat": 5,
+          "n": 0,
+          "basari": 0,
+          "isabet": null,
+          "net": null
+        },
+        {
+          "kat": 6,
+          "n": 0,
+          "basari": 0,
+          "isabet": null,
+          "net": null
+        }
+      ],
+      "matris": {
+        "0s_10bp": {
+          "n": 4,
+          "eksik": 0,
+          "dogru": 4,
+          "isabet": 100.0,
+          "net": 4.4044466,
+          "stres": 4.4044466
+        },
+        "0s_15bp": {
+          "n": 4,
+          "eksik": 0,
+          "dogru": 4,
+          "isabet": 100.0,
+          "net": 4.3000942,
+          "stres": 4.3000942
+        },
+        "0s_25bp": {
+          "n": 4,
+          "eksik": 0,
+          "dogru": 4,
+          "isabet": 100.0,
+          "net": 4.0917016,
+          "stres": 4.0917016
+        },
+        "1s_10bp": {
+          "n": 4,
+          "eksik": 0,
+          "dogru": 4,
+          "isabet": 100.0,
+          "net": 2.8513003,
+          "stres": 2.8513003
+        },
+        "1s_15bp": {
+          "n": 4,
+          "eksik": 0,
+          "dogru": 4,
+          "isabet": 100.0,
+          "net": 2.7485002,
+          "stres": 2.7485002
+        },
+        "1s_25bp": {
+          "n": 4,
+          "eksik": 0,
+          "dogru": 4,
+          "isabet": 100.0,
+          "net": 2.5432077,
+          "stres": 2.5432077
+        },
+        "2s_10bp": {
+          "n": 4,
+          "eksik": 0,
+          "dogru": 3,
+          "isabet": 75.0,
+          "net": 0.3973698,
+          "stres": 0.3973698
+        },
+        "2s_15bp": {
+          "n": 4,
+          "eksik": 0,
+          "dogru": 3,
+          "isabet": 75.0,
+          "net": 0.2970225,
+          "stres": 0.2970225
+        },
+        "2s_25bp": {
+          "n": 4,
+          "eksik": 0,
+          "dogru": 3,
+          "isabet": 75.0,
+          "net": 0.0966281,
+          "stres": 0.0966281
+        }
+      },
+      "kosullar": {
+        "sayi": false,
+        "gun": false,
+        "oran": true,
+        "donem": false,
+        "ort": true,
+        "bes": false,
+        "stres": true,
+        "alt": true,
+        "model": false
+      },
+      "gecti": false
+    },
+    "P5": {
+      "n": 0,
+      "matris": {
+        "0s_10bp": {
+          "n": 0,
+          "eksik": 0,
+          "dogru": 0,
+          "isabet": null,
+          "net": null,
+          "stres": null
+        },
+        "0s_15bp": {
+          "n": 0,
+          "eksik": 0,
+          "dogru": 0,
+          "isabet": null,
+          "net": null,
+          "stres": null
+        },
+        "0s_25bp": {
+          "n": 0,
+          "eksik": 0,
+          "dogru": 0,
+          "isabet": null,
+          "net": null,
+          "stres": null
+        },
+        "1s_10bp": {
+          "n": 0,
+          "eksik": 0,
+          "dogru": 0,
+          "isabet": null,
+          "net": null,
+          "stres": null
+        },
+        "1s_15bp": {
+          "n": 0,
+          "eksik": 0,
+          "dogru": 0,
+          "isabet": null,
+          "net": null,
+          "stres": null
+        },
+        "1s_25bp": {
+          "n": 0,
+          "eksik": 0,
+          "dogru": 0,
+          "isabet": null,
+          "net": null,
+          "stres": null
+        },
+        "2s_10bp": {
+          "n": 0,
+          "eksik": 0,
+          "dogru": 0,
+          "isabet": null,
+          "net": null,
+          "stres": null
+        },
+        "2s_15bp": {
+          "n": 0,
+          "eksik": 0,
+          "dogru": 0,
+          "isabet": null,
+          "net": null,
+          "stres": null
+        },
+        "2s_25bp": {
+          "n": 0,
+          "eksik": 0,
+          "dogru": 0,
+          "isabet": null,
+          "net": null,
+          "stres": null
+        }
+      },
+      "kosullar": {
+        "sayi": false,
+        "gun": false,
+        "oran": false,
+        "donem": false,
+        "ort": false,
+        "bes": false,
+        "stres": false,
+        "alt": false,
+        "model": false
+      },
+      "gecti": false
+    }
+  },
+  "gunluk": {
+    "BTCUSDT": {
+      "n": 87,
+      "yon": 41,
+      "net_kar": 33,
+      "dogru": 15,
+      "oran": 17.2413793,
+      "net_24": -0.067477,
+      "gun": 87,
+      "hafta": 78,
+      "gun_net": -0.067477,
+      "gun_dogru": 17.2413793,
+      "net_alt": -0.7388439,
+      "dogru_alt": 7.6086957,
+      "en_iyi_bes_haric": -0.4702595
+    },
+    "ETHUSDT": {
+      "n": 78,
+      "yon": 37,
+      "net_kar": 40,
+      "dogru": 15,
+      "oran": 19.2307692,
+      "net_24": 0.2985987,
+      "gun": 78,
+      "hafta": 67,
+      "gun_net": 0.2985987,
+      "gun_dogru": 19.2307692,
+      "net_alt": -0.9019264,
+      "dogru_alt": 8.3333333,
+      "en_iyi_bes_haric": -0.2993707
+    }
+  },
+  "gecen": [],
+  "secilen": null,
+  "otomatik_terfi": false
+}

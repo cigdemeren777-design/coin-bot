@@ -766,14 +766,15 @@ class HaftalikOzetTesti(unittest.TestCase):
              "agirlik": {"BTCUSDT": 0.0, "ETHUSDT": 0.5}}
         m = calistir.portfoy_mesaji(p, {"ETHUSDT": True}, None)
         self.assertIn("TREND PORTFÖYÜ", m)
-        self.assertIn("AL sinyali", m)
+        self.assertIn("ETH · Trend başladı", m)
+        self.assertNotIn("AL sinyali", m)
         self.assertIn("2.100,00 USDT", m)
         self.assertNotIn("ETH yarısıyla ETH al", m)
         self.assertIn("BTC · Bekle", m)  # değişmeyen coinin güncel durumu da yazılır
         self.assertIn("Her yönde %0,15 gider", m)
         self.assertNotIn("BTC yarısıyla", m)
         m = calistir.portfoy_mesaji(p, {"BTCUSDT": False}, None)
-        self.assertIn("BTC · 🔴 Çıkış sinyali", m)
+        self.assertIn("BTC · Trend bitti", m)
         self.assertIn("ETH · Trend sürüyor", m)
         self.assertNotIn("AL sinyali", m)
         self.assertNotIn("elindeki BTC'yi sat", m)

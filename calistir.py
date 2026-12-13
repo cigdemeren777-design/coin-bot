@@ -225,7 +225,7 @@ def portfoy_satirlari(portfoy, kur, degisen=None):
             out.append(f"  {ad} · veri alınamadı")
             continue
         if s in degisen:
-            durum = "🟢 AL sinyali" if degisen[s] else "🔴 Çıkış sinyali"
+            durum = "Trend başladı" if degisen[s] else "Trend bitti"
         else:
             durum = "Trend sürüyor" if d["ici"] else "Bekle"
         fark = f"{'+' if d['fark_yuzde'] >= 0 else '−'}%{abs(d['fark_yuzde']):.2f}".replace(".", ",")
@@ -241,7 +241,7 @@ def portfoy_mesaji(portfoy, degisen, kur, zaman=None):
     satir += portfoy_satirlari(portfoy, kur, degisen)
     vade = tsi_saat(zaman + radar.GUN) if zaman else "Sonraki günlük kapanış, 03:00"
     satir.append(f"Kâğıt işlem zamanı · {vade} TSİ")
-    satir.append("Her yönde %0,15 gider. Gerçek emir yok.")
+    satir.append("Her yönde %0,15 gider. 24 saatlik yükseliş doğrulanmadı. Gerçek emir yok.")
     satir.append(f"{PANEL}radar.html")
     return "\n".join(satir)
 
@@ -767,7 +767,7 @@ def calistir(semboller=None, genel=None, simdi=None, izlenen=("BTCUSDT", "ETHUSD
     for s, ici in trend_degisen.items():
         ad = s[:-4]
         olaylar.append({"zaman": simdi, "tur": "btc_trend", "sembol": s,
-                        "metin": f"M1 · {ad} · " + ("Giriş koşulu" if ici else "Çıkış koşulu")})
+                        "metin": f"M1 · {ad} · " + ("Trend başladı" if ici else "Trend bitti")})
     for s, ici in uydu_degisen.items():
         olaylar.append({"zaman": simdi, "tur": "btc_trend", "sembol": s,
                         "metin": f"Uydu listesi — {s[:-4]}: " + ("AL / TUT (50 günlük ortalamanın üstüne çıktı)" if ici

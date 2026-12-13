@@ -102,7 +102,7 @@ class TrendTesti(unittest.TestCase):
         degisen = calistir.trend_gecisleri(h, pf, r, "ilk")
         self.assertEqual(degisen, {"BTCUSDT": True})
         mesaj = calistir.portfoy_mesaji(pf, degisen, 30., AN)
-        self.assertIn("BTC · 🟢 AL sinyali", mesaj)
+        self.assertIn("BTC · Trend başladı", mesaj)
         self.assertIn("ETH · Bekle", mesaj)
         self.assertIn(calistir.tsi_saat(AN+GUN), mesaj)
         self.assertEqual(calistir.trend_gecisleri(h, pf, r, "ikinci"), {})
@@ -143,6 +143,40 @@ class SaatTesti(unittest.TestCase):
         self.assertIsNone(radar.aday(m, gunler(), AN, 10, None))
         m[-1] = mum(AN, l=20., q=2e6)
         self.assertIsNone(radar.aday(m, gunler(), AN, 5., 5.))
+
+    def test_yon_24_gecikme_masraf_ve_iki_kosul(self):
+        x = {"an": AN, "karar_fiyat": 100.}
+        m = {AN+i*SAAT: mum(AN+i*SAAT, c=102.) for i in range(1,26)}
+        bit = AN+25*SAAT
+        self.assertIsNone(radar.yon_izle(x, m, bit-1))
+        m[bit] = mum(bit, c=102.25)
+        r = radar.yon_izle(x, m, bit)
+        self.assertTrue(r["yukari"])
+        self.assertLess(r["net"], 0.)
+        self.assertFalse(r["dogru"])
+        m[bit] = mum(bit, c=106.)
+        m[bit+SAAT] = mum(bit+SAAT, c=1.)
+        self.assertTrue(radar.yon_izle(x, m, bit+10*SAAT)["dogru"])
+        m[bit-SAAT] = mum(bit-SAAT, c=99.)
+        self.assertFalse(radar.yon_izle(x, m, bit)["dogru"])
+        del m[AN+3*SAAT]
+        self.assertIsNone(radar.yon_izle(x, m, bit))
+
+    def test_yon_eksik_silmez_72_saatten_ayri(self):
+        g, h = Piyasa(), {}
+        g.d["1h"][-1] = mum(AN, l=97., q=2e6)
+        radar.deney(h, g, AN, {"X": 10.}, 9.)
+        g.d["1h"].extend(mum(AN+i*SAAT, c=105. if i>=24 else 100.) for i in range(1,26) if i!=7)
+        r = radar.deney(h, g, AN+25*SAAT, {}, None)
+        self.assertEqual(r["yon24"]["P2"]["belirsiz"], 1)
+        self.assertEqual(r["yon24"]["P2"]["isabet"], 0.)
+        g.d["1h"].insert(-18, mum(AN+7*SAAT))
+        for t in [AN+26*SAAT, AN+27*SAAT]:
+            r = radar.deney(h, g, t, {}, None)
+            self.assertEqual(r["yon24"]["P2"]["dogru"], 1)
+            self.assertEqual(r["yon24"]["P1"]["toplam"], 1)
+            self.assertEqual(r["kurallar"]["H0"]["n"], 0)
+            self.assertFalse(r["otomatik_terfi"])
 
     def test_ileri_gun_agirligi_giris_saatinden(self):
         # Aynı gün açılan üç kazanç bir gün, ertesi günkü tek kayıp da bir gün.

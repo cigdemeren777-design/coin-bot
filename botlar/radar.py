@@ -164,7 +164,7 @@ def aday(m, gunler, an, skor, esik):
     once = seri[-25:-1]
     dip = min(x.l for x in once)
     donus = son.l < dip < son.c and son.qv > sum(x.qv for x in once)/24
-    return {"an": an, "risk": min(3 * atr / son.c, .1), "skor": skor, "esik": esik, "h1": donus}
+    return {"an": an, "risk": min(3 * atr / son.c, .1), "skor": skor, "esik": esik, "h1": donus, "karar_fiyat": son.c}
 
 
 def izle(x, mumlar, an):
@@ -191,6 +191,26 @@ def izle(x, mumlar, an):
     return None
 
 
+def yon_izle(x, mumlar, an):
+    """Sinyal +24 saat yönü ve +1'den +25'e masraflı işlem ayrı ölçülür. Ara tepe sayılmaz."""
+    t = x["an"]
+    bit = t + 25 * SAAT
+    if an < bit:
+        return None
+    # Eksik yol varsa bekle. Eski fiyattan veya tarama anından doldurma.
+    for i in range(1, 26):
+        m = mumlar.get(t + i*SAAT)
+        if not m or not pozitif(m.c):
+            return None
+    giris = mumlar[t + SAAT].c
+    kapanis = mumlar[t + 24*SAAT].c
+    cikis = mumlar[bit].c
+    yukari = kapanis > x["karar_fiyat"]
+    getiri = net(giris, cikis)
+    return {**x, "giris": giris, "fiyat24": kapanis, "son": bit, "cikis": cikis, "yukari": yukari,
+            "net": round(getiri, 7), "dogru": yukari and getiri > 0}
+
+
 def gun_getirileri(sonuclar):
     """Tüm girişlere ve her UTC giriş gününe eşit ağırlık veren iki ayrı ölçüm."""
     gunler = {}
@@ -211,7 +231,7 @@ def deney_ozeti(d, saat):
 
 
 def deney(hafiza, genel, simdi, puanlar, esik):
-    """Mevcut tarama içinde ayrı H0/H1 ileri kayıtları. Kazanan seçmez, alarm üretmez."""
+    """H0/H1 72 saatlik stoplu kuralı, P1/P2 ise 24 saatlik yönü izler. Alarm üretmez."""
     saat = int(simdi // SAAT)*SAAT
     defter = hafiza.setdefault("ileri", {})
     kaynak = {}
@@ -230,7 +250,10 @@ def deney(hafiza, genel, simdi, puanlar, esik):
             except VeriYok:
                 continue
     ozet = {}
-    for ad in ("H0", "H1"):
+    yon24 = {}
+    for ad in ("H0", "H1", "P1", "P2"):
+        yon = ad in ("P1", "P2")
+        vade = 24 * SAAT if yon else VADE
         d = defter.setdefault(ad, {"bas": None, "acik": {}, "sonuclar": [], "eksik": 0, "son": 0})
         if d["bas"] is None and olcum:
             d["bas"] = saat
@@ -244,10 +267,10 @@ def deney(hafiza, genel, simdi, puanlar, esik):
             except VeriYok:
                 m = {}
                 kaynak[s] = []
-            sonuc = izle(x, m, saat)
+            sonuc = yon_izle(x, m, saat) if yon else izle(x, m, saat)
             if sonuc:
                 d["sonuclar"].append({**sonuc, "s": s})
-            elif saat > x["an"] + SAAT + VADE + 7 * GUN:
+            elif saat > x["an"] + SAAT + vade + 7 * GUN:
                 d["eksik"] += 1
                 d.setdefault("eksikler", []).append({"s": s, **x})
                 del d["eksikler"][:-500]
@@ -258,14 +281,23 @@ def deney(hafiza, genel, simdi, puanlar, esik):
         if saat > d["son"] and olcum:
             d["gozlenen_saat"] = d.get("gozlenen_saat", 0) + 1
             for s, x in adaylar.items():
-                if s not in acik and s not in kapanan and (ad == "H0" or x["h1"]):
+                if s not in acik and s not in kapanan and (ad in ("H0", "P1") or x["h1"]):
                     acik[s] = dict(x)
             d["son"] = saat
         if len(d["sonuclar"]) > 5000:
             d["arsiv_disinda"] = d.get("arsiv_disinda", 0) + len(d["sonuclar"]) - 5000
             del d["sonuclar"][:-5000]
-        ozet[ad] = deney_ozeti(d, saat)
-    return {"aktif": olcum, "kurallar": ozet, "otomatik_terfi": False}
+        z = deney_ozeti(d, saat)
+        if yon:
+            # Zamanı dolmuş ama yolu bilinmeyen kayıtlar başarı paydasından düşmez.
+            eksik = d["eksik"] + sum(x["an"] + 25*SAAT <= saat for x in acik.values())
+            toplam = z["n"] + eksik
+            dogru = sum(x["dogru"] for x in d["sonuclar"])
+            yon24[ad] = dict(**z, yukari=sum(x["yukari"] for x in d["sonuclar"]), dogru=dogru,
+                             belirsiz=eksik, toplam=toplam, isabet=round(100*dogru/toplam, 2) if toplam else None)
+        else:
+            ozet[ad] = z
+    return {"aktif": olcum, "kurallar": ozet, "yon24": yon24, "otomatik_terfi": False}
 
 
 def sayi(x, yedek=0.):
