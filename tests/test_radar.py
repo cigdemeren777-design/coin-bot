@@ -94,6 +94,45 @@ class TrendTesti(unittest.TestCase):
         self.assertFalse(x["kisa_al"])
 
 
+    def test_telegram_ayni_gunde_tek_gecis_ve_kayip_gun(self):
+        h = {"TREND": {s: {"ici": False, "kapanis_sn": AN-GUN} for s in PARITELER}}
+        d = {"BTCUSDT": gunler(c=101.), "ETHUSDT": gunler(c=90.)}
+        r = radar.gunluk({}, d, AN)
+        pf = strateji.trend_portfoy(d)
+        degisen = calistir.trend_gecisleri(h, pf, r, "ilk")
+        self.assertEqual(degisen, {"BTCUSDT": True})
+        mesaj = calistir.portfoy_mesaji(pf, degisen, 30., AN)
+        self.assertIn("BTC · 🟢 AL sinyali", mesaj)
+        self.assertIn("ETH · Bekle", mesaj)
+        self.assertIn(calistir.tsi_saat(AN+GUN), mesaj)
+        self.assertEqual(calistir.trend_gecisleri(h, pf, r, "ikinci"), {})
+        # Dünkü geçiş, kesinti sonrası yeni bir AL olarak duyurulmaz.
+        d["ETHUSDT"] += [mum(AN+GUN, 120, GUN), mum(AN+2*GUN, 125, GUN)]
+        d["BTCUSDT"] += [mum(AN+GUN, 90, GUN), mum(AN+2*GUN, 105, GUN)]
+        pf = strateji.trend_portfoy(d)
+        r = radar.gunluk({}, d, AN+2*GUN)
+        self.assertEqual(calistir.trend_gecisleri(h, pf, r, "son"), {"BTCUSDT": True})
+        self.assertEqual(r["coin"]["ETHUSDT"]["durum"], "tut")
+        self.assertTrue(h["TREND"]["ETHUSDT"]["ici"])
+        self.assertEqual(calistir.trend_gecisleri({}, pf, r, "kurulum"), {})
+
+    def test_telegram_eksik_kapanis_ve_haftalik_ayrim(self):
+        t = datetime.datetime(2026, 12, 14, 7, tzinfo=datetime.timezone.utc).timestamp()
+        d = {s: gunler() for s in PARITELER}
+        pf = strateji.trend_portfoy(d)
+        r = radar.gunluk({}, d, AN)
+        rapor = calistir.haftalik_ozet({}, t, pf, None, [], {}, None, r)
+        self.assertIn("net %+0,00 (USDT)", rapor)
+        self.assertNotIn("AL sinyali", rapor)
+        r["gecerli"] = False
+        h = {}
+        self.assertEqual(calistir.trend_gecisleri(h, pf, r, "son"), {})
+        self.assertEqual(h, {})
+        rapor = calistir.haftalik_ozet(h, t, pf, None, [], {}, None, r)
+        self.assertIn("bekleniyor", rapor)
+        self.assertNotIn("Trend sürüyor", rapor)
+
+
 class SaatTesti(unittest.TestCase):
     def test_aday_sinyal_mumu_ve_yeni_coin(self):
         m = Piyasa().d["1h"]
@@ -104,6 +143,29 @@ class SaatTesti(unittest.TestCase):
         self.assertIsNone(radar.aday(m, gunler(), AN, 10, None))
         m[-1] = mum(AN, l=20., q=2e6)
         self.assertIsNone(radar.aday(m, gunler(), AN, 5., 5.))
+
+    def test_ileri_gun_agirligi_giris_saatinden(self):
+        # Aynı gün açılan üç kazanç bir gün, ertesi günkü tek kayıp da bir gün.
+        biten = [{"an": AN+i*SAAT, "net": 4.} for i in range(3)]
+        biten.append({"an": AN+23*SAAT, "net": -8.})
+        d = dict(sonuclar=biten, acik={}, bas=AN, eksik=0)
+        sonuc = radar.deney_ozeti(d, AN+4*GUN)
+        self.assertEqual(sonuc["giris_gun"], 2)
+        self.assertEqual(sonuc["gun_ort"], -2.)
+        self.assertEqual(sonuc["ort"], 1.)
+        self.assertEqual(sonuc["karli"], 3)
+
+    def test_ileri_bos_ve_tekrar_tarama_saat_sayilmaz(self):
+        h = {}
+        for x in ({}, {"X": None}, {"X": float("nan")}):
+            r = radar.deney(h, None, AN, x, 8)
+            self.assertFalse(r["aktif"])
+            self.assertIsNone(r["kurallar"]["H1"]["bas"])
+        for t in (AN, AN+300, AN+5*SAAT, AN+5*SAAT):
+            r = radar.deney(h, None, t, {"X": -1.}, 8)
+        self.assertEqual(r["kurallar"]["H0"]["gozlenen_saat"], 2)
+        self.assertIsNone(r["kurallar"]["H0"]["gun_ort"])
+        self.assertFalse(r["otomatik_terfi"])
 
     def test_ileri_defter_gecikme_ve_son_saat(self):
         g = Piyasa()

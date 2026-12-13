@@ -748,9 +748,9 @@ class HaftalikOzetTesti(unittest.TestCase):
         h = {}
         m = calistir.haftalik_ozet(h, pz, bt, k, g, {}, 40.0)
         self.assertIn("HAFTALIK", m)
-        self.assertIn("BTC: AL / TUT", m)
-        self.assertIn("ETH: BEKLE", m)
-        self.assertIn("BTC %50 · ETH %0 · dolar (USDT) %50", m)
+        self.assertIn("BTC · Trend sürüyor", m)
+        self.assertIn("ETH · Bekle", m)
+        self.assertNotIn("AL sinyali", m)  # Haftalık durum yeni bir alım değil
         self.assertIn("₺11.000", m)  # 10.000 TL × 1,1 (kur değişmedi)
         self.assertIn("₺10.500", m)  # yalnız BTC trendi kıyası
         self.assertIn("1 kapandı", m)  # 9 gün önce kapanan sayılmaz
@@ -766,14 +766,16 @@ class HaftalikOzetTesti(unittest.TestCase):
              "agirlik": {"BTCUSDT": 0.0, "ETHUSDT": 0.5}}
         m = calistir.portfoy_mesaji(p, {"ETHUSDT": True}, None)
         self.assertIn("TREND PORTFÖYÜ", m)
-        self.assertIn("ETH: AL / TUT", m)
-        self.assertIn("Giriş koşulu oluştu", m)
+        self.assertIn("AL sinyali", m)
+        self.assertIn("2.100,00 USDT", m)
         self.assertNotIn("ETH yarısıyla ETH al", m)
-        self.assertIn("BTC: BEKLE", m)  # değişmeyen coinin güncel durumu da yazılır
-        self.assertIn("dolar (USDT) %50", m)
+        self.assertIn("BTC · Bekle", m)  # değişmeyen coinin güncel durumu da yazılır
+        self.assertIn("Her yönde %0,15 gider", m)
         self.assertNotIn("BTC yarısıyla", m)
         m = calistir.portfoy_mesaji(p, {"BTCUSDT": False}, None)
-        self.assertIn("BTC · Çıkış koşulu", m)
+        self.assertIn("BTC · 🔴 Çıkış sinyali", m)
+        self.assertIn("ETH · Trend sürüyor", m)
+        self.assertNotIn("AL sinyali", m)
         self.assertNotIn("elindeki BTC'yi sat", m)
 
 

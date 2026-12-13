@@ -191,13 +191,33 @@ def izle(x, mumlar, an):
     return None
 
 
+def gun_getirileri(sonuclar):
+    """Tüm girişlere ve her UTC giriş gününe eşit ağırlık veren iki ayrı ölçüm."""
+    gunler = {}
+    for x in sonuclar:
+        gunler.setdefault((x["an"] + SAAT) // GUN, []).append(x["net"])
+    return {gun: statistics.mean(r) for gun, r in gunler.items()}
+
+
+def deney_ozeti(d, saat):
+    biten = d["sonuclar"]
+    r = [x["net"] for x in biten]
+    gunler = gun_getirileri(biten)
+    return dict(bas=d["bas"], gun=(saat-d["bas"])//GUN if d["bas"] is not None else 0, n=len(r),
+                acik=len(d["acik"]), eksik=d["eksik"], ort=round(statistics.mean(r), 4) if r else None,
+                ortanca=round(statistics.median(r), 4) if r else None, karli=sum(x > 0 for x in r),
+                giris_gun=len(gunler), gun_ort=round(statistics.mean(gunler.values()), 4) if r else None,
+                gozlenen_saat=d.get("gozlenen_saat", 0))
+
+
 def deney(hafiza, genel, simdi, puanlar, esik):
     """Mevcut tarama içinde ayrı H0/H1 ileri kayıtları. Kazanan seçmez, alarm üretmez."""
     saat = int(simdi // SAAT)*SAAT
     defter = hafiza.setdefault("ileri", {})
     kaynak = {}
     adaylar = {}
-    if pozitif(esik):
+    olcum = pozitif(esik) and any(type(x) in (float, int) and math.isfinite(x) for x in puanlar.values())
+    if olcum:
         for s, puan in puanlar.items():
             if not pozitif(puan) or puan < esik:
                 continue
@@ -212,7 +232,7 @@ def deney(hafiza, genel, simdi, puanlar, esik):
     ozet = {}
     for ad in ("H0", "H1"):
         d = defter.setdefault(ad, {"bas": None, "acik": {}, "sonuclar": [], "eksik": 0, "son": 0})
-        if d["bas"] is None and pozitif(esik):
+        if d["bas"] is None and olcum:
             d["bas"] = saat
         acik = d["acik"]
         kapanan = set()
@@ -235,17 +255,17 @@ def deney(hafiza, genel, simdi, puanlar, esik):
                 continue
             del acik[s]
             kapanan.add(s)
-        if saat > d["son"] and pozitif(esik):
+        if saat > d["son"] and olcum:
+            d["gozlenen_saat"] = d.get("gozlenen_saat", 0) + 1
             for s, x in adaylar.items():
                 if s not in acik and s not in kapanan and (ad == "H0" or x["h1"]):
                     acik[s] = dict(x)
             d["son"] = saat
-        del d["sonuclar"][:-5000]
-        r = [x["net"] for x in d["sonuclar"]]
-        ozet[ad] = dict(bas=d["bas"], gun=(saat-d["bas"])//GUN if d["bas"] else 0, n=len(r),
-                        acik=len(acik), eksik=d["eksik"], ort=round(statistics.mean(r), 4) if r else None,
-                        ortanca=round(statistics.median(r), 4) if r else None)
-    return {"aktif": pozitif(esik), "kurallar": ozet, "otomatik_terfi": False}
+        if len(d["sonuclar"]) > 5000:
+            d["arsiv_disinda"] = d.get("arsiv_disinda", 0) + len(d["sonuclar"]) - 5000
+            del d["sonuclar"][:-5000]
+        ozet[ad] = deney_ozeti(d, saat)
+    return {"aktif": olcum, "kurallar": ozet, "otomatik_terfi": False}
 
 
 def sayi(x, yedek=0.):

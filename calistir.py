@@ -215,33 +215,65 @@ def al_bildirimi(hafiza, durum, esik, fiyatlar, zaman_sn, kur, islem_acik=True, 
     return "\n".join(satir)
 
 
-def portfoy_satirlari(portfoy, kur):
-    """Her coin için bir satır: durum, kapanış, 50 günlük ortalamaya uzaklık ve o yarının ne yapması gerektiği."""
+def portfoy_satirlari(portfoy, kur, degisen=None):
+    """Karar ile gerçekleşmiş pozisyonu ayır. Devam eden trend ikinci bir AL değildir."""
+    degisen = degisen or {}
     out = []
     for s, d in portfoy["coinler"].items():
         ad = s[:-4]
         if not d:
-            out.append(f"  {ad}: veri alınamadı")
+            out.append(f"  {ad} · veri alınamadı")
             continue
-        fark = f"{'+' if d['fark_yuzde'] >= 0 else '−'}%{abs(d['fark_yuzde']):.1f}".replace(".", ",")
-        out.append(f"  {'🟢' if d['ici'] else '🟡'} {ad}: {'AL / TUT' if d['ici'] else 'BEKLE'} — kapanış {tl(d['kapanis'], kur)}, "
-                   f"ortalamaya göre {fark} → " + (f"{ad} yarısı {ad}'de" if d["ici"] else f"{ad} yarısı dolarda (USDT)"))
-    w = portfoy["agirlik"]
-    dolar = round((1 - sum(w.values())) * 100)
-    out.append("  Dağılım: " + " · ".join(f"{s[:-4]} %{round(v * 100)}" for s, v in w.items()) + f" · dolar (USDT) %{dolar}")
+        if s in degisen:
+            durum = "🟢 AL sinyali" if degisen[s] else "🔴 Çıkış sinyali"
+        else:
+            durum = "Trend sürüyor" if d["ici"] else "Bekle"
+        fark = f"{'+' if d['fark_yuzde'] >= 0 else '−'}%{abs(d['fark_yuzde']):.2f}".replace(".", ",")
+        fiyat = f"{d['kapanis']:,.2f}".translate(str.maketrans(",.", ".,"))
+        lira = (" · ₺" + f"{d['kapanis'] * kur:,.0f}".replace(",", ".")) if radar.pozitif(kur) else ""
+        out.append(f"{ad} · {durum}\n  {fiyat} USDT{lira} · 50 günlük ortalamaya göre {fark}")
     return out
 
 
-def portfoy_mesaji(portfoy, degisen, kur):
-    """Trend portföyünde bir ya da iki coinin durumu değişince giden Telegram mesajı."""
+def portfoy_mesaji(portfoy, degisen, kur, zaman=None):
+    """Sadece yeni günlük geçişleri vurgula. Tahmini zaman ve gider kâğıt defterine ait."""
     satir = ["📈 TREND PORTFÖYÜ · Kâğıt izleme"]
-    for s, ici in degisen.items():
-        satir.append(f"{s[:-4]} · " + ("Giriş koşulu oluştu." if ici else "Çıkış koşulu oluştu."))
-    satir += portfoy_satirlari(portfoy, kur)
-    satir.append("M1 kapanış sinyalini izleyen gün 03.00 TSİ’de kâğıt üzerinde uygular. "
-                 "İki yönde de %0,15 gider varsayılır. Gerçek emir yok.")
+    satir += portfoy_satirlari(portfoy, kur, degisen)
+    vade = tsi_saat(zaman + radar.GUN) if zaman else "Sonraki günlük kapanış, 03:00"
+    satir.append(f"Kâğıt işlem zamanı · {vade} TSİ")
+    satir.append("Her yönde %0,15 gider. Gerçek emir yok.")
     satir.append(f"{PANEL}radar.html")
     return "\n".join(satir)
+
+
+def trend_gecisleri(hafiza, portfoy, rapor, simdi):
+    """Son gördüğümüz durumla birlikte bir önceki kapanışı da denetle.
+
+    Çalışma birkaç gün durduysa günler önceki geçişi yeni sinyal olarak duyurma.
+    İlk kurulumda gözlenmemiş geçişlere bildirim gönderme.
+    """
+    if not rapor.get("gecerli"):
+        return {}
+    onceki = dict(hafiza.get("TREND") or {})
+    degisen = {}
+    for s, d in portfoy["coinler"].items():
+        x = rapor["coin"].get(s)
+        if not d or not x or x["ici"] != d["ici"] or x["kapanis"] != d["kapanis"]:
+            return {}
+    for s, d in portfoy["coinler"].items():
+        x = rapor["coin"][s]
+        e = onceki.get(s) or {}
+        yeni = x["durum"] in ("giris", "cikis")
+        # Kayıp günün öncesiyle aynı yönde olsa bile bugün gerçekten geçiş olduysa bir kez bildir.
+        son = e.get("kapanis_sn")
+        ilk = son < x["kapanis_sn"] if son is not None else e.get("ici") != x["ici"]
+        if "ici" in e and yeni and ilk:
+            degisen[s] = x["ici"]
+        fark = "ici" in e and e["ici"] != x["ici"]
+        d["degisim"] = simdi if s in degisen else (None if fark else e.get("degisim"))
+        onceki[s] = {"ici": x["ici"], "degisim": d["degisim"], "kapanis_sn": x["kapanis_sn"]}
+    hafiza["TREND"] = onceki
+    return degisen
 
 
 def uydu_mesaji(durum, degisen, giren, cikan, eski_durum, kur):
@@ -253,7 +285,7 @@ def uydu_mesaji(durum, degisen, giren, cikan, eski_durum, kur):
     return "\n".join(satir)
 
 
-def haftalik_ozet(hafiza, zaman_sn, portfoy, karne_kayit, islem_gecmis, acik_islem, kur):
+def haftalik_ozet(hafiza, zaman_sn, portfoy, karne_kayit, islem_gecmis, acik_islem, kur, rapor=None):
     """Pazartesi 09:00 TSİ'den (06:00 UTC) sonraki ilk çalışmada haftada bir özet mesajı; o hafta gönderildiyse None."""
     an = datetime.datetime.fromtimestamp(zaman_sn, datetime.timezone.utc)
     yil, hafta, _ = an.isocalendar()
@@ -262,15 +294,23 @@ def haftalik_ozet(hafiza, zaman_sn, portfoy, karne_kayit, islem_gecmis, acik_isl
         return None
     hafiza["HAFTALIK"] = anahtar
     satir = ["📅 HAFTALIK ÖZET · Kâğıt izleme"]
-    if portfoy and any(portfoy["coinler"].values()):
-        satir.append("Trend portföyü (yarısı BTC, yarısı ETH; her yarı kendi 50 günlük ortalamasına göre):")
+    if rapor is not None and not rapor.get("gecerli"):
+        satir.append("Günlük karar için doğrulanmış kapanışlar bekleniyor.")
+    elif portfoy and any(portfoy["coinler"].values()):
+        satir.append("Günlük trend · Son kapanış")
         satir += portfoy_satirlari(portfoy, kur)
     ud = (hafiza.get("UYDU") or {}).get("durum") or {}
     if ud:
-        satir.append(f"Uydu listesi (trend payının %{round(strateji.UYDU_PAY * 100)}'si): "
+        satir.append("Uydu deneyi · "
                      + " · ".join(f"{'🟢' if d['ici'] else '🟡'} {s[:-4]}" for s, d in ud.items()))
     k = karne_kayit or {}
-    if k.get("bas") and k.get("son", 0) > k["bas"]:
+    if rapor is not None:
+        if rapor.get("gecerli") and rapor.get("karne"):
+            z = rapor["karne"]
+            bas = datetime.datetime.fromtimestamp(z["bas"], TSI).strftime("%d.%m.%Y")
+            net = f"{z['net']:+.2f}".replace(".", ",")
+            satir.append(f"Kâğıt portföy · {bas} tarihinden beri net %{net} (USDT) · {z['adet']} kapanan işlem.")
+    elif k.get("bas") and k.get("son", 0) > k["bas"]:
         bas = datetime.datetime.fromtimestamp(k["bas"] / 1000, datetime.timezone.utc).strftime("%d.%m.%Y")
 
         def para(v):
@@ -283,7 +323,7 @@ def haftalik_ozet(hafiza, zaman_sn, portfoy, karne_kayit, islem_gecmis, acik_isl
     son = [x for x in islem_gecmis if not x.get("eksik") and hafta_once <= x.get("bitis", 0) <= zaman_sn]
     if son or acik_islem:
         ort = sum(x["net"] for x in son) / len(son) if son else None
-        satir.append(f"AL işlemleri (kağıt üstünde, son 7 gün): {len(son)} kapandı"
+        satir.append(f"Saatlik kâğıt deneyi · Son 7 günde {len(son)} kapandı"
                      + (f", ortalama komisyon sonrası %{ort:+.2f}".replace(".", ",") + f", {sum(1 for x in son if x['net'] > 0)} kazançlı" if son else "")
                      + f"; {len(acik_islem)} açık.")
     satir.append(f"Panel: {PANEL}radar.html")
@@ -654,20 +694,7 @@ def calistir(semboller=None, genel=None, simdi=None, izlenen=("BTCUSDT", "ETHUSD
     deney_esik = radar.deney_esigi(kural) if guncel else None
     radar_ozet["deney"] = radar.deney(defter, genel, zaman_sn, deney_puan, deney_esik)
     portfoy = strateji.trend_portfoy(portfoy_gunluk)
-    trend_degisen = {}  # {sembol: yeni durum (True = AL / TUT)}
-    eski_tr = dict(hafiza.get("TREND") or {})
-    if "BTCUSDT" not in eski_tr and hafiza.get("BTC_TREND"):
-        eski_tr["BTCUSDT"] = dict(hafiza["BTC_TREND"])  # BTC'nin önceki durumu korunur (ilk çalışmada sahte değişim yok)
-    for s, d in portfoy["coinler"].items():
-        if not d or not radar_ozet["gecerli"]:
-            continue
-        e = dict(eski_tr.get(s) or {})
-        if "ici" in e and e["ici"] != d["ici"]:
-            trend_degisen[s] = d["ici"]
-            e["degisim"] = simdi
-        eski_tr[s] = {"ici": d["ici"], "degisim": e.get("degisim")}
-        d["degisim"] = e.get("degisim")
-    hafiza["TREND"] = eski_tr
+    trend_degisen = trend_gecisleri(hafiza, portfoy, radar_ozet, simdi)
     # Uydu listesi (BTC ve ETH dışındaki büyük coinler, trend payının %20'si; strateji.UYDU_*): liste 30 günde bir
     # yenilenir, her coinin trend durumu her saat kontrol edilir
     uydu = dict(hafiza.get("UYDU") or {})
@@ -808,7 +835,7 @@ def calistir(semboller=None, genel=None, simdi=None, izlenen=("BTCUSDT", "ETHUSD
                         f"  En fazla {x.get('vade_saat', 72)} saat tutulur\n"
                         f"  {kesin_gerekce(x)}"))
     if trend_degisen:
-        bildirim.append(("btc", portfoy_mesaji(portfoy, trend_degisen, usdt_try)))
+        bildirim.append(("btc", portfoy_mesaji(portfoy, trend_degisen, usdt_try, radar_ozet["zaman"])))
     if uydu_degisen or uydu_giren or uydu_cikan:
         bildirim.append(("uydu", uydu_mesaji(uydu_durum, uydu_degisen, uydu_giren, uydu_cikan, eski_uydu_durum, usdt_try)))
     oynaklik_al = lambda s: strateji.gunluk_oynaklik(genel.veri(s).mumlar("1d"), zaman_sn * 1000)  # noqa: E731
@@ -854,7 +881,7 @@ def calistir(semboller=None, genel=None, simdi=None, izlenen=("BTCUSDT", "ETHUSD
                                     f"{'; '.join(rapor['botlar'][str(no)]['notlar'][-2:])}"))
     if os.environ.get("TELEGRAM_SEVIYE", "hepsi").strip().lower() == "az":
         bildirim = bildirim[:onemli_n]  # az: BTC trend, işlem aç / kapa, delist ve haftalık özet
-    haftalik = haftalik_ozet(hafiza, zaman_sn, portfoy, hafiza.get("PORTFOY_KARNE"), islem_gecmis, acik_islem, usdt_try)
+    haftalik = haftalik_ozet(hafiza, zaman_sn, portfoy, None, islem_gecmis, acik_islem, usdt_try, radar_ozet)
     if haftalik:
         bildirim.append(("haftalik", haftalik))
     # Kullanıcının Telegram'dan / panelden kapattığı türler gönderilmez (tg_ayar.py)

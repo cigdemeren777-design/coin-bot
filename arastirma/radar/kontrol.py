@@ -9,6 +9,8 @@ import gunluk
 import saatlik
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 import geritest
+import ileri_rapor
+from botlar import radar
 
 
 class Kontroller(unittest.TestCase):
@@ -91,6 +93,44 @@ class Kontroller(unittest.TestCase):
         self.assertEqual(acik, [0,1])
         self.assertAlmostEqual(v[-1], .99 / 1.01)
         self.assertEqual(kap,[[],[]])
+
+
+class IleriKontroller(unittest.TestCase):
+    def ornek(self, gec=120):
+        bas = 86400*20000
+        son = bas + 86400*gec
+        def veri(cikis):
+            def islem(i):
+                an = bas+i*86400
+                return dict(s='X', an=an, son=an+7200, giris=100, cikis=cikis,
+                            net=round(radar.net(100, cikis), 5))
+            return dict(bas=bas, son=son, acik={}, sonuclar=[islem(i) for i in range(gec)])
+        return dict(H0=veri(101), H1=veri(103)), son
+
+    def test_ileri_olgunluk_ve_ortak_hafta(self):
+        d, son = self.ornek()
+        a = ileri_rapor.rapor(d, son)
+        self.assertEqual(a["kollar"]["H1"]["n"], 117)  # Son 3 günün erken stopları da dışarıda.
+        self.assertEqual(a["engel"], [])
+        self.assertFalse(a["kisa_al"])
+        self.assertFalse(a["otomatik_terfi"])
+        self.assertAlmostEqual(a["alt_sinir"]["H1_eksi_H0"], radar.net(100, 103)-radar.net(100, 101), 4)
+        d["H1"]["sonuclar"] = list(d["H0"]["sonuclar"])
+        b = ileri_rapor.rapor(d, son)
+        self.assertEqual(b["alt_sinir"]["H1_eksi_H0"], 0)
+        self.assertTrue(b["engel"])
+
+    def test_ileri_eksik_yol_yinelenen_ve_az_veri(self):
+        d, son = self.ornek()
+        self.assertTrue(ileri_rapor.rapor(d, son-40*86400)["engel"])
+        x = d["H0"]["sonuclar"].pop(0)
+        d["H0"].update(eksik=1, eksikler=[x])
+        a = ileri_rapor.rapor(d, son)
+        self.assertTrue(a["engel"])
+        self.assertLess(a["kollar"]["H0"]["eksik_tam_kayip_ort"], 0.)
+        d["H1"]["sonuclar"].append(d["H1"]["sonuclar"][0])
+        with self.assertRaises(ValueError):
+            ileri_rapor.rapor(d, son)
 
 
 if __name__ == '__main__':
