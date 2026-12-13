@@ -56,7 +56,7 @@ def anlik_ekle(bk, simdi, nolar, kodlar, fiyatlar, atrlar):
         bk.setdefault("anlik", []).append({"t": round(simdi), "nolar": list(nolar), "c": c})
 
 
-def degerlendir(bk, simdi, fiyatlar):
+def degerlendir(bk, simdi, fiyatlar, vade_fiyati=None):
     """Vadesi dolan anlık görüntüleri güncel fiyatla değerlendirip günlük toplamlara ekler. Dönüş: değerlendirilen sayısı."""
     kalan, sayi = [], 0
     gunler = bk.setdefault("gun", {})
@@ -65,12 +65,16 @@ def degerlendir(bk, simdi, fiyatlar):
         if gecen < VADE_SN:
             kalan.append(a)
             continue
-        if gecen > VADE_SN + GEC_SN:
+        if not vade_fiyati and gecen > VADE_SN + GEC_SN:
             continue  # çok gecikti: fiyat artık 24 saat sonrasını temsil etmiyor
         g = gunler.setdefault(_gun(a["t"]), {"t": [0, 0, 0.0, 0], "b": {}})
         t, b = g["t"], g["b"]
         for s, (f0, atr, kodstr) in a["c"].items():
-            f1 = fiyatlar.get(s)
+            if vade_fiyati:
+                fiyat = vade_fiyati(s, a["t"] + VADE_SN)
+                f1 = fiyat[0] if fiyat else None
+            else:
+                f1 = fiyatlar.get(s)
             if not f1 or not f0:
                 continue
             r = (f1 / f0 - 1) * 100

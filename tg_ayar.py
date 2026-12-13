@@ -21,10 +21,10 @@ import urllib.request
 
 # anahtar: (ad, varsayılan). Kullanıcı "Telegram'a sadece güçlü AL'lar gitsin" dediği için gürültülü türler kapalı başlar.
 KATEGORI = {
-    "guclu": ("🟢 Güçlü AL sinyali", True),
-    "islem": ("📈 AL işlemi aç / sat / satış zamanı hatırlatması", True),
-    "btc": ("📈 Trend portföyü değişimi (BTC / ETH: AL / TUT ↔ BEKLE)", True),
-    "uydu": ("🛰️ Uydu listesi: diğer büyük coinler AL / TUT ↔ BEKLE", True),
+    "guclu": ("🔎 Yüksek puanlı saatlik deneme", True),
+    "islem": ("📈 Kâğıt işlem açılışı, kapanışı ve vade hatırlatması", True),
+    "btc": ("📈 Trend portföyü değişimi (BTC / ETH: trend başlangıcı ve bitişi)", True),
+    "uydu": ("🛰️ Uydu listesi: diğer büyük coinler trend başlangıcı ve bitişi", True),
     "pompa": ("🚀 Hacimli yükseliş (pompa radarı)", True),
     "delist": ("⚠️ Delist duyurusu", True),
     "vadeli": ("📉 Vadeli işlem duyurusu (bilgi notu: geçmişte çoğunlukla düşüş)", True),
@@ -134,7 +134,7 @@ def guncelle(dosya, api=_api):
                 if cevap:
                     api(token, "sendMessage", {"chat_id": sohbet, "text": cevap})
         except Exception as e:
-            print("Telegram komutları okunamadı:", e, file=sys.stderr)
+            print("Telegram komutları okunamadı", type(e).__name__, getattr(e, "code", ""), file=sys.stderr)
     if degisti or a != birlestir(d):
         d["ayar"] = a
         d["kategoriler"] = {k: ad for k, (ad, _) in KATEGORI.items()}

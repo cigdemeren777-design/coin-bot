@@ -2,8 +2,12 @@
 
 Yalnızca izleme yapar. API anahtarı yok, emir yok. Sadece Python standart kütüphanesi.
 """
+import http.client
 import json
 import math
+import threading
+import urllib.error
+import urllib.parse
 import statistics
 import time
 import urllib.request
@@ -25,6 +29,14 @@ def bot(no, ad, aciklama):
 
 class VeriYok(Exception):
     """Botun ihtiyaç duyduğu veri alınamadı."""
+
+
+class KisaGecmis(VeriYok):
+    """Biçimi ve kapanışı doğrulanmış seri grafik için yeterli olabilir."""
+
+    def __init__(self, mumlar, aralik, alt_sinir):
+        super().__init__(f"geçmiş kısa: {len(mumlar)} adet {aralik} mum (en az {alt_sinir})")
+        self.mumlar = mumlar
 
 
 class Sonuc:
@@ -54,17 +66,41 @@ def yon_of(kosul):
 
 # ---------------------------------------------------------------- veri
 
+_DURAK = {}
+_KILIT = threading.Lock()
+
+
 def json_getir(url, deneme=3):
+    """Sınırlama gelince aynı kaynağa diğer işçiler de yeni istek yollamaz."""
+    host = urllib.parse.urlsplit(url).hostname or ""
+    kaynak = "binance" if host.endswith((".binance.com", ".binance.vision")) else host
     son_hata = None
     for i in range(deneme):
+        with _KILIT:
+            kalan = _DURAK.get(kaynak, 0) - time.monotonic()
+        if kalan > 0:
+            raise VeriYok(f"{host} istek sınırı, {math.ceil(kalan)} sn bekleniyor")
         try:
             req = urllib.request.Request(url, headers=KULLANICI)
             with urllib.request.urlopen(req, timeout=20) as resp:
                 return json.load(resp)
-        except Exception as e:  # ağ hatası, 429 vb.
+        except urllib.error.HTTPError as e:
+            if e.code in (418, 429):
+                try:
+                    ara = max(1, int((e.headers or {}).get("Retry-After", 60)))
+                except (ValueError, TypeError):
+                    ara = 60
+                with _KILIT:
+                    _DURAK[kaynak] = max(_DURAK.get(kaynak, 0), time.monotonic() + ara)
+                raise VeriYok(f"{host} HTTP {e.code}, {ara} sn bekleniyor") from e
+            if 400 <= e.code < 500:
+                raise VeriYok(f"{host} HTTP {e.code}") from e
             son_hata = e
+        except (ValueError, OSError, http.client.HTTPException) as e:
+            son_hata = e
+        if i+1 < deneme:
             time.sleep(1.5 * (i + 1))
-    raise VeriYok(f"{url.split('?')[0]}: {son_hata}")
+    raise VeriYok(f"{host} {type(son_hata).__name__}")
 
 
 def json_gonder(url, govde, deneme=3):
@@ -230,10 +266,12 @@ class Veri:
                         or not 0 < x.l <= min(x.o, x.c) <= max(x.o, x.c) <= x.h
                         or not 0 <= x.tb <= x.v * (1 + 1e-9) or x.qv < 0 or x.n < 0):
                     raise VeriYok("Mum değeri geçersiz")
+            if any(x.t % adim for x in mumlar) or any(a.t >= b.t for a,b in zip(mumlar, mumlar[1:])):
+                raise VeriYok(f"{aralik} mum zamanı veya sırası hatalı")
             if mumlar and mumlar[-1].t != bit - adim:
                 raise VeriYok(f"Son kapanmış {aralik} mum güncel değil")
             if len(mumlar) < self.EN_AZ_MUM[aralik]:
-                raise VeriYok(f"geçmiş kısa: {len(mumlar)} adet {aralik} mum (en az {self.EN_AZ_MUM[aralik]})")
+                raise KisaGecmis(mumlar, aralik, self.EN_AZ_MUM[aralik])
             return mumlar
         return self._al(("mum", aralik), uret)
 
@@ -241,7 +279,16 @@ class Veri:
         return self._al("ticker", lambda: binance(f"/api/v3/ticker/24hr?symbol={self.sembol}"))
 
     def fiyat(self):
-        return float(self.ticker()["lastPrice"])
+        try:
+            t = self.ticker()
+            f = float(t["lastPrice"])
+            kesim = getattr(self.genel, "kesit_ms", None)
+            if (kesim and t.get("closeTime") and abs(int(t["closeTime"]) - kesim) > 900_000
+                    or not math.isfinite(f) or f <= 0):
+                raise VeriYok("Fiyat geçersiz veya güncel değil")
+            return f
+        except (KeyError, AttributeError, TypeError, ValueError, OverflowError) as e:
+            raise VeriYok("Fiyat okunamadı") from e
 
     def defter(self):
         def uret():
@@ -522,16 +569,25 @@ def evren(genel, en_az_hacim=1_000_000, en_fazla=400, zorunlu=("BTCUSDT",), en_f
     simdi = time.time() * 1000
     adaylar = []
     for t in genel.tum_tickerlar():
-        s = t["symbol"]
-        if not s.endswith("USDT"):
+        if not isinstance(t, dict):
+            continue
+        s = t.get("symbol")
+        if not isinstance(s, str) or not s.isalnum() or not s.endswith("USDT"):
             continue
         taban = s[:-4]
         if taban in STABIL or taban in HISSE_TOKENLARI or taban.endswith(("UP", "DOWN", "BULL", "BEAR", "USD")):
             continue
-        if simdi - int(t.get("closeTime", 0)) > 2 * 86_400_000 or float(t.get("lastPrice", 0)) <= 0:
-            continue  # işlem görmeyen / delist edilmiş
-        hacim = float(t.get("quoteVolume", 0))
-        fiyat, yuksek, dusuk = float(t["lastPrice"]), float(t.get("highPrice") or 0), float(t.get("lowPrice") or 0)
+        try:
+            fiyat = float(t["lastPrice"])
+            hacim = float(t.get("quoteVolume", 0))
+            yuksek = float(t.get("highPrice") or 0)
+            dusuk = float(t.get("lowPrice") or 0)
+            yas = simdi - int(t.get("closeTime", 0))
+        except (KeyError, TypeError, ValueError, OverflowError):
+            continue
+        if (not all(math.isfinite(y) for y in (fiyat, hacim, yuksek, dusuk)) or fiyat <= 0
+                or hacim < 0 or yas < -900_000 or yas > 2 * 86_400_000):
+            continue
         if en_fazla_aralik and yuksek and (yuksek - dusuk) / fiyat > en_fazla_aralik:
             continue  # aşırı oynak
         if hacim >= en_az_hacim:

@@ -12,15 +12,20 @@ geritest.islem_simulasyonu); ayrıntılar geritest.json → kural.islem:
                 işlemlerin ortanca kazancı (satışı tetiklemez)
 Hiçbir kural geri testte kârlı çıkmadıysa (kural.islem.acik false) yeni işlem açılmaz; açık olanlar kuralına göre kapanır.
 Bir coinde aynı anda tek işlem; bir işlemin kapandığı çalışmada aynı coin için yenisi açılmaz.
-Risk yönetimi: her işlemde sermayenin en fazla %1'i riske atılır → önerilen işlem büyüklüğü
-  = sermaye × %1 / (giriş − zarar-durdur) mesafesi (en fazla sermayenin %20'si).
+Kâğıt işlemlerde stop mesafesi ve ücret üzerinden işlem başına %1, toplam %2 planlı risk bütçesi kullanılır.
+Fiyat boşluğunda gerçekleşen kayıp daha büyük olabilir. Bu kayıtlar günlük stratejinin portföyünden ayrıdır.
 """
+import datetime
+import math
+
 from .ortak import atr_seri, VeriYok
+from .radar import pozitif, net
 
 STOP_ATR = 3.0
 EN_FAZLA_STOP = 10.0   # zarar-durdur girişten en fazla %10 aşağıda (oynaklık çok artınca stop uzaklaşmasın)
 VADE_SAAT = 24
-RISK = 1.0             # işlem başına sermayenin en fazla %1'i
+RISK = 1.0             # stop seviyesinde varsayılan risk, fiyat boşluğunda aşılabilir
+TOPLAM_RISK = 2.0      # aynı anda açık kâğıt işlemlerin varsayılan risk bütçesi
 EN_FAZLA_POZISYON = 20.0
 KOMISYON = 0.2
 GECMIS_SAKLA = 2000
@@ -28,11 +33,13 @@ GECMIS_SAKLA = 2000
 
 def hedef_fiyati(giris, atr_oran, kod):
     """Hedef fiyat: 'y8' → giriş × 1,08; 'a3' → giriş × (1 + 3 × ATR/fiyat). Kod yoksa / tanınmazsa None."""
-    if not kod:
+    if not isinstance(kod, str) or len(kod) < 2 or not pozitif(giris):
         return None
     try:
         k = float(kod[1:])
     except ValueError:
+        return None
+    if not pozitif(k):
         return None
     if kod[0] == "y":
         return giris * (1 + k / 100)
@@ -43,18 +50,38 @@ def hedef_fiyati(giris, atr_oran, kod):
 
 def ayarlar(kural):
     i = (kural or {}).get("islem") or {}
+    if not isinstance(i, dict):
+        i = {}
+    kom = i.get("komisyon", KOMISYON)
+    gecerli = (pozitif(i.get("giris_esigi")) and pozitif(i.get("stop_atr", STOP_ATR))
+               and i.get("vade_saat", VADE_SAAT) in (24, 72)
+               and i.get("cikis", "al") in ("al", "sure")
+               and i.get("filtre") in (None, "bt", "ct", "bt+ct")
+               and type(kom) in (int, float) and 0 <= kom < 100
+               and (not i.get("hedef") or hedef_fiyati(1., .01, i["hedef"]) is not None))
     return {"giris_esigi": i.get("giris_esigi"), "stop_atr": i.get("stop_atr", STOP_ATR),
             "vade_saat": i.get("vade_saat", VADE_SAAT), "komisyon": i.get("komisyon", KOMISYON),
             "cikis": i.get("cikis", "al"), "filtre": i.get("filtre"),
             # kural (geri test sonucu) okunamadıysa yeni işlem AÇILMAZ: eşiksiz her AL işleme dönüşmesin
-            "acik": bool(i) and i.get("acik", True),
+            "acik": gecerli and i.get("acik", True) is True, "deney": True,
             "secilen": i.get("secilen"), "hedef": i.get("hedef"), "referans": i.get("referans_hedef_yuzde")}
 
 
-def pozisyon_yuzdesi(giris, stop):
-    """Zarar-durdura değerse sermayenin %1'i kaybedilecek işlem büyüklüğü (sermayenin yüzdesi)."""
-    mesafe = (giris - stop) / giris * 100
-    return round(min(EN_FAZLA_POZISYON, RISK / mesafe * 100), 1) if mesafe > 0 else 0.0
+def pozisyon_yuzdesi(giris, stop, komisyon=KOMISYON, risk=RISK):
+    """İki tarafın giderini de içerir. Üst sınır aşılmasın diye aşağı yuvarlanır."""
+    if not pozitif(giris) or not pozitif(stop) or stop >= giris or risk <= 0:
+        return 0.
+    mesafe = -net(giris, stop, komisyon / 200)
+    return math.floor(10 * min(EN_FAZLA_POZISYON, 100*risk/mesafe)) / 10
+
+
+def kalan_butce(acik):
+    tutar = risk = 0.
+    for x in acik.values():
+        pay = x.get("pozisyon", EN_FAZLA_POZISYON)
+        tutar += pay
+        risk += pay * max(0, -net(x["giris"], x["stop"], x.get("komisyon", KOMISYON)/200)) / 100
+    return max(0., 100-tutar), max(0., TOPLAM_RISK-risk)
 
 
 def trend_ici(gunluk, n=50):
@@ -77,13 +104,13 @@ def giris_uygun(karar, kural, btc_trend=None, coin_trend=None):
         return False
     if "ct" in filtre and not coin_trend:
         return False
-    return a["giris_esigi"] is None or (sk is not None and sk >= a["giris_esigi"])
+    return pozitif(sk) and sk >= a["giris_esigi"]
 
 
 def _kapat(x, neden, fiyat, simdi, tarih):
     x.update(sonuc=neden, cikis=fiyat, bitis=simdi, bitis_tarih=tarih,
              getiri=round((fiyat / x["giris"] - 1) * 100, 2))
-    x["net"] = round(x["getiri"] - x.get("komisyon", KOMISYON), 2)
+    x["net"] = round(net(x["giris"], fiyat, x.get("komisyon", KOMISYON)/200), 2)
     return x
 
 
@@ -94,77 +121,87 @@ def yol_mumlari(genel, s, bas_sn, bit_sn):
     """İşlemin girişinden (bas_sn) vade sonuna (bit_sn) kadar TAMAMEN içinde kalan kapanmış mumlar ve adımı (ms).
     Önce 15 dakikalık mumlar denenir (girişten sonraki ilk saat de kontrol edilir, en fazla ~15 dakika kör kalır;
     vade sonrasındaki hareket sayılmaz); 15 dakikalık geçmiş girişe yetişmiyorsa saatlik mumlar."""
-    bas, bit = bas_sn * 1000, bit_sn * 1000
+    bas, bit = bas_sn*1000, bit_sn*1000
     for aralik in ("15m", "1h"):
+        adim = ADIM[aralik]
+        ilk = math.ceil(bas/adim)*adim
+        son = math.floor(bit/adim)*adim
+        if ilk >= son:
+            continue
         try:
             m = genel.veri(s).mumlar(aralik)
         except VeriYok:
             continue
-        if not m or (aralik == "15m" and m[0].t > bas):
-            continue  # 15 dakikalık geçmiş (~75 saat) girişe yetişmiyor: saatliğe geç
-        adim = ADIM[aralik]
-        return [x for x in m if x.t >= bas and x.t + adim <= bit], adim
+        yol = [x for x in (m or []) if ilk <= x.t < son]
+        if len(yol) == (son-ilk)//adim and all(x.t == ilk + i*adim for i, x in enumerate(yol)):
+            return yol, adim
     return [], None
 
 
-def guncelle(acik, gecmis, durum, genel, simdi, tarih, kural, btc_trend=None):
+def guncelle(acik, gecmis, durum, genel, simdi, tarih, kural, btc_trend=None, eksikler=None):
     """acik: {sembol: işlem}; gecmis: kapanan işlemler listesi; durum: {sembol: (karar, fiyat)} bu çalışmanın
     kararları; btc_trend: strateji.btc_trend_durumu sonucu. Dönüş: (açılanlar, kapananlar)."""
     a = ayarlar(kural)
     kapanan, acilan = [], []
-    for s in [s for s, x in acik.items() if "esik" not in x and a["giris_esigi"] is not None]:
-        del acik[s]  # giriş eşiği yokken (seçici olmadan) açılmış işlemler sayılmaz
     for s in list(acik):
         x = acik[s]
-        neden, fiyat = None, None
+        neden, fiyat, bitis = None, None, simdi
         bit = x["zaman"] + x["vade_saat"] * 3600
-        yol, adim = yol_mumlari(genel, s, x["zaman"], bit)
+        yol, adim = yol_mumlari(genel, s, x["zaman"], min(simdi, bit))
+        if not yol and simdi >= x["zaman"] + 1800:
+            # İşlem ertelenir. Bugünkü fiyat, geçmişteki vade kapanışı yerine geçmez.
+            x["veri_bekliyor"] = True
+            if eksikler is not None and simdi > bit + 7*86400:
+                eksikler.append({**acik.pop(s), "neden": "yol eksik", "tespit": simdi})
+                del eksikler[:-500]
+            continue
+        x.pop("veri_bekliyor", None)
         for m in yol:
-            if m.l <= x["stop"]:  # aynı mumda ikisi de görüldüyse stop (temkinli, geri testteki gibi)
-                neden, fiyat = "STOP", x["stop"]
-                break
-            if x.get("hedef") and m.h >= x["hedef"]:
+            if m.l <= x["stop"]:  # Aynı mumda hedefe de değse stop. Aşağı boşlukta kötü açılış.
+                neden, fiyat = "STOP", min(m.o, x["stop"])
+            elif x.get("hedef") and m.h >= x["hedef"]:
                 neden, fiyat = "HEDEF", x["hedef"]
+            if neden:
+                bitis = (m.t + adim) / 1000
                 break
         karar, simdi_fiyat = durum.get(s, (None, None))
-        if not neden and simdi >= bit:
-            neden = "SURE"
-            if yol and yol[-1].t + adim > bit - adim:  # vadenin son mumu kapanmışsa onun kapanışı (çalışma gecikse de)
-                fiyat = yol[-1].c
-        elif not neden and x.get("cikis_kurali", "al") == "al" and karar is not None and karar[0] != "AL":
-            neden = "AL_BITTI"
+        if not neden and simdi >= bit and yol:
+            neden, fiyat, bitis = "SURE", yol[-1].c, bit
+            x["fiyat_zamani"] = (yol[-1].t + adim)/1000
+        elif (not neden and simdi < bit and x.get("cikis_kurali", "al") == "al" and karar is not None
+              and karar[0] != "AL" and pozitif(simdi_fiyat)):
+            neden, fiyat = "AL_BITTI", simdi_fiyat
         if neden:
-            fiyat = fiyat or simdi_fiyat
-            if fiyat is None:
-                try:
-                    fiyat = genel.veri(s).fiyat()
-                except VeriYok:
-                    continue  # fiyat yok: bir sonraki çalışmada dene
-            kapanan.append(_kapat(acik.pop(s), neden, fiyat, simdi, tarih))
+            x["tespit"] = simdi
+            ts = datetime.datetime.fromtimestamp(bitis, datetime.timezone.utc).isoformat(timespec="seconds")
+            kapanan.append(_kapat(acik.pop(s), neden, fiyat, bitis, ts))
     kapanan_s = {x["sembol"] for x in kapanan}
-    for s, (karar, fiyat) in durum.items():
-        if s in acik or s in kapanan_s or not fiyat or not giris_uygun(karar, kural, btc_trend, True):
+    sirali = sorted(durum.items(), key=lambda t: (-(t[1][0][3] or 0), t[0]))
+    for s, (karar, fiyat) in sirali:
+        if s in acik or s in kapanan_s or not pozitif(fiyat) or not giris_uygun(karar, kural, btc_trend, True):
             continue
         try:
             gunluk = genel.veri(s).mumlar("1d")
-            atr = atr_seri(gunluk)[-1]
+            atr = atr_seri(gunluk)[-1] if gunluk else None
         except VeriYok:
             continue
         if "ct" in (a["filtre"] or "").split("+") and not trend_ici(gunluk):
             continue  # coinin kendisi 50 günlük ortalamanın altında
-        if not atr:
+        if not pozitif(atr):
             continue
         stop = fiyat - min(a["stop_atr"] * atr, fiyat * EN_FAZLA_STOP / 100)
-        if stop <= 0:
+        kalan, risk = kalan_butce(acik)
+        boyut = min(math.floor(kalan*10)/10, pozisyon_yuzdesi(fiyat, stop, a["komisyon"], min(risk, RISK)))
+        if boyut < .1:
             continue
         x = {"sembol": s, "giris": fiyat, "stop": stop, "zaman": simdi, "tarih": tarih, "skor": karar[3],
              "vade_saat": a["vade_saat"], "son_satis": simdi + a["vade_saat"] * 3600, "komisyon": a["komisyon"],
-             "stop_yuzde": round((stop / fiyat - 1) * 100, 2), "esik": a["giris_esigi"], "pozisyon": pozisyon_yuzdesi(fiyat, stop),
+             "stop_yuzde": round((stop / fiyat - 1) * 100, 2), "esik": a["giris_esigi"], "pozisyon": boyut,
              "cikis_kurali": a["cikis"]}
         hf = hedef_fiyati(fiyat, atr / fiyat, a["hedef"])
         if hf:
             x.update(hedef=hf, hedef_yuzde=round((hf / fiyat - 1) * 100, 2))
-        elif a["referans"]:  # bilgi amaçlı: satışı tetiklemez
+        elif pozitif(a["referans"]):  # bilgi amaçlı: satışı tetiklemez
             x.update(ref_hedef=fiyat * (1 + a["referans"] / 100), ref_hedef_yuzde=a["referans"])
         acik[s] = x
         acilan.append(x)
