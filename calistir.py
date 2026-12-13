@@ -13,6 +13,7 @@ Ayarlar (ortam değişkenleri):
 Çıktı (veri/ klasörü, GitHub Actions bunu 'veri' dalına yayınlar):
   ozet.json           panelin ana verisi: tüm coinlerin kararı, KESİN AL listesi, karneler, denetim
   coin/<SEMBOL>.json  coin detayı: tüm botların sonucu ve botların sohbeti
+  grafik.json         panel mum grafiği için son 30 günün AL değişimleri ve Güçlü AL bildirimleri
   hafiza.json         çalışmalar arası durum (karne kayıtları, canlı bot karnesi, bot hafızaları)
 """
 import datetime
@@ -156,6 +157,23 @@ def sakin_kaydet(hafiza, coinler, fiyatlar, zaman_sn, oynaklik):
     return sakinlar
 
 
+GRAFIK_GUN = 30  # panel grafiğindeki sinyal işaretleri kaç günlük
+
+
+def grafik_isaretleri(hafiza):
+    """Panel mum grafiği için coin başına işaretler: k = karar değişimleri [zaman, karar, fiyat] (karnedeki son 30 gün),
+    g = gönderilen Güçlü AL bildirimleri [zaman, fiyat, skor]."""
+    out, son = {}, {}
+    for k in sorted(hafiza.get("KARNE", []), key=lambda x: x["zaman"]):
+        s = k["sembol"]
+        if son.get(s) != k["karar"]:
+            out.setdefault(s, {}).setdefault("k", []).append([int(k["zaman"]), k["karar"], k["fiyat"]])
+        son[s] = k["karar"]
+    for s, t, f, sk in hafiza.get("GUCLU_GECMIS", []):
+        out.setdefault(s, {}).setdefault("g", []).append([int(t), f, sk])
+    return out
+
+
 def al_bildirimi(hafiza, durum, esik, fiyatlar, zaman_sn, kur, islem_acik=True, haric=(), bildirim=None, oynaklik=None):
     """Yalnızca GÜÇLÜ AL için tek toplu Telegram mesajı (skora göre sıralı) ya da None. Güçlü AL: karar AL ve skor en az
     bildirim eşiği (geri testte AL'ların en güçlü %10'u; bildirim: kural['bildirim'], mesaja gerçekçi olasılık satırı da
@@ -172,6 +190,9 @@ def al_bildirimi(hafiza, durum, esik, fiyatlar, zaman_sn, kur, islem_acik=True, 
     for s, _ in yeni:
         son[s] = zaman_sn
     hafiza["AL_BILDIRIM"] = son
+    gecmis = [x for x in hafiza.get("GUCLU_GECMIS", []) if zaman_sn - x[1] < GRAFIK_GUN * 86400]
+    gecmis += [[s, zaman_sn, fiyatlar[s], round(sk, 2)] for s, sk in yeni]  # panel grafiği için: gönderilen Güçlü AL'lar
+    hafiza["GUCLU_GECMIS"] = gecmis[-3000:]
     if not yeni:
         return None
     sakinlar = sakin_kaydet(hafiza, yeni, fiyatlar, zaman_sn, oynaklik)
@@ -875,6 +896,7 @@ def calistir(semboller=None, genel=None, simdi=None, izlenen=("BTCUSDT", "ETHUSD
             if eski.stem not in gecerli_coinler:
                 eski.unlink()  # artık analiz edilmeyen coinin eski detayı kalmasın
     # Panelin saniyede bir yokladığı küçük dosya: yeni analiz yayınlandı mı? (ozet.json büyük, her saniye indirilmez)
+    yaz(VERI / "grafik.json", {"guncelleme": simdi, "coin": grafik_isaretleri(hafiza)})
     yaz(VERI / "surum.json", {"guncelleme": simdi})
     yaz(VERI / "ozet.json", {
         "guncelleme": simdi,
