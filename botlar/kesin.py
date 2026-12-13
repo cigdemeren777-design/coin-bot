@@ -21,7 +21,7 @@ Sonuç: süre (72 ya da 24 saat) içinde önce hedefe değerse ✓, önce stopa 
 Çıkış geri testte seçilir; 'izleyen stop' seçilirse hedef yoktur, zarar-durdur fiyat yükseldikçe yukarı taşınır.
 Geri test isterse bir BTC filtresi de seçer: BTC son 24 saatte belirgin düştüyse Kesin AL verilmez.
 """
-from .ortak import atr_seri, VeriYok
+from .ortak import atr_seri, VeriYok, hedefe_degdi, stopa_degdi, kapanmis_yollar
 from .sohbet import kategori
 
 EN_AZ_ORAN = 0.85
@@ -209,33 +209,35 @@ def takip(kayitlar, genel, simdi):
     for k in kayitlar:
         if k["sonuc"] is not None:
             continue
-        try:
-            mumlar = genel.veri(k["sembol"]).mumlar("1h")
-        except VeriYok:
-            continue
-        vade = k.get("vade_saat", VADE_SN // 3600)
-        bitis_ms = (k["zaman"] + vade * 3600) * 1000
-        son, stop, tepe = None, k.get("stop0", k["stop"]), k["giris"]
-        for m in mumlar:  # her çalışmada baştan: izleyen stop geçmiş mumlara geriye dönük uygulanmasın
-            if m.t < k["zaman"] * 1000 or m.t >= bitis_ms:
-                continue
-            son = m
-            if m.l <= stop:  # aynı mumda ikisi de olduysa temkinli davran: stop say
-                k.update(sonuc="STOP", cikis=stop)
-                break
-            if k.get("hedef") and m.h >= k["hedef"]:
-                k.update(sonuc="HEDEF", cikis=k["hedef"])
-                break
-            if k.get("iz") and m.h > tepe:  # izleyen stop: tepe yükseldikçe zarar-durdur da yükselir
-                tepe = m.h
-                stop = max(stop, tepe - k["iz"])
-        k["stop"] = stop
-        if k["sonuc"] is None and simdi - k["zaman"] >= vade * 3600:
-            k.update(sonuc="SURE", cikis=(son or mumlar[-1]).c)
+        bit = k["zaman"] + k.get("vade_saat", VADE_SN // 3600) * 3600
+        # İzleyen stopu geriye taşımamak için her çalışmada baştan ve yalnız saatlik.
+        tam = False
+        stop, tepe = k.get("stop0", k["stop"]), k["giris"]
+        for yol, adim, tam in kapanmis_yollar(genel, k["sembol"], k["zaman"], min(simdi, bit), ("1h",)):
+            for m in yol:
+                if stopa_degdi(m.l, stop):
+                    k.update(sonuc="STOP", cikis=min(m.o, stop))
+                elif k.get("hedef") and hedefe_degdi(m.h, k["hedef"]):
+                    k.update(sonuc="HEDEF", cikis=k["hedef"])
+                if k["sonuc"]:
+                    k["bitis"] = (m.t + adim)/1000
+                    break
+                if k.get("iz") and m.h > tepe:
+                    tepe = m.h
+                    stop = max(stop, tepe - k["iz"])
+            if not k["sonuc"] and tam and simdi >= bit:
+                k.update(sonuc="SURE", cikis=yol[-1].c, bitis=bit, fiyat_zamani=(yol[-1].t+adim)/1000)
+            if tam or k["sonuc"]:
+                k["stop"] = stop
         if k["sonuc"]:
+            k.pop("veri_bekliyor", None)
             k["getiri"] = round((k["cikis"] - k["giris"]) / k["giris"] * 100, 2)
-            k["bitis"] = simdi
+            k["tespit"] = simdi
             biten.append(k)
+        elif not tam and simdi >= k["zaman"] + 7200:
+            k["veri_bekliyor"] = True
+        elif tam:
+            k.pop("veri_bekliyor", None)
     return biten
 
 

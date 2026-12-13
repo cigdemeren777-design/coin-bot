@@ -3,6 +3,28 @@
 Bu sistem yalnızca izler ve bildirir: emir göndermez, borsa anahtarı kullanmaz. Aşağıdaki sonuçlar geçmiş veriyle
 yapılan sınamalardır. Geçmiş sonuç geleceği garanti etmez.
 
+## 13 Aralık 2026 · Kısa vadeli AL kararı
+
+**Kısa vadeli AL kapalı.** [24 saatlik yön ve maliyet sınavında](arastirma/radar/YON_SONUC.md)
+altı yöntemden hiçbiri tüm koşulları sağlamadı. Yüksek puanlı ve hacimli dönüşlü adaylar
+ayrı kâğıt defterlerine kaydediliyor. Günlük BTC ve ETH trendi ayrı bir ölçüm. Eski bölümlerde
+anlatılan sinyaller ve yüzdeler, o tarihteki deneyleri anlatıyor. Bugün alım önerisi vermiyorlar.
+
+**Veri düzeltmesi.** İlk saatlik arşiv, paritenin gelecekte de 24 saat geçerli bir fiyatı
+olmasını arıyordu. Özellikle işlemden kalkan coinlerin son saatleri kaybolabiliyordu. İkinci
+sürümde tüm paritelere ortak bir takvim uygulanıyor. Karar biliniyor ama sonrası eksikse
+`r` alanı `null` ve `etiket_eksik` sayısı artıyor. Bu satır eğitim için fiyat etiketi alamaz.
+Sınavda yön isabetinin paydasında kalır. Ölçülebilen işlemlerin net ortalaması ve tüm
+belirsiz işlemler tam kayıp varsayılırsa kalan net ortalama ayrı gösterilir. İlk veri
+boşluğundan önce doğrulanmış hedef veya stop geçerlidir. Bir saatte ikisi de görülürse
+stop, stopun altında açılırsa açılış fiyatı kullanılır. Kısmi zaman aralıkları
+(yaklaşık 15 dakika, saatlik veriye dönülürse bir saate kadar) izlenemeyebilir.
+
+Geriye dönük seçilen evrenin yanlılığı sürüyor. Döküm, o tarihte işlem gören her pariteyi
+kapsamıyor. Geçmiş deneyler aynı veri dönemlerini kullandıkları için birbirlerinin bağımsız
+doğrulaması olamaz. Araştırmadaki %0,15 yön başı maliyet ile eski simülatördeki %0,10 yön
+başı komisyon farklıdır. İkisi de gerçek emir gerçekleştirme fiyatı değildir.
+
 ## Kısa sonuç
 
 - **Canlıya alınan yöntem: trend portföyü.** Trend için ayrılan paranın yarısı BTC'ye, yarısı ETH'ye ayrılır. Her

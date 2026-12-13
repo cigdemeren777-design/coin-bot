@@ -512,7 +512,7 @@ class BotTestleri(unittest.TestCase):
                     def mumlar(self, a):
                         return g.m[s]
                 return V()
-        t0 = 1_000_000
+        t0 = 1_800_000_000
 
         def mum(t, h, lo, c=100):
             return Mum([t * 1000, c, h, lo, c, 1, t * 1000 + 1, 1, 1, 0.5])
@@ -521,13 +521,20 @@ class BotTestleri(unittest.TestCase):
         kesin.kaydet(k, {"sembol": "B", "giris": 100, "hedef": 110, "stop": 95}, t0, "t")
         kesin.kaydet(k, {"sembol": "C", "giris": 100, "hedef": 110, "stop": 95}, t0, "t")
         self.assertFalse(kesin.kaydet(k, {"sembol": "A", "giris": 1, "hedef": 2, "stop": 0.5}, t0, "t"))
-        mumlar = {"A": [mum(t0 - 3600, 200, 1), mum(t0 + 3600, 111, 99)],   # sinyalden önceki mum sayılmaz
-                  "B": [mum(t0 + 3600, 104, 94)],                            # stop
-                  "C": [mum(t0 + 3600, 104, 96, 103)]}                       # henüz bir şey yok
+        mumlar = {"A": [mum(t0 - 3600, 200, 1), mum(t0, 111, 99)],   # sinyalden önceki mum sayılmaz
+                  "B": [mum(t0, 104, 94)],                            # stop
+                  "C": [mum(t0, 104, 96, 103)]}                       # henüz bir şey yok
         biten = kesin.takip(k, G(mumlar), t0 + 7200)
         self.assertEqual({x["sembol"]: x["sonuc"] for x in biten}, {"A": "HEDEF", "B": "STOP"})
         kesin.takip(k, G(mumlar), t0 + 73 * 3600)
+        # Tek bir eski mum, 72 saatlik süre çıkışının fiyatını kanıtlamaz.
+        self.assertIsNone(k[2]["sonuc"])
+        self.assertTrue(k[2]["veri_bekliyor"])
+        mumlar["C"] = [mum(t0 + i * 3600,104,96,103) for i in range(72)]
+        mumlar["C"].append(mum(t0 + 72*3600, 200, 1))
+        kesin.takip(k, G(mumlar), t0 + 73 * 3600)
         self.assertEqual(k[2]["sonuc"], "SURE")
+        self.assertEqual(k[2]["bitis"], t0 + 72 * 3600)
         self.assertEqual(k[2]["getiri"], 3.0)
         ist = kesin.istatistik(k)
         self.assertEqual((ist["hedef"], ist["stop"], ist["sure"], ist["isabet"]), (1, 1, 1, 50.0))
@@ -535,10 +542,10 @@ class BotTestleri(unittest.TestCase):
         # izleyen stop: hedef yok, stop tepe − iz; sonraki çalışmada eski mumlara geriye dönük uygulanmaz
         z = []
         kesin.kaydet(z, {"sembol": "D", "giris": 100, "hedef": None, "stop": 90, "iz": 10, "vade_saat": 24}, t0, "t")
-        m2 = {"D": [mum(t0 + 3600, 101, 95), mum(t0 + 7200, 130, 121)]}
+        m2 = {"D": [mum(t0, 101, 95), mum(t0 + 3600, 101, 95), mum(t0 + 7200, 130, 121, 124)]}
         self.assertEqual(kesin.takip(z, G(m2), t0 + 3 * 3600), [])
         self.assertEqual(z[0]["stop"], 120)  # 95'e inen ilk mum yeni stopla yeniden sınanmadı
-        m2["D"].append(mum(t0 + 3 * 3600, 125, 118))
+        m2["D"].append(mum(t0 + 3 * 3600, 125, 118, 123))
         self.assertEqual([x["getiri"] for x in kesin.takip(z, G(m2), t0 + 4 * 3600)], [20.0])
         # 24 saatlik süre: 24 saat sonra kapanır
         z2 = []

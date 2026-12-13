@@ -483,16 +483,32 @@ function gelistirmeTablo(){const g=ST&&ST.gelistirme;if(!g||!g.temel)return "";c
     return `<li>${v?"✅":"❌"} <b>${fk[k]||k}</b>: ${v?"her ayarında, iki dönemde de daha yüksek Sharpe ve daha küçük (ya da eşit) düşüş verdi.":ge.length?`${l.length} ayardan ${ge.length} tanesi iki dönemde de daha iyi (${ge.map(a=>ad[a][0]).join(", ")}), ama kural her ayarda daha iyi olmasını istediği için benimsenmedi (sonuç tek bir ayara bağlıysa şans olabilir).`:"hiçbir ayarı iki dönemde birden 50 günlük kuraldan daha iyi olmadı."}</li>`}).join("");
   const d=g.donem;return `<h3>BTC trend iyileştirme denemeleri (${T(d.bas)} – ${T(d.bit)})</h3><p class="muted">Üç fikir, ayarları <b>önceden sabitlenerek</b> Binance'teki tüm geçmişte denendi. Karar kuralı da önceden belirlendi: bir fikir ancak <b>her ayarında</b> ve geçmişin <b>iki yarısında da</b> (${T(d.bas)} – ${T(d.yari)} ve sonrası) 50 günlük kuraldan hem daha yüksek Sharpe hem daha küçük (ya da eşit) en büyük düşüş verirse "daha iyi" sayılır. Canlı sinyal bu sonuca göre kendiliğinden değişmez. <b>Not:</b> Aralık 2026'daki geniş araştırma (680 coin, 17 aday, getiri + iki yarı + gecikme + düşüş şartları) “BTC + ETH”yi seçti ve canlıda artık o kullanılıyor; buradaki eski katı kural (iki yarıda da hem Sharpe hem düşüş daha iyi) onu seçmiyordu. İki kuralın ayrışması farkın küçük olduğunu gösterir.</p><div class="kay"><table class="tbl"><tr><th>Deneme</th><th class="r1">Yıllık</th><th class="r1">En büyük düşüş</th><th class="r1">Sharpe</th><th class="r1">İşlem</th><th class="r1">1. yarı Sharpe · düşüş</th><th class="r1">2. yarı</th></tr>${Object.keys(ad).map(sat).join("")}</table></div><ul class="msg" style="padding-left:18px">${karar}</ul>`}
 // Geri testin tek bakışta sonucu: kaç sanal işlem / tahmin sınandı, hangisi kazandı, canlıda ne kullanılıyor.
-function sonucOzeti(){const k=GT&&GT.karsilastirma;if(!k||!k.islem)return "";const i=k.islem,ad=i.adaylar||{},kat=(GT.katlar||[]).filter(d=>d.islem).length;
-  const l=Object.keys(ad).filter(n=>i[n]&&i[n].adet).sort((a,b)=>i[b].ort_net-i[a].ort_net),top=l.reduce((t,n)=>t+i[n].adet,0),al=k.al||{},sa=al[al.secilen];
-  const tb=i.rastgele72&&i.rastgele72.adet?i.rastgele72:null,tkd=(GT.katlar||[]).filter(d=>d.islem&&d.islem.rastgele72&&d.islem.rastgele72.adet>=20&&d.islem.rastgele72.ort_net>0).length;
-  const sat=n=>{const x=i[n],kd=(i.karli_donem||{})[n];return `<tr><td>${islemKuralAd(ad[n])}${i.secilen===n?' <b class="g">✓ seçildi</b>':""}</td><td class="r1">${x.adet.toLocaleString("tr-TR")}</td><td class="r1 ${x.ort_net>=0?"g":"r"}"><b>${yz(x.ort_net)}</b><div class="muted" style="font-size:11px">± ${String(x.ss).replace(".",",")}</div></td><td class="r1">${kd??"–"} / ${kat}</td></tr>`};
-  return `<div class="card"><h2>🏁 Sonuç: ${top.toLocaleString("tr-TR")} sanal işlemde hangisi en doğru?</h2><p class="msg">Her geri testte botlar geçmişte, <b>hiç görmedikleri dönemlerde</b> gerçek işlem gibi çalıştırılır (komisyon dahil) ve sonuca göre model <b>kendiliğinden güncellenir</b>: bot ağırlıkları, karar kuralı ve işlem kuralı. Bir kural ancak birleşik sonuçta kârı hata payından büyükse <b>ve</b> dönemlerin çoğunda kârlıysa seçilir; tek bir şanslı döneme bakılmaz.</p>
-  <div class="kay"><table class="tbl"><tr><th>İşlem kuralı</th><th class="r1">İşlem</th><th class="r1">İşlem başına net</th><th class="r1">Kârlı dönem</th></tr>${l.map(sat).join("")}${tb?`<tr style="opacity:.8"><td><i>Kıyas: rastgele alım</i><div class="muted" style="font-size:11px">sinyale bakmadan her coinde her an al, 72 saat tut (aynı zarar-durdur ve komisyon)</div></td><td class="r1">${tb.adet.toLocaleString("tr-TR")}</td><td class="r1 ${tb.ort_net>=0?"g":"r"}"><b>${yz(tb.ort_net)}</b></td><td class="r1">${tkd} / ${kat}</td></tr>`:""}</table></div>
-  ${tb?`<p class="muted">Rastgele alıma göre: en iyi kural işlem başına <b>${yz(i[l[0]].ort_net-tb.ort_net)}</b> puan daha iyi. Bu fark botların coin seçmede bir şey bildiğini gösterir; ama piyasa genel olarak düşerken rastgele alım zarar ettiriyorsa, ondan iyi olmak tek başına kâr demek değildir.</p>`:""}
-  <div class="uyari-kutu" style="border-left-color:${i.secilen&&i.secilen!=="yok"?"#3ad29f":"#e3b04c"}">${i.secilen&&i.secilen!=="yok"?`✅ <b>Kazanan:</b> ${islemKuralAd(ad[i.secilen])}. Canlı AL işlemleri bu kuralla açılır.`:`<b>Kazanan yok:</b> hiçbir işlem kuralı dönemlerin çoğunda komisyon sonrası kâr etmedi. Ortalamada artı görünenler bile en fazla ${Math.max(...l.map(n=>(i.karli_donem||{})[n]||0))} / ${kat} dönemde kârlı: kâr birkaç şanslı dönemden geliyor. Bu yüzden canlıda yeni işlem önerilmiyor.`}
-  ${sa?`<br><b>Tahmin (AL / BEKLE) modeli:</b> “${KURALAD[al.secilen]||al.secilen}” kuralı seçildi ve canlıda kullanılıyor. ${sa.adet.toLocaleString("tr-TR")} AL sinyalinde isabet (fiyatın yükselme oranı) %${sa.isabet.toFixed(1).replace(".",",")}; rastgele seçimde %${String(sa.taban).replace(".",",")}. ${i.secilen&&i.secilen!=="yok"?"":"Fark gerçek ama tek başına komisyondan sonra işlem kârına dönmeye yetmiyor."}`:""}
-  <br><b>Seyrek işlem:</b> güvenilir bulunan yaklaşım günlük trend takibi. Canlıda <b>trend portföyü</b> kullanılıyor (yarısı BTC, yarısı ETH; her biri kendi 50 günlük ortalamasına göre); durumu ve karnesi Coinler sekmesinin en üstündeki kartta.</div></div>`}
+function sonucOzeti(){
+ const k=GT?.karsilastirma,i=k?.islem;
+ if(!i)return "";
+ const ad=i.adaylar||{},al=k.al||{},sa=al[al.secilen];
+ const kat=Array.isArray(GT.katlar)?GT.katlar.filter(d=>d?.islem).length:0;
+ const say=n=>Number.isSafeInteger(n)&&n>=0?n.toLocaleString("tr-TR"):"–";
+ const y=n=>Number.isFinite(n)?(n>0?"+":n<0?"−":"")+"%"+Math.abs(n).toLocaleString("tr-TR",{maximumFractionDigits:2,minimumFractionDigits:2}):"–";
+ const sat=(n,adYazi)=>{
+   const x=i[n];
+   if(!x)return "";
+   const kd=i.karli_donem?.[n];
+   return `<tr><td>${adYazi}</td><td class="r1">${say(x.adet)}</td><td class="r1">${say(x.eksik)}</td><td class="r1">${y(x.ort_net)}</td><td class="r1">${y(x.tam_kayip_net)}</td><td class="r1">${Number.isInteger(kd)?say(kd)+" / "+kat:"–"}</td></tr>`;
+ };
+ const liste=Object.keys(ad).filter(n=>ad[n]&&i[n]&&typeof i[n]==="object").sort((a,b)=>(i[b].ort_net??-Infinity)-(i[a].ort_net??-Infinity));
+ const sec=i.secilen&&i.secilen!=="yok"&&ad[i.secilen]?esc(islemKuralAd(ad[i.secilen])):"Seçilmedi";
+ const varMi=Number.isInteger(GT.donem?.etiket_eksik);
+ return `<div class="card"><h2>Saatlik kâğıt denemeler</h2>
+ <p class="msg">Bu karşılaştırma, eski puan sisteminin işlem kurallarını ölçer. Kısa vadeli AL için <a href="radar.html">24 saatlik ayrı bir sınav</a> var. Puanın yüksek olması tek başına alım uyarısı oluşturmaz.</p>
+ <p class="muted">${varMi?'24 saatlik fiyatı eksik '+say(GT.donem.etiket_eksik)+' kayıt var. Yön isabetinde eksikler başarı sayılmaz.':'Bu arşivdeki eski ölçümler eksik fiyatları ayrı saymıyordu. Bazı sonuçlar iyimser olabilir.'}</p>
+ <div class="kay"><table class="tbl"><tr><th>Kural</th><th>Ölçülen</th><th>Eksik</th><th>Net ort.</th><th>Stres</th><th>Kârlı dönem</th></tr>
+ ${liste.map(n=>sat(n,esc(islemKuralAd(ad[n])))).join("")}${sat("rastgele72","Kıyas · 72 saat")}</table></div>
+ <p class="muted">Net ortalama yalnız sonucu ölçülebilen işlemleri kapsar. Stres sütununda her eksik işlemin yatırılan tutarın tamamını kaybettiği varsayılır. Çizgi, ölçüm bulunmadığını belirtir. Aynı piyasa saatine farklı kurallar uygulanabildiği için satırları toplamak yanıltıcıdır.</p>
+ <p class="msg">Kâğıt işlem kuralı · <b>${sec}</b></p>
+ ${sa?`<p class="msg">Ham puan · ${esc(KURALAD[al.secilen]||al.secilen)} · ${say(sa.adet)} aday. Yükselenlerin oranı ${y(sa.isabet).replace("+","")}. Tüm saatlerdeki karşılığı ${y(sa.taban).replace("+","")}.${varMi?" Eksik sonuç sayısı "+say(sa.eksik)+".":""}</p>`:""}
+ </div>`
+}
 function islemSat(x,ad){if(!x||!x.adet)return `<tr><td>${ad}</td><td class="r1" colspan="5">–</td></tr>`;
   return `<tr><td>${ad}</td><td class="r1">${x.adet.toLocaleString("tr-TR")}${x.gun?`<div class="muted" style="font-size:11px">${x.gun} günde</div>`:""}</td><td class="r1">${x.ort_saat} sa</td><td class="r1">%${x.kazanan}</td><td class="r1 ${x.ort_brut>=0?"g":"r"}">${yz(x.ort_brut)}</td><td class="r1 ${x.ort_net>=0?"g":"r"}"><b>${yz(x.ort_net)}</b></td></tr>`}
 function filtreAd(f){const x=(f||"").split("+");return (x.includes("bt")?" + BTC trendde":"")+(x.includes("ct")?" + coin trendde":"")}
@@ -502,7 +518,7 @@ function islemTablo(){const i=GT&&GT.karsilastirma.islem;if(!i||!i.al)return "";
   const satir=Object.keys(ad).map(k=>{const x=i[k];const don=kat.map(d=>d.islem[k]).filter(Boolean);
     const dk=don.length?`<div class="muted" style="font-size:11px">${don.map(y=>y.adet?`<span class="${(y.ort_net||0)>=0?"g":"r"}">${yz(y.ort_net)}</span>`:"–").join(" · ")}</div>`:"";
     return islemSat(x,`${k===sec?"✅ ":""}${islemKuralAd(ad[k])}${dk}`)}).join("");
-  const secMetin=sec&&sec!=="yok"?`Seçilen kural: <b>✅ ${islemKuralAd(ad[sec])}</b> — sınama dönemleride net getirisi standart hata payından büyük ve dönemlerin çoğunda kârlı. Canlı işlem takibi bu kuralla yapılır.`:`<b class="r">Hiçbir kural kârlılık şartını sağlamadı</b> (net getiri hata payından büyük ve dönemlerin çoğunda kârlı olmalı): canlıda yeni işlem açılmıyor.`;
+  const secMetin=sec&&sec!=="yok"?`Seçilen kural: <b>✅ ${islemKuralAd(ad[sec])}</b> — sınama dönemlerinde net getirisi standart hata payından büyük ve dönemlerin çoğunda kârlı. Canlı işlem takibi bu kuralla yapılır.`:`<b class="r">Hiçbir kural kârlılık şartını sağlamadı</b> (net getiri hata payından büyük ve dönemlerin çoğunda kârlı olmalı): canlıda yeni işlem açılmıyor.`;
   return `<div class="card"><h2>💰 Gerçek işlem gibi sınama</h2><p class="msg">Geri testte AL kararlarıyla gerçekten işlem yapılmış gibi; bir coinde aynı anda tek işlem, hepsinde acil zarar-durdur (giriş − 3 ATR, en fazla %10). Alış + satış komisyonu %${String(i.komisyon).replace(".",",")} düşülür. Sonuçlar yalnızca sınama dönemlerinden; altındaki küçük sayılar dönem dönem net getiri.</p><div class="kay"><table class="tbl"><tr><th>Kural</th><th class="r1">İşlem</th><th class="r1">Ort. tutma</th><th class="r1">Kârlı</th><th class="r1">Brüt</th><th class="r1">Net</th></tr>${satir}</table></div><p class="msg">${secMetin}</p><p class="muted">Net = işlem başına ortalama, komisyon sonrası. Pozitifse bu kurallarla işlem geçmişte para kazandırdı; negatifse kaybettirdi. Geçmiş sonuç geleceği garanti etmez.</p></div>`}
 // Hedef: kural hedefliyse gerçek hedef (buraya çıkınca satılır); değilse bilgi amaçlı referans hedef = geri testte bu
 // kuralla kârla kapanan işlemlerin ortanca kazancı (satışı tetiklemez). Eski işlemlerde geri test sonucundan hesaplanır.
@@ -906,7 +922,7 @@ function gucluEsik(o){
 }
 function gucluPay(o){const b=o&&o.islemler&&o.islemler.bildirim;return Math.round(((b&&b.pay)||0.1)*100)}
 // Gerçekçi beklenti (geri testin hiç görmediği dönemler): kısa ve uzun metin
-function gucluOlasilik(o,uzun){const b=o&&o.islemler&&o.islemler.bildirim,s=b&&b.sinyal,r=b&&b.rastgele;if(!s||!s.adet||s.hedef_oran==null||!r||r.hedef_oran==null)return "";
+function gucluOlasilik(o,uzun){const b=o&&o.islemler&&o.islemler.bildirim,s=b&&b.sinyal,r=b&&b.rastgele;if(!s||!s.adet||s.hedef_oran==null||!r||r.hedef_oran==null)return "";if(s.eksik||r.eksik)return "Geçmişte fiyat yolu eksik. Hedef olasılığı gösterilmiyor.";
   const y=v=>"%"+Math.round(v),h=b.hedef_yuzde||10,v=b.vade_saat||72;
   return uzun?`Geçmiş fiyat temasları (sınama dönemleri, ${s.adet} sinyal), ${v} saat içinde: önce <b>+%${h}'a ulaşan ${y(s.hedef_oran)}</b> · önce zarar-durdura (en fazla −%${b.en_fazla_stop||10}) takılan ${y(s.stop_oran)} · ikisi de olmayan ${y(Math.max(0,100-s.hedef_oran-s.stop_oran))}. Rastgele bir coinde: ${y(r.hedef_oran)} · ${y(r.stop_oran)}. ${s.stop_oran>=r.stop_oran?"Yani sinyal coinin daha çok hareket edeceğini gösteriyor, yönünü değil: yükselme de düşme de rastgele bir coinden daha olası. Kazanç garantisi değil.":"Kazanç garantisi değil, yalnızca rastgeleden biraz daha iyi bir olasılık."}`
     :`${v} saatte önce +%${h}: ${y(s.hedef_oran)} (rastgele ${y(r.hedef_oran)}), önce stop: ${y(s.stop_oran)}`}

@@ -211,6 +211,43 @@ def binance(yol):
     raise son
 
 
+def kapanmis_yollar(genel, sembol, bas_sn, bit_sn, araliklar=("15m", "1h")):
+    """Başlangıçtan sonra açılıp vade veya tarama anına kadar kapanan ardışık mumlar.
+
+    15 dakikalık kaynakta ilk veya son kısmi 15 dakika, saatlikte kısmi saat
+    ölçülemez. İlk eksikte dur. Tamamlanmamış yol bir süre çıkışı kanıtlamaz.
+    """
+    for aralik in araliklar:
+        adim = {"15m": 900_000, "1h": 3_600_000}[aralik]
+        ilk = math.ceil(bas_sn*1000/adim)*adim
+        son = math.floor(bit_sn*1000/adim)*adim
+        if ilk >= son:
+            continue
+        try:
+            mumlar = genel.veri(sembol).mumlar(aralik)
+        except VeriYok:
+            continue
+        yol = []
+        for m in mumlar or []:
+            if m.t < ilk:
+                continue
+            if m.t >= son or m.t != ilk + len(yol)*adim:
+                break
+            yol.append(m)
+        if yol:
+            yield yol, adim, len(yol)*adim == son-ilk
+
+
+def hedefe_degdi(yuksek, hedef):
+    # 100 * 1.1 == 110.00000000000001. Yalnız ikili gösterim hatasına pay bırak.
+    # Sabit fiyat toleransı, çok ucuz coinlerde gerçek bir fiyat adımını silebilir.
+    return yuksek >= hedef or math.isclose(yuksek, hedef, rel_tol=9e-16)
+
+
+def stopa_degdi(dusuk, stop):
+    return dusuk <= stop or math.isclose(dusuk, stop, rel_tol=9e-16)
+
+
 class Mum:
     __slots__ = ("t", "o", "h", "l", "c", "v", "qv", "n", "tb")
 

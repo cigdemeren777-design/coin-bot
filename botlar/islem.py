@@ -18,7 +18,7 @@ Fiyat boşluğunda gerçekleşen kayıp daha büyük olabilir. Bu kayıtlar gün
 import datetime
 import math
 
-from .ortak import atr_seri, VeriYok
+from .ortak import atr_seri, VeriYok, hedefe_degdi, stopa_degdi, kapanmis_yollar
 from .radar import pozitif, net
 
 STOP_ATR = 3.0
@@ -42,9 +42,9 @@ def hedef_fiyati(giris, atr_oran, kod):
     if not pozitif(k):
         return None
     if kod[0] == "y":
-        return giris * (1 + k / 100)
+        return giris + giris * k / 100
     if kod[0] == "a" and atr_oran:
-        return giris * (1 + k * atr_oran)
+        return giris + giris * k * atr_oran
     return None
 
 
@@ -114,26 +114,10 @@ def _kapat(x, neden, fiyat, simdi, tarih):
     return x
 
 
-ADIM = {"15m": 900_000, "1h": 3_600_000}
-
-
 def yol_mumlari(genel, s, bas_sn, bit_sn):
-    """İşlemin girişinden (bas_sn) vade sonuna (bit_sn) kadar TAMAMEN içinde kalan kapanmış mumlar ve adımı (ms).
-    Önce 15 dakikalık mumlar denenir (girişten sonraki ilk saat de kontrol edilir, en fazla ~15 dakika kör kalır;
-    vade sonrasındaki hareket sayılmaz); 15 dakikalık geçmiş girişe yetişmiyorsa saatlik mumlar."""
-    bas, bit = bas_sn*1000, bit_sn*1000
-    for aralik in ("15m", "1h"):
-        adim = ADIM[aralik]
-        ilk = math.ceil(bas/adim)*adim
-        son = math.floor(bit/adim)*adim
-        if ilk >= son:
-            continue
-        try:
-            m = genel.veri(s).mumlar(aralik)
-        except VeriYok:
-            continue
-        yol = [x for x in (m or []) if ilk <= x.t < son]
-        if len(yol) == (son-ilk)//adim and all(x.t == ilk + i*adim for i, x in enumerate(yol)):
+    """Uyumluluk için yalnızca tam yol. Kısmi yolda sadece kesinleşmiş stop/hedef geçerli."""
+    for yol, adim, tam in kapanmis_yollar(genel, s, bas_sn, bit_sn):
+        if tam:
             return yol, adim
     return [], None
 
@@ -147,25 +131,28 @@ def guncelle(acik, gecmis, durum, genel, simdi, tarih, kural, btc_trend=None, ek
         x = acik[s]
         neden, fiyat, bitis = None, None, simdi
         bit = x["zaman"] + x["vade_saat"] * 3600
-        yol, adim = yol_mumlari(genel, s, x["zaman"], min(simdi, bit))
-        if not yol and simdi >= x["zaman"] + 1800:
-            # İşlem ertelenir. Bugünkü fiyat, geçmişteki vade kapanışı yerine geçmez.
+        tam = False
+        for yol, adim, tam in kapanmis_yollar(genel, s, x["zaman"], min(simdi, bit)):
+            for m in yol:
+                if stopa_degdi(m.l, x["stop"]):  # Çift temasta stop. Boşlukta daha kötü açılış.
+                    neden, fiyat = "STOP", min(m.o, x["stop"])
+                elif x.get("hedef") and hedefe_degdi(m.h, x["hedef"]):
+                    neden, fiyat = "HEDEF", x["hedef"]
+                if neden:
+                    bitis = (m.t + adim) / 1000
+                    break
+            if neden or tam:
+                break
+        if not neden and not tam and simdi >= x["zaman"] + 1800:
+            # Güncel fiyat, yolu kesilen işlemin geçmiş kapanışı yerine geçemez.
             x["veri_bekliyor"] = True
             if eksikler is not None and simdi > bit + 7*86400:
                 eksikler.append({**acik.pop(s), "neden": "yol eksik", "tespit": simdi})
                 del eksikler[:-500]
             continue
         x.pop("veri_bekliyor", None)
-        for m in yol:
-            if m.l <= x["stop"]:  # Aynı mumda hedefe de değse stop. Aşağı boşlukta kötü açılış.
-                neden, fiyat = "STOP", min(m.o, x["stop"])
-            elif x.get("hedef") and m.h >= x["hedef"]:
-                neden, fiyat = "HEDEF", x["hedef"]
-            if neden:
-                bitis = (m.t + adim) / 1000
-                break
         karar, simdi_fiyat = durum.get(s, (None, None))
-        if not neden and simdi >= bit and yol:
+        if not neden and simdi >= bit and tam:
             neden, fiyat, bitis = "SURE", yol[-1].c, bit
             x["fiyat_zamani"] = (yol[-1].t + adim)/1000
         elif (not neden and simdi < bit and x.get("cikis_kurali", "al") == "al" and karar is not None

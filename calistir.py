@@ -120,6 +120,10 @@ def olasilik_satiri(bil):
             not isinstance(t.get(k), (int, float)) or not 0 <= t[k] <= 100
             for t in (s, r) for k in ("hedef_oran", "stop_oran")):
         return None
+    if s.get("eksik") or r.get("eksik"):
+        return ("  Geçmişte fiyat yolu eksik. " +
+                f"Adaylarda {s.get('eksik', 0)}, kıyasta {r.get('eksik', 0)} sonuç belirsiz. "
+                "Hedef olasılığı gösterilmiyor.")
     v, st = bil.get("vade_saat", 72), bil.get("en_fazla_stop", 10)
     arada = max(0.0, 100 - s["hedef_oran"] - s["stop_oran"])
     return (f"  Geçmişteki fiyat temasları (geri test, {s['adet']} sinyal), {v} saat içinde: "

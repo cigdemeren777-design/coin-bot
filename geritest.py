@@ -50,7 +50,7 @@ import strateji
 from botlar import tum_botlar, GENEL_BOTLAR, karne, kesin, bot_karne
 from botlar.islem import hedef_fiyati
 from botlar.ortak import (Genel, Veri, Mum, VeriYok, binance, json_getir, atr_seri, evren, fonlama_gecmisi, KAYNAK_DURUMU,
-                          hisse_benzeri, STABIL, HISSE_TOKENLARI)
+                          hisse_benzeri, STABIL, HISSE_TOKENLARI, hedefe_degdi, stopa_degdi)
 
 KOK = pathlib.Path(__file__).resolve().parent
 VERI = KOK / "veri"
@@ -344,7 +344,7 @@ def veri_cek(coin_sayisi, saat_sayisi):
             d["fonlama"] = []
         return s, d
     with ThreadPoolExecutor(6) as ex:
-        veriler = {s: d for s, d in ex.map(cek, semboller) if d and len(d["1h"]) > ISINMA + VADE}
+        veriler = {s: d for s, d in ex.map(cek, semboller) if d and len(d["1h"]) >= ISINMA}
     DELIST.clear()
     en_fazla_delist = int(os.environ.get("GERITEST_DELIST", 0))
     if en_fazla_delist:  # hayatta kalma yanlılığı: dönemde işlem görüp bugün listede olmayan coinler
@@ -366,7 +366,7 @@ def veri_cek(coin_sayisi, saat_sayisi):
             return s, {"1h": saatlik, "1d": gunluk}
         with ThreadPoolExecutor(8) as ex:
             for s, d in ex.map(cek_delist, liste):
-                if d and len(d["1h"]) > ISINMA + VADE:
+                if d and len(d["1h"]) >= ISINMA:
                     try:
                         d["fonlama"] = fonlama_arsivden(s, d["1h"][0].t)
                     except VeriYok:
@@ -517,15 +517,19 @@ _G = {}  # iş parçacıklarına (fork) aktarılan veri
 def _kesin_sonuc(m, j, fiyat, atr, hedef_atr=kesin.HEDEF_ATR, stop_atr=kesin.STOP_ATR, vade=KESIN_VADE):
     """j. mumun kapanışında girilen Kesin AL'ın sonucu: (sonuç, getiri %) ya da (None, None).
     hedef_atr 0 ise izleyen stop: stop, o ana kadarki en yüksek fiyatın stop_atr ATR altındadır (canlıdaki gibi)."""
-    if j + vade >= len(m) or m[j+vade].t != m[j].t + vade*SAAT or fiyat <= 0:
+    if fiyat <= 0 or vade <= 0:
         return None, None
     tepe = fiyat
     hedef = fiyat + hedef_atr * atr if hedef_atr else math.inf
-    for x in m[j + 1:j + 1 + vade]:
+    # Boşluktan önceki stop veya hedefi silme. Daha sonra görüleni önceki saate taşıma.
+    for i in range(j + 1, j + 1 + vade):
+        if i >= len(m) or m[i].t != m[i-1].t + SAAT:
+            return None, None
+        x = m[i]
         stop = tepe - stop_atr * atr
-        if x.l <= stop:  # aynı mumda ikisi de olduysa temkinli: stop (tepe de mum bitince güncellenir)
-            return "STOP", (stop / fiyat - 1) * 100
-        if x.h >= hedef:
+        if stopa_degdi(x.l, stop):  # aynı mumda ikisi de olduysa stop
+            return "STOP", (min(x.o, stop) / fiyat - 1) * 100
+        if hedefe_degdi(x.h, hedef):
             return "HEDEF", (hedef / fiyat - 1) * 100
         if not hedef_atr:
             tepe = max(tepe, x.h)
@@ -540,8 +544,9 @@ def coin_noktalari(sembol):
     out = []
     for T in anlar:
         j = bisect.bisect_right(tz, T - SAAT) - 1  # T anında kapanmış son mum
-        if (j < ISINMA - 1 or j + VADE >= len(m) or m[j].t != T - SAAT or m[j].c <= 0
-                or m[j+VADE].t != m[j].t + VADE*SAAT or m[j-24].t != m[j].t - 24*SAAT):
+        # Bu anın kararı, sonraki gün parite hâlâ işlemde olmasa da üretilir.
+        if (j < ISINMA - 1 or m[j].t != T - SAAT or m[j].c <= 0
+                or m[j-24].t != m[j].t - 24*SAAT):
             continue
         genel.an(T)
         v = genel.veri(sembol)
@@ -577,8 +582,9 @@ def coin_noktalari(sembol):
                     ileri[f"r{n}"] = (m[j + n].c / fiyat - 1) * 100
                 ileri[f"dd{n}"] = (min(x.l for x in m[j + 1:j + n + 1]) / fiyat - 1) * 100
         dip = min(x.l for x in m[j - 23:j + 1])
+        vade_var = j+VADE < len(m) and m[j+VADE].t == m[j].t + VADE*SAAT and m[j+VADE].c > 0
         out.append({"s": sembol, "T": T, "k": "".join(kodlar),
-                    "r": (m[j + VADE].c / fiyat - 1) * 100,
+                    "r": (m[j + VADE].c / fiyat - 1) * 100 if vade_var else None,
                     "kc": kc, "b": btc[1] if btc else None,
                     "c": fiyat, "o": m[j].o, "l": m[j].l, "dip": (fiyat / dip - 1) * 100 if dip else 0.0, "p24": (fiyat / m[j - 24].c - 1) * 100,
                     "h": sum(x.qv for x in m[j - 23:j + 1]), "atr": atr / fiyat if fiyat else 0.0,
@@ -590,9 +596,14 @@ def noktalari_hesapla(veriler, korku, adim=ADIM, is_parcacigi=None):
     """Tüm coinler için geçmiş ölçümler. Dönüş: (nokta listesi, bot no listesi)."""
     botlar = tum_botlar()
     genel = GeriGenel(veriler, korku)
-    referans = max(veriler, key=lambda s: len(veriler[s]["1h"]))
-    tz = [m.t for m in veriler[referans]["1h"]]
-    anlar = [t + SAAT for t in tz[ISINMA - 1:len(tz) - VADE:adim]]
+    # Son 24 saat herkes için aynı takvimden kesilir. Paritenin kendi sonunu
+    # kullanmak, listeden kalkıştan önceki kararları geriye dönük siler.
+    hazir = [d["1h"] for d in veriler.values() if len(d["1h"]) >= ISINMA]
+    if not hazir:
+        return [], [b[0] for b in botlar]
+    ilk = min(m[ISINMA-1].t + SAAT for m in hazir)
+    son = max(m[-1].t + SAAT for m in hazir) - VADE*SAAT
+    anlar = range(ilk, son+1, adim*SAAT)
     _G.update(genel=genel, botlar=botlar, anlar=anlar)
     semboller = sorted(veriler)
     is_parcacigi = is_parcacigi or os.cpu_count() or 1
@@ -804,6 +815,9 @@ def model_ogren(noktalar, nolar):
     """Bir öğrenme döneminden ağırlıklar: tüm dönem için ve her BTC rejimi için ayrı.
     Rejim ağırlıkları rejimin kendi taban oranına göredir; rejimin kendi etkisi (ör. boğada her şey daha çok
     yükseliyor) 'taban' olarak ayrıca, aynı anlamlılık şartıyla eklenir."""
+    noktalar = [x for x in noktalar if x.get("r") is not None]
+    if not noktalar:
+        raise ValueError("Eğitim için sonucu bilinen kayıt yok.")
     taban, ist, agirlik = agirlik_hesapla(noktalar, nolar)
     i73 = _rejim_indeksi(nolar)
     gruplar = {}
@@ -985,38 +999,53 @@ def _standart_hata(liste, f):
 
 def _al_ozeti(al, toplam, taban):
     """AL sinyallerinin sonucu: adet, sıklık, isabet (%), taban (%), ortalama 24 saatlik getiri ve standart hatası."""
+    bilinen = [x for x in al if x.get("r") is not None]
+    eksik = len(al)-len(bilinen)
+    # Kayıp kaydı kazanç sayma. Neticeler bilinmediği için tam kayıp yalnız stres ölçüsüdür.
     return {"adet": len(al), "siklik": round(len(al) / toplam * 100, 2) if toplam else 0,
-            "isabet": _ort(al, lambda x: _yukseldi(x) * 100), "taban": round(taban * 100, 2),
-            "ort_getiri": _ort(al, _getiri), "ss": _standart_hata(al, _getiri)}
+            "eksik": eksik, "olculen": len(bilinen), "taban": round(taban * 100, 2),
+            "isabet": round(100*sum(map(_yukseldi, bilinen))/len(al), 3) if al else None,
+            "ort_getiri": _ort(bilinen, _getiri), "ss": _standart_hata(bilinen, _getiri),
+            "tam_kayip": round((sum(min(x["r"], 30.) for x in bilinen)-100*eksik)/len(al), 3) if al else None}
 
 
-def _kesin_ozeti(sonuclar):
+def _kesin_ozeti(sonuclar, eksik=0):
     """sonuclar: [(HEDEF/STOP/SURE, getiri %, zaman)]. isabet = önce hedefe değenlerin hedef+stop'a oranı;
     kazanan = kârla kapananların oranı (süre dolunca kapananlar dahil); gun = sinyal çıkan farklı gün sayısı
     (sinyaller sert düşüş günlerinde birçok coinde birden çıktığı için bağımsız örnek sayısına daha yakındır)."""
     h = sum(1 for x in sonuclar if x[0] == "HEDEF")
     st = sum(1 for x in sonuclar if x[0] == "STOP")
-    return {"adet": len(sonuclar), "hedef": h, "stop": st, "sure": len(sonuclar) - h - st,
+    oran = (1-KOMISYON/200)/(1+KOMISYON/200)
+    netler = [((1+r/100)*oran-1)*100 for _, r, *_ in sonuclar]
+    n = len(sonuclar) + eksik
+    return {"adet": len(sonuclar), "eksik": eksik, "hedef": h, "stop": st, "sure": len(sonuclar) - h - st,
+            "ort_net": round(sum(netler)/len(netler), 3) if netler else None,
+            "tam_kayip_net": round((sum(netler)-100*eksik)/n, 3) if n else None,
             "isabet": round(h / (h + st) * 100, 1) if h + st else None,
             "kazanan": round(sum(1 for x in sonuclar if x[1] > 0) / len(sonuclar) * 100, 1) if sonuclar else None,
             "gun": len({x[2] // GUN for x in sonuclar if len(x) > 2}),
             "ort_getiri": _ort(sonuclar, lambda x: x[1])}
 
 
-def _kesin_sonuclari(noktalar, kural, nolar):
+def _kesin_sonuclari(noktalar, kural, nolar, son_giris=None, eksikler=None):
     """Kesin AL sinyallerinin sonuçları. Canlıdaki gibi bir coinde açık sinyal varken (72 saat) yenisi sayılmaz;
     yoksa her saat aynı coin için tekrar tekrar sayılan, sonuçları neredeyse aynı sinyaller güveni şişirirdi."""
     c, son, out = _cikis(kural), {}, []
     for x in noktalar:  # zaman sırasıyla
-        if x["kc"][c][0] and x["T"] >= son.get(x["s"], -math.inf) and _kesin_mi(x, kural, nolar):
-            out.append((*x["kc"][c], x["T"]))
+        if son_giris is not None and x["T"] >= son_giris:
+            continue
+        if x["T"] >= son.get(x["s"], -math.inf) and _kesin_mi(x, kural, nolar):
             son[x["s"]] = x["T"] + CIKISLAR[c][2] * SAAT
+            if x["kc"][c][0]:
+                out.append((*x["kc"][c], x["T"]))
+            elif eksikler is not None:
+                eksikler.append((x["s"], x["T"]))
     return out
 
 
 def basarim(noktalar, kural, nolar):
     """Bir kuralın AL ve Kesin AL sinyallerinin sonuçları (ölçümler _hazirla ile hazırlanmış olmalı)."""
-    taban = sum(map(_yukseldi, noktalar)) / len(noktalar) if noktalar else 0
+    taban = sum(_yukseldi(x) for x in noktalar if x.get("r") is not None) / len(noktalar) if noktalar else 0
     c = _cikis(kural)
     return {"al": _al_ozeti([x for x in noktalar if _al_karari(x, kural)], len(noktalar), taban),
             "kesin": {**_kesin_ozeti(_kesin_sonuclari(noktalar, kural, nolar)), **_cikis_bilgi(c)}}
@@ -1031,7 +1060,8 @@ def _daha_iyi_al(a, e, en_az=30):
     if e["adet"] < en_az or e["isabet"] is None:
         return a["isabet"] > a["taban"]
     pay = math.hypot(a.get("ss") or 0.0, e.get("ss") or 0.0)
-    return a["isabet"] > e["isabet"] and (a["ort_getiri"] or 0) >= (e["ort_getiri"] or 0) - pay
+    return (a["isabet"] > e["isabet"] and (a["ort_getiri"] or 0) >= (e["ort_getiri"] or 0) - pay
+            and (a.get("tam_kayip", a["ort_getiri"]) or 0) >= (e.get("tam_kayip", e["ort_getiri"]) or 0) - pay)
 
 
 def _donemde_daha_isabetli(a, e, en_az=10):
@@ -1052,9 +1082,9 @@ def _daha_iyi_kesin(a, e, en_az=20):
 
 def _kesin_karli(toplam, donemler, en_az=20):
     """Kesin AL kuralı canlıda kullanılabilir mi: toplamda en az 20 sinyal ve ortalama kâr, dönemlerin çoğunda kâr."""
-    if toplam["adet"] < en_az or not toplam["ort_getiri"] or toplam["ort_getiri"] <= 0:
+    if toplam["adet"] < en_az or (toplam.get("tam_kayip_net", toplam["ort_getiri"]) or 0) <= 0:
         return False
-    karli = sum(1 for d in donemler if d["adet"] >= 5 and (d["ort_getiri"] or 0) > 0)
+    karli = sum(1 for d in donemler if d["adet"] >= 5 and (d.get("tam_kayip_net", d["ort_getiri"]) or 0) > 0)
     return karli * 2 > len(donemler)
 
 
@@ -1071,7 +1101,7 @@ ISLEM_EN_FAZLA_STOP = 10.0  # % (canlıdaki islem.EN_FAZLA_STOP ile aynı)  # ac
 
 
 def islem_simulasyonu(noktalar, kural, giris_esigi=None, stop_atr=ISLEM_STOP_ATR, cikis="al", vade=VADE, filtre=None,
-                      hedef=None, son_giris=None):
+                      hedef=None, son_giris=None, eksikler=None):
     """Gerçek işlem gibi: AL çıkınca al (giris_esigi verilirse yalnızca skor en az o kadarsa; filtre verilirse
     yalnızca ölçümde o alanlar doğruysa, ör. 'bt+ct': BTC ve coin 50 günlük ortalamanın üstünde). Satış:
       cikis 'al'    AL biterse, fiyat acil zarar-durdura inerse ya da 'vade' saat dolarsa
@@ -1081,6 +1111,10 @@ def islem_simulasyonu(noktalar, kural, giris_esigi=None, stop_atr=ISLEM_STOP_ATR
     Bir coinde aynı anda tek işlem. Dönüş: [(brüt getiri %, giriş zamanı, tutma saati)]."""
     anahtar, coinler, out = _anahtar(kural), {}, []
     r_alan = "r" if vade == VADE else f"r{vade}"
+    # Tüm coinlerde aynı takvim. Delist, boşluk, sonradan öğrenilen r72 ya da
+    # dd72 alanı, daha önce gerçekleşmiş giriş/stop/çıkışı iptal edemez.
+    if son_giris is None and cikis == "sure" and noktalar:
+        son_giris = max(x["T"] for x in noktalar) - vade * SAAT + 1
 
     def giris(x):
         return ((son_giris is None or x["T"] < son_giris) and _al_karari(x, kural) and (giris_esigi is None or x[anahtar] >= giris_esigi)
@@ -1098,19 +1132,18 @@ def islem_simulasyonu(noktalar, kural, giris_esigi=None, stop_atr=ISLEM_STOP_ATR
             stop = x["c"] * (1 - min(stop_atr * x.get("atr", 0), ISLEM_EN_FAZLA_STOP / 100)) if stop_atr and x.get("atr") else None
             bitis = x["T"] + vade * SAAT
             # Vadenin son saatini de kontrol et. Aradaki boşluğu ileri fiyatla doldurma.
-            if cikis == "sure" and (x.get(r_alan) is None or x.get(f"dd{vade}") is None):
-                i += 1
-                continue
             hf = hedef_fiyati(x["c"], x.get("atr"), hedef) if hedef and cikis == "sure" else None
             j, getiri = i + 1, None
             while j < n and liste[j]["T"] <= bitis and liste[j]["T"] == liste[j-1]["T"] + SAAT:
                 an = liste[j]
-                if stop and an.get("l", math.inf) <= stop:
-                    getiri = (min(an.get("o", stop), stop) / x["c"] - 1) * 100
-                elif hf and an.get("hi", -math.inf) >= hf:
+                if stop and stopa_degdi(an.get("l", math.inf), stop):
+                    getiri = (min(an.get("o") or stop, stop) / x["c"] - 1) * 100
+                elif hf and hedefe_degdi(an.get("hi", -math.inf), hf):
                     getiri = (hf / x["c"] - 1) * 100
                 elif an["T"] == bitis:
                     getiri = x.get(r_alan)
+                    if getiri is None and an.get("c"):
+                        getiri = (an["c"] / x["c"] - 1) * 100
                 elif cikis == "al" and not _al_karari(an, kural):
                     getiri = (an["c"] / x["c"] - 1) * 100
                 if getiri is not None:
@@ -1118,6 +1151,8 @@ def islem_simulasyonu(noktalar, kural, giris_esigi=None, stop_atr=ISLEM_STOP_ATR
                 j += 1
             if getiri is None:
                 # Zaman çizgisi yarım kaldı. Bu belirsiz işlemle çakışan yeni giriş de sayılmaz.
+                if eksikler is not None:
+                    eksikler.append((x["s"], x["T"]))
                 while i < n and liste[i]["T"] <= bitis:
                     i += 1
                 continue
@@ -1137,9 +1172,24 @@ def hedef_olasiligi(noktalar, kural, esik, hedef=BILDIRIM_HEDEF, vade=BILDIRIM_V
     önce +hedef %'ye mi (hedef), önce zarar-durdura mı (stop, canlıdaki gibi en fazla %10) ulaştı, yoksa hiçbirine mi?
     Saat saat yürür; aynı saatte ikisi de görülürse stop sayılır (temkinli). tek: bir coinde sinyalin sonucu belli
     olana kadar yeni sinyal sayılmaz (bildirim gibi); tek=False: her saat ayrı sayılır (kıyas: rastgele coin, rastgele
-    saat). Sonrasında 'vade' saatlik kesintisiz verisi olmayan (yolu yarım kalan) sinyal sayılmaz. Dönüş: {adet, hedef, stop}."""
-    anahtar, coinler = _anahtar(kural), {}
+    saat). Yol kopmadan gerçekleşen stop veya hedef geçerlidir. Belirsiz yollar ayrıca sayılır. Eksik varsa eksik sayısı da döner."""
     out = {"adet": 0, "hedef": 0, "stop": 0}
+    for _, sonuc in hedef_sonuclari(noktalar, kural, esik, hedef, vade, stop_atr, tek, son_giris):
+        if sonuc == "eksik":
+            out["eksik"] = out.get("eksik", 0) + 1
+        else:
+            out["adet"] += 1
+            if sonuc:
+                out[sonuc] += 1
+    return out
+
+
+def hedef_sonuclari(noktalar, kural, esik, hedef=BILDIRIM_HEDEF, vade=BILDIRIM_VADE,
+                    stop_atr=ISLEM_STOP_ATR, tek=True, son_giris=None):
+    """Hem araştırmanın olay listesi hem bildirim sayımı aynı zaman kurallarını kullanır."""
+    anahtar, coinler = _anahtar(kural), {}
+    if son_giris is None and noktalar:
+        son_giris = max(x["T"] for x in noktalar) - vade * SAAT + 1
     for x in noktalar:
         coinler.setdefault(x["s"], []).append(x)
     for liste in coinler.values():
@@ -1149,44 +1199,44 @@ def hedef_olasiligi(noktalar, kural, esik, hedef=BILDIRIM_HEDEF, vade=BILDIRIM_V
             x = liste[i]
             sk = x.get(anahtar)
             if ((son_giris is not None and x["T"] >= son_giris) or esik is None or sk is None or sk < esik
-                    or not _al_karari(x, kural) or x.get("r" if vade == VADE else f"r{vade}") is None or not x.get("c")):
+                    or not _al_karari(x, kural) or not x.get("c")):
                 i += 1
                 continue
             oran = min(stop_atr * x["atr"], ISLEM_EN_FAZLA_STOP / 100) if x.get("atr") else ISLEM_EN_FAZLA_STOP / 100
-            stop, hf, bitis = x["c"] * (1 - oran), x["c"] * (1 + hedef / 100), x["T"] + vade * SAAT
+            stop, hf, bitis = x["c"] * (1 - oran), x["c"] + x["c"] * hedef / 100, x["T"] + vade * SAAT
             j, sonuc = i + 1, None
             while j < n and liste[j]["T"] <= bitis and liste[j]["T"] - liste[j - 1]["T"] == SAAT:
-                if liste[j].get("l", math.inf) <= stop:
+                if stopa_degdi(liste[j].get("l", math.inf), stop):
                     sonuc = "stop"
-                elif liste[j].get("hi", -math.inf) >= hf:
+                elif hedefe_degdi(liste[j].get("hi", -math.inf), hf):
                     sonuc = "hedef"
                 if sonuc:
                     break
                 j += 1
             if not sonuc and liste[j - 1]["T"] < bitis:  # veri boşluğu: yol tamamlanmadı, sonuç bilinmiyor
-                i += 1
-                continue
-            out["adet"] += 1
-            if sonuc:
-                out[sonuc] += 1
+                sonuc = "eksik"
+            yield x, sonuc
             if not tek:
                 i += 1
                 continue
-            son = liste[j]["T"] if sonuc else bitis
+            son = liste[j]["T"] if sonuc in ("stop", "hedef") else bitis
             while i < n and liste[i]["T"] <= son:
                 i += 1
-    return out
 
 
 def _olasilik_orani(say):
     n = say.get("adet") or 0
-    return {"adet": n, "hedef_oran": round(say["hedef"] / n * 100, 1) if n else None,
-            "stop_oran": round(say["stop"] / n * 100, 1) if n else None}
+    oranlar = {"adet": n, "hedef_oran": round(say["hedef"] / n * 100, 1) if n else None,
+               "stop_oran": round(say["stop"] / n * 100, 1) if n else None}
+    if say.get("eksik"):
+        oranlar["eksik"] = say["eksik"]
+        oranlar["hedef_alt"] = round(100*say["hedef"]/(n+say["eksik"]), 1)
+    return oranlar
 
 
-def _islem_ozeti(islemler):
+def _islem_ozeti(islemler, eksik=0):
     if not islemler:
-        return {"adet": 0, "kazanan": None, "ort_brut": None, "ort_net": None, "ss": None, "ort_saat": None}
+        return {"adet": 0, "eksik": eksik, "tam_kayip_net": -100. if eksik else None, "kazanan": None, "ort_brut": None, "ort_net": None, "ss": None, "ort_saat": None}
     g = [x[0] for x in islemler]
     kume = {}
     ort = sum(g) / len(g)
@@ -1195,7 +1245,8 @@ def _islem_ozeti(islemler):
     k = KOMISYON / 200
     net = [((1 + v/100) * (1-k)/(1+k) - 1)*100 for v in g]
     kaz = [v for v, r in zip(g, net) if r > 0]
-    return {"adet": len(g), "kazanan": round(len(kaz) / len(g) * 100, 1),
+    return {"adet": len(g), "eksik": eksik, "tam_kayip_net": round((sum(net)-100*eksik)/(len(g)+eksik), 3),
+            "kazanan": round(len(kaz) / len(g) * 100, 1),
             "kazanan_ortanca": round(statistics.median(kaz), 2) if kaz else None,
             "ort_brut": round(ort, 3), "ort_net": round(sum(net) / len(g), 3), "ortanca_net": round(statistics.median(net), 3),
             "ss": round(math.sqrt(sum(v * v for v in kume.values())) / len(g) * (1-k)/(1+k), 3),
@@ -1283,9 +1334,11 @@ def skor_dilimleri(al, anahtar):
     out = []
     for d in range(DILIM):
         p = al[len(al) * d // DILIM:len(al) * (d + 1) // DILIM]
+        bilinen = [x for x in p if x.get("r") is not None]
         kc = [x["kc"][i24][1] for x in p if x["kc"][i24][0]]
         out.append({"skor_alt": p[0][anahtar], "skor_ust": p[-1][anahtar], "adet": len(p),
-                    "isabet": _ort(p, lambda x: _yukseldi(x) * 100), "ort_getiri": _ort(p, _getiri),
+                    "eksik": len(p)-len(bilinen), "isabet": round(100*sum(map(_yukseldi,bilinen))/len(p), 3),
+                    "ort_getiri": _ort(bilinen, _getiri),
                     "kesin24": round(sum(kc) / len(kc), 3) if kc else None,
                     "dususte": round(sum(1 for x in p if (x.get("p24") or 0) <= -5) / len(p) * 100, 1)})
     return out
@@ -1311,7 +1364,7 @@ def ileri_dogrulama(noktalar, nolar):
     havuz = {c: [] for c in ("esit",) + ADAYLAR}
     sinama_toplam = sinama_yukselen = 0
     for bas, bit in donemler(noktalar):
-        egitim = [x for x in noktalar if x["T"] + EN_UZUN_VADE * SAAT <= bas]  # sonucu (72 saatlik çıkışlar dahil) sınamaya taşan ölçüm öğrenilmez
+        egitim = [x for x in noktalar if x.get("r") is not None and x["T"] + EN_UZUN_VADE * SAAT < bas]  # sonucu (72 saatlik çıkışlar dahil) sınamaya taşan ölçüm öğrenilmez
         sinama = [x for x in noktalar if bas <= x["T"] < bit]
         if len(egitim) < 200 or not sinama:
             continue
@@ -1321,10 +1374,11 @@ def ileri_dogrulama(noktalar, nolar):
         for c in ADAYLAR:
             kurallar[c] = kurallari_ogren(egitim, nolar, model, c, "esit", hazirla=False)
         _hazirla(sinama, nolar, model)
-        yukselen = sum(map(_yukseldi, sinama))
+        yukselen = sum(_yukseldi(x) for x in sinama if x.get("r") is not None)
         sinama_toplam += len(sinama)
         sinama_yukselen += yukselen
         kat = {"bas": bas, "bit": bit, "egitim": len(egitim), "nokta": len(sinama),
+               "eksik": sum(x.get("r") is None for x in sinama),
                "taban": round(yukselen / len(sinama) * 100, 2), "al": {}}
         for c, kural in kurallar.items():
             al = [x for x in sinama if _al_karari(x, kural)]
@@ -1351,7 +1405,9 @@ def ileri_dogrulama(noktalar, nolar):
     #   genis     her AL kararı + teyit (çok daha fazla sinyal)
     # Her adayın çıkışı ve BTC filtresi öğrenme döneminde seçilir; adaylar hiç görmediği dönemlerde karşılaştırılır.
     havuz_k = {ad: [] for ad in KESIN_ADAYLARI}
+    eksik_k = dict.fromkeys(KESIN_ADAYLARI, 0)
     dilim_havuz, islem_havuz, taban_havuz = [], {ad: [] for ad in ISLEM_ADAYLARI}, []
+    kayip = dict.fromkeys((*ISLEM_ADAYLARI, "rastgele72"), 0)
     bildirim_say = {"sinyal": {"adet": 0, "hedef": 0, "stop": 0}, "rastgele": {"adet": 0, "hedef": 0, "stop": 0}}
     for kat, (egitim, sinama, model) in zip(katlar, hazirlik):
         _hazirla(egitim, nolar, model)
@@ -1366,47 +1422,53 @@ def ileri_dogrulama(noktalar, nolar):
                          for x in sinama if _al_karari(x, kurallar_k["agirlikli"])]
         kat["islem"] = {}
         for ad, a in ISLEM_ADAYLARI.items():
+            eksikler = []
             isl = islem_simulasyonu(sinama, kurallar_k["agirlikli"], esikler.get(a["esik"]),
                                     cikis=a["cikis"], vade=a["vade"], filtre=a["filtre"], hedef=a.get("hedef"),
-                                    son_giris=kat["bit"] - a["vade"] * SAAT)
+                                    son_giris=kat["bit"] - a["vade"] * SAAT, eksikler=eksikler)
             islem_havuz[ad] += isl
-            kat["islem"][ad] = _islem_ozeti(isl)
-        isl = islem_simulasyonu(sinama, RASTGELE, cikis="sure", vade=72, son_giris=kat["bit"] - 72*SAAT)  # kıyas: sinyale bakmadan her an al
+            kayip[ad] += len(eksikler)
+            kat["islem"][ad] = _islem_ozeti(isl, len(eksikler))
+        eksikler = []
+        isl = islem_simulasyonu(sinama, RASTGELE, cikis="sure", vade=72, son_giris=kat["bit"] - 72*SAAT, eksikler=eksikler)
         taban_havuz += isl
-        kat["islem"]["rastgele72"] = _islem_ozeti(isl)
+        kayip["rastgele72"] += len(eksikler)
+        kat["islem"]["rastgele72"] = _islem_ozeti(isl, len(eksikler))
         # Telegram güçlü AL bildirimindeki olasılık: öğrenme dönemindeki en güçlü %10 eşiği, hiç görülmemiş dönemde
         kat["bildirim"] = {"esik": bil_esik if math.isfinite(bil_esik) else None}
         for ad, (kr, es) in {"sinyal": (kurallar_k["agirlikli"], bil_esik), "rastgele": (RASTGELE, -math.inf)}.items():
             say = hedef_olasiligi(sinama, kr, es, tek=ad == "sinyal",
                                     son_giris=kat["bit"] - BILDIRIM_VADE*SAAT)
             for a in say:
-                bildirim_say[ad][a] += say[a]
+                bildirim_say[ad][a] = bildirim_say[ad].get(a, 0) + say[a]
             kat["bildirim"][ad] = _olasilik_orani(say)
         anahtar = _anahtar(kurallar_k["agirlikli"])
         kat["kesin"] = {}
         for ad, kural in kurallar_k.items():
-            liste = _kesin_sonuclari(sinama, kural, nolar)
-            havuz_k[ad] += liste
             c = _cikis(kural)
-            kat["kesin"][ad] = {**_kesin_ozeti(liste), **_cikis_bilgi(c), "btc_min": kural["kesin"].get("btc_min"),
+            eksikler = []
+            liste = _kesin_sonuclari(sinama, kural, nolar, kat["bit"] - CIKISLAR[c][2]*SAAT, eksikler)
+            havuz_k[ad] += liste
+            eksik_k[ad] += len(eksikler)
+            kat["kesin"][ad] = {**_kesin_ozeti(liste, len(eksikler)), **_cikis_bilgi(c), "btc_min": kural["kesin"].get("btc_min"),
                                 "esik": kural["kesin"].get("esik")}
-    kesin_ist = {ad: _kesin_ozeti(liste) for ad, liste in havuz_k.items()}
+    kesin_ist = {ad: _kesin_ozeti(liste, eksik_k[ad]) for ad, liste in havuz_k.items()}
     for ad in KESIN_ADAYLARI[1:]:
         kesin_ist[ad]["cikislar"] = [[k["kesin"][ad]["hedef_atr"], k["kesin"][ad]["stop_atr"], k["kesin"][ad]["vade_saat"],
                                       k["kesin"][ad]["btc_min"]] for k in katlar]
-    karli_donem = {ad: sum(1 for k in katlar if k["kesin"][ad]["adet"] >= 5 and (k["kesin"][ad]["ort_getiri"] or 0) > 0)
+    karli_donem = {ad: sum(1 for k in katlar if k["kesin"][ad]["adet"] >= 5 and (k["kesin"][ad]["tam_kayip_net"] or 0) > 0)
                    for ad in KESIN_ADAYLARI}
     uygun = [ad for ad in KESIN_ADAYLARI if _kesin_karli(kesin_ist[ad], [k["kesin"][ad] for k in katlar])]
     # kârlı adaylardan sinyal başına ortalama getirisi en yüksek olan; hiçbiri kârlı değilse Kesin AL verilmez
-    kesin_secilen = max(uygun, key=lambda ad: kesin_ist[ad]["ort_getiri"]) if uygun else "yok"
+    kesin_secilen = max(uygun, key=lambda ad: kesin_ist[ad]["tam_kayip_net"]) if uygun else "yok"
     k_kazanma = karli_donem.get(kesin_secilen, max(karli_donem.values()))
-    islem_ist = {ad: _islem_ozeti(v) for ad, v in islem_havuz.items()}
+    islem_ist = {ad: _islem_ozeti(v, kayip[ad]) for ad, v in islem_havuz.items()}
     islem_karli = {ad: sum(1 for k in katlar if (k["islem"][ad]["adet"] or 0) >= ISLEM_DONEM_EN_AZ
-                           and (k["islem"][ad]["ort_net"] or 0) > 0) for ad in ISLEM_ADAYLARI}
-    # kârlı sayılması için: birleşik sonuçta net getiri standart hata payından büyük VE dönemlerin çoğunda kârlı
-    uygun = [ad for ad, x in islem_ist.items() if x["adet"] >= ISLEM_EN_AZ and x["ort_net"] - x["ss"] > 0
+                           and (k["islem"][ad]["tam_kayip_net"] or 0) > 0) for ad in ISLEM_ADAYLARI}
+    # Belirsiz girişlerin hepsi tam kayıp olsa bile iki koşul da geçilmeli.
+    uygun = [ad for ad, x in islem_ist.items() if x["adet"] >= ISLEM_EN_AZ and x["tam_kayip_net"] - x["ss"] > 0
              and islem_karli[ad] * 2 > len(katlar)]
-    islem_secilen = max(uygun, key=lambda ad: islem_ist[ad]["ort_net"]) if uygun else "yok"
+    islem_secilen = max(uygun, key=lambda ad: islem_ist[ad]["tam_kayip_net"]) if uygun else "yok"
     if al_secilen != "agirlikli":  # Başka modelin eşik ve sonuçlarını bu modele taşımayız.
         islem_secilen = kesin_secilen = "yok"
     return {
@@ -1414,7 +1476,7 @@ def ileri_dogrulama(noktalar, nolar):
         "al": {**al, "secilen": al_secilen, "kazanma": kazanma},
         "kesin": {**kesin_ist, "secilen": kesin_secilen, "kazanma": k_kazanma, "karli_donem": karli_donem},
         "skor_dilimleri": skor_dilimleri(dilim_havuz, anahtar),
-        "islem": {"al_ailesi": "agirlikli", "deney": True, **islem_ist, "rastgele72": _islem_ozeti(taban_havuz), "secilen": islem_secilen, "karli_donem": islem_karli,
+        "islem": {"al_ailesi": "agirlikli", "deney": True, **islem_ist, "rastgele72": _islem_ozeti(taban_havuz, kayip["rastgele72"]), "secilen": islem_secilen, "karli_donem": islem_karli,
                   "adaylar": {ad: dict(a) for ad, a in ISLEM_ADAYLARI.items()}},
         "bildirim": {ad: _olasilik_orani(say) for ad, say in bildirim_say.items()},
     }
@@ -1457,6 +1519,8 @@ def donem_tutarliligi(noktalar, nolar, parca=KAT):
 def analiz(noktalar, nolar):
     """Dönem dönem sına → kuralı seç → tüm veriyle yeniden öğren."""
     dogrulama = ileri_dogrulama(noktalar, nolar)
+    # Sonuç bilinmiyorsa eğitim etiketi verme. Sınavda eksik sayılarını yukarıda sakladık.
+    noktalar = [x for x in noktalar if x.get("r") is not None]
     al_secilen, kesin_secilen = dogrulama["al"]["secilen"], dogrulama["kesin"]["secilen"]
     # Canlı kullanım için tüm veriyle yeniden öğren (sınanan yöntemin aynısı)
     model = model_ogren(noktalar, nolar)
@@ -1501,6 +1565,10 @@ def _ana_kod(kodlar):
 
 
 def rapor(sonuc, noktalar, nolar, adlar, sure, coin_sayisi):
+    eksik = sum(x.get("r") is None for x in noktalar)
+    nokta_sayisi = len(noktalar)
+    baslangic, bitis = noktalar[0]["T"], noktalar[-1]["T"]
+    noktalar = [x for x in noktalar if x.get("r") is not None]
     iso = lambda t: datetime.datetime.fromtimestamp(t / 1000, datetime.timezone.utc).isoformat(timespec="minutes")
     botlar = {}
     for i, no in enumerate(nolar):
@@ -1530,13 +1598,13 @@ def rapor(sonuc, noktalar, nolar, adlar, sure, coin_sayisi):
             b["tutarlilik"] = [sum(1 for v in gecerli_d if (v > 0) == (kodlar[ana]["fark"] > 0)), len(gecerli_d)]
         botlar[str(no)] = b
     d = sonuc["dogrulama"]
-    katlar = [{**k, "bas": iso(k["bas"]), "bit": iso(min(k["bit"], noktalar[-1]["T"]))} for k in d["katlar"]]
+    katlar = [{**k, "bas": iso(k["bas"]), "bit": iso(min(k["bit"], bitis))} for k in d["katlar"]]
     return {
         "guncelleme": datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds"),
         "sure_sn": round(sure),
-        "donem": {"bas": iso(noktalar[0]["T"]), "bit": iso(noktalar[-1]["T"]), "coin": coin_sayisi,
-                  "nokta": len(noktalar), "adim_saat": ADIM, "vade_saat": VADE,
-                  "gun": round((noktalar[-1]["T"] - noktalar[0]["T"]) / GUN),
+        "donem": {"bas": iso(baslangic), "bit": iso(bitis), "coin": coin_sayisi,
+                  "nokta": nokta_sayisi, "etiket_eksik": eksik, "olculen": len(noktalar), "adim_saat": ADIM, "vade_saat": VADE,
+                  "gun": round((bitis - baslangic) / GUN),
                   "ilk_egitim_bit": katlar[0]["bas"], "kat": len(katlar), "sinama_nokta": d["sinama_nokta"],
                   "delist": len(DELIST), "delist_coinler": DELIST[:60]},
         "taban": round(sonuc["taban"] * 100, 2),
@@ -1580,7 +1648,7 @@ def ozet_yaz(r, adlar):
               f"{b.get('tutarlilik')} {parca}")
 
 
-DOKUM_ALAN = ("s", "T", "k", "r", "c", "l", "hi", "v", "atr", "b", "p24", "dip", "h", "bt", "ct", "r72", "dd24", "dd72")
+DOKUM_ALAN = ("s", "T", "k", "r", "c", "l", "hi", "v", "atr", "b", "p24", "dip", "h", "bt", "ct", "r72", "dd24", "dd72", "o")
 
 
 def _dokum_ac(yol, kip):
@@ -1608,7 +1676,8 @@ def dokum_yaz(noktalar, nolar, veriler, yol):
         sutunlar[alan] = [y(x.get(alan), n) if n is not None else x.get(alan) for x in noktalar]
     gunluk = {s: [[m.t // SAAT, m.o, m.h, m.l, m.c, round(m.qv)] for m in d["1d"]] for s, d in (veriler or {}).items()}
     with _dokum_ac(yol, "wt") as f:
-        json.dump({"nolar": nolar, "semboller": semboller, "alanlar": DOKUM_ALAN, "sutunlar": sutunlar,
+        json.dump({"surum": 2, "etiket_eksik": sum(x.get("r") is None for x in noktalar),
+                   "nolar": nolar, "semboller": semboller, "alanlar": DOKUM_ALAN, "sutunlar": sutunlar,
                    "gunluk": gunluk, "oi_kayit": {s: len(d.get("oi") or []) for s, d in (veriler or {}).items()}},
                   f, separators=(",", ":"))
 
@@ -1647,7 +1716,7 @@ def calistir(veriler=None, korku=None, cikti=None, adim=ADIM, is_parcacigi=None,
                                   int(os.environ.get("GERITEST_SAAT", 17520)))
     print(f"{len(veriler)} coinin verisi hazır ({time.time() - bas:.0f} sn). Botlar geçmişte çalıştırılıyor…", flush=True)
     noktalar, nolar = hazir or noktalari_hesapla(veriler, korku or [], adim, is_parcacigi)
-    if len(noktalar) < 200:
+    if sum(x.get("r") is not None for x in noktalar) < 200:
         raise SystemExit(f"Geri test için yeterli ölçüm yok ({len(noktalar)})")
     print(f"{len(noktalar)} ölçüm ({time.time() - bas:.0f} sn). Analiz ediliyor…", flush=True)
     if os.environ.get("GERITEST_DOKUM"):

@@ -7,7 +7,7 @@ import datetime as dt
 import math
 import statistics
 
-from .ortak import KisaGecmis, VeriYok, atr_seri
+from .ortak import KisaGecmis, VeriYok, atr_seri, stopa_degdi
 
 PARITELER = ("BTCUSDT", "ETHUSDT")
 SAAT = 3600
@@ -187,7 +187,7 @@ def izle(x, mumlar, an):
         if not m or not all(pozitif(y) for y in (m.l, m.c, m.o)):
             return None
         x["son"] = t
-        stop = m.l <= x["stop"]
+        stop = stopa_degdi(m.l, x["stop"])
         if stop or t == bit:
             fiyat = min(m.o, x["stop"]) if stop else m.c
             return {**x, "neden": "stop" if stop else "sure", "cikis": fiyat,
