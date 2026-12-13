@@ -189,6 +189,13 @@ def sinama(pw, tarayici, arsiv):
     for panel in ("#historyPanel", "#paperPanel"):
         click(panel+" summary").click()
         assert click(panel+" .body").is_visible()
+    for ad, beklenen in (("P1", "646 / 1.364"),("P2", "207 / 406")):
+        click(f'[data-old="{ad}"]').click()
+        assert beklenen in metin("oldStats")
+        assert click("#oldStats svg polyline").count()==2
+        for w in (320,390,1440):
+            page.set_viewport_size({"width":w, "height":880})
+            assert click("body").evaluate("(e)=>e.scrollWidth") <= w
     click("#help").click()
     assert click("#about").is_visible()
     click("#dismiss").click()

@@ -11,6 +11,7 @@ from pathlib import Path
 import numpy as np
 
 import dokum
+import gorsel
 import saatlik as st
 import yon
 from ortak import arsiv, rapor, tarih, TEKRAR, TOHUM
@@ -228,5 +229,7 @@ if __name__ == "__main__":
     a = p.parse_args()
     bilgi = json.loads(a.kaynak.read_bytes())
     d, kontrol, gunluk = oku(a.dokum, bilgi["sha256"])
-    r, satirlar, _ = kos(d, kontrol, bilgi)
+    r, satirlar, indis = kos(d, kontrol, bilgi)
+    kart = gorsel.kartlar(d, gunluk, r, indis)
     yaz(a.cikti, r, satirlar)
+    rapor(kart, a.cikti/"gorsel.json")
