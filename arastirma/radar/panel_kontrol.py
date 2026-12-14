@@ -31,7 +31,7 @@ def veri(an):
             c = f*(1+math.sin(i/10)*.05) if i < 238 else f*(.6 if not j or i == 238 else 1.3)
             m.append(Mum([(t-(240-i)*86400)*1000, c, c*1.01, c*.99, c, 10, 0, f*10, 1, .5]))
         seri[s] = m
-        o["coinler"].append(dict(s=s, f=f, d=1.2))
+        o["coinler"].append(dict(s=s, f=f, d=1.2, k="BEKLE" if j else None))
         saat = [[t+3600*(4-i), f, f+10, f-1, f+4, 1e5] for i in reversed(range(168))]
         dosya["coin/"+s+".json"] = dict(sembol=s, guncelleme=an.isoformat(),
                                         mumlar={"1d": radar.ohlc(m, 86400), "1h": saat})
@@ -108,7 +108,32 @@ def sinama(pw, tarayici, arsiv):
     page.wait_for_selector("#reload:enabled")
     click = page.locator
     metin = lambda k: click("#"+k).inner_text()
-    assert "Alım sinyali kapalı" in metin("title"), metin("title")
+    assert click("#board").is_visible() and not click("#coinView").is_visible()
+    assert (metin("nAll"),metin("nBuy"),metin("nWait")) == ("3","1","1")
+    assert click(".signalRow").first.get_attribute("data-asset") == "PEPE"
+    assert click('[data-asset="BTC"] .signalTag').inner_text() == "—"
+    assert click('[data-asset="ETH"] .signalTag').inner_text() == "BEKLE"
+    assert click('[data-asset="PEPE"] .signalTag').inner_text() == "AL"
+    for w in (320,360,390,600,768,1440):
+        page.set_viewport_size({"width":w, "height":880})
+        assert click("body").evaluate("(e)=>e.scrollWidth") <= w, w
+    click('[data-call="AL"]').click()
+    assert click(".signalRow").count()==1 and "PEPE" in metin("signalRows")
+    click("#findCoin").fill("zzz")
+    assert "bulunamadı" in metin("boardEmpty")
+    click("#findCoin").fill("")
+    click('[data-call="BEKLE"]').click()
+    assert click(".signalRow").count()==1 and "ETH" in metin("signalRows")
+    click('[data-call="all"]').click()
+    page.evaluate("state.stamp-=901;updateBoard()")
+    assert metin("nBuy")=="0" and not click(".signalRow .buy").count()
+    page.evaluate("state.stamp+=901;updateBoard()")
+    click('[data-asset="ETH"]').click()
+    assert metin("currentCall")=="BEKLE"
+    click("#goBack").click()
+    assert click("#board").is_visible()
+    click('[data-asset="ETH"]').click()
+    assert "24 saatlik tahmin kapalı" in metin("title"), metin("title")
     assert "ETH günlük ortalamanın üzerine çıktı" in metin("reason")
     assert metin("symbolTag") == "ETH"
     assert metin("ETHStatus") == "Yeni trend"
@@ -129,7 +154,7 @@ def sinama(pw, tarayici, arsiv):
     }""")
     assert "2/3" in metin("coverage") and "ETH +%1,00" in metin("coverage"), metin("coverage")
     assert "07:25:00" in metin("stampText") and "Trend eşiğine göre" in metin("instant")
-    assert metin("ETHStatus") == "Yeni trend" and "Alım sinyali kapalı" in metin("title")
+    assert metin("ETHStatus") == "Yeni trend" and "24 saatlik tahmin kapalı" in metin("title")
     page.evaluate("quotes.clear();samples.clear();paintQuotes()")
     assert not click("#marks").is_visible()
     click("#signals").click()
@@ -238,7 +263,7 @@ def sinama(pw, tarayici, arsiv):
     assert click("#entry").input_value() == "0,00000362"
     assert click("#exit").input_value() == "0,00000380"
     assert not click("#historyPanel").is_visible() and not click("#signals").is_visible()
-    assert not click("#graph [data-signal]").count() and "Alım sinyali kapalı" in metin("title")
+    assert not click("#graph [data-signal]").count() and "24 saatlik tahmin kapalı" in metin("title")
     click("#amount").fill("10000")
     click("#inverse").click()
     click("#goal").fill("1000")
@@ -288,7 +313,7 @@ def sinama(pw, tarayici, arsiv):
     assert page.evaluate("graphState.n") == 53
     click('[data-d="30"]').click()
     assert page.evaluate("graphState.n") == 2
-    assert "Alım sinyali kapalı" in metin("title")
+    assert "24 saatlik tahmin kapalı" in metin("title")
     click("#returnPair").click()
     assert click("#ma").is_visible() and metin("mean") != "—"
     # Eski, eksik, bozuk, ayrışmış ve çevrimdışı veride alım uyarısı üretilmez.
@@ -334,7 +359,7 @@ def sinama(pw, tarayici, arsiv):
     assert "ulaşılamadı" in metin("title") and metin("BTCPrice") == "—"
     durum, sayfa = "normal", veri(saat)
     yenile()
-    assert "Alım sinyali kapalı" in metin("title")
+    assert "24 saatlik tahmin kapalı" in metin("title")
     # İkinci günde eski geçiş tekrar AL olmaz. Düşüşte tek çıkış gösterilir.
     for i, (son, beklenen) in enumerate(((2200., "Trendde"), (800., "Bitti"))):
         a = saat-dt.timedelta(minutes=10+i)
