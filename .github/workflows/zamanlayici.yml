@@ -85,7 +85,9 @@ jobs:
           bas=$(date +%s)
           while [ $(( $(date +%s) - bas )) -lt 20400 ]; do   # ~5 saat 40 dakika
             tur=$(date +%s)
-            gerekirse coin-botlari.yml 300     # 5 dakikalık tarama
+            # Tur 300 saniye. GitHub oluşturma zamanını API isteğinden birkaç
+            # saniye sonra yazar. 299 saniyelik kaydı bir tur daha bekletme.
+            gerekirse coin-botlari.yml 285     # 15 saniye kayıt gecikmesi payı
             gerekirse geritest.yml 10800       # geri test (3 saat)
             gerekirse strateji.yml 86000       # strateji testi (günlük)
             bot_kontrol
