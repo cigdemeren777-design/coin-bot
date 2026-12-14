@@ -117,11 +117,17 @@ def sinama(pw, tarayici, arsiv):
     page.evaluate("""receive({s:'PEPEUSDT',E:Date.now(),c:'0.00000362',P:'1',a:'0.00000363',A:'100',b:'0.00000361'});paintQuotes()""")
     assert click('[data-asset="PEPE"] .askLabel').inner_text()=="Alış 0,00000363"
     assert not click('[data-asset="ETH"] .askLabel').inner_text()
+    hedef = click('[data-asset="PEPE"] .targetLabel')
+    assert hedef.inner_text()=="Hedef 0,00000383"
+    click("#profitRate").select_option("1")
+    assert hedef.inner_text()=="Hedef 0,00000368"
+    assert not click('[data-asset="ETH"] .targetLabel').inner_text()
     for w in (320,360,390,600,768,1440):
         page.set_viewport_size({"width":w, "height":880})
         assert click("body").evaluate("(e)=>e.scrollWidth") <= w, w
     page.evaluate("asks.get('PEPE').at-=3001;paintQuotes()")
     assert click('[data-asset="PEPE"] .askLabel').inner_text()=="Alış —"
+    assert hedef.inner_text()=="Hedef —"
     page.evaluate("quotes.clear();asks.clear();samples.clear();paintQuotes()")
     click('[data-call="AL"]').click()
     assert click(".signalRow").count()==1 and "PEPE" in metin("signalRows")
