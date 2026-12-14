@@ -37,7 +37,7 @@ def veri(an):
                                         mumlar={"1d": radar.ohlc(m, 86400), "1h": saat})
     # Sekiz ondalıklı fiyat, grafik ve arama. Test dışında işlem verisi üretmez.
     mikro = .00000362
-    o["coinler"].append(dict(s="PEPEUSDT", f=mikro, h=10000000, d=.9, k="AL", sk=50.))
+    o["coinler"].append(dict(s="PEPEUSDT", f=mikro, h=10000000, d=.9, k="AL", sk=50., tahmin=dict(an=int(an.timestamp())//3600*3600,al=.00000360,hedef=.00000374,net=3.58)))
     o["coinler"].append(dict(s="<img onerror=alert(1)>USDT", f=10, h=100))
     dosya["coin/PEPEUSDT.json"] = dict(sembol="PEPEUSDT", guncelleme=an.isoformat(),
         mumlar={k: [[x[0], mikro, mikro*1.1, mikro*.91, mikro, x[-1]] for x in v]
@@ -115,19 +115,17 @@ def sinama(pw, tarayici, arsiv):
     assert click('[data-asset="ETH"] .signalTag').inner_text() == "BEKLE"
     assert click('[data-asset="PEPE"] .signalTag').inner_text() == "AL"
     page.evaluate("""receive({s:'PEPEUSDT',E:Date.now(),c:'0.00000362',P:'1',a:'0.00000363',A:'100',b:'0.00000361'});paintQuotes()""")
-    assert click('[data-asset="PEPE"] .askLabel').inner_text()=="Alış 0,00000363"
+    assert click('[data-asset="PEPE"] .askLabel').inner_text()=="Alış 0,0000036"
     assert not click('[data-asset="ETH"] .askLabel').inner_text()
     hedef = click('[data-asset="PEPE"] .targetLabel')
-    assert hedef.inner_text()=="Hedef 0,00000383"
-    click("#profitRate").select_option("1")
-    assert hedef.inner_text()=="Hedef 0,00000368"
+    assert hedef.inner_text()=="Hedef 0,00000374"
+    assert not click("#profitRate").count()
     assert not click('[data-asset="ETH"] .targetLabel').inner_text()
     for w in (320,360,390,600,768,1440):
         page.set_viewport_size({"width":w, "height":880})
         assert click("body").evaluate("(e)=>e.scrollWidth") <= w, w
     page.evaluate("asks.get('PEPE').at-=3001;paintQuotes()")
-    assert click('[data-asset="PEPE"] .askLabel').inner_text()=="Alış —"
-    assert hedef.inner_text()=="Hedef —"
+    assert hedef.inner_text()=="Hedef 0,00000374"
     page.evaluate("quotes.clear();asks.clear();samples.clear();paintQuotes()")
     click('[data-call="AL"]').click()
     assert click(".signalRow").count()==1 and "PEPE" in metin("signalRows")
@@ -145,7 +143,7 @@ def sinama(pw, tarayici, arsiv):
     click("#goBack").click()
     assert click("#board").is_visible()
     click('[data-asset="ETH"]').click()
-    assert "24 saatlik tahmin kapalı" in metin("title"), metin("title")
+    assert "24 saatlik alım teyidi yok" in metin("title"), metin("title")
     assert "ETH günlük ortalamanın üzerine çıktı" in metin("reason")
     assert metin("symbolTag") == "ETH"
     assert metin("ETHStatus") == "Yeni trend"
@@ -166,7 +164,7 @@ def sinama(pw, tarayici, arsiv):
     }""")
     assert "2/3" in metin("coverage") and "ETH +%1,00" in metin("coverage"), metin("coverage")
     assert "07:25:00" in metin("stampText") and "Trend eşiğine göre" in metin("instant")
-    assert metin("ETHStatus") == "Yeni trend" and "24 saatlik tahmin kapalı" in metin("title")
+    assert metin("ETHStatus") == "Yeni trend" and "24 saatlik alım teyidi yok" in metin("title")
     page.evaluate("quotes.clear();samples.clear();paintQuotes()")
     assert not click("#marks").is_visible()
     click("#signals").click()
@@ -275,7 +273,7 @@ def sinama(pw, tarayici, arsiv):
     assert click("#entry").input_value() == "0,00000362"
     assert click("#exit").input_value() == "0,00000380"
     assert not click("#historyPanel").is_visible() and not click("#signals").is_visible()
-    assert not click("#graph [data-signal]").count() and "24 saatlik tahmin kapalı" in metin("title")
+    assert not click("#graph [data-signal]").count() and "24 saatlik alım teyidi yok" in metin("title")
     click("#amount").fill("10000")
     click("#inverse").click()
     click("#goal").fill("1000")
@@ -325,7 +323,7 @@ def sinama(pw, tarayici, arsiv):
     assert page.evaluate("graphState.n") == 53
     click('[data-d="30"]').click()
     assert page.evaluate("graphState.n") == 2
-    assert "24 saatlik tahmin kapalı" in metin("title")
+    assert "24 saatlik alım teyidi yok" in metin("title")
     click("#returnPair").click()
     assert click("#ma").is_visible() and metin("mean") != "—"
     # Eski, eksik, bozuk, ayrışmış ve çevrimdışı veride alım uyarısı üretilmez.
@@ -371,7 +369,7 @@ def sinama(pw, tarayici, arsiv):
     assert "ulaşılamadı" in metin("title") and metin("BTCPrice") == "—"
     durum, sayfa = "normal", veri(saat)
     yenile()
-    assert "24 saatlik tahmin kapalı" in metin("title")
+    assert "24 saatlik alım teyidi yok" in metin("title")
     # İkinci günde eski geçiş tekrar AL olmaz. Düşüşte tek çıkış gösterilir.
     for i, (son, beklenen) in enumerate(((2200., "Trendde"), (800., "Bitti"))):
         a = saat-dt.timedelta(minutes=10+i)

@@ -51,3 +51,14 @@ class NetTest(unittest.TestCase):
             self.assertAlmostEqual(a[k]["ort"], radar.net(110.,110.), places=4)
             self.assertEqual(a[k]["gozlenen_saat"],1)
         self.assertFalse(h["ileri"]["N1"]["acik"])
+
+    def test_fiyat_tahmini(self):
+        g = piyasa()
+        rows = [{"s":"BTCUSDT","k":"AL"},{"s":"X","k":"BEKLE"}]
+        n.fiyatlar(g, AN+100, rows)
+        x = rows[0]["tahmin"]
+        self.assertNotIn("tahmin", rows[1])
+        self.assertAlmostEqual(radar.net(x["al"], x["hedef"]), x["net"])
+        g.d["1h"].append(mum(AN+SAAT, 1200))
+        n.fiyatlar(g, AN+200, rows)
+        self.assertEqual(rows[0]["tahmin"], x)

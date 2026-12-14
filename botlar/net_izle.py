@@ -79,3 +79,31 @@ def gozlem(genel, simdi, kararlar, kural, egitim):
         if r >= .30 and p >= .52:
             kayit["N1"][s] = a
     return kayit
+
+
+def fiyatlar(genel, simdi, coinler):
+    """Deneysel fiyatlar. Kararları veya kâğıt defterlerini değiştirmez."""
+    saat = int(simdi // radar.SAAT)*radar.SAAT
+    model = yukle()
+    ilk = json.loads(MODEL.with_name("giris.json").read_text())
+    if ilk["sha"] != model["sha256"] or saat <= (model["son_saat"]+74)*radar.SAAT:
+        return
+    btc = radar.son_seri(genel.veri("BTCUSDT").mumlar("1h"), saat, radar.SAAT, 169)
+    if len(btc) != 169:
+        return
+    for coin in coinler:
+        if coin["k"] != "AL":
+            continue
+        try:
+            v = genel.veri(coin["s"])
+            m = radar.son_seri(v.mumlar("1h"), saat, radar.SAAT, 169)
+            if not radar.aday(m, v.mumlar("1d"), saat, 1, 1):
+                continue
+            x = girdi(m, btc)
+            al = m[-1].c*(1+puan(ilk["model"], x)/100)
+            net = puan(model["getiri"], x)
+            hedef = al*(1+net/100)*(1+radar.GIDER)/(1-radar.GIDER)
+            if radar.pozitif(al) and radar.pozitif(hedef):
+                coin["tahmin"] = dict(an=saat, al=al, hedef=hedef, net=net)
+        except VeriYok:
+            continue

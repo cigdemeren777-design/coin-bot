@@ -701,6 +701,10 @@ def calistir(semboller=None, genel=None, simdi=None, izlenen=("BTCUSDT", "ETHUSD
             portfoy_gunluk[s] = genel.veri(s).mumlar("1d")
         except VeriYok:
             pass
+    try:
+        net_izle.fiyatlar(genel, zaman_sn, coinler)
+    except (OSError, VeriYok, ValueError, TypeError, ArithmeticError, LookupError) as hata:
+        print("Fiyat tahmini atlandı:", type(hata).__name__)
     defter = hafiza.setdefault("RADAR2", {})
     radar_ozet = radar.gunluk(defter, portfoy_gunluk, zaman_sn)
     deney_esik = radar.deney_esigi(kural) if guncel else None
