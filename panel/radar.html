@@ -7,7 +7,7 @@
 <meta name="description" content="Taranan coinler, günlük trend, 24 saatlik yükseliş testi ve masraf sonrası kâr hesabı.">
 <meta name="theme-color" content="#0b1015">
 <meta name="referrer" content="no-referrer">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; script-src-attr 'none'; font-src data:; img-src data:; connect-src https://raw.githubusercontent.com https://api.github.com; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; script-src-attr 'none'; font-src data:; img-src data:; connect-src wss://data-stream.binance.vision https://data-api.binance.vision https://raw.githubusercontent.com https://api.github.com; base-uri 'none'; form-action 'none'">
 <link rel="icon" href="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAzNiAzNiIgY29sb3I9IiMyZGM4OTkiPjxnIGZpbGw9Im5vbmUiIHN0cm9rZT0iY3VycmVudENvbG9yIiBzdHJva2UtbGluZWNhcD0icm91bmQiIHN0cm9rZS13aWR0aD0iMy4xIj48cGF0aCBkPSJNMzIuNiAxNmExNC43IDE0LjcgMCAxIDEtMTAtMTIiLz48cGF0aCBkPSJNMjUuOSAxOWE4IDggMCAxIDEtOC44LTkiLz48cGF0aCBkPSJtMTggMTggMTItMTIiLz48L2c+PGNpcmNsZSBjeD0iMTgiIGN5PSIxOCIgcj0iMy4zIiBmaWxsPSJjdXJyZW50Q29sb3IiLz48Y2lyY2xlIGN4PSIzMC4yIiBjeT0iNS45IiByPSIzIiBmaWxsPSJjdXJyZW50Q29sb3IiLz48L3N2Zz4=">
 <style>
 :root{color-scheme:dark;--bg:#0b0f14;--card:#121820;--box:#0c1118;--line:#252e39;--sub:#98a5b6;--text:#f2f5fb;--green:#42e1b0;--red:#ff7988;--gold:#f4b761;--pad:26px;--tint:#18212b}
@@ -428,6 +428,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
 <div class="altPrice"><strong id="altF">—</strong> <small>USDT</small> <span id="altD"></span></div>
 </div>
 <div class="plot">
+<div id="live" style="font-size:12px;margin-bottom:10px">Fiyat bekleniyor</div>
 <div class="row charttools">
 <div class="legend"><span class="key" id="fKey">Fiyat</span><button class="key avg" id="ma" aria-pressed="true" title="50 günlük ortalamayı göster veya gizle">50 günlük ort.</button><button class="key" id="signals" aria-pressed="false" title="Geçmiş günlük trend geçişlerini göster"><svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><path d="M1 9 5 2l4 7z" fill="currentColor"/><path d="M7 7h8l-4 7z" fill="currentColor"/></svg>Geçişler</button></div>
 <div class="row choices">
@@ -463,7 +464,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
 </div></div>
 <div class="pair">
 <div class="inputrow"><label for="entry">Alış fiyatı <span>· USDT</span></label><div class="field"><input id="entry" type="text" inputmode="decimal" maxlength="16" placeholder="Fiyat" autocomplete="off">
-<button class="reset" id="reset" title="Son tarama fiyatını kullan" aria-label="Son tarama fiyatını kullan"><svg class="ico"><use href="#refresh"/></svg></button></div></div>
+<button class="reset" id="reset" title="Ekrandaki fiyatı kullan" aria-label="Ekrandaki fiyatı kullan"><svg class="ico"><use href="#refresh"/></svg></button></div></div>
 <div class="inputrow">
 <div class="method">
 <label for="exit" id="priceLabel">Satış fiyatı <span>· USDT</span></label>
@@ -577,6 +578,87 @@ function selected(){
  const avg=a.length>=50?a.slice(-50).reduce((s,x)=>s+x[4],0)/50:null;
  return {kapanis_sn:t,kapanis:a.at(-1)[4],sma:avg};
 }
+// İşlem fiyatı yalnızca ekranda kullanılır. Kapanış ve karar verisi ayrı kalır.
+const quotes=new Map();
+let socket=null,reconnectAt=0,retry=1000,nextRest=0,restBusy=false,paintPending=false;
+const fresh=s=>Date.now()-quotes.get(s)?.at<12000;
+const quote=s=>fresh(s)?quotes.get(s):state.prices[s];
+function receive(x){
+ const sym=x?.s??x?.symbol,s=typeof sym==='string'?sym.slice(0,-4):'';
+ const at=Number(x?.E??x?.closeTime),f=Number(x?.c??x?.lastPrice),d=Number(x?.P??x?.priceChangePercent);
+ if(!state.valid||state.prices[s]?.s!==sym||!s||!ok(f)||!Number.isFinite(d)||!Number.isFinite(at)||
+    at<= (quotes.get(s)?.at??0)||at<state.stamp*1000||at>Date.now()+2000||Date.now()-at>=12000)return;
+ quotes.set(s,{f,d,at});
+ if(!paintPending){paintPending=true;setTimeout(paintQuotes,200)}
+}
+function paintQuotes(){
+ paintPending=false;
+ if(!state.valid){text('live','Fiyat bekleniyor');$('live').style.color='var(--sub)';return}
+ const s=state.s,p=quote(s);
+ for(const a of symbols){
+   const v=quote(a),z=$(a+'Change');
+   text(a+'Price',fmt(v.f));z.textContent=Number.isFinite(v.d)?rate(v.d):'';z.className='delta '+tone(v.d);
+ }
+ document.querySelector('.coins').classList.toggle('wide',symbols.some(a=>quote(a).f>=99999.995));
+ if(!core()){
+   text('altF',px(p.f));text('altD',Number.isFinite(p.d)?rate(p.d)+' · 24 sa.':'');$('altD').className=tone(p.d);
+ }
+ const live=fresh(s);
+ text('live',s+' · '+(live?'Canlı fiyat · '+new Date(p.at).toLocaleTimeString('tr-TR',{timeZone:'Europe/Istanbul'})+' TSİ':'Son tarama fiyatı'));
+ $('live').style.color=live?'#42e1b0':'var(--sub)';
+ for(const b of document.querySelectorAll('#marketList [data-pick]')){
+   const a=b.dataset.pick,v=quote(a);if(!v)continue;
+   b.children[1].textContent=fmt(v.f,symbols.includes(a)?2:dp(v.f));
+   b.children[2].textContent=rate(v.d);b.children[2].className=tone(v.d);
+   b.title=fresh(a)?'Canlı fiyat':'Tarama fiyatı';
+ }
+ if(!state.dirty&&!['entry','exit'].includes(document.activeElement?.id)&&$('entry').value!==px(p.f))resetPrice();
+}
+function disconnect(){
+ if(socket){const old=socket;socket=null;old.close()}
+}
+function connect(){
+ if(socket||document.hidden||!state.valid||Date.now()<reconnectAt)return;
+ const params=Object.values(state.prices).map(v=>v.s.toLowerCase()+'@ticker');
+ try{
+  const ws=socket=new WebSocket('wss://data-stream.binance.vision/ws');
+  ws.onopen=()=>{if(socket===ws)ws.send(JSON.stringify({method:'SUBSCRIBE',params,id:1}))};
+  ws.onmessage=e=>{
+   if(socket!==ws)return;
+   try{const v=JSON.parse(e.data);if(v.e==='24hrTicker'){retry=1000;receive(v)}}catch{}
+  };
+  ws.onclose=()=>{if(socket===ws){socket=null;reconnectAt=Date.now()+retry;retry=Math.min(60000,retry*2)}};
+  ws.onerror=()=>ws.close();
+ }catch{socket=null;reconnectAt=Date.now()+60000}
+}
+async function marketTick(){
+ if(document.hidden||!state.valid){disconnect();return}
+ connect();paintQuotes();
+ if(restBusy||Date.now()<nextRest)return;
+ const missing=Object.keys(state.prices).filter(s=>!fresh(s)).map(s=>state.prices[s].s);
+ if(!missing.length)return;
+ restBusy=true;nextRest=Date.now()+5000;
+ try{
+  for(let i=0;i<missing.length&&!document.hidden;i+=20){
+   const res=await fetch('https://data-api.binance.vision/api/v3/ticker/24hr?symbols='+encodeURIComponent(JSON.stringify(missing.slice(i,i+20))),{credentials:'omit',cache:'no-store',signal:AbortSignal.timeout(4500)});
+   if(!res.ok){
+    if([418,429].includes(res.status))nextRest=Date.now()+Math.max(60,Number(res.headers.get('Retry-After'))||0)*1000;
+    break;
+   }
+   for(const x of await res.json())receive(x);
+  }
+ }catch{}finally{restBusy=false}
+}
+let checking=false;
+async function checkVersion(){
+ if(checking||state.loading||document.hidden||!state.valid)return;
+ checking=true;
+ try{
+  const res=await fetch('https://raw.githubusercontent.com/'+repo+'/veri/surum.json?v='+Math.floor(Date.now()/15000),{cache:'no-store',credentials:'omit',signal:AbortSignal.timeout(7000)});
+  const next=res.ok?Date.parse((await res.json()).guncelleme)/1000:0;
+  if(next>state.stamp)await load(next);
+ }catch{}finally{checking=false}
+}
 function showList(){
  const list=$('marketList'),q=$('search').value.toUpperCase().trim();
  list.replaceChildren();
@@ -590,7 +672,7 @@ function showList(){
    b.onclick=()=>{if(state.valid&&state.prices[name])pick(name);$('marketDialog').close()};
    list.append(b);
  }
- list.scrollTop=0;
+ list.scrollTop=0;paintQuotes();
 }
 function openList(){
  if(!state.valid)return;
@@ -738,7 +820,7 @@ function setCoin(){
  }
  text('fKey','Fiyat · USDT');
  if(!state.dirty)resetPrice();else calc();
- if(base)historyCard();paperCard();draw();
+ if(base)historyCard();paperCard();draw();paintQuotes();
 }
 function calc(){
  pressed('#currency button','c',state.currency);
@@ -816,7 +898,7 @@ function setExit(){
  calc();
 }
 function resetPrice(){
- const p=state.valid?state.prices[state.s]?.f:null;
+ const p=state.valid?quote(state.s)?.f:null;
  $('entry').value=ok(p)?px(p):'';
  if(state.q===null)state.q=5;
  state.dirty=false;setExit();
@@ -958,7 +1040,7 @@ function paperCard(){
 }
 const repo='cigdemeren777-design/coin-bot';
 async function read(path,accept=()=>true){
- const routes=['https://raw.githubusercontent.com/'+repo+'/veri/'+path+'?v='+Math.floor(Date.now()/60000),
+ const routes=['https://raw.githubusercontent.com/'+repo+'/veri/'+path+'?v='+Math.floor(Date.now()/15000),
                'https://api.github.com/repos/'+repo+'/contents/'+path+'?ref=veri'];
  for(const [i,url] of routes.entries()){
   const ctrl=new AbortController(),timer=setTimeout(()=>ctrl.abort(),8500);
@@ -972,7 +1054,7 @@ async function read(path,accept=()=>true){
  }
  throw new Error('Veri alınamadı');
 }
-async function load(){
+async function load(minimum=0){
  if(state.loading)return;
  state.loading=true;$('reload').disabled=true;
  try{
@@ -1003,13 +1085,16 @@ async function load(){
       }catch{problem='Aynı taramanın doğrulanmış kapanışları bekleniyor.'}
     }));
   }
+  if(stamp<minimum)return;
+  if(Object.keys(state.prices).join()!==Object.keys(prices).join())disconnect();
+  for(const [k,v] of quotes)if(!prices[k]||v.at<stamp*1000)quotes.delete(k);
   Object.assign(state,{ozet:o,stamp,prices,history,problem,version:o.guncelleme});
   if(!core()&&!prices[state.s]){state.s='BTC';state.dirty=false}
   state.altProblem='';
   decision();setCoin();if(!core())loadExtra(state.s);
  }catch{
   state.problem='Fiyat geçmişi yüklenemedi.';state.ozet=null;state.stamp=0;state.history={};state.prices={};decision(true);setCoin();
- }finally{state.loading=false;$('reload').disabled=false;draw()}
+ }finally{state.loading=false;$('reload').disabled=false;draw();attempt=Date.now()/1000;connect();if(!state.valid)disconnect()}
 }
 let graphState=null;
 const ns='http://www.w3.org/2000/svg';
@@ -1212,7 +1297,7 @@ function swapMode(){
  const el=$(target?'goal':'exit');el.focus({preventScroll:true});el.select();
 }
 $('mode').onclick=$('inverse').onclick=swapMode;
-$('reload').onclick=load;
+$('reload').onclick=()=>load();
 $('help').onclick=()=>$('about').showModal();
 $('dismiss').onclick=()=>$('about').close();
 $('about').onclick=e=>{
@@ -1267,9 +1352,11 @@ let attempt=0;
 function tick(){
  const now=Date.now()/1000;
  if(state.valid&&assess(state.ozet,state.stamp,now)!=='ok'){decision();setCoin()}
- if(!document.hidden&&now-attempt>=300){attempt=now;load()}
+ if(!document.hidden&&now-attempt>=(state.valid?300:30)){attempt=now;load()}
 }
-document.addEventListener('visibilitychange',tick);
+document.addEventListener('visibilitychange',()=>{tick();marketTick();checkVersion()});
+window.addEventListener('pagehide',disconnect);
+setInterval(marketTick,1000);setInterval(checkVersion,15000);
 window.addEventListener('pageshow',e=>{if(e.persisted)tick()});
 setInterval(tick,30000);
 historyCard();calc();tick();

@@ -87,6 +87,8 @@ def sinama(pw, tarayici, arsiv):
 
     def cevap(r):
         url = r.request.url
+        if "binance.vision" in url or "/surum.json" in url:
+            return r.abort()
         istekler.append(url)
         k = url.split("/veri/")[-1].split("?")[0]
         if durum == "yedek":
@@ -101,6 +103,7 @@ def sinama(pw, tarayici, arsiv):
     page.route("**/*", cevap)
     page.on("pageerror", lambda e: hatalar.append(str(e)))
     page.clock.set_fixed_time(saat)
+    page.evaluate("""window.WebSocket=class {constructor(){window.fakeWS=this}close(){}};void 0""")
     page.set_content((KOK/"panel/radar.html").read_text(encoding="utf8"))
     page.wait_for_selector("#reload:enabled")
     click = page.locator
@@ -109,6 +112,11 @@ def sinama(pw, tarayici, arsiv):
     assert "ETH günlük ortalamanın üzerine çıktı" in metin("reason")
     assert metin("symbolTag") == "ETH"
     assert metin("ETHStatus") == "Yeni trend"
+    page.evaluate("""fakeWS.onmessage({data:JSON.stringify({e:'24hrTicker',s:'ETHUSDT',E:Date.now(),c:'3456.78',P:'1.23'})})""")
+    click("#live").filter(has_text="Canlı").wait_for()
+    assert metin("ETHPrice") == "3.456,78" and metin("ETHStatus") == "Yeni trend"
+    page.evaluate("quotes.get('ETH').at-=13000;paintQuotes()")
+    assert "tarama" in metin("live") and metin("ETHPrice") != "3.456,78"
     assert not click("#marks").is_visible()
     click("#signals").click()
     assert click("#marks").is_visible()

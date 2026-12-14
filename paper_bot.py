@@ -29,6 +29,7 @@ def run():
     state["positions"]=state.get("positions") or {}
     state["history"]=state.get("history") or []
     state["signals"]=state.get("signals") or {}
+    changed=False
     for symbol in SYMBOLS:
         data=candles(symbol)
         prices=[float(x[4]) for x in data]
@@ -38,6 +39,7 @@ def run():
         candle_time=int(data[-1][0])
         previous=state["signals"].get(symbol,{})
         if previous.get("candle_time")==candle_time:continue
+        changed=True
         state["signals"][symbol]={"signal":signal,"candle_time":candle_time,"price":last,"ema50":round(e50,4),"ema200":round(e200,4)}
         position=state["positions"].get(symbol)
         fee=.001;slippage=.0005
@@ -52,6 +54,7 @@ def run():
             state["cash_usdt"]+=proceeds
             state["history"].append({"symbol":symbol,"action":"PAPER_SELL","price":last,"time":candle_time,"proceeds":round(proceeds,4),"pnl":round(proceeds-position["stake"],4)})
             del state["positions"][symbol]
+    if not changed:return
     state["updated_at"]=datetime.datetime.now(datetime.timezone.utc).isoformat()
     state["cash_usdt"]=round(state["cash_usdt"],6)
     state["history"]=state["history"][-100:]
