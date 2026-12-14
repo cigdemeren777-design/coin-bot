@@ -117,6 +117,20 @@ def sinama(pw, tarayici, arsiv):
     assert metin("ETHPrice") == "3.456,78" and metin("ETHStatus") == "Yeni trend"
     page.evaluate("quotes.get('ETH').at-=13000;paintQuotes()")
     assert "tarama" in metin("live") and metin("ETHPrice") != "3.456,78"
+    assert "Akış bekleniyor" in metin("stampText")
+    page.clock.set_fixed_time(saat+dt.timedelta(seconds=1))
+    page.evaluate("""() => {
+      samples.clear();quotes.clear();
+      sample('ETH',Date.now()-61000,2000);
+      for(const [s,c] of [['ETHUSDT',2020],['BTCUSDT',55000]]){
+        fakeWS.onmessage({data:JSON.stringify({e:'kline',s,k:{s,i:'1s',x:true,T:Date.now()-1,c}})})
+      }
+      paintQuotes()
+    }""")
+    assert "2/3" in metin("coverage") and "ETH +%1,00" in metin("coverage"), metin("coverage")
+    assert "07:25:00" in metin("stampText") and "Trend eşiğine göre" in metin("instant")
+    assert metin("ETHStatus") == "Yeni trend" and "Alım sinyali kapalı" in metin("title")
+    page.evaluate("quotes.clear();samples.clear();paintQuotes()")
     assert not click("#marks").is_visible()
     click("#signals").click()
     assert click("#marks").is_visible()

@@ -395,7 +395,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
 <header><div class="wrap row">
 <a class="brand" href="#karar" aria-label="CoinRadar ana sayfa"><svg aria-hidden="true"><use href="#logo"/></svg>Coin<span>Radar</span></a>
 <div class="row tools">
-<div id="stamp" role="status"><i></i><span id="stampText">Veri alınıyor</span></div>
+<div id="stamp" aria-label="Borsa veri saati"><i></i><span id="stampText">Veri alınıyor</span></div>
 <button class="iconbtn" id="reload" aria-label="Veriyi yenile" title="Yenile"><svg class="ico"><use href="#refresh"/></svg></button>
 <button class="iconbtn" id="help" aria-label="Karar nasıl veriliyor?" title="Nasıl çalışır?"><svg class="ico"><use href="#question"/></svg></button>
 </div></div></header>
@@ -429,6 +429,8 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
 </div>
 <div class="plot">
 <div id="live" style="font-size:12px;margin-bottom:10px">Fiyat bekleniyor</div>
+<div style="font-size:12px;line-height:1.6;margin-bottom:10px;overflow-wrap:anywhere">
+<div id="instant"></div><div id="coverage" style="color:var(--sub)"></div></div>
 <div class="row charttools">
 <div class="legend"><span class="key" id="fKey">Fiyat</span><button class="key avg" id="ma" aria-pressed="true" title="50 günlük ortalamayı göster veya gizle">50 günlük ort.</button><button class="key" id="signals" aria-pressed="false" title="Geçmiş günlük trend geçişlerini göster"><svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><path d="M1 9 5 2l4 7z" fill="currentColor"/><path d="M7 7h8l-4 7z" fill="currentColor"/></svg>Geçişler</button></div>
 <div class="row choices">
@@ -581,19 +583,61 @@ function selected(){
 // İşlem fiyatı yalnızca ekranda kullanılır. Kapanış ve karar verisi ayrı kalır.
 const quotes=new Map();
 let socket=null,reconnectAt=0,retry=1000,nextRest=0,restBusy=false,paintPending=false;
-const fresh=s=>Date.now()-quotes.get(s)?.at<12000;
+// Saniyelik tarama. Yalnız borsa zamanlı fiyatlar kullanılır.
+const samples=new Map();
+const scanClock=new Intl.DateTimeFormat('tr-TR',{timeZone:'Europe/Istanbul',hour:'2-digit',minute:'2-digit',second:'2-digit'});
+function sample(s,at,f){
+ const sec=Math.floor(at/1000),a=samples.get(s)??new Map();
+ a.set(sec,f);samples.set(s,a);
+ for(const t of a.keys()){if(t>=sec-60)break;a.delete(t)}
+}
+function scan(){
+ const names=Object.keys(state.prices),arr=[];
+ let last=0,above=0,total=0,fastest=null;
+ for(const s of names){
+  if(!fresh(s))continue;
+  const {at,f}=quotes.get(s),a=samples.get(s);
+  const then=a?.get(Math.floor(at/1000)-60);
+  const limit=state.ozet.radar.coin?.[s+'USDT']?.esik??state.prices[s].trend_esik;
+  const item={s,change:ok(then)?100*(f/then-1):null,gap:ok(limit)?100*(f/limit-1):null};
+  if(ok(limit)){total++;if(f>limit)above++}
+  if(item.change>0&&(!fastest||item.change>fastest.change))fastest=item;
+  last=Math.max(last,at);arr.push(item);
+ }
+ const row=arr.find(v=>v.s===state.s);
+ $('stamp').dataset.state=last?'ok':'err';
+ text('stampText',last?'Tarama '+scanClock.format(last):'Akış bekleniyor');
+ const info=['Bot analizi '+hour(state.stamp)+' TSİ'];
+ if(last){
+  info.unshift(arr.length+'/'+names.length+' coin güncel');
+  if(total)info.push(above+'/'+total+' trend eşiği üstünde');
+  if(fastest)info.push('60 sn lideri '+fastest.s+' '+rate(fastest.change));
+ }
+ text('coverage',info.join(' · '));
+ const detail=[];
+ if(row){
+  detail.push('60 sn '+(row.change===null?'veri birikiyor':rate(row.change)));
+  if(row.gap!==null)detail.push('Trend eşiğine göre '+rate(row.gap));
+ }
+ text('instant',detail.join(' · '));
+}
+const fresh=s=>Date.now()-quotes.get(s)?.at<3000;
 const quote=s=>fresh(s)?quotes.get(s):state.prices[s];
 function receive(x){
  const sym=x?.s??x?.symbol,s=typeof sym==='string'?sym.slice(0,-4):'';
- const at=Number(x?.E??x?.closeTime),f=Number(x?.c??x?.lastPrice),d=Number(x?.P??x?.priceChangePercent);
- if(!state.valid||state.prices[s]?.s!==sym||!s||!ok(f)||!Number.isFinite(d)||!Number.isFinite(at)||
-    at<= (quotes.get(s)?.at??0)||at<state.stamp*1000||at>Date.now()+2000||Date.now()-at>=12000)return;
- quotes.set(s,{f,d,at});
+ const bar=x?.k;
+ if(bar&&(bar.i!=='1s'||bar.x!==true||bar.s!==sym))return;
+ const at=Number(bar?.T??x?.E??x?.closeTime),f=Number(bar?.c??x?.c??x?.lastPrice);
+ const d=bar?(quotes.get(s)?.d??state.prices[s]?.d):Number(x?.P??x?.priceChangePercent);
+ if(!state.valid||state.prices[s]?.s!==sym||!s||!ok(f)||(!bar&&!Number.isFinite(d))||!Number.isFinite(at)||
+    at<= (quotes.get(s)?.at??0)||at<state.stamp*1000||at>Date.now()+2000||Date.now()-at>=3000)return;
+ sample(s,at,f);quotes.set(s,{f,d,at});
  if(!paintPending){paintPending=true;setTimeout(paintQuotes,200)}
 }
 function paintQuotes(){
  paintPending=false;
- if(!state.valid){text('live','Fiyat bekleniyor');$('live').style.color='var(--sub)';return}
+ if(!state.valid){text('coverage','');text('instant','');text('live','Fiyat bekleniyor');$('live').style.color='var(--sub)';return}
+ scan();
  const s=state.s,p=quote(s);
  for(const a of symbols){
    const v=quote(a),z=$(a+'Change');
@@ -619,13 +663,13 @@ function disconnect(){
 }
 function connect(){
  if(socket||document.hidden||!state.valid||Date.now()<reconnectAt)return;
- const params=Object.values(state.prices).map(v=>v.s.toLowerCase()+'@ticker');
+ const params=Object.values(state.prices).flatMap(v=>['@ticker','@kline_1s'].map(k=>v.s.toLowerCase()+k));
  try{
   const ws=socket=new WebSocket('wss://data-stream.binance.vision/ws');
   ws.onopen=()=>{if(socket===ws)ws.send(JSON.stringify({method:'SUBSCRIBE',params,id:1}))};
   ws.onmessage=e=>{
    if(socket!==ws)return;
-   try{const v=JSON.parse(e.data);if(v.e==='24hrTicker'){retry=1000;receive(v)}}catch{}
+   try{const v=JSON.parse(e.data);if(v.e==='24hrTicker'||v.e==='kline'){retry=1000;receive(v)}}catch{}
   };
   ws.onclose=()=>{if(socket===ws){socket=null;reconnectAt=Date.now()+retry;retry=Math.min(60000,retry*2)}};
   ws.onerror=()=>ws.close();
@@ -637,17 +681,18 @@ async function marketTick(){
  if(restBusy||Date.now()<nextRest)return;
  const missing=Object.keys(state.prices).filter(s=>!fresh(s)).map(s=>state.prices[s].s);
  if(!missing.length)return;
- restBusy=true;nextRest=Date.now()+5000;
+ restBusy=true;nextRest=Date.now()+1000;
  try{
   for(let i=0;i<missing.length&&!document.hidden;i+=20){
    const res=await fetch('https://data-api.binance.vision/api/v3/ticker/24hr?symbols='+encodeURIComponent(JSON.stringify(missing.slice(i,i+20))),{credentials:'omit',cache:'no-store',signal:AbortSignal.timeout(4500)});
    if(!res.ok){
     if([418,429].includes(res.status))nextRest=Date.now()+Math.max(60,Number(res.headers.get('Retry-After'))||0)*1000;
+    else nextRest=Date.now()+5000;
     break;
    }
    for(const x of await res.json())receive(x);
   }
- }catch{}finally{restBusy=false}
+ }catch{nextRest=Date.now()+5000}finally{restBusy=false}
 }
 let checking=false;
 async function checkVersion(){
@@ -732,13 +777,13 @@ function decision(failed=false){
  const o=state.ozet, now=Date.now()/1000, t=state.stamp, problem=failed?'offline':assess(o,t,now);
  const good=state.valid=problem==='ok';
  $('stamp').dataset.state=good?'ok':'err';
- $('stamp').title=t?'Son tarama '+date(t)+' '+hour(t)+' TSİ':'Güncel veri alınamadı';
- text('stampText',good?'Son tarama '+hour(t)+' TSİ':problem==='offline'?'Bağlantı yok':'Veri bekleniyor');
+ $('stamp').title=t?'Bot analizi '+date(t)+' '+hour(t)+' TSİ':'Güncel veri alınamadı';
+ text('stampText',good?'Akış bekleniyor':problem==='offline'?'Bağlantı yok':'Veri bekleniyor');
  let ico='pause',mode='',title='',desc='';
  if(!good){
    title=problem==='offline'?'Veriye ulaşılamadı':problem==='old'?'Veri güncel değil':'Yeni veri bekleniyor';
    desc=problem==='offline'?'Bağlantıyı kontrol edip yenile. Güncel veri olmadan sinyal gösterilmez.':
-        (problem==='old'&&t?'Son tarama '+date(t)+' '+hour(t)+' TSİ. ':'')+'Güncel tarama ve kapanış doğrulanana kadar sinyal kapalı.';
+        (problem==='old'&&t?'Bot analizi '+date(t)+' '+hour(t)+' TSİ. ':'')+'Güncel tarama ve kapanış doğrulanana kadar sinyal kapalı.';
    ico='warn';mode='warn';
  }else{
    const signal=status=>symbols.filter(s=>o.radar.coin[s+'USDT'].durum===status).join(' ve ');
@@ -1087,7 +1132,7 @@ async function load(minimum=0){
   }
   if(stamp<minimum)return;
   if(Object.keys(state.prices).join()!==Object.keys(prices).join())disconnect();
-  for(const [k,v] of quotes)if(!prices[k]||v.at<stamp*1000)quotes.delete(k);
+  for(const [k,v] of quotes)if(!prices[k]||v.at<stamp*1000){quotes.delete(k);samples.delete(k)}
   Object.assign(state,{ozet:o,stamp,prices,history,problem,version:o.guncelleme});
   if(!core()&&!prices[state.s]){state.s='BTC';state.dirty=false}
   state.altProblem='';

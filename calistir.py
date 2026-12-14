@@ -676,6 +676,10 @@ def calistir(semboller=None, genel=None, simdi=None, izlenen=("BTCUSDT", "ETHUSD
                         "k": kararlar[etiket]["karar"], "y": kararlar[etiket]["yukari"],
                         "a": kararlar[etiket]["asagi"], "sk": kararlar[etiket]["skor"]})
         mumlar = radar.fiyat_grafigi(genel.veri(etiket), zaman_sn)
+        # Anlık panel karşılaştırması için yalnızca son 49 kapalı gün.
+        gunler = mumlar.get("1d", [])
+        if len(gunler) >= 49:
+            coinler[-1]["trend_esik"] = sum(x[4] for x in gunler[-49:]) / 49
         yaz(VERI / "coin" / f"{etiket}.json", {"sembol": etiket, "mumlar": mumlar, "guncelleme": simdi, "karar": kararlar[etiket],
                                                 "sonuclar": sonuc, "sohbet": sohbetler[etiket]})
     hafiza["ONCEKI"] = yeni_onceki
