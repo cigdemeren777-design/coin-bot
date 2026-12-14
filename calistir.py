@@ -28,7 +28,7 @@ import urllib.request
 
 import strateji  # noqa: E402
 import tg_ayar  # noqa: E402
-from botlar import tum_botlar, GENEL_BOTLAR, denetci, sohbet, karne, kesin, bot_karne, islem, radar, vade
+from botlar import tum_botlar, GENEL_BOTLAR, denetci, sohbet, karne, kesin, bot_karne, islem, radar, vade, net_izle
 from botlar.ortak import Genel, VeriYok, evren, on_yukle, atr_seri, hisse_benzeri
 
 KOK = pathlib.Path(__file__).resolve().parent
@@ -704,8 +704,14 @@ def calistir(semboller=None, genel=None, simdi=None, izlenen=("BTCUSDT", "ETHUSD
     defter = hafiza.setdefault("RADAR2", {})
     radar_ozet = radar.gunluk(defter, portfoy_gunluk, zaman_sn)
     deney_esik = radar.deney_esigi(kural) if guncel else None
-    radar_ozet["deney"] = radar.deney(defter, genel, zaman_sn, deney_puan, deney_esik,
-                                          geritest.get("guncelleme") if guncel else None)
+    egitim = geritest.get("guncelleme") if guncel else None
+    gozlem = None
+    if egitim and zaman_sn // radar.SAAT > defter.get("ileri", {}).get("N1", {}).get("son", 0) // radar.SAAT:
+        try:
+            gozlem = net_izle.gozlem(genel, zaman_sn, kararlar, kural, egitim)
+        except (OSError, VeriYok, ValueError, TypeError, ArithmeticError, LookupError) as hata:
+            print("N1 gözlemi atlandı:", type(hata).__name__)
+    radar_ozet["deney"] = radar.deney(defter, genel, zaman_sn, deney_puan, deney_esik, egitim, gozlem)
     # Deneyin puanları ve kararları donduruldu. Eski ölçümleri tamamlarken bu turu etkileme.
     if canli_veri:
         n_teyit = vade.eksikleri_tamamla(kayitlar, zaman_sn)

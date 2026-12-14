@@ -1,0 +1,81 @@
+"""Dondurulmuş N1 modeli. Sadece gölge defterleri için, emir ve uyarı üretmez."""
+import hashlib
+import json
+import math
+import statistics
+from pathlib import Path
+
+from . import radar
+from .ortak import VeriYok
+
+MODEL = Path(__file__).resolve().parents[1] / "arastirma/radar/net1_model.json"
+SHA = "6622fc2094f836c8959adb83d0e8d90bd88a21f80d8e8ec043a18db1b3fc4d13"
+
+
+def yukle():
+    veri = MODEL.read_bytes()
+    if hashlib.sha256(veri).hexdigest() != SHA:
+        raise ValueError("Model dosyası değişmiş")
+    return json.loads(veri)
+
+
+def girdi(m, btc):
+    """net1.girdiler ile aynı sıra. İki seri de son 169 doğrulanmış kapanıştır."""
+    if len(m) != 169 or len(btc) != 169:
+        raise ValueError("Eksik saat")
+    x = []
+    for n in (1, 4, 24, 168):
+        a = m[-1].c / m[-1-n].c - 1
+        b = btc[-1].c / btc[-1-n].c - 1
+        x.extend((a, b, a-b))
+    gun = m[-24:]
+    hacim = round(sum(z.qv for z in gun))
+    dip, tepe = min(z.l for z in gun), max(z.h for z in gun)
+    x.extend((statistics.pstdev(m[i].c/m[i-1].c-1 for i in range(-24, 0)),
+              (m[-1].c-dip)/(tepe-dip) if tepe > dip else .5,
+              math.log1p(hacim), sum(round(z.qv) for z in gun[-4:])/max(1,hacim)))
+    if not all(map(math.isfinite, x)):
+        raise ValueError("Geçersiz girdi")
+    return x
+
+
+def puan(model, x):
+    y = model["taban"]
+    for agac in model["agaclar"]:
+        n = agac[0]
+        while len(n) > 1:
+            n = agac[n[2] if x[n[0]] <= n[1] else n[3]]
+        y += n[0]
+    return y
+
+
+def gozlem(genel, simdi, kararlar, kural, egitim):
+    saat = int(simdi // radar.SAAT)*radar.SAAT
+    if not kural or kural["al"]["secilen"] != "rejimli" or "BTCUSDT" not in kararlar:
+        return None
+    model = yukle()
+    if saat <= (model["son_saat"]+74)*radar.SAAT:
+        return None
+    btc = radar.son_seri(genel.veri("BTCUSDT").mumlar("1h"), saat, radar.SAAT, 169)
+    if len(btc) != 169:
+        return None
+    kayit = {"R1": {}, "N1": {}}
+    for s, karar in kararlar.items():
+        if karar["karar"] != "AL":
+            continue
+        v = genel.veri(s)
+        try:
+            m = radar.son_seri(v.mumlar("1h"), saat, radar.SAAT, 169)
+            a = radar.aday(m, v.mumlar("1d"), saat, karar["skor"], kural["al"]["esik"])
+        except VeriYok:
+            continue
+        if not a:
+            continue
+        x = girdi(m, btc)
+        r = puan(model["getiri"], x)
+        p = 1/(1+math.exp(-puan(model["ortak_logit"], x)))
+        a.update(tespit=int(simdi), egitim=egitim, model=SHA, tahmin=r, ortak_puan=p)
+        kayit["R1"][s] = a
+        if r >= .30 and p >= .52:
+            kayit["N1"][s] = a
+    return kayit

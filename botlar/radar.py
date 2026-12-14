@@ -258,7 +258,7 @@ def deney_ozeti(d, saat):
                 gozlenen_saat=d.get("gozlenen_saat", 0))
 
 
-def deney(hafiza, genel, simdi, puanlar, esik, egitim=None):
+def deney(hafiza, genel, simdi, puanlar, esik, egitim=None, gozlem=None):
     """H0/H1 72 saatlik stoplu kuralı, P1/P2 ise 24 saatlik yönü izler. Alarm üretmez."""
     saat = int(simdi // SAAT)*SAAT
     defter = hafiza.setdefault("ileri", {})
@@ -282,11 +282,14 @@ def deney(hafiza, genel, simdi, puanlar, esik, egitim=None):
                 continue
     ozet = {}
     yon24 = {}
-    for ad in ("H0", "H1", "P1", "P2"):
-        yon = ad in ("P1", "P2")
+    ek = ("R1", "N1") if gozlem is not None or "N1" in defter else ()
+    for ad in ("H0", "H1", "P1", "P2") + ek:
+        yon = ad in ("P1", "P2", "R1", "N1")
+        etkin = gozlem is not None if ad in ek else olcum
+        grup = (gozlem or {}).get(ad, {}) if ad in ek else adaylar
         vade = 24 * SAAT if yon else VADE
         d = defter.setdefault(ad, {"bas": None, "acik": {}, "sonuclar": [], "eksik": 0, "son": 0})
-        if d["bas"] is None and olcum:
+        if d["bas"] is None and etkin:
             d["bas"] = saat
         acik = d["acik"]
         kapanan = set()
@@ -315,10 +318,10 @@ def deney(hafiza, genel, simdi, puanlar, esik, egitim=None):
                 continue
             del acik[s]
             kapanan.add(s)
-        if saat > d["son"] and olcum:
+        if saat > d["son"] and etkin:
             d["gozlenen_saat"] = d.get("gozlenen_saat", 0) + 1
-            for s, x in adaylar.items():
-                if s not in acik and s not in kapanan and (ad in ("H0", "P1") or x["h1"]):
+            for s, x in grup.items():
+                if s not in acik and s not in kapanan and (ad not in ("H1", "P2") or x["h1"]):
                     acik[s] = dict(x)
             d["son"] = saat
         if len(d["sonuclar"]) > 5000:
