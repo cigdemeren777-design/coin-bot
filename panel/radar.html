@@ -452,6 +452,10 @@ body:has(#board:not([hidden])) header>.wrap{max-width:928px}
 }
 .mixed .delayedPrice:before{content:'';display:inline-block;width:6px;height:6px;background:var(--gold);border-radius:50%;margin-right:5px;vertical-align:2px}
 @media(max-width:600px){.boardHead #priceHead{font-size:0}.boardHead #priceHead:after{content:'USDT / 24 sa.';font-size:11px}}
+ .entryCell{min-width:0;display:grid;gap:3px}
+.askLabel{font-size:12px;font-weight:560;color:var(--green);overflow-wrap:anywhere}
+#selectedAsk{margin-top:12px;color:var(--green);font-size:14px}
+@media(max-width:600px){.askLabel{font-size:11px}.signalRow:has(.askLabel:not(:empty)){min-height:72px}}
 </style>
 </head>
 <body>
@@ -485,7 +489,7 @@ body:has(#board:not([hidden])) header>.wrap{max-width:928px}
 <noscript>CoinRadar verilerini görmek için JavaScript’i etkinleştir.</noscript>
 <section id="board" aria-labelledby="boardTitle">
 <div class="row boardTop"><div><h1 id="boardTitle">Alım sinyalleri</h1>
-<p id="boardNote">AL bir bot sinyalidir. 24 saatte yükseliş doğrulanmadı.</p></div>
+<p id="boardNote">Alış, Binance’teki en düşük satış teklifidir (USDT). Kâr garantisi yoktur.</p></div>
 <span id="signalTime">Sinyaller yükleniyor</span></div>
 <div class="row boardBar">
 <div id="filters" role="group" aria-label="Sinyale göre filtrele">
@@ -501,6 +505,7 @@ body:has(#board:not([hidden])) header>.wrap{max-width:928px}
 </div></section>
 <div id="coinView" hidden>
 <div class="row"><button id="goBack"><svg class="ico"><use href="#down"/></svg>Alım sinyalleri</button><span id="currentCall" class="signalTag"></span></div>
+<p id="selectedAsk" hidden></p>
 <section class="hero row">
 <div class="heroL">
 <div id="beacon" aria-hidden="true"><svg class="ico"><use id="beaconIcon" href="#time"/></svg></div>
@@ -636,7 +641,7 @@ body:has(#board:not([hidden])) header>.wrap{max-width:928px}
 <div class="listHead"><span>Coin</span><span>Fiyat · USDT</span><span>24 sa.</span></div>
 <div id="marketList"></div><p class="fine">Hacme göre sıralı. Coin seçerek grafiği ve kâr hesabını açabilirsin.</p></dialog>
 <dialog id="about" aria-labelledby="howTitle"><div class="row"><h2 id="howTitle">Karar nasıl veriliyor?</h2><button class="iconbtn" id="dismiss" aria-label="Kapat"><svg class="ico"><use href="#close"/></svg></button></div>
-<h3>Bot sinyali ne anlama geliyor?</h3><p>AL, son bot analizinde alım eşiğinin geçildiğini gösterir. BEKLE, eşiğin geçilmediğini gösterir. Çizgi varsa güncel karar yoktur. Fiyatlar saniyelik izlenir. Sinyaller yeni bot analiziyle değişir. Sarı nokta, son analiz fiyatını belirtir.</p>
+<h3>Bot sinyali ne anlama geliyor?</h3><p>Alış fiyatı anlık bir limit referansıdır. Emir gerçekleşmeyebilir. Ücretler dahil değildir. Teklif 3 saniye içinde yenilenmezse gizlenir. AL, son bot analizinde alım eşiğinin geçildiğini gösterir. BEKLE, eşiğin geçilmediğini gösterir. Çizgi varsa güncel karar yoktur. Fiyatlar saniyelik izlenir. Sinyaller yeni bot analiziyle değişir. Sarı nokta, son analiz fiyatını belirtir.</p>
 <h3>24 saatlik tahmin neden kapalı?</h3><p>24 saatlik fiyat artışı ve bir saat gecikmeli işlemin masraf sonrası kârı birlikte ölçülür. 96 coinde sınanan yedi kuralın hiçbiri geçmedi. Bu sürümde kısa vadeli AL bildirimi kapalı. Yeni bir yöntem bağımsız sınavı ve en az 90 günlük kâğıt takibini geçmeden açılmaz.</p>
 <h3>Günlük kapanış</h3><p>BTC ve ETH, Türkiye saatiyle 03.00’te kapanan son günlük mumla ayrı değerlendirilir. Fiyat 50 günlük ortalamanın üstüne ilk kez kapanırsa giriş, eşit veya altına inerse çıkış koşulu oluşur. Trend değişimi, kâğıt portföy takibinde kullanılır. Panel, iki coinin de son 51 günlük kapanışından bu koşulları yeniden hesaplar.</p>
 <h3>Kapanış eşiği</h3><p>Bir sonraki kapalı mum ortalamaya gireceği için eşik, son 49 kapanışın ortalamasıdır. Bu bir kâr hedefi değildir. Karar gün içinde değişmez. Fiyatlar son başarılı taramaya aittir.</p>
@@ -683,7 +688,16 @@ function selected(){
  return {kapanis_sn:t,kapanis:a.at(-1)[4],sma:avg};
 }
 // İşlem fiyatı yalnızca ekranda kullanılır. Kapanış ve karar verisi ayrı kalır.
-const quotes=new Map();
+const quotes=new Map(),asks=new Map();
+function askPrice(s){
+ const q=asks.get(s);
+ if(!q||badgeFor(s)!=='AL'||q.at<state.stamp*1000||Date.now()-q.at>=3000||document.hidden)return '';
+ return q.f.toLocaleString('tr-TR',{minimumFractionDigits:2,maximumFractionDigits:8});
+}
+function entryValue(){
+ if(!state.valid)return '';
+ return askPrice(state.s)||px(quote(state.s).f);
+}
 let socket=null,reconnectAt=0,retry=1000,nextRest=0,restBusy=false,paintPending=false;
 // Saniyelik tarama. Yalnız borsa zamanlı fiyatlar kullanılır.
 const samples=new Map();
@@ -732,7 +746,14 @@ function receive(x){
  const at=Number(bar?.T??x?.E??x?.closeTime),f=Number(bar?.c??x?.c??x?.lastPrice);
  const d=bar?(quotes.get(s)?.d??state.prices[s]?.d):Number(x?.P??x?.priceChangePercent);
  if(!state.valid||state.prices[s]?.s!==sym||!s||!ok(f)||(!bar&&!Number.isFinite(d))||!Number.isFinite(at)||
-    at<= (quotes.get(s)?.at??0)||at<state.stamp*1000||at>Date.now()+2000||Date.now()-at>=3000)return;
+    at<state.stamp*1000||at>Date.now()+2000||Date.now()-at>=3000)return;
+ // Kapanmış mum ve son işlem, emir defteri teklifini yenilemez.
+ if(!bar&&at>(asks.get(s)?.at??0)){
+  const ask=Number(x.a??x.askPrice),bid=Number(x.b??x.bidPrice);
+  if(ok(ask)&&ok(bid)&&ask>=bid&&Number(x.A??x.askQty)>0)asks.set(s,{at,f:ask});
+  else asks.delete(s);
+ }
+ if(at<=(quotes.get(s)?.at??0))return;
  sample(s,at,f);quotes.set(s,{f,d,at});
  if(!paintPending){paintPending=true;setTimeout(paintQuotes,200)}
 }
@@ -758,7 +779,7 @@ function paintQuotes(){
    b.children[2].textContent=rate(v.d);b.children[2].className=tone(v.d);
    b.title=fresh(a)?'Canlı fiyat':'Tarama fiyatı';
  }
- if(!state.dirty&&!['entry','exit'].includes(document.activeElement?.id)&&$('entry').value!==px(p.f))resetPrice();
+ if(!state.dirty&&!['entry','exit'].includes(document.activeElement?.id)&&$('entry').value!==entryValue())resetPrice();
 }
 function disconnect(){
  if(socket){const old=socket;socket=null;old.close()}
@@ -848,7 +869,7 @@ function renderBoard(){
  const count=k=>names.filter(s=>badgeFor(s)===k).length;
  text('nAll',names.length);text('nBuy',count('AL'));text('nWait',count('BEKLE'));
  text('signalTime',!state.valid?'Sinyal bekleniyor':(delayed?'Sinyaller gecikti · ':'Sinyaller · ')+hour(state.stamp)+' TSİ');
- text('boardNote',delayed?'Son analiz 15 dakikadan eski. Yeni analiz gelene kadar sinyaller gizli.':'AL bir bot sinyalidir. 24 saatte yükseliş doğrulanmadı.');
+ text('boardNote',delayed?'Son analiz 15 dakikadan eski. Yeni analiz gelene kadar sinyaller gizli.':'Alış, Binance’teki en düşük satış teklifidir (USDT). Kâr garantisi yoktur.');
  for(const b of $('filters').children)b.setAttribute('aria-pressed',String(b.dataset.call===choice));
  const rank=s=>badgeFor(s)==='AL'?0:badgeFor(s)==='BEKLE'?1:2;
  names.sort((a,b)=>rank(a)-rank(b)||(state.prices[b].h||0)-(state.prices[a].h||0));
@@ -866,8 +887,10 @@ function renderBoard(){
   if(call==='—')tag.title='Güncel sinyal yok';
   const price=node('span','','boardValue'),change=node('span','','boardChange');
   const arrow=$('goBack').querySelector('svg').cloneNode(true);
-  button.append(asset,tag,price,change,arrow);box.append(button);
-  badgeRows.set(s,{button,price,change});
+  const cell=node('span','','entryCell'),ask=node('span','','askLabel');
+  cell.append(asset,ask);
+  button.append(cell,tag,price,change,arrow);box.append(button);
+  badgeRows.set(s,{button,price,change,ask});
  }
  if(focus)badgeRows.get(focus)?.button.focus({preventScroll:true});
  $('boardEmpty').hidden=badgeRows.size>0;
@@ -878,11 +901,16 @@ function updateBoard(){
  if(lastBoardTime!==state.version+'|'+state.valid+'|'+(state.valid&&Date.now()/1000-state.stamp>=900)){renderBoard();return}
  const call=badgeFor(state.s);
  text('currentCall',call);$('currentCall').classList.toggle('buy',call==='AL');
+ const selected=askPrice(state.s);
+ $('selectedAsk').hidden=call!=='AL';
+ text('selectedAsk',selected?state.s+' · Limit alış referansı '+selected+' USDT':'Güncel satış teklifi bekleniyor');
  if($('board').hidden)return;
  let liveCount=0;
  for(const [s,row] of badgeRows){
   const v=quote(s),live=fresh(s);
   if(live)liveCount++;
+  const ask=askPrice(s);
+  row.ask.textContent=badgeFor(s)==='AL'?'Alış '+(ask||'—'):'';
   row.button.dataset.live=String(live);
   const value=fmt(v.f,symbols.includes(s)?2:dp(v.f)).replace(/(,\d{2}\d*?)0+$/,'$1'),change=rate(v.d);
   if(row.price.textContent!==value)row.price.textContent=value;
@@ -1135,8 +1163,7 @@ function setExit(){
  calc();
 }
 function resetPrice(){
- const p=state.valid?quote(state.s)?.f:null;
- $('entry').value=ok(p)?px(p):'';
+ $('entry').value=entryValue();
  if(state.q===null)state.q=5;
  state.dirty=false;setExit();
 }
