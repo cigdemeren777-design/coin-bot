@@ -493,7 +493,7 @@ body:has(#board:not([hidden])) header>.wrap{max-width:928px}
 <noscript>CoinRadar verilerini görmek için JavaScript’i etkinleştir.</noscript>
 <section id="board" aria-labelledby="boardTitle">
 <div class="row boardTop"><div><h1 id="boardTitle">Alım sinyalleri</h1>
-<p id="boardNote">Deneysel model · Alış bir sonraki saat başı, hedef 24 saat sonrası (USDT).</p></div>
+<p id="boardNote">N1 · BTC düşüşteyken hem BTC hem coin son saati yükselişle kapatmalı.</p></div>
 <span id="signalTime">Sinyaller yükleniyor</span></div>
 <div class="row boardBar">
 <div id="filters" role="group" aria-label="Sinyale göre filtrele">
@@ -645,7 +645,7 @@ body:has(#board:not([hidden])) header>.wrap{max-width:928px}
 <div class="listHead"><span>Coin</span><span>Fiyat · USDT</span><span>24 sa.</span></div>
 <div id="marketList"></div><p class="fine">Hacme göre sıralı. Coin seçerek grafiği ve kâr hesabını açabilirsin.</p></dialog>
 <dialog id="about" aria-labelledby="howTitle"><div class="row"><h2 id="howTitle">Karar nasıl veriliyor?</h2><button class="iconbtn" id="dismiss" aria-label="Kapat"><svg class="ico"><use href="#close"/></svg></button></div>
-<h3>Bot sinyali ne anlama geliyor?</h3><p>Alış bir sonraki saat kapanış tahmini, hedef ise bu fiyata N1 net getiri tahmini uygulanıp yön başına %0,15 gider geri eklenerek hesaplanan fiyat. Giriş tahmini geçmişte son fiyatı kullanmaktan daha hatalıydı. Model deneysel ve bot sinyalinden bağımsızdır. AL, son bot analizinde alım eşiğinin geçildiğini gösterir. BEKLE, eşiğin geçilmediğini gösterir. Çizgi varsa güncel karar yoktur. Fiyatlar saniyelik izlenir. Sinyaller yeni bot analiziyle değişir. Sarı nokta, son analiz fiyatını belirtir.</p>
+<h3>Bot sinyali ne anlama geliyor?</h3><p>Alış bir sonraki saat kapanış tahmini, hedef ise bu fiyata N1 net getiri tahmini uygulanıp yön başına %0,15 gider geri eklenerek hesaplanan fiyat. Giriş tahmini geçmişte son fiyatı kullanmaktan daha hatalıydı. N1 deneysel bir filtredir. AL için net getiri tahmini en az %0,30, ortak başarı puanı en az 0,52 olmalı. AL, son bot analizinde alım eşiğinin geçildiğini gösterir. BEKLE, eşiğin geçilmediğini gösterir. Çizgi varsa güncel karar yoktur. Fiyatlar saniyelik izlenir. Sinyaller yeni bot analiziyle değişir. Sarı nokta, son analiz fiyatını belirtir.</p>
 <h3>24 saatlik tahmin neden kapalı?</h3><p>24 saatlik fiyat artışı ve bir saat gecikmeli işlemin masraf sonrası kârı birlikte ölçülür. 96 coinde sınanan yedi kuralın hiçbiri geçmedi. Bu sürümde kısa vadeli AL bildirimi kapalı. Yeni bir yöntem bağımsız sınavı ve en az 90 günlük kâğıt takibini geçmeden açılmaz.</p>
 <h3>Günlük kapanış</h3><p>BTC ve ETH, Türkiye saatiyle 03.00’te kapanan son günlük mumla ayrı değerlendirilir. Fiyat 50 günlük ortalamanın üstüne ilk kez kapanırsa giriş, eşit veya altına inerse çıkış koşulu oluşur. Trend değişimi, kâğıt portföy takibinde kullanılır. Panel, iki coinin de son 51 günlük kapanışından bu koşulları yeniden hesaplar.</p>
 <h3>Kapanış eşiği</h3><p>Bir sonraki kapalı mum ortalamaya gireceği için eşik, son 49 kapanışın ortalamasıdır. Bu bir kâr hedefi değildir. Karar gün içinde değişmez. Fiyatlar son başarılı taramaya aittir.</p>
@@ -845,6 +845,7 @@ const badgeRows=new Map();
 let choice='all',lastBoardTime='',returnTo=null,scrollToRow=0;
 function badgeFor(s){
  const k=state.prices[s]?.k;
+ if(k==='AL'&&(state.prices[s]?.filtre!=='N1-teyit-v1'||Math.floor(Date.now()/3600000)!==Math.floor(state.stamp/3600)))return 'BEKLE';
  return state.valid&&Date.now()/1000-state.stamp<900&&['AL','BEKLE'].includes(k)?k:'—';
 }
 function markFor(s){
@@ -876,11 +877,11 @@ function renderBoard(){
  const box=$('signalRows'),query=$('findCoin').value.trim().toUpperCase();
  const names=state.valid?Object.keys(state.prices):[];
  const delayed=state.valid&&Date.now()/1000-state.stamp>=900;
- lastBoardTime=state.version+'|'+state.valid+'|'+delayed;
+ lastBoardTime=Math.floor(Date.now()/3600000)+'|'+state.version+'|'+state.valid+'|'+delayed;
  const count=k=>names.filter(s=>badgeFor(s)===k).length;
  text('nAll',names.length);text('nBuy',count('AL'));text('nWait',count('BEKLE'));
  text('signalTime',!state.valid?'Sinyal bekleniyor':(delayed?'Sinyaller gecikti · ':'Sinyaller · ')+hour(state.stamp)+' TSİ');
- text('boardNote',delayed?'Son analiz 15 dakikadan eski. Yeni analiz gelene kadar sinyaller gizli.':'Deneysel model · Alış bir sonraki saat başı, hedef 24 saat sonrası (USDT).');
+ text('boardNote',delayed?'Son analiz 15 dakikadan eski. Yeni analiz gelene kadar sinyaller gizli.':'N1 · BTC düşüşteyken hem BTC hem coin son saati yükselişle kapatmalı.');
  for(const b of $('filters').children)b.setAttribute('aria-pressed',String(b.dataset.call===choice));
  const rank=s=>badgeFor(s)==='AL'?0:badgeFor(s)==='BEKLE'?1:2;
  names.sort((a,b)=>rank(a)-rank(b)||(state.prices[b].h||0)-(state.prices[a].h||0));
@@ -910,7 +911,7 @@ function renderBoard(){
  updateBoard();
 }
 function updateBoard(){
- if(lastBoardTime!==state.version+'|'+state.valid+'|'+(state.valid&&Date.now()/1000-state.stamp>=900)){renderBoard();return}
+ if(lastBoardTime!==Math.floor(Date.now()/3600000)+'|'+state.version+'|'+state.valid+'|'+(state.valid&&Date.now()/1000-state.stamp>=900)){renderBoard();return}
  const call=badgeFor(state.s);
  text('currentCall',call);$('currentCall').classList.toggle('buy',call==='AL');
  const selected=forecast(state.s);
@@ -1021,7 +1022,7 @@ function decision(failed=false){
  }else{
    const signal=status=>symbols.filter(s=>o.radar.coin[s+'USDT'].durum===status).join(' ve ');
    const entry=signal('giris'),exit=signal('cikis'),hold=signal('tut');
-   title='24 saatlik alım teyidi yok';
+   title='24 saatlik kâr doğrulanmadı';
    desc='Yedi kural da 24 saatlik yükseliş testinde elendi.';
    if(entry)desc+=' '+entry+' günlük ortalamanın üzerine çıktı.';
    if(exit)desc+=' '+exit+' günlük ortalamanın altına indi veya eşitledi.';

@@ -62,3 +62,16 @@ class NetTest(unittest.TestCase):
         g.d["1h"].append(mum(AN+SAAT, 1200))
         n.fiyatlar(g, AN+200, rows)
         self.assertEqual(rows[0]["tahmin"], x)
+
+    def test_onay(self):
+        x = dict(an=AN, tahmin=.30, ortak_puan=.52, toparlanma=False)
+        z = {"N1":{"X":x}}
+        self.assertTrue(n.onay(z,"X","yukari",AN))
+        self.assertFalse(n.onay(z,"X","asagi",AN))
+        x["toparlanma"] = True
+        self.assertTrue(n.onay(z,"X","asagi",AN))
+        self.assertFalse(n.onay(z,"X","yok",AN))
+        self.assertFalse(n.onay(z,"X","asagi",AN+SAAT))
+        self.assertFalse(n.onay(None,"X","yukari",AN))
+        x["ortak_puan"] = .519
+        self.assertFalse(n.onay(z,"X","asagi",AN))

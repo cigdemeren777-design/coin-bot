@@ -74,7 +74,7 @@ def gozlem(genel, simdi, kararlar, kural, egitim):
         x = girdi(m, btc)
         r = puan(model["getiri"], x)
         p = 1/(1+math.exp(-puan(model["ortak_logit"], x)))
-        a.update(tespit=int(simdi), egitim=egitim, model=SHA, tahmin=r, ortak_puan=p)
+        a.update(toparlanma=x[0] > 0 and x[1] > 0, tespit=int(simdi), egitim=egitim, model=SHA, tahmin=r, ortak_puan=p)
         kayit["R1"][s] = a
         if r >= .30 and p >= .52:
             kayit["N1"][s] = a
@@ -107,3 +107,12 @@ def fiyatlar(genel, simdi, coinler):
                 coin["tahmin"] = dict(an=saat, al=al, hedef=hedef, net=net)
         except VeriYok:
             continue
+
+
+def onay(kayit, sembol, rejim, saat):
+    """Düşüşte BTC ve coin son kapanmış saatte birlikte yükselmiş olmalı."""
+    if rejim not in ("yukari", "asagi") or not kayit:
+        return False
+    x = kayit["N1"].get(sembol)
+    return bool(x and x["an"] == saat and x["tahmin"] >= .30 and x["ortak_puan"] >= .52
+                and (rejim == "yukari" or x["toparlanma"]))

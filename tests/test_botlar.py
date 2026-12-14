@@ -367,7 +367,8 @@ class BotTestleri(unittest.TestCase):
             beklenen = ({"yukari": 2.0, "asagi": -3.0}[rejim] + {"yukari": {"u": 3.0, "d": 1.0},
                         "asagi": {"u": -9.0, "d": -9.0}}[rejim].get(g5, 0.0)) if rejim != "yok" else 0.0
             self.assertEqual(c["sk"], beklenen)
-            self.assertEqual(c["k"], "AL" if beklenen >= 4.5 else "BEKLE")
+            self.assertEqual(c["k"], "BEKLE")  # Güncel N1 teyidi yok
+            self.assertEqual(c["ham"], "AL" if beklenen >= 4.5 else "BEKLE")
             if rejim != "yok":
                 self.assertIn("rejimine göre", d["sohbet"][-1]["metin"])
 
@@ -396,7 +397,8 @@ class BotTestleri(unittest.TestCase):
         self.assertEqual(len(o["coinler"]), 13)
         self.assertEqual(o["kural"]["al"], "agirlikli")
         self.assertTrue(all(c["sk"] is not None for c in o["coinler"]))
-        self.assertTrue(all((c["k"] == "AL") == (c["sk"] >= 3.5) for c in o["coinler"]))
+        self.assertTrue(all(c["k"] == "BEKLE" for c in o["coinler"]))
+        self.assertTrue(all((c["ham"] == "AL") == (c["sk"] >= 3.5) for c in o["coinler"]))
         self.assertIn("ağırlıklı skor", o["kesin_kriterler"][0])
         d = o["denetim"]["botlar"]
         self.assertEqual(d["21"]["durum"], "ŞÜPHELİ")  # geri testte ters çalıştığı görüldü
