@@ -137,12 +137,26 @@ class BotTestleri(unittest.TestCase):
         from botlar.sohbet import KATEGORI, kategori
         self.assertEqual({kategori(n) for n in nolar}, set(range(len(KATEGORI))))
 
+    def test_hafta_ve_ay_basinda_ilk_kapanisi_bekle(self):
+        import datetime
+        from botlar import b_piyasa
+        for gun, bot in (("2026-12-14", b_piyasa.haftalik_acilis),
+                         ("2026-12-01", b_piyasa.aylik_acilis)):
+            t = datetime.datetime.fromisoformat(gun+"T00:00:00+00:00").timestamp()
+            with self.subTest(gun=gun), patch("time.time", return_value=t+3599):
+                with self.assertRaisesRegex(VeriYok, "Açılış mumu bulunamadı"):
+                    bot(SahteGenel(1).veri("BTCUSDT"), {})
+            with self.subTest(gun=gun), patch("time.time", return_value=t+3600):
+                self.assertIsNotNone(bot(SahteGenel(1).veri("BTCUSDT"), {}))
+
+    @patch("time.time", new=lambda: 1796817600)  # 9 Aralık 2026 Çarşamba, 12 UTC
     def test_hicbir_bot_cokmez(self):
         uyari_goren = set()
         for tohum in range(25):
             sok = [0, .06, -.06][tohum % 3]
             for _ in range(3):  # hafıza kullanan botlar için art arda çalıştır
-                calistir.calistir(["BTCUSDT", "ETHUSDT"], SahteGenel(tohum, sok))
+                calistir.calistir(["BTCUSDT", "ETHUSDT"], SahteGenel(tohum, sok),
+                                  simdi="2026-12-09T12:00:00+00:00")
                 _, sonuclar, _ = self.hepsi()
                 for etiket, s in sonuclar.items():
                     for no, x in s.items():
