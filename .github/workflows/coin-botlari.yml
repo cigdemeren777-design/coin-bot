@@ -2,7 +2,7 @@ name: Coin İzleme Botları
 on:
   workflow_dispatch:
   schedule:
-    - cron: "7,22,37,52 * * * *"   # saatte 4 deneme: GitHub yoğunlukta zamanlanmış çalışmaları atlayabiliyor
+    - cron: "*/5 * * * *"   # Zamanlayıcı kesilirse yedek tarama
 permissions:
   contents: write
 concurrency:

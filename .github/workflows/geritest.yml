@@ -2,7 +2,7 @@ name: Geri Test (botları geçmiş veriyle sına)
 on:
   workflow_dispatch:
   schedule:
-    - cron: "23 */6 * * *"   # 6 saatte bir: her çalışma en yeni veriyle yeniden öğrenir (bir çalışma 1-3 saat sürer)
+    - cron: "23 */3 * * *"   # Önceki çalışma bitmeden aynı anda ikinci test çalışmaz
 permissions:
   contents: write
 concurrency:
