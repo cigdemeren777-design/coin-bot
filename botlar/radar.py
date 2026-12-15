@@ -247,6 +247,36 @@ def gun_getirileri(sonuclar):
     return {gun: statistics.mean(r) for gun, r in gunler.items()}
 
 
+ERKEN_BAKIS, ERKEN_TEKRAR, ERKEN_TOHUM = (50, 75), 10000, 20261215
+
+
+def erken_durma(d, saat):
+    """ERKEN_DURMA.md: N1 / N2 ileri testinde yalnız başarısızlık için ara bakış (50 ve 75 işlem).
+    Eşit ağırlıklı giriş günü netinin hafta bloklu önyüklemeli tek taraflı %95 üst sınırı < 0 ise bırakılır."""
+    import random
+    e = d.setdefault("erken", {"bakislar": [], "karar": "suruyor"})
+    n = len(d["sonuclar"])
+    for esik in ERKEN_BAKIS:
+        if n < esik or any(b["esik"] == esik for b in e["bakislar"]) or e["karar"] == "birakildi":
+            continue
+        gunler = gun_getirileri(d["sonuclar"])
+        haftalar = {}
+        for gun, r in gunler.items():
+            haftalar.setdefault((gun + 3) // 7, []).append(r)
+        hafta = list(haftalar.values())
+        bakis = {"esik": esik, "n": n, "zaman": saat, "gun": len(gunler), "hafta": len(hafta),
+                 "gun_ort": round(statistics.mean(gunler.values()), 4)}
+        if len(hafta) >= 3:
+            rnd = random.Random(ERKEN_TOHUM)
+            ort = sorted(sum(sum(h) for h in o) / sum(len(h) for h in o)
+                         for o in ([rnd.choice(hafta) for _ in hafta] for _ in range(ERKEN_TEKRAR)))
+            bakis["ust"] = round(ort[int(.95 * ERKEN_TEKRAR) - 1], 4)
+            if bakis["ust"] < 0:
+                e["karar"] = "birakildi"
+        e["bakislar"].append(bakis)
+    return e
+
+
 def deney_ozeti(d, saat):
     biten = d["sonuclar"]
     r = [x["net"] for x in biten]
@@ -339,6 +369,8 @@ def deney(hafiza, genel, simdi, puanlar, esik, egitim=None, gozlem=None):
             izlenen = [yon_ozet_satiri(s, x) for s, x in bekleyen[:6]]
             son = [yon_ozet_satiri(x["s"], x) for x in sorted(d["sonuclar"], key=lambda x: -x["son"])[:6]]
             z["karli"] = sum(x.get("karli", x["net"] > 0) for x in d["sonuclar"])
+            if ad in ("N1", "N2"):
+                z["erken"] = erken_durma(d, saat)
             yon24[ad] = dict(**z, izlenen=izlenen, son=son, yukari=sum(x["yukari"] for x in d["sonuclar"]), dogru=dogru,
                              belirsiz=eksik, toplam=toplam, isabet=round(100*dogru/toplam, 2) if toplam else None)
         else:
