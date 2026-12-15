@@ -120,3 +120,26 @@ class N2Test(unittest.TestCase):
         g.d["1h"].extend(mum(AN+i*SAAT, 110.) for i in range(1, 26))
         a = radar.deney(h, g, AN+25*SAAT, {}, None)["yon24"]
         self.assertEqual((a["N2"]["n"], a["N1"]["n"], a["R1"]["n"]), (1, 0, 1))
+
+
+class ErkenDurmaTest(unittest.TestCase):
+    def defter(self, netler, gun_basi=20000):
+        # her gün 2 işlem; günler ardışık, an = gün başı - 1 saat (giriş günü = gün)
+        return {"sonuclar": [{"an": (gun_basi + i // 2) * radar.GUN - SAAT, "net": r} for i, r in enumerate(netler)]}
+
+    def test_bakis_ve_karar(self):
+        d = self.defter([-2.] * 49)
+        self.assertEqual(radar.erken_durma(d, 1)["bakislar"], [])  # 50'den önce bakılmaz
+        d = self.defter([-2. + (i % 3) * .1 for i in range(50)])
+        e = radar.erken_durma(d, 1)
+        self.assertEqual((e["karar"], e["bakislar"][0]["esik"]), ("birakildi", 50))
+        self.assertLess(e["bakislar"][0]["ust"], 0)
+        d["sonuclar"] += d["sonuclar"][:30]
+        self.assertEqual(len(radar.erken_durma(d, 2)["bakislar"]), 1)  # bırakılınca yeni bakış yok
+
+    def test_kazanan_surer(self):
+        d = self.defter([1. if i % 2 else -1.5 for i in range(50)] + [3.] * 30)
+        e = radar.erken_durma(d, 1)
+        self.assertEqual(e["karar"], "suruyor")
+        self.assertEqual([b["esik"] for b in e["bakislar"]], [50, 75])  # tek çağrıda iki eşik de geçildiyse ikisi
+        self.assertEqual(radar.erken_durma(d, 2), e)  # aynı eşikte tekrar bakılmaz
