@@ -57,10 +57,12 @@ jobs:
           # Bot durdu uyarısı: son BAŞARILI coin taraması 2 saatten eskiyse bir kez uyar, düzelince haber ver
           uyarildi=0
           bot_kontrol() {
-            kayit=$(gh api "repos/$REPO/actions/workflows/coin-botlari.yml/runs?status=success&per_page=1" \
+            # DİKKAT: "son" adı gerekirse() ile ortak; ayrı (yerel) değişken kullan, yoksa başka işin zamanı okunur.
+            local basarili
+            basarili=$(gh api "repos/$REPO/actions/workflows/coin-botlari.yml/runs?status=success&per_page=1" \
               --jq '.workflow_runs[0].updated_at // ""' 2>/dev/null) || return 0
-            [ -n "$son" ] || return 0
-            dk=$(( ( $(date +%s) - $(date -d "$son" +%s) ) / 60 ))
+            [ -n "$basarili" ] || return 0
+            dk=$(( ( $(date +%s) - $(date -d "$basarili" +%s) ) / 60 ))
             if [ "$dk" -ge 120 ] && [ "$uyarildi" = 0 ]; then
               echo "$(date -u +%H:%M) botlar $dk dakikadır başarıyla çalışmadı: uyarı gönderiliyor"
               tg "⚠️ BOTLAR DURDU: coin taraması $(( dk / 60 )) saat $(( dk % 60 )) dakikadır başarıyla çalışmadı. Paneldeki sinyaller eski olabilir. Zamanlayıcı yeniden başlatmayı deniyor; düzelince haber gelecek. Elle: GitHub → Actions → Coin İzleme Botları → Run workflow"
