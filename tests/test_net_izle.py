@@ -75,3 +75,48 @@ class NetTest(unittest.TestCase):
         self.assertFalse(n.onay(None,"X","yukari",AN))
         x["ortak_puan"] = .519
         self.assertFalse(n.onay(z,"X","asagi",AN))
+
+
+class N2Test(unittest.TestCase):
+    """N2 gölge modeli: ayrı defter, N1 onayını ve kararları değiştirmez."""
+    def model(self, son_saat=0):
+        bos = {"taban": 0., "agaclar": []}
+        return {"surum": "N2", "girdi": n.yukle()["girdi"], "son_saat": son_saat, "sha": "n2",
+                "esik": {"getiri": .30, "ortak": .52}, "getiri": bos, "ortak_logit": bos}
+
+    def test_yukle(self):
+        import json, tempfile, pathlib
+        with tempfile.TemporaryDirectory() as d:
+            yol = pathlib.Path(d) / "n2_model.json"
+            self.assertIsNone(n.n2_yukle(yol))  # dosya yok
+            yol.write_text("{bozuk")
+            self.assertIsNone(n.n2_yukle(yol))
+            m = self.model()
+            del m["sha"]
+            yol.write_text(json.dumps({**m, "girdi": ["baska"]}))
+            self.assertIsNone(n.n2_yukle(yol))  # girdi listesi N1 ile aynı olmalı
+            yol.write_text(json.dumps(m))
+            self.assertEqual(len(n.n2_yukle(yol)["sha"]), 64)
+
+    def test_golge_kayit(self):
+        # sıra: N1 getiri, N1 ortak, N2 getiri, N2 ortak
+        with patch.object(n, "puan", side_effect=[.1, -5., .8, 5.]):
+            z = n.gozlem(piyasa(), AN, KARAR, KURAL, "x", self.model())
+        self.assertEqual(list(z["N1"]), [])
+        self.assertEqual(list(z["N2"]), ["BTCUSDT"])
+        self.assertEqual((z["N2"]["BTCUSDT"]["tahmin"], z["N2"]["BTCUSDT"]["model"]), (.8, "n2"))
+        self.assertEqual(z["R1"]["BTCUSDT"]["tahmin"], .1)  # R1 / N1 kaydı N2 tarafından değişmez
+        self.assertFalse(n.onay(z, "BTCUSDT", "yukari", AN))  # onay yalnızca N1'e bakar
+        # eğitimiyle örtüşen saatte N2 kaydı yok
+        with patch.object(n, "puan", side_effect=[.1, -5.]):
+            z = n.gozlem(piyasa(), AN, KARAR, KURAL, "x", self.model(son_saat=AN // SAAT))
+        self.assertNotIn("N2", z)
+
+    def test_ayri_defter(self):
+        g, h = piyasa(), {}
+        with patch.object(n, "puan", side_effect=[.1, -5., .8, 5.]):
+            z = n.gozlem(g, AN+300, KARAR, KURAL, "x", self.model())
+        radar.deney(h, g, AN+300, {}, None, gozlem=z)
+        g.d["1h"].extend(mum(AN+i*SAAT, 110.) for i in range(1, 26))
+        a = radar.deney(h, g, AN+25*SAAT, {}, None)["yon24"]
+        self.assertEqual((a["N2"]["n"], a["N1"]["n"], a["R1"]["n"]), (1, 0, 1))

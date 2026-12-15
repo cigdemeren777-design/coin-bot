@@ -1,0 +1,46 @@
+name: N2 gölge modeli eğitimi (aylık)
+# N2_ONKAYIT.md: N1 ile aynı girdi / hedef / ayarlar; her ayın 1'inde o güne kadarki olgun veriyle yeniden eğitilir.
+# Model veri dalına yazılır; canlı bot yalnızca ayrı bir kâğıt defterine kaydeder (karar, bildirim, emir yok).
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "17 5 1 * *"   # her ayın 1'i 05:17 UTC
+permissions:
+  contents: read
+concurrency:
+  group: coin-n2
+  cancel-in-progress: false
+jobs:
+  egit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Kütüphaneler (N1 ile aynı sürümler)
+        run: pip install numpy==2.3.5 scikit-learn==1.8.0
+      - name: Geri testin son veri dökümünü al
+        run: |
+          git fetch -q --depth=1 origin refs/heads/arastirma
+          mkdir -p /tmp/n2
+          if git cat-file -e FETCH_HEAD:noktalar.json.xz 2>/dev/null; then
+            git show FETCH_HEAD:noktalar.json.xz > /tmp/n2/noktalar.json.xz
+          else  # büyük döküm parçalı saklanır
+            for p in $(git ls-tree --name-only FETCH_HEAD | grep '^noktalar.json.xz\.' | sort); do
+              git show "FETCH_HEAD:$p" >> /tmp/n2/noktalar.json.xz
+            done
+          fi
+          ls -la /tmp/n2
+      - name: Eğit
+        env:
+          OPENBLAS_NUM_THREADS: "1"
+          OMP_NUM_THREADS: "2"
+        run: |
+          mkdir -p veri
+          cd arastirma/radar && python n2.py /tmp/n2/noktalar.json.xz ../../veri
+      - name: Veri dalına yayınla (yalnızca n2_model.json ve n2_egitim.json)
+        run: bash yayin.sh n2
