@@ -28,7 +28,7 @@ import urllib.request
 
 import strateji  # noqa: E402
 import tg_ayar  # noqa: E402
-from botlar import tum_botlar, GENEL_BOTLAR, denetci, sohbet, karne, kesin, bot_karne, islem, radar, vade
+from botlar import tum_botlar, GENEL_BOTLAR, denetci, sohbet, karne, kesin, bot_karne, islem, radar, vade, net_izle
 from botlar.ortak import Genel, VeriYok, evren, on_yukle, atr_seri, hisse_benzeri
 
 KOK = pathlib.Path(__file__).resolve().parent
@@ -120,6 +120,10 @@ def olasilik_satiri(bil):
             not isinstance(t.get(k), (int, float)) or not 0 <= t[k] <= 100
             for t in (s, r) for k in ("hedef_oran", "stop_oran")):
         return None
+    if s.get("eksik") or r.get("eksik"):
+        return ("  Geçmişte fiyat yolu eksik. " +
+                f"Adaylarda {s.get('eksik', 0)}, kıyasta {r.get('eksik', 0)} sonuç belirsiz. "
+                "Hedef olasılığı gösterilmiyor.")
     v, st = bil.get("vade_saat", 72), bil.get("en_fazla_stop", 10)
     arada = max(0.0, 100 - s["hedef_oran"] - s["stop_oran"])
     return (f"  Geçmişteki fiyat temasları (geri test, {s['adet']} sinyal), {v} saat içinde: "
@@ -481,8 +485,11 @@ def calistir(semboller=None, genel=None, simdi=None, izlenen=("BTCUSDT", "ETHUSD
     hafiza = oku(VERI / "hafiza.json", {}, bozuksa_hata=True)
     if not isinstance(hafiza, dict) or (not hafiza and (VERI / "ozet.json").exists()):
         raise RuntimeError("hafiza.json boş ya da bozuk ama önceki çalışmanın verisi var: sıfırdan başlanmadı")
+    eski_ozet = oku(VERI / "ozet.json", {})
+    if not isinstance(eski_ozet, dict):
+        eski_ozet = {}
     if (VERI / "ozet.json").exists():
-        radar.hafiza_kontrol(hafiza)
+        radar.hafiza_kontrol(hafiza, eski_ozet)
     geritest = oku(VERI / "geritest.json", {})
     kural = geritest.get("kural") if isinstance(geritest, dict) else None
     # Eski puan diliminden yeni eşik üretme. Deney için yalnız güncel eğitim çıktısını kabul et.
@@ -552,7 +559,7 @@ def calistir(semboller=None, genel=None, simdi=None, izlenen=("BTCUSDT", "ETHUSD
     vade_fiyati = radar.vade_okuyucu(genel, zaman_sn)
     karne.degerlendir(kayitlar, fiyatlar, zaman_sn, vade_fiyati)
     kayitlar[:] = [k for k in kayitlar if zaman_sn - k["zaman"] < 30 * 86400]
-    al_kurali = ((kural or {}).get("al") or {}).get("secilen", "esit")
+    al_kurali = "N1-teyit-v1"
     karne_ist = karne.istatistik(kayitlar, al_kurali)
     kesin_biten = kesin.takip(kesin_kayit, genel, zaman_sn)
     # Canlı bot karnesi: 24 saat önceki bot görüşlerini güncel fiyatla değerlendir
@@ -590,6 +597,26 @@ def calistir(semboller=None, genel=None, simdi=None, izlenen=("BTCUSDT", "ETHUSD
         if karne.agirlikli_mi(kural):  # coin sayfasında "skor nereden geliyor?" için
             kt_taban, kt = karne.katkilar(gecerli, kural, piyasa_gecerli)
             kararlar[etiket].update(katki=[{**c, "ad": adlar.get(c["no"], "")} for c in kt], katki_taban=kt_taban)
+
+    # Ham kararlar önce R1/N1 karşılaştırmasına girer. Sonra yayın ve uyarılar süzülür.
+    egitim = geritest.get("guncelleme") if guncel else None
+    gozlem = None
+    if egitim:
+        try:
+            gozlem = net_izle.gozlem(genel, zaman_sn, kararlar, kural, egitim)
+        except (OSError, VeriYok, ValueError, TypeError, ArithmeticError, LookupError) as hata:
+            print("N1 gözlemi atlandı:", type(hata).__name__)
+    saat = int(zaman_sn // radar.SAAT)*radar.SAAT
+    for etiket, karar in kararlar.items():
+        v = genel.veri(etiket)
+        gecerli = {n: s for n, s in nesneler[etiket].items() if n not in arizali}
+        karar["ham"] = karar["karar"]
+        ham_al = karar["karar"] == "AL"
+        if ham_al and not (etiket in fiyatlar and net_izle.onay(gozlem, etiket, karne.rejim(gecerli), saat)):
+            karar["karar"] = "BEKLE"
+            ozet = sohbetler[etiket][-1]
+            ozet["metin"] = ozet["metin"].split("Sonuç:")[0] + "N1 veya piyasa teyidi eksik → KARAR: BEKLE."
+        k = (karar["karar"], karar["yukari"], karar["asagi"], karar["skor"])
         if etiket in fiyatlar:
             eski_k = karne.kaydet(kayitlar, etiket, k[0], fiyatlar[etiket], zaman_sn, simdi, al_kurali)
             if eski_k and eski_k != k[0] and etiket in izlenen:
@@ -666,9 +693,13 @@ def calistir(semboller=None, genel=None, simdi=None, izlenen=("BTCUSDT", "ETHUSD
         coinler.append({"s": etiket, "f": fiyatlar.get(etiket), "d": radar.sayi(t.get("priceChangePercent")),
                         "h": round(radar.sayi(t.get("quoteVolume"))),
                         "u": sum(1 for x in sonuc.values() if x["durum"] == "UYARI"),
-                        "k": kararlar[etiket]["karar"], "y": kararlar[etiket]["yukari"],
+                        "filtre": al_kurali, "ham": kararlar[etiket]["ham"], "k": kararlar[etiket]["karar"], "y": kararlar[etiket]["yukari"],
                         "a": kararlar[etiket]["asagi"], "sk": kararlar[etiket]["skor"]})
         mumlar = radar.fiyat_grafigi(genel.veri(etiket), zaman_sn)
+        # Anlık panel karşılaştırması için yalnızca son 49 kapalı gün.
+        gunler = mumlar.get("1d", [])
+        if len(gunler) >= 49:
+            coinler[-1]["trend_esik"] = sum(x[4] for x in gunler[-49:]) / 49
         yaz(VERI / "coin" / f"{etiket}.json", {"sembol": etiket, "mumlar": mumlar, "guncelleme": simdi, "karar": kararlar[etiket],
                                                 "sonuclar": sonuc, "sohbet": sohbetler[etiket]})
     hafiza["ONCEKI"] = yeni_onceki
@@ -690,10 +721,14 @@ def calistir(semboller=None, genel=None, simdi=None, izlenen=("BTCUSDT", "ETHUSD
             portfoy_gunluk[s] = genel.veri(s).mumlar("1d")
         except VeriYok:
             pass
+    try:
+        net_izle.fiyatlar(genel, zaman_sn, coinler)
+    except (OSError, VeriYok, ValueError, TypeError, ArithmeticError, LookupError) as hata:
+        print("Fiyat tahmini atlandı:", type(hata).__name__)
     defter = hafiza.setdefault("RADAR2", {})
     radar_ozet = radar.gunluk(defter, portfoy_gunluk, zaman_sn)
     deney_esik = radar.deney_esigi(kural) if guncel else None
-    radar_ozet["deney"] = radar.deney(defter, genel, zaman_sn, deney_puan, deney_esik)
+    radar_ozet["deney"] = radar.deney(defter, genel, zaman_sn, deney_puan, deney_esik, egitim, gozlem)
     # Deneyin puanları ve kararları donduruldu. Eski ölçümleri tamamlarken bu turu etkileme.
     if canli_veri:
         n_teyit = vade.eksikleri_tamamla(kayitlar, zaman_sn)
@@ -811,7 +846,6 @@ def calistir(semboller=None, genel=None, simdi=None, izlenen=("BTCUSDT", "ETHUSD
     for u in yeni_uyarilar:
         olaylar.append({"zaman": simdi, "tur": "uyari", "sembol": u["sembol"], "yon": u["yon"],
                         "metin": f"#{u['no']} {u['ad']}: {u['mesaj']}"})
-    eski_ozet = oku(VERI / "ozet.json", {})
     gecmis = (olaylar + eski_ozet.get("olaylar", []))[:400]
     eski_arizali = {int(n) for n, x in eski_ozet.get("denetim", {}).get("botlar", {}).items()
                     if x.get("durum") == denetci.ARIZALI}

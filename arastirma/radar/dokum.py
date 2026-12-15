@@ -7,13 +7,20 @@ from ortak import SAATLIK, arsiv
 
 def oku(yol):
     d = arsiv(yol, SAATLIK)
+    return cevir(d, SAATLIK)
+
+
+def cevir(d, sha):
+    """Önceden doğrulanmış arşivi bellekte dönüştürür, sütunlar tüketilir."""
     a = {k: np.asarray(d[k]) for k in ('semboller', 'nolar')}
     for key in ('s', 'T', 'c', 'l', 'hi', 'v', 'h', 'atr', 'bt', 'ct', 'r'):
         a[key] = np.array(d['sutunlar'].pop(key), dtype=(np.int32 if key in ('s', 'T') else np.float64))
     k = d['sutunlar']['k']
     assert all(len(x) == len(a['nolar']) for x in k)
     a['k'] = np.frombuffer(''.join(k).encode('ascii'), np.uint8).reshape(len(k), -1).T.copy()
-    a['sha'] = np.array(SAATLIK)
+    if 'o' in d['sutunlar']:
+        a['o'] = np.array(d['sutunlar'].pop('o'), np.float64)
+    a['sha'] = np.array(sha)
     return a
 
 

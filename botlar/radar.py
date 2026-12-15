@@ -7,7 +7,7 @@ import datetime as dt
 import math
 import statistics
 
-from .ortak import KisaGecmis, VeriYok, atr_seri
+from .ortak import KisaGecmis, VeriYok, atr_seri, stopa_degdi
 
 PARITELER = ("BTCUSDT", "ETHUSDT")
 SAAT = 3600
@@ -187,7 +187,7 @@ def izle(x, mumlar, an):
         if not m or not all(pozitif(y) for y in (m.l, m.c, m.o)):
             return None
         x["son"] = t
-        stop = m.l <= x["stop"]
+        stop = stopa_degdi(m.l, x["stop"])
         if stop or t == bit:
             fiyat = min(m.o, x["stop"]) if stop else m.c
             return {**x, "neden": "stop" if stop else "sure", "cikis": fiyat,
@@ -195,24 +195,48 @@ def izle(x, mumlar, an):
     return None
 
 
+def yon_yolu(x, mumlar, an):
+    """Karar sonrasındaki ilk 25 kapanışı saat sırasına göre koru. Bir boşlukta ileri atlama."""
+    t = x["an"]
+    fiyat = list(x.get("yol", ()))
+    if x.get("celiski"):
+        return fiyat, True
+    n = min(25, max(0, int((an-t)//SAAT)))
+    if len(fiyat) > n:
+        return fiyat, True
+    for i in range(n):
+        m = mumlar.get(t+(i+1)*SAAT)
+        gecerli = m and m.t == (t+i*SAAT)*1000 and pozitif(m.c)
+        if i < len(fiyat):
+            if gecerli and m.c != fiyat[i]:
+                return fiyat, True  # Önceden doğrulanmış bir kapanışı yeniden yazma.
+        elif gecerli:
+            fiyat.append(m.c)
+        else:
+            break
+    return fiyat, False
+
+
 def yon_izle(x, mumlar, an):
     """Sinyal +24 saat yönü ve +1'den +25'e masraflı işlem ayrı ölçülür. Ara tepe sayılmaz."""
-    t = x["an"]
-    bit = t + 25 * SAAT
+    bit = x["an"] + 25*SAAT
     if an < bit:
         return None
-    # Eksik yol varsa bekle. Eski fiyattan veya tarama anından doldurma.
-    for i in range(1, 26):
-        m = mumlar.get(t + i*SAAT)
-        if not m or not pozitif(m.c):
-            return None
-    giris = mumlar[t + SAAT].c
-    kapanis = mumlar[t + 24*SAAT].c
-    cikis = mumlar[bit].c
+    yol, celiski = yon_yolu(x, mumlar, an)
+    if celiski or len(yol) != 25 or not all(map(pozitif, yol)):
+        return None
+    giris, kapanis, cikis = yol[0], yol[23], yol[24]
     yukari = kapanis > x["karar_fiyat"]
     getiri = net(giris, cikis)
-    return {**x, "giris": giris, "fiyat24": kapanis, "son": bit, "cikis": cikis, "yukari": yukari,
-            "net": round(getiri, 7), "dogru": yukari and getiri > 0}
+    return {**x, "yol": yol, "giris": giris, "fiyat24": kapanis, "son": bit, "cikis": cikis,
+            "yukari": yukari, "karli": getiri > 0, "net": round(getiri, 7), "dogru": yukari and getiri > 0}
+
+
+def yon_ozet_satiri(s, x):
+    """Karar, gecikmeli alış ve iki son fiyatı ayrı tut. Bütün yol yalnız ayrıntı içindir."""
+    alan = ("an", "karar_fiyat", "tespit", "egitim", "yol", "celiski", "giris", "fiyat24", "son",
+            "cikis", "yukari", "karli", "net", "dogru")
+    return dict(s=s, bitis=x["an"]+25*SAAT, **{k: x[k] for k in alan if k in x})
 
 
 def gun_getirileri(sonuclar):
@@ -234,7 +258,7 @@ def deney_ozeti(d, saat):
                 gozlenen_saat=d.get("gozlenen_saat", 0))
 
 
-def deney(hafiza, genel, simdi, puanlar, esik):
+def deney(hafiza, genel, simdi, puanlar, esik, egitim=None, gozlem=None):
     """H0/H1 72 saatlik stoplu kuralı, P1/P2 ise 24 saatlik yönü izler. Alarm üretmez."""
     saat = int(simdi // SAAT)*SAAT
     defter = hafiza.setdefault("ileri", {})
@@ -250,16 +274,22 @@ def deney(hafiza, genel, simdi, puanlar, esik):
                 kaynak[s] = v.mumlar("1h")
                 a = aday(kaynak[s], v.mumlar("1d"), saat, puan, esik)
                 if a:
+                    a["tespit"] = int(simdi)
+                    if egitim:
+                        a["egitim"] = egitim
                     adaylar[s] = a
             except VeriYok:
                 continue
     ozet = {}
     yon24 = {}
-    for ad in ("H0", "H1", "P1", "P2"):
-        yon = ad in ("P1", "P2")
+    ek = ("R1", "N1") if gozlem is not None or "N1" in defter else ()
+    for ad in ("H0", "H1", "P1", "P2") + ek:
+        yon = ad in ("P1", "P2", "R1", "N1")
+        etkin = gozlem is not None if ad in ek else olcum
+        grup = (gozlem or {}).get(ad, {}) if ad in ek else adaylar
         vade = 24 * SAAT if yon else VADE
         d = defter.setdefault(ad, {"bas": None, "acik": {}, "sonuclar": [], "eksik": 0, "son": 0})
-        if d["bas"] is None and olcum:
+        if d["bas"] is None and etkin:
             d["bas"] = saat
         acik = d["acik"]
         kapanan = set()
@@ -271,9 +301,15 @@ def deney(hafiza, genel, simdi, puanlar, esik):
             except VeriYok:
                 m = {}
                 kaynak[s] = []
-            sonuc = yon_izle(x, m, saat) if yon else izle(x, m, saat)
+            if yon:
+                x["yol"], celiski = yon_yolu(x, m, saat)
+                if celiski:
+                    x["celiski"] = True
+                sonuc = yon_izle(x, {}, saat)
+            else:
+                sonuc = izle(x, m, saat)
             if sonuc:
-                d["sonuclar"].append({**sonuc, "s": s})
+                d["sonuclar"].append({**sonuc, "s": s, "sonuc_tespit": int(simdi)})
             elif saat > x["an"] + SAAT + vade + 7 * GUN:
                 d["eksik"] += 1
                 d.setdefault("eksikler", []).append({"s": s, **x})
@@ -282,10 +318,10 @@ def deney(hafiza, genel, simdi, puanlar, esik):
                 continue
             del acik[s]
             kapanan.add(s)
-        if saat > d["son"] and olcum:
+        if saat > d["son"] and etkin:
             d["gozlenen_saat"] = d.get("gozlenen_saat", 0) + 1
-            for s, x in adaylar.items():
-                if s not in acik and s not in kapanan and (ad in ("H0", "P1") or x["h1"]):
+            for s, x in grup.items():
+                if s not in acik and s not in kapanan and (ad not in ("H1", "P2") or x["h1"]):
                     acik[s] = dict(x)
             d["son"] = saat
         if len(d["sonuclar"]) > 5000:
@@ -298,11 +334,9 @@ def deney(hafiza, genel, simdi, puanlar, esik):
             toplam = z["n"] + eksik
             dogru = sum(x["dogru"] for x in d["sonuclar"])
             bekleyen = sorted(acik.items(), key=lambda p: (-p[1]["an"], p[0]))
-            izlenen = [dict(s=s, an=x["an"], bitis=x["an"]+25*SAAT)
-                       for s, x in bekleyen[:6]]
-            son = [dict(s=x["s"], an=x["an"], son=x["son"], yukari=x["yukari"],
-                        net=x["net"], dogru=x["dogru"]) for x in
-                   sorted(d["sonuclar"], key=lambda x: -x["son"])[:6]]
+            izlenen = [yon_ozet_satiri(s, x) for s, x in bekleyen[:6]]
+            son = [yon_ozet_satiri(x["s"], x) for x in sorted(d["sonuclar"], key=lambda x: -x["son"])[:6]]
+            z["karli"] = sum(x.get("karli", x["net"] > 0) for x in d["sonuclar"])
             yon24[ad] = dict(**z, izlenen=izlenen, son=son, yukari=sum(x["yukari"] for x in d["sonuclar"]), dogru=dogru,
                              belirsiz=eksik, toplam=toplam, isabet=round(100*dogru/toplam, 2) if toplam else None)
         else:
@@ -355,13 +389,54 @@ def deney_esigi(k):
     return ust if pozitif(al) and pozitif(ust) and ust >= al else None
 
 
-def hafiza_kontrol(h):
+def hafiza_kontrol(h, onceki=None):
     """Kısmi veya hatalı dosyayı sıfırlamak yerine yayını durdur."""
     for ad, tip in {"KARNE": list, "ISLEM": dict, "ISLEM_GECMIS": list, "ONCEKI": dict, "BOTKARNE": dict}.items():
         if not isinstance(h.get(ad), tip):
             raise RuntimeError(f"hafiza.json içinde {ad} eksik veya bozuk. Önceki veri korunuyor.")
     if "RADAR2" in h and not isinstance(h["RADAR2"], dict):
         raise RuntimeError("CoinRadar hafızası bozuk. Önceki veri korunuyor.")
+
+    if not onceki or not isinstance(onceki.get("radar"), dict) or onceki["radar"].get("surum") != 2:
+        return  # İlk geçişte defter yoktur.
+    try:
+        o, k = onceki["radar"], h["RADAR2"]
+        # JSON geçerli kalırken bir listenin silinmesi de gerçek bir kayıptır.
+        acik = onceki["islemler"]["acik"]
+        if len(acik) != len(h["ISLEM"]) or {x["sembol"]: x for x in acik} != h["ISLEM"]:
+            raise ValueError("Açık kâğıt işlemler değişmiş.")
+        if onceki["islemler"]["son"] != list(reversed(h["ISLEM_GECMIS"][-40:])):
+            raise ValueError("Kapalı kâğıt işlemler değişmiş.")
+        if o.get("karne"):
+            a, b = k["M1"], o["karne"]
+            if (a["bas"] != b["bas"] or a["son"] != b["son"] or len(a["biten"]) != b["adet"]
+                    or a["biten"][-6:] != b["sonuclar"] or not 0 <= a["nakit"] < math.inf
+                    or set(a["hedef"]) != set(PARITELER) or set(a["acik"])-set(PARITELER)):
+                raise ValueError("Günlük defter değişmiş.")
+            for s in PARITELER:
+                v = o["coin"][s].get("pozisyon")
+                z = a["acik"].get(s)
+                if bool(v) != bool(z) or z and (not pozitif(z["adet"]) or z["giris"] != v["giris"]):
+                    raise ValueError("Günlük pozisyon değişmiş.")
+        for grup in ("kurallar", "yon24"):
+            for ad, z in o["deney"].get(grup, {}).items():
+                d = k["ileri"][ad]
+                if (not isinstance(d["acik"],dict) or not isinstance(d["sonuclar"],list)
+                        or len(d["acik"]) != z["acik"] or len(d["sonuclar"]) != z["n"]
+                        or d["bas"] != z["bas"] or d["eksik"] != z["eksik"]):
+                    raise ValueError(f"{ad} sayımları tutarsız.")
+                for x in d["acik"].values():
+                    if not pozitif(x["an"]) or x["an"] % SAAT or not pozitif(x["karar_fiyat"]):
+                        raise ValueError("Açık gözlem zamanı veya fiyatı geçersiz.")
+                    yol = x.get("yol", [])
+                    if not isinstance(yol, list) or len(yol)>25 or not all(map(pozitif,yol)):
+                        raise ValueError("Açık gözlemde kapanış yolu geçersiz.")
+                for y in z.get("izlenen", []):
+                    x = d["acik"][y["s"]]
+                    if y["an"] != x["an"] or y.get("yol") != x.get("yol"):
+                        raise ValueError("Yayınlanan ve saklanan fiyat yolları farklı.")
+    except (KeyError, TypeError, ValueError, AttributeError, IndexError) as hata:
+        raise RuntimeError("Kâğıt defterleri son özetle uyuşmuyor. Önceki veri korunuyor.") from hata
 
 
 def vade_okuyucu(genel, simdi):

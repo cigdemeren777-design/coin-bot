@@ -2,6 +2,11 @@
 
 [Ön kayıt](YON_ONKAYIT.md) d421b8c sürümünde kilitlendi. [Ayrıntılı sayımlar](yon.json) her dönemi ve tüm gecikme ve ücret denemelerini içerir. 99 sembol, 1.563.750 saatlik kayıt, ileri yürüyen 6 sınav. 8 Mart 2025 öncesi gözlemler ilk eğitimde kullanıldı. Eğitim ile sınav arasında en az 74 saat var. Dönemler önceki çalışmalarda da incelendi. Gerçek gelecek verisi sayılmaz.
 
+> **Veri notu** — Bu sonuçlar ilk saatlik dökümü kullanır. O sürümde 24 saatlik
+> çıkış fiyatı bulunmayan karar satırları üretilmiyordu. Özellikle listeden kalkan
+> paritelerde son gözlemler kaybolmuş olabilir. İlk çalışmanın sayılarını burada koruduk.
+> [Düzeltmenin kapsamı](../../ARASTIRMA.md) daha sonraki dökümler için geçerli.
+
 **Yükseldi** sütunu sinyalden tam 24 saat sonra fiyatı daha yüksek olanları sayar. **Net kâr** sütunu, sinyalden 1 saat sonraki kapanıştan alıp 24 saat tutan ve yön başına %0,15 gider ödeyen denemeyi sayar. **İkisi birlikte** sütunu her iki koşulu da karşılayanları gösterir. Bir saat gecikme nedeniyle bu iki ölçümün başlangıç ve bitiş fiyatları farklıdır. Getiriler USDT cinsinden ve işlem başınadır.
 
 | Araştırma | İşlem | Giriş günü | Yükseldi | Net kâr | İkisi birlikte | Oran | Ortalama net |

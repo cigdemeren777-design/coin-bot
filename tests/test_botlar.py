@@ -137,12 +137,26 @@ class BotTestleri(unittest.TestCase):
         from botlar.sohbet import KATEGORI, kategori
         self.assertEqual({kategori(n) for n in nolar}, set(range(len(KATEGORI))))
 
+    def test_hafta_ve_ay_basinda_ilk_kapanisi_bekle(self):
+        import datetime
+        from botlar import b_piyasa
+        for gun, bot in (("2026-12-14", b_piyasa.haftalik_acilis),
+                         ("2026-12-01", b_piyasa.aylik_acilis)):
+            t = datetime.datetime.fromisoformat(gun+"T00:00:00+00:00").timestamp()
+            with self.subTest(gun=gun), patch("time.time", return_value=t+3599):
+                with self.assertRaisesRegex(VeriYok, "Açılış mumu bulunamadı"):
+                    bot(SahteGenel(1).veri("BTCUSDT"), {})
+            with self.subTest(gun=gun), patch("time.time", return_value=t+3600):
+                self.assertIsNotNone(bot(SahteGenel(1).veri("BTCUSDT"), {}))
+
+    @patch("time.time", new=lambda: 1796817600)  # 9 Aralık 2026 Çarşamba, 12 UTC
     def test_hicbir_bot_cokmez(self):
         uyari_goren = set()
         for tohum in range(25):
             sok = [0, .06, -.06][tohum % 3]
             for _ in range(3):  # hafıza kullanan botlar için art arda çalıştır
-                calistir.calistir(["BTCUSDT", "ETHUSDT"], SahteGenel(tohum, sok))
+                calistir.calistir(["BTCUSDT", "ETHUSDT"], SahteGenel(tohum, sok),
+                                  simdi="2026-12-09T12:00:00+00:00")
                 _, sonuclar, _ = self.hepsi()
                 for etiket, s in sonuclar.items():
                     for no, x in s.items():
@@ -353,7 +367,8 @@ class BotTestleri(unittest.TestCase):
             beklenen = ({"yukari": 2.0, "asagi": -3.0}[rejim] + {"yukari": {"u": 3.0, "d": 1.0},
                         "asagi": {"u": -9.0, "d": -9.0}}[rejim].get(g5, 0.0)) if rejim != "yok" else 0.0
             self.assertEqual(c["sk"], beklenen)
-            self.assertEqual(c["k"], "AL" if beklenen >= 4.5 else "BEKLE")
+            self.assertEqual(c["k"], "BEKLE")  # Güncel N1 teyidi yok
+            self.assertEqual(c["ham"], "AL" if beklenen >= 4.5 else "BEKLE")
             if rejim != "yok":
                 self.assertIn("rejimine göre", d["sohbet"][-1]["metin"])
 
@@ -382,7 +397,8 @@ class BotTestleri(unittest.TestCase):
         self.assertEqual(len(o["coinler"]), 13)
         self.assertEqual(o["kural"]["al"], "agirlikli")
         self.assertTrue(all(c["sk"] is not None for c in o["coinler"]))
-        self.assertTrue(all((c["k"] == "AL") == (c["sk"] >= 3.5) for c in o["coinler"]))
+        self.assertTrue(all(c["k"] == "BEKLE" for c in o["coinler"]))
+        self.assertTrue(all((c["ham"] == "AL") == (c["sk"] >= 3.5) for c in o["coinler"]))
         self.assertIn("ağırlıklı skor", o["kesin_kriterler"][0])
         d = o["denetim"]["botlar"]
         self.assertEqual(d["21"]["durum"], "ŞÜPHELİ")  # geri testte ters çalıştığı görüldü
@@ -512,7 +528,7 @@ class BotTestleri(unittest.TestCase):
                     def mumlar(self, a):
                         return g.m[s]
                 return V()
-        t0 = 1_000_000
+        t0 = 1_800_000_000
 
         def mum(t, h, lo, c=100):
             return Mum([t * 1000, c, h, lo, c, 1, t * 1000 + 1, 1, 1, 0.5])
@@ -521,13 +537,20 @@ class BotTestleri(unittest.TestCase):
         kesin.kaydet(k, {"sembol": "B", "giris": 100, "hedef": 110, "stop": 95}, t0, "t")
         kesin.kaydet(k, {"sembol": "C", "giris": 100, "hedef": 110, "stop": 95}, t0, "t")
         self.assertFalse(kesin.kaydet(k, {"sembol": "A", "giris": 1, "hedef": 2, "stop": 0.5}, t0, "t"))
-        mumlar = {"A": [mum(t0 - 3600, 200, 1), mum(t0 + 3600, 111, 99)],   # sinyalden önceki mum sayılmaz
-                  "B": [mum(t0 + 3600, 104, 94)],                            # stop
-                  "C": [mum(t0 + 3600, 104, 96, 103)]}                       # henüz bir şey yok
+        mumlar = {"A": [mum(t0 - 3600, 200, 1), mum(t0, 111, 99)],   # sinyalden önceki mum sayılmaz
+                  "B": [mum(t0, 104, 94)],                            # stop
+                  "C": [mum(t0, 104, 96, 103)]}                       # henüz bir şey yok
         biten = kesin.takip(k, G(mumlar), t0 + 7200)
         self.assertEqual({x["sembol"]: x["sonuc"] for x in biten}, {"A": "HEDEF", "B": "STOP"})
         kesin.takip(k, G(mumlar), t0 + 73 * 3600)
+        # Tek bir eski mum, 72 saatlik süre çıkışının fiyatını kanıtlamaz.
+        self.assertIsNone(k[2]["sonuc"])
+        self.assertTrue(k[2]["veri_bekliyor"])
+        mumlar["C"] = [mum(t0 + i * 3600,104,96,103) for i in range(72)]
+        mumlar["C"].append(mum(t0 + 72*3600, 200, 1))
+        kesin.takip(k, G(mumlar), t0 + 73 * 3600)
         self.assertEqual(k[2]["sonuc"], "SURE")
+        self.assertEqual(k[2]["bitis"], t0 + 72 * 3600)
         self.assertEqual(k[2]["getiri"], 3.0)
         ist = kesin.istatistik(k)
         self.assertEqual((ist["hedef"], ist["stop"], ist["sure"], ist["isabet"]), (1, 1, 1, 50.0))
@@ -535,10 +558,10 @@ class BotTestleri(unittest.TestCase):
         # izleyen stop: hedef yok, stop tepe − iz; sonraki çalışmada eski mumlara geriye dönük uygulanmaz
         z = []
         kesin.kaydet(z, {"sembol": "D", "giris": 100, "hedef": None, "stop": 90, "iz": 10, "vade_saat": 24}, t0, "t")
-        m2 = {"D": [mum(t0 + 3600, 101, 95), mum(t0 + 7200, 130, 121)]}
+        m2 = {"D": [mum(t0, 101, 95), mum(t0 + 3600, 101, 95), mum(t0 + 7200, 130, 121, 124)]}
         self.assertEqual(kesin.takip(z, G(m2), t0 + 3 * 3600), [])
         self.assertEqual(z[0]["stop"], 120)  # 95'e inen ilk mum yeni stopla yeniden sınanmadı
-        m2["D"].append(mum(t0 + 3 * 3600, 125, 118))
+        m2["D"].append(mum(t0 + 3 * 3600, 125, 118, 123))
         self.assertEqual([x["getiri"] for x in kesin.takip(z, G(m2), t0 + 4 * 3600)], [20.0])
         # 24 saatlik süre: 24 saat sonra kapanır
         z2 = []

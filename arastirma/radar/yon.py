@@ -146,11 +146,11 @@ def birlik(gun, getiri, basari):
                 en_iyi_bes_haric=np.sort(net)[:-5].mean() if len(net) > 5 else None)
 
 
-def deger(d, sec, kat, sonra, model_iyi):
+def deger(d, sec, kat, sonra, model_iyi, secici=cakismasiz):
     grid = {}
     a = dict(n=0)
     for gec in (0,1,2):
-        i = cakismasiz(d, sec, gec)
+        i = secici(d, sec, gec)
         for k in MALIYET:
             yukari, r, eksik, basari = olcum(d, sonra, i, gec, k)
             satir = dict(n=len(i), eksik=eksik.sum(), dogru=basari.sum(), isabet=100*basari.mean() if len(i) else None,
