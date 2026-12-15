@@ -15,7 +15,7 @@
 <body><div id="tost" class="tost" aria-live="assertive"></div><main>
 <div class="muted">YALNIZCA İZLEME • GERÇEK EMİR YOK</div>
 <h1>Coin Botları</h1><p><a href="radar.html">CoinRadar ana paneli →</a></p><p>24 saatlik yükseliş sınavını geçen kural yok. Alım sinyali kapalı. Buradaki ham puanlar ve geçmiş işlemler yalnızca araştırma içindir.</p>
-<div id="zaman" class="muted">Yükleniyor…</div><div id="bayat"></div><div id="gucluSerit"></div><div id="pompaSerit"></div><div id="canli" class="muted">🟡 Canlı fiyata bağlanıyor…</div><div id="kur" class="muted"></div><div id="piyasa" class="serit"></div>
+<div id="zaman" class="muted">Yükleniyor…</div><div id="bayat"></div><div id="gucluSerit"></div><div id="radarSerit"></div><div id="pompaSerit"></div><div id="canli" class="muted">🟡 Canlı fiyata bağlanıyor…</div><div id="kur" class="muted"></div><div id="piyasa" class="serit"></div>
 <div class="card"><div class="sum" id="ozet"></div></div>
 <div class="tabs" id="sekmeler"></div>
 <div id="icerik"></div>
@@ -778,6 +778,17 @@ function bayatBoya(){const el=$("bayat");if(!el||!O||!O.guncelleme)return;const 
   el.innerHTML=dk>=120?`<div class="uyari-kutu" style="border-left-color:#ff6b6b">⚠️ <b>Botlar ${dk>=1440?Math.floor(dk/1440)+" gün "+Math.floor(dk%1440/60)+" saattir":Math.floor(dk/60)+" saat "+dk%60+" dakikadır"} çalışmadı.</b> Aşağıdaki sinyaller ve işlemler eski olabilir. Zamanlayıcı gecikmeyi kendiliğinden düzeltmeye çalışır; düzelmezse GitHub → Actions → "Coin İzleme Botları" → Run workflow ile elle başlatılabilir.</div>`:""}
 setInterval(bayatBoya,60000);
 // Şu an güçlü AL'da olan coinler (en üstte, her yeni analizde güncellenir; dokununca coin açılır)
+// Radar (temkinli strateji, radar.html): BTC / ETH günlük trend kararı, kısa vadeli AL durumu ve deney ölçümleri
+const RADAR_DURUM={giris:'<b class="g">🟢 AL (giriş)</b>',tut:'<b class="g">🟢 TUT</b>',cikis:'<b class="r">🔴 SAT (çıkış)</b>',bekle:'<b>⏸️ BEKLE</b>'};
+const radarKisaKapali=()=>!!(O&&O.radar&&O.radar.kisa_al===false);
+const radarCoinYaz=(s,x)=>{if(!x)return `${esc(kisa(s))}: veri yok`;const uz=x.esik>0&&x.kapanis>0?(x.esik/x.kapanis-1)*100:null;
+  return `${esc(kisa(s))} ${RADAR_DURUM[x.durum]||esc(x.durum)} · günlük kapanış ${fy(x.kapanis)}${x.ici?` · çıkış eşiği ${fy(x.esik)}`:` · giriş eşiği ${fy(x.esik)}${uz!=null?` (${yz(uz)} uzakta)`:""}`}`};
+function radarSeritBoya(){const el=$("radarSerit"),r=O&&O.radar;if(!el)return;if(!r||!r.coin){el.innerHTML="";return}
+  const c=Object.entries(r.coin).map(([s,x])=>radarCoinYaz(s,x)).join("<br>");
+  const sonraki=Object.values(r.coin).map(x=>x&&x.sonraki_sn).find(Boolean),h=r.ham24,k=r.karne||{},h0=r.deney&&r.deney.kurallar&&r.deney.kurallar.H0;
+  const deney=[h&&h.tamamlanan?`kısa vadeli sinyallerin 24 saatlik sonucu ortalama <b class="${h.ort>=0?"g":"r"}">${yz(h.ort)}</b> (${h.tamamlanan} tamamlanan)`:"",
+    h0&&h0.n?`72 saat stoplu deneme: ${h0.n} biten işlem, ortalama <b class="${h0.ort>=0?"g":"r"}">${yz(h0.ort)}</b>`:""].filter(Boolean).join(" · ");
+  el.innerHTML=`<div class="uyari-kutu" style="border-left-color:#79caff">📡 <b>Radar (temkinli strateji, günlük kapanış):</b><br>${c}${sonraki?`<br><span class="muted">Sonraki karar: ${zamanYaz(sonraki)} · kâğıt portföy ${k.adet||0} işlem, net ${yz(k.net||0)}</span>`:""}${radarKisaKapali()?`<br>⚠️ <b>Kısa vadeli coin AL'ı radarda kapalı:</b> masraf sonrası sınavı geçen kural yok. Bu paneldeki "Puan adayı" / Güçlü AL'lar izleme listesidir, alım emri değildir.`:""}${deney?`<br><span class="muted">Deney ölçümü: ${deney}.</span>`:""} <a href="radar.html">Radar'ı aç</a></div>`}
 function gucluSeritBoya(){const el=$("gucluSerit");if(!el||!O)return;const g=[...gucluSet(O).values()].sort((a,b)=>b.sk-a.sk),e=gucluEsik(O),ol=gucluOlasilik(O,false);
   el.innerHTML=g.length?`<div class="uyari-kutu" style="border-left-color:#3ad29f">🟢 <b>Yüksek puan (${g.length}):</b> ${g.map(c=>`<a href="#" data-gucluac="${esc(c.s)}"><b>${esc(kisa(c.s))}</b></a> ${fy(c.f)} · skor ${String(c.sk).replace(".",",")}`).join(" &nbsp;·&nbsp; ")} <span class="muted">(skor en az ${String(e).replace(".",",")}, AL'ların en güçlü %${gucluPay(O)}'u${ol?"; "+ol:""}; ${zamanYaz(O.guncelleme)})</span></div>`:"";
   el.querySelectorAll("[data-gucluac]").forEach(a=>a.onclick=ev=>{ev.preventDefault();ac(a.dataset.gucluac)})}
@@ -820,7 +831,7 @@ function pompaSekme(){if(!PM)return `<div class="card"><h2>🚀 Pompa radarı</h
   <h3>Son tespitler ve sonrası</h3>${ks.length?`<div class="kay"><table class="tbl"><tr><th>Coin</th><th class="r1">Yükseliş</th><th class="r1">Tespit fiyatı</th><th class="r1">1 saat</th><th class="r1">4 saat</th><th class="r1">24 saat</th><th class="r1">24 saatte en iyi / en kötü</th></tr>${ks.slice(0,40).map(satir).join("")}</table></div>`:'<p class="muted">Henüz tespit yok.</p>'}
   ${kn.f24||kn.f4||kn.f1?`<h3>📒 Radar karnesi (canlı, ${kn.tespit} tespit)</h3>${tab(kn,false)}`:""}
   ${g?`<h3>🧪 Geçmiş testi (${g.coin} coin, son ~125 gün, ${go.adet} tespit)</h3><p class="msg">Aynı kural geçmişte saat saat uygulandı (yalnızca kapanmış mumlarla); tespit saatinin kapanışında alınsaydı sonra ne olurdu. Komisyon düşülmedi.</p>${tab(go,true)}${go.hedef_once!=null?`<p class="msg">72 saat içinde önce <b>+%10</b>'a mı yoksa <b>−%8</b>'e mi değdi: önce +%10 olan tespitler <b>%${String(go.hedef_once).replace(".",",")}</b>.</p>`:""}<p class="msg">${karar}</p><p class="muted">Bugün Binance'te listelenen coinlerle yapıldı (delist edilenler yok), sonuç biraz iyimser olabilir. Haftada bir yenilenir.</p>`:""}</div>`}
-function basBoya(){const o=O;bayatBoya();gucluSeritBoya();pompaSeritBoya();$("botsay").textContent=`${o.botlar.length} bot`;$("piyasa").innerHTML=piyasaSerit();
+function basBoya(){const o=O;bayatBoya();gucluSeritBoya();radarSeritBoya();pompaSeritBoya();$("botsay").textContent=`${o.botlar.length} bot`;$("piyasa").innerHTML=piyasaSerit();
   $("kur").innerHTML=o.usdt_try?`Fiyatlar <b>Türk lirası</b> (₺). Kur: 1 USDT = ₺<span id="kurv">${Number(KUR()).toLocaleString("tr-TR",{maximumFractionDigits:2})}</span> (Binance, canlı). Borsanda <b>COIN/TL</b> paritesine bakın; küçük farklar borsalar arası fiyat farkıdır.`:"Fiyatlar dolar (USDT) cinsinden.";
   $("zaman").textContent=`Son analiz (saatlik): ${zamanYaz(o.guncelleme)} · ${o.coinler.length} coin · ${o.sure_sn??"?"} sn`}
 // ===== Mum grafiği (coin detayı): mumlar tarayıcıdan Binance'ten; botun AL dönemleri (yeşil zemin), Güçlü AL
@@ -857,11 +868,13 @@ function grPlan(s,fiyat){const I=O.islemler||{},a=I.ayar||{},k=(coinDetay&&coinD
   const atr=GR.atr,sa=a.stop_atr||3,kom=a.komisyon??0.2;if(!atr)return {tip:"atrsiz",giris:fiyat};
   const stop=fiyat-Math.min(sa*atr,fiyat*.10),mesafe=(1-stop/fiyat)*100+kom,poz=Math.floor(10*Math.min(20,100*(I.risk||1)/mesafe))/10;
   return {tip:"ornek",giris:fiyat,stop,poz,sa,atrY:atr/fiyat*100,esik:a.giris_esigi,skor:k.skor,acikKural:a.acik,vade:a.vade_saat||24,cikis:a.cikis}}
-function grPlanYaz(p){const el=$("grPlan");if(!el)return;const yzp=(x,y)=>yz((y/x-1)*100);
+function grPlanYaz(p){grPlanYaz0(p);const el=$("grPlan"),s=coinDetay&&coinDetay.sembol,rc=O.radar&&O.radar.coin&&s&&O.radar.coin[s];
+  if(el&&rc)el.insertAdjacentHTML("beforeend",`<div class="plan">📡 <b>Radar (günlük trend kuralı):</b> ${radarCoinYaz(s,rc)}. Radar bu coin için yalnızca günlük kapanışa bakar; saatlik skordan farklı karar verebilir.</div>`)}
+function grPlanYaz0(p){const el=$("grPlan");if(!el)return;const yzp=(x,y)=>yz((y/x-1)*100);
   if(p.tip==="islem"){const x=p.x;el.innerHTML=`<div class="plan">📌 <b>Açık işlem (bot):</b> alış <b>${fy(x.giris)}</b> · zarar-durdur <b class="r">${fy(x.stop)}</b> (${yz(x.stop_yuzde)})${p.hedef?` · ${x.hedef?"hedef":"referans hedef"} <b class="g">${fy(p.hedef)}</b> (${yzp(x.giris,p.hedef)})`:""} · pozisyon sermayenin en fazla %${x.pozisyon} · satış: ${x.cikis_kurali==="sure"?"":"AL bitince ya da "}en geç ${zamanYaz(x.son_satis)}</div>`;return}
   if(p.tip==="yok"){el.innerHTML=`<div class="plan muted">📌 Bot bu coinde şu an AL demiyor; alış / zarar-durdur planı gösterilmez.</div>`;return}
   if(p.tip==="atrsiz"){el.innerHTML=`<div class="plan muted">📌 Günlük mum geçmişi alınamadı; zarar-durdur hesaplanamadı.</div>`;return}
-  const uyari=[];if(p.acikKural===false)uyari.push("Geri testte şu an kârlı bir işlem kuralı yok; bot kendisi işlem AÇMIYOR. Aşağıdaki yalnızca botun kuralıyla hesaplanmış örnektir.");
+  const uyari=[];if(radarKisaKapali())uyari.push("Radar (temkinli strateji) kısa vadeli coin AL'ını kapalı tutuyor: masraf sonrası sınavı geçen kural yok.");if(p.acikKural===false)uyari.push("Geri testte şu an kârlı bir işlem kuralı yok; bot kendisi işlem AÇMIYOR. Aşağıdaki yalnızca botun kuralıyla hesaplanmış örnektir.");
   if(p.esik!=null&&p.skor!=null&&p.skor<p.esik)uyari.push(`Skor (${String(p.skor).replace(".",",")}) işlem eşiğinin (${String(p.esik).replace(".",",")}) altında: bot normalde bu sinyalle işlem açmaz.`);
   el.innerHTML=`<div class="plan">📌 <b>Örnek plan (botun kuralı, şu anki fiyata göre):</b><br>Alış ≈ <b>${fy(p.giris)}</b> (şu anki fiyat) · zarar-durdur <b class="r">${fy(p.stop)}</b> (${yzp(p.giris,p.stop)}; ${p.sa} × günlük ATR, en fazla %10) · pozisyon: sermayenin en fazla <b>%${String(p.poz).replace(".",",")}</b>'i (stop'a değerse sermayenin ~%1'i gider) · satış: ${p.cikis==="sure"?"":"AL bitince ya da "}en geç ${p.vade} saat sonra.${uyari.length?`<div class="r" style="margin-top:4px">⚠️ ${uyari.join(" ")}</div>`:""}<div class="muted" style="margin-top:4px">Gerçek parayla girersen zarar-durduru borsaya emir olarak koy; bot emir vermez, yalnızca izler.</div></div>`}
 function grOlaylar(s,is){const l=[];let once=null;
