@@ -974,6 +974,10 @@ def calistir(semboller=None, genel=None, simdi=None, izlenen=("BTCUSDT", "ETHUSD
         "denetim": rapor,
         "olaylar": gecmis,
     })
+    # Boş bot hafızaları ("COIN:no": {}) saklanmaz; bir sonraki çalışmada gerekirse yine boş açılır.
+    # Eskiden evrenden çıkan her coin için 81 boş kayıt sonsuza dek birikiyordu.
+    for k in [k for k, v in hafiza.items() if ":" in k and v == {}]:
+        del hafiza[k]
     yaz(VERI / "hafiza.json", hafiza)
 
     sayim = {x: sum(1 for c in coinler if c["k"] == x) for x in ("AL", "SAT", "BEKLE")}

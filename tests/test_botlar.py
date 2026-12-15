@@ -175,6 +175,16 @@ class BotTestleri(unittest.TestCase):
         self.assertEqual(sonuclar["PIYASA"]["63"]["durum"], "VERI_YOK")
         self.assertIn(sonuclar["BTCUSDT"]["1"]["durum"], ("UYARI", "NORMAL"))
 
+    def test_bos_bot_hafizasi_saklanmaz(self):
+        calistir.VERI.mkdir(parents=True, exist_ok=True)
+        (calistir.VERI / "hafiza.json").write_text(json.dumps({"ESKIUSDT:5": {}, "ESKIUSDT:6": {"x": 1}}))
+        calistir.calistir(["BTCUSDT"], SahteGenel(7, .06))
+        h = json.loads((calistir.VERI / "hafiza.json").read_text(encoding="utf-8"))
+        self.assertNotIn("ESKIUSDT:5", h)
+        self.assertEqual(h["ESKIUSDT:6"], {"x": 1})
+        self.assertFalse([k for k, v in h.items() if ":" in k and v == {}])
+        calistir.calistir(["BTCUSDT"], SahteGenel(8, .06))  # boş kayıtlar yeniden açılabiliyor
+
     def test_ayni_uyari_tekrar_yeni_sayilmaz(self):
         calistir.calistir(["BTCUSDT"], SahteGenel(7, .06))
         ilk = [o for o in self.ozet()["olaylar"] if o["tur"] == "uyari"]
