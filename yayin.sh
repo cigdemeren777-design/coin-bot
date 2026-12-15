@@ -2,9 +2,9 @@
 # veri dalına güvenli yayın: dalın SON halini alır, üstüne yalnızca bu işin dosyalarını koyar ve dal bu arada
 # başka bir iş tarafından değiştirildiyse göndermez (--force-with-lease), baştan dener. Böylece saatlik bot, geri test ve
 # strateji testi aynı anda yayın yapsa da biri ötekinin yeni verisini ezmez.
-# Kullanım (proje kökünden): bash yayin.sh canli|geritest|strateji
+# Kullanım (proje kökünden): bash yayin.sh canli|geritest|strateji|n2
 set -euo pipefail
-case "${1:-}" in canli|geritest|strateji) ;; *) echo "kullanım: yayin.sh canli|geritest|strateji" >&2; exit 2;; esac
+case "${1:-}" in canli|geritest|strateji|n2) ;; *) echo "kullanım: yayin.sh canli|geritest|strateji|n2" >&2; exit 2;; esac
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 for i in 1 2 3 4 5 6; do
@@ -16,6 +16,8 @@ for i in 1 2 3 4 5 6; do
     rm -rf "$d/coin"
     cp -R veri/coin veri/hafiza.json veri/ozet.json veri/surum.json "$d/"
     if [[ -f veri/grafik.json ]]; then cp veri/grafik.json "$d/"; fi
+  elif [[ $1 == n2 ]]; then
+    cp veri/n2_model.json veri/n2_egitim.json "$d/"
   else
     cp "veri/$1.json" "$d/"
   fi

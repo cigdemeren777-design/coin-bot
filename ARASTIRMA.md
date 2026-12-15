@@ -297,6 +297,16 @@ olduğu için (kullanıcı onayıyla) canlıda yalnızca izleniyor: Güçlü AL 
 Özet: model düzenli seriler (satış, enerji) için tasarlanmış; coin fiyatında yön de, kullanılabilir bir ek bilgi
 de çıkmadı.
 
+## 6. N2: N1'i her ay yeniden eğitmek işe yarar mı? (15 Aralık 2026, gölgede)
+
+N1 geçmiş sınavını geçemedi ve 90 günlük ileri test için donduruldu; yeniden eğitilirse bu sayaç sıfırlanırdı.
+Onun yerine yanında **N2** kuruldu: N1 ile birebir aynı girdi, hedef, ayar ve eşikler; tek fark her ayın 1'inde
+o güne kadarki olgun veriyle yeniden eğitilmesi. Canlıda yalnızca ayrı bir kâğıt defterine kaydedilir; kararı,
+Telegram'ı ve N1 onayını etkilemez. İlk model 15 Aralık'ta eğitildi (113 parite, 185.330 örnek, son eğitim saati
+10 Aralık 18:00 UTC). Değerlendirme en erken 15 Mart 2027'de, ikisinde de en az 100 biten işlem olunca;
+kabul şartları önceden yazıldı: [arastirma/radar/N2_ONKAYIT.md](arastirma/radar/N2_ONKAYIT.md).
+Ara sonuçlar panelde radar şeridinde ve `ozet.json` → `radar.deney.yon24.N2` içinde.
+
 ## Yeniden üretmek
 
 Gereken: numpy. Yalnızca araştırma için; canlı sistem numpy kullanmaz.

@@ -603,7 +603,7 @@ def calistir(semboller=None, genel=None, simdi=None, izlenen=("BTCUSDT", "ETHUSD
     gozlem = None
     if egitim:
         try:
-            gozlem = net_izle.gozlem(genel, zaman_sn, kararlar, kural, egitim)
+            gozlem = net_izle.gozlem(genel, zaman_sn, kararlar, kural, egitim, net_izle.n2_yukle(VERI / "n2_model.json"))
         except (OSError, VeriYok, ValueError, TypeError, ArithmeticError, LookupError) as hata:
             print("N1 gözlemi atlandı:", type(hata).__name__)
     saat = int(zaman_sn // radar.SAAT)*radar.SAAT

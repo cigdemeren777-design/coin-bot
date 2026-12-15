@@ -283,9 +283,11 @@ def deney(hafiza, genel, simdi, puanlar, esik, egitim=None, gozlem=None):
     ozet = {}
     yon24 = {}
     ek = ("R1", "N1") if gozlem is not None or "N1" in defter else ()
+    if (gozlem and "N2" in gozlem) or "N2" in defter:
+        ek += ("N2",)  # N2 gölge modeli (N2_ONKAYIT.md): yalnız ölçülür
     for ad in ("H0", "H1", "P1", "P2") + ek:
-        yon = ad in ("P1", "P2", "R1", "N1")
-        etkin = gozlem is not None if ad in ek else olcum
+        yon = ad in ("P1", "P2", "R1", "N1", "N2")
+        etkin = (gozlem is not None and ad in gozlem) if ad in ek else olcum
         grup = (gozlem or {}).get(ad, {}) if ad in ek else adaylar
         vade = 24 * SAAT if yon else VADE
         d = defter.setdefault(ad, {"bas": None, "acik": {}, "sonuclar": [], "eksik": 0, "son": 0})

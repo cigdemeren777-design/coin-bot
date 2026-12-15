@@ -49,7 +49,20 @@ def puan(model, x):
     return y
 
 
-def gozlem(genel, simdi, kararlar, kural, egitim):
+def n2_yukle(yol):
+    """N2 gölge modeli (veri dalında, aylık yeniden eğitilir). Yoksa / bozuksa None: N2 kaydı atlanır."""
+    try:
+        metin = Path(yol).read_bytes()
+        m = json.loads(metin)
+    except (OSError, ValueError):
+        return None
+    if m.get("surum") != "N2" or m.get("girdi") != json.loads(MODEL.read_bytes())["girdi"]:
+        return None
+    m["sha"] = hashlib.sha256(metin).hexdigest()
+    return m
+
+
+def gozlem(genel, simdi, kararlar, kural, egitim, n2=None):
     saat = int(simdi // radar.SAAT)*radar.SAAT
     if not kural or kural["al"]["secilen"] != "rejimli" or "BTCUSDT" not in kararlar:
         return None
@@ -60,6 +73,9 @@ def gozlem(genel, simdi, kararlar, kural, egitim):
     if len(btc) != 169:
         return None
     kayit = {"R1": {}, "N1": {}}
+    n2_etkin = bool(n2) and saat > (n2["son_saat"]+74)*radar.SAAT  # eğitimle örtüşen saatte kayıt yok
+    if n2_etkin:
+        kayit["N2"] = {}
     for s, karar in kararlar.items():
         if karar["karar"] != "AL":
             continue
@@ -78,6 +94,11 @@ def gozlem(genel, simdi, kararlar, kural, egitim):
         kayit["R1"][s] = a
         if r >= .30 and p >= .52:
             kayit["N1"][s] = a
+        if n2_etkin:  # gölge: yalnızca ayrı kâğıt defterine yazılır, karar / bildirim / onay etkilenmez
+            r2 = puan(n2["getiri"], x)
+            p2 = 1/(1+math.exp(-puan(n2["ortak_logit"], x)))
+            if r2 >= n2["esik"]["getiri"] and p2 >= n2["esik"]["ortak"]:
+                kayit["N2"][s] = dict(a, model=n2["sha"], tahmin=r2, ortak_puan=p2)
     return kayit
 
 
