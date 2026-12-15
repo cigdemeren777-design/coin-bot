@@ -12,6 +12,7 @@ import json
 import math
 import re
 import sys
+import time
 import urllib.request
 import zipfile
 from concurrent.futures import ThreadPoolExecutor
@@ -33,7 +34,7 @@ HARIC = {"USDC", "BUSD", "TUSD", "USDP", "PAX", "DAI", "FDUSD", "UST", "USTC", "
          "AUD", "BRL", "TRY", "RUB", "UAH", "NGN", "BIDR", "IDRT", "BVND", "AEUR", "EURI", "PAXG", "XAUT"}
 
 
-def _al(url, deneme=4):
+def _al(url, deneme=8):
     for i in range(deneme):
         try:
             with urllib.request.urlopen(url, timeout=60) as r:
@@ -43,9 +44,10 @@ def _al(url, deneme=4):
                 return None
             if i == deneme - 1:
                 raise
-        except OSError:
+        except Exception:  # yarım okuma, bağlantı kopması
             if i == deneme - 1:
                 raise
+        time.sleep(min(30, 2 ** i))
 
 
 def semboller():
@@ -87,8 +89,24 @@ def indir(klasor):
     sem = semboller()
     print(len(sem), "USDT paritesi", flush=True)
     isler = [(s, a) for s in sem for a in AYLAR]
-    with ThreadPoolExecutor(32) as h:
-        sonuc = list(h.map(lambda p: _ay(*p), isler))
+    ara = klasor / "aylar"
+    ara.mkdir(exist_ok=True)
+
+    def getir(p):
+        yol = ara / f"{p[0]}_{p[1]}.npy"
+        yok = ara / f"{p[0]}_{p[1]}.yok"
+        if yol.exists():
+            return np.load(yol)
+        if yok.exists():
+            return None
+        a = _ay(*p)
+        if a is None:
+            yok.touch()
+        else:
+            np.save(yol, a)
+        return a
+    with ThreadPoolExecutor(16) as h:
+        sonuc = list(h.map(getir, isler))
     veri = {}
     for (s, _), a in zip(isler, sonuc):
         if a is not None:
