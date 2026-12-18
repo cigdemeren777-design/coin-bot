@@ -78,9 +78,13 @@ def telegram(mesajlar):
     for i in range(0, len(metin), 3900):  # Telegram mesaj sınırı 4096
         veri = urllib.parse.urlencode({"chat_id": sohbet_id, "text": metin[i:i + 3900]}).encode()
         try:
-            urllib.request.urlopen(f"https://api.telegram.org/bot{token}/sendMessage", veri, timeout=20)
+            with urllib.request.urlopen(f"https://api.telegram.org/bot{token}/sendMessage", veri, timeout=20) as yanit:
+                if json.load(yanit).get("ok") is not True:
+                    return False
         except Exception as e:
             print("Telegram gönderilemedi", type(e).__name__, getattr(e, "code", ""), file=sys.stderr)
+            return False
+    return True
 
 
 PANEL = "https://cigdemeren777-design.github.io/coin-bot/panel/"
@@ -93,6 +97,36 @@ def tsi_saat(zaman_sn):
     """Unix saniye → '12.12 Cuma 19:33' (Türkiye saati)."""
     t = datetime.datetime.fromtimestamp(zaman_sn, TSI)
     return f"{t:%d.%m} {GUN_AD[t.weekday()]} {t:%H:%M}"
+
+
+def panel_al_gonder(hafiza, coinler, an, acik):
+    """Her AL serisine tek bildirim. Başarısız grup sonraki aktif taramada yeniden denenir."""
+    aktif = {c["s"]: c for c in coinler if c.get("k") == "AL" and c.get("filtre") == "N1-teyit-v1"}
+    teslim = set(hafiza.get("TG_PANEL_AL", [])) & aktif.keys()
+    yeni = sorted(aktif.keys() - teslim)
+    if not acik:
+        hafiza["TG_PANEL_AL"] = sorted(aktif)
+        return
+
+    def fiyat(x):
+        return f"{x:.8f}".rstrip("0").rstrip(".").replace(".", ",")
+
+    for i in range(0, len(yeni), 12):
+        grup = yeni[i:i+12]
+        satir = [f"🟢 Yeni AL · N1 · {tsi_saat(an)} TSİ", "Model tahminleri · USDT"]
+        for s in grup:
+            x = aktif[s].get("tahmin") or {}
+            if x.get("an") == int(an//3600)*3600 and all(radar.pozitif(x.get(k)) for k in ("al","hedef","net")):
+                satir.append(f"\n{s} · Tahmini net %{x['net']:.2f}".replace(".", ","))
+                satir.append(f"Alış {fiyat(x['al'])} · Hedef {fiyat(x['hedef'])}")
+            else:
+                satir.append(f"\n{s} · Fiyat tahmini yok")
+        satir.extend(["\nAlış bir sonraki saat başı, hedef 24 saat sonrası. Kâr garantisi yok.", PANEL])
+        if not telegram(satir):
+            break
+        teslim.update(grup)
+        print("Telegram panel AL kabul edildi:", len(grup))
+    hafiza["TG_PANEL_AL"] = sorted(teslim)
 
 
 def sat_hatirlatmalari(acik_islem, zaman_sn, kur):
@@ -902,11 +936,10 @@ def calistir(semboller=None, genel=None, simdi=None, izlenen=("BTCUSDT", "ETHUSD
         bildirim.append(("vadeli", vadeli_mesaji(x, fiyatlar.get(x["sembol"]), usdt_try)))
     ia = islem.ayarlar(kural)
     bildirim_ayar = (kural or {}).get("bildirim") or {}
-    al_mesaj = al_bildirimi(hafiza, islem_durum, bildirim_ayar.get("esik"), fiyatlar, zaman_sn,
+    al_bildirimi(hafiza, islem_durum, bildirim_ayar.get("esik"), fiyatlar, zaman_sn,
                             usdt_try, ia["acik"], {x["sembol"] for x in islem_acilan}, bildirim_ayar or None,
                             oynaklik_al, sakin_esik)
-    if al_mesaj:
-        bildirim.append(("guclu", al_mesaj))
+    # Güçlü puan geçmişi korunur. Telegram için tek kaynak panel AL geçişidir.
     onemli_n = len(bildirim)  # buraya kadarki mesajlar her seviyede gönderilir
     for k in kesin_biten:
         bildirim.append(("denetci", f"{sonuc_ad[k['sonuc']]} — {k['sembol']} {tl(k['giris'], usdt_try)} → "
@@ -931,6 +964,7 @@ def calistir(semboller=None, genel=None, simdi=None, izlenen=("BTCUSDT", "ETHUSD
     atlanan = sorted({k for k, _ in bildirim if not tg_acik.get(k, True)})
     if atlanan:
         print("Telegram'da kapalı türler gönderilmedi:", ", ".join(atlanan))
+    panel_al_gonder(hafiza, coinler, zaman_sn, tg_acik.get("guclu", True))
     telegram([m for k, m in bildirim if tg_acik.get(k, True)])
 
     # 8) Yaz

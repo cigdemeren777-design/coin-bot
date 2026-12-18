@@ -21,7 +21,7 @@ import urllib.request
 
 # anahtar: (ad, varsayılan). Kullanıcı "Telegram'a sadece güçlü AL'lar gitsin" dediği için gürültülü türler kapalı başlar.
 KATEGORI = {
-    "guclu": ("🔎 Yüksek puanlı saatlik deneme", True),
+    "guclu": ("🟢 Paneldeki tüm yeni AL sinyalleri", True),
     "islem": ("📈 Kâğıt işlem açılışı, kapanışı ve vade hatırlatması", True),
     "btc": ("📈 Trend portföyü değişimi (BTC / ETH: trend başlangıcı ve bitişi)", True),
     "uydu": ("🛰️ Uydu listesi: diğer büyük coinler trend başlangıcı ve bitişi", True),
