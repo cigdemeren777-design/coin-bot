@@ -460,6 +460,14 @@ body:has(#board:not([hidden])) header>.wrap{max-width:928px}
 .entryCell{padding:7px 0;row-gap:1px}
 .entryCell .assetTag{margin-bottom:3px}
 .signalRow:has(.targetLabel:not(:empty)){min-height:84px}
+#openTg,.tgLine a,#tgReload{border:1px solid #364c5d;color:#a6daff;border-radius:9px;padding:7px 10px;font-size:13px}
+#openTg{gap:6px}#openTg svg{width:16px}
+#tgSettings{width:480px;overflow:auto;padding:18px}
+#tgSettings p{font-size:13px;margin:10px 0}
+.tgLine{display:grid;grid-template-columns:minmax(0,1fr) 46px 60px;align-items:center;gap:8px;padding:7px 0;border-top:1px solid var(--line);font-size:13px}
+.tgLine b{color:var(--sub);font-size:12px}.tgLine b.green{color:var(--green)}.tgLine a{text-align:center;background:#182634}
+#tgRead{font-size:12px;color:var(--sub)}
+@media(max-width:420px){#openTg{font-size:12px;padding:6px}#boardTitle{font-size:22px!important}}
 </style>
 </head>
 <body>
@@ -492,7 +500,7 @@ body:has(#board:not([hidden])) header>.wrap{max-width:928px}
 <main id="karar" class="wrap">
 <noscript>CoinRadar verilerini görmek için JavaScript’i etkinleştir.</noscript>
 <section id="board" aria-labelledby="boardTitle">
-<div class="row boardTop"><div><h1 id="boardTitle">Alım sinyalleri</h1>
+<div class="row boardTop"><div style="flex:1"><div class="row"><h1 id="boardTitle">Alım sinyalleri</h1><button id="openTg" aria-haspopup="dialog" aria-label="Telegram ayarları"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M2 11 22 3l-4 18-7-6 7-8-10 7z"/></svg>Telegram</button></div>
 <p id="boardNote">N1 · BTC düşüşteyken hem BTC hem coin son saati yükselişle kapatmalı.</p></div>
 <span id="signalTime">Sinyaller yükleniyor</span></div>
 <div class="row boardBar">
@@ -644,6 +652,9 @@ body:has(#board:not([hidden])) header>.wrap{max-width:928px}
 <input type="search" autocomplete="off" autocapitalize="characters" placeholder="Coin ara" id="search" aria-label="Coin ara" maxlength="34">
 <div class="listHead"><span>Coin</span><span>Fiyat · USDT</span><span>24 sa.</span></div>
 <div id="marketList"></div><p class="fine">Hacme göre sıralı. Coin seçerek grafiği ve kâr hesabını açabilirsin.</p></dialog>
+<dialog id="tgSettings" aria-labelledby="tgTitle"><div class="row"><h2 id="tgTitle">Telegram bildirimleri</h2><button class="iconbtn" id="closeTg" aria-label="Kapat">✕</button></div>
+<p id="tgNotice">Aç veya Kapat’a dokun, ardından Telegram’da Başlat ile onayla. Yalnız kayıtlı sohbetten gelen komutlar uygulanır. Güncelleme yaklaşık 5 dakika sürebilir.</p>
+<div class="row"><span id="tgRead" role="status">Ayarlar yükleniyor…</span><button id="tgReload">Yenile</button></div><div id="tgList"></div></dialog>
 <dialog id="about" aria-labelledby="howTitle"><div class="row"><h2 id="howTitle">Karar nasıl veriliyor?</h2><button class="iconbtn" id="dismiss" aria-label="Kapat"><svg class="ico"><use href="#close"/></svg></button></div>
 <h3>Bot sinyali ne anlama geliyor?</h3><p>Alış bir sonraki saat kapanış tahmini, hedef ise bu fiyata N1 net getiri tahmini uygulanıp yön başına %0,15 gider geri eklenerek hesaplanan fiyat. Giriş tahmini geçmişte son fiyatı kullanmaktan daha hatalıydı. N1 deneysel bir filtredir. AL için net getiri tahmini en az %0,30, ortak başarı puanı en az 0,52 olmalı. AL, son bot analizinde alım eşiğinin geçildiğini gösterir. BEKLE, eşiğin geçilmediğini gösterir. Çizgi varsa güncel karar yoktur. Fiyatlar saniyelik izlenir. Sinyaller yeni bot analiziyle değişir. Sarı nokta, son analiz fiyatını belirtir.</p>
 <h3>24 saatlik tahmin neden kapalı?</h3><p>24 saatlik fiyat artışı ve bir saat gecikmeli işlemin masraf sonrası kârı birlikte ölçülür. 96 coinde sınanan yedi kuralın hiçbiri geçmedi. Bu sürümde kısa vadeli AL bildirimi kapalı. Yeni bir yöntem bağımsız sınavı ve en az 90 günlük kâğıt takibini geçmeden açılmaz.</p>
@@ -1638,6 +1649,43 @@ window.addEventListener('pagehide',disconnect);
 setInterval(marketTick,1000);setInterval(checkVersion,15000);
 window.addEventListener('pageshow',e=>{if(e.persisted)tick()});
 setInterval(tick,30000);
+const categories={guclu:'Yeni AL sinyalleri',pompa:'Hacimli yükseliş',islem:'Kâğıt işlemler',btc:'BTC ve ETH trendi',uydu:'Diğer coinlerin trendi',delist:'Listeden çıkarılma',vadeli:'Vadeli işlem duyuruları',haftalik:'Haftalık özet',durdu:'Bot durumu',karar:'AL → BEKLE',uyari:'Tekil bot uyarıları',denetci:'Denetçi raporları'};
+let tgLoading=false;
+async function refreshTelegram(){
+ if(tgLoading||!$('tgSettings').open||document.hidden)return;
+ tgLoading=true;$('tgReload').disabled=true;
+ try{
+  const res=await fetch('https://raw.githubusercontent.com/'+repo+'/pompa/telegram_ayar.json?t='+Date.now(),{credentials:'omit',cache:'no-store',signal:AbortSignal.timeout(9000)});
+  if(!res.ok)throw Error();
+  const d=await res.json();
+  if(d.bot!=='cigdem_coin_alarm_bot'||!d.ayar)throw Error();
+  const list=$('tgList');
+  for(const [key,label] of Object.entries(categories)){
+   const active=d.ayar[key];
+   if(typeof active!=='boolean')throw Error();
+   let row=$('tg-'+key);
+   if(!row){
+    row=node('div','','tgLine');row.id='tg-'+key;
+    row.append(node('span',label),node('b'),node('a'));list.append(row);
+   }
+   const [,status,action]=row.children;
+   status.textContent=active?'Açık':'Kapalı';status.className=active?'green':'';
+   action.textContent=active?'Kapat':'Aç';
+   action.href='https://t.me/cigdem_coin_alarm_bot?start='+(active?'kapat_':'ac_')+key;
+   action.target='_blank';action.rel='noopener noreferrer';
+   action.setAttribute('aria-label',label+' '+action.textContent);
+   action.onclick=()=>text('tgNotice','Telegram’da Başlat’a dokun. Gerekirse şu komutu gönder: /'+(active?'kapat ':'ac ')+key);
+  }
+  text('tgRead','Son kontrol '+scanClock.format(Date.now())+' TSİ');
+ }catch{
+  $('tgList').replaceChildren();text('tgRead','Ayarlar okunamadı. Yeniden dene.');
+ }finally{tgLoading=false;$('tgReload').disabled=false}
+}
+$('openTg').onclick=()=>{$('tgSettings').showModal();refreshTelegram()};
+$('closeTg').onclick=()=>$('tgSettings').close();
+$('tgReload').onclick=refreshTelegram;
+document.addEventListener('visibilitychange',refreshTelegram);
+setInterval(refreshTelegram,30000);
 historyCard();calc();tick();
 
 </script>
