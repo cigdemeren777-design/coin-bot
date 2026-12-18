@@ -1,7 +1,7 @@
 """Sunucunun Telegram bildirim ayarları: hangi tür mesaj gönderilsin.
 
 Paneldeki alarm seçenekleri yalnızca o cihazdaki tarayıcı alarmını yönetir; Telegram mesajlarını sunucu (GitHub
-Actions) gönderir. Bu ayarlar Telegram'dan komutla değişir (panel → Alarm → "Telegram bildirimleri" düğmeleri bu
+Actions) gönderir. Bu ayarlar Telegram'dan komutla değişir (panel → Telegram → "Telegram bildirimleri" düğmeleri bu
 komutları hazır açar):
 
   /kapat uyari     /ac pompa     /kapat hepsi     /ayarlar
@@ -25,7 +25,7 @@ KATEGORI = {
     "islem": ("📈 Kâğıt işlem açılışı, kapanışı ve vade hatırlatması", True),
     "btc": ("📈 Trend portföyü değişimi (BTC / ETH: trend başlangıcı ve bitişi)", True),
     "uydu": ("🛰️ Uydu listesi: diğer büyük coinler trend başlangıcı ve bitişi", True),
-    "pompa": ("🚀 Hacimli yükseliş (pompa radarı)", True),
+    "pompa": ("🚀 Hacimli yükseliş (pompa radarı)", False),
     "delist": ("⚠️ Delist duyurusu", True),
     "vadeli": ("📉 Vadeli işlem duyurusu (bilgi notu: geçmişte çoğunlukla düşüş)", True),
     "haftalik": ("📊 Haftalık özet", True),
@@ -75,7 +75,7 @@ def liste_metni(a):
     satir = ["📲 Telegram bildirim ayarları (✅ açık, ❌ kapalı):"]
     for k, (ad, _) in KATEGORI.items():
         satir.append(f"{'✅' if a[k] else '❌'} {ad} — {k}")
-    satir.append("Değiştirmek için: /kapat uyari · /ac uyari · /kapat hepsi · /ac hepsi (ya da panel → Alarm)")
+    satir.append("Değiştirmek için: /kapat uyari · /ac uyari · /kapat hepsi · /ac hepsi (ya da panel → Telegram)")
     return "\n".join(satir)
 
 
@@ -116,7 +116,12 @@ def guncelle(dosya, api=_api):
     token, sohbet = os.environ.get("TELEGRAM_TOKEN"), os.environ.get("TELEGRAM_CHAT_ID")
     d = oku_dosya(dosya)
     a = birlestir(d)
-    degisti = "ayar" not in d
+    # Bir defalık tercih geçişi. Sonraki açık kullanıcı komutunu koru.
+    degisti = d.get("pompa_tercih_v1") is not True
+    if degisti:
+        a["pompa"] = False
+        d["pompa_tercih_v1"] = True
+    degisti = degisti or d.get("ayar") != a or d.get("kategoriler") != {k: ad for k, (ad, _) in KATEGORI.items()}
     if token and sohbet:
         try:
             if not d.get("bot"):

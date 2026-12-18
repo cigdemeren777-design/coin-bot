@@ -13,8 +13,19 @@ import tg_ayar  # noqa: E402
 class TgAyarTestleri(unittest.TestCase):
     def test_varsayilan_gurultulu_turler_kapali(self):
         a = tg_ayar.varsayilan()
-        self.assertTrue(a["guclu"] and a["islem"] and a["pompa"])
+        self.assertTrue(a["guclu"] and a["islem"] and not a["pompa"])
         self.assertFalse(a["uyari"] or a["karar"] or a["denetci"])
+
+    def test_pompa_gecisi(self):
+        with tempfile.TemporaryDirectory() as d, mock.patch.dict(os.environ, {"TELEGRAM_TOKEN": ""}):
+            yol = pathlib.Path(d) / "t.json"
+            yol.write_text(json.dumps({"ayar":{"pompa":True,"islem":False}}))
+            a = tg_ayar.guncelle(yol)
+            self.assertFalse(a["pompa"] or a["islem"])
+            v = json.loads(yol.read_text())
+            tg_ayar.komut_isle("/start ac_pompa", v["ayar"])
+            yol.write_text(json.dumps(v))
+            self.assertTrue(tg_ayar.guncelle(yol)["pompa"])
 
     def test_komutlar(self):
         a = tg_ayar.varsayilan()
