@@ -1,0 +1,11 @@
+{
+ "surum": "N2",
+ "model_sha256": "27249558742da9ccd70a9e76bc7bcd11093f42ce71d3c14234d59ccb23d41485",
+ "veri_sha256": "978f03ceb3f56b87d72bcd7ccc7edb4baf23e64123668448a9502070b4562919",
+ "parite": 113,
+ "satir": 1819545,
+ "egitim_ornek": 185330,
+ "son_egitim_saati_utc": "2026-12-10T18:00:00+00:00",
+ "egitim_utc": "2026-12-15T03:30:05+00:00",
+ "basari_orani_egitim": 0.4054
+}
