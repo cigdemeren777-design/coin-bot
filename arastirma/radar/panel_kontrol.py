@@ -117,6 +117,15 @@ def sinama(pw, tarayici, arsiv):
     page.evaluate("""receive({s:'PEPEUSDT',E:Date.now(),c:'0.00000362',P:'1',a:'0.00000363',A:'100',b:'0.00000361'});paintQuotes()""")
     assert click('[data-asset="PEPE"] .askLabel').inner_text()=="Alış 0,0000036"
     assert not click('[data-asset="ETH"] .askLabel').inner_text()
+    puan = lambda s: click(f'[data-asset="{s}"] .scoreLabel').text_content()
+    assert not puan("ETH")  # kural / puan yoksa uydurma
+    page.evaluate("Object.assign(state.prices.ETH,{sk:-1.5,ham:'BEKLE'});state.ozet.kural={al:'ortak',al_esik:2.48};renderBoard()")
+    assert puan("ETH")=="−1,50 / 2,48" and not puan("PEPE") and not puan("BTC")
+    page.evaluate("Object.assign(state.prices.ETH,{sk:2.6,ham:'AL'});renderBoard()")
+    assert puan("ETH")=="Teyit bekliyor"
+    page.evaluate("state.ozet.kural.al='esit';renderBoard()")
+    assert not puan("ETH")
+    page.evaluate("state.ozet.kural.al='ortak';state.prices.ETH.sk=-1.5;state.prices.ETH.ham='BEKLE';renderBoard()")
     hedef = click('[data-asset="PEPE"] .targetLabel')
     assert hedef.inner_text()=="Hedef 0,00000374"
     assert not click("#profitRate").count()
@@ -140,6 +149,7 @@ def sinama(pw, tarayici, arsiv):
     page.evaluate("state.stamp+=901;updateBoard()")
     click('[data-asset="ETH"]').click()
     assert metin("currentCall")=="BEKLE"
+    assert metin("whyWait").startswith("Bot puanı −1,50 · AL için en az 2,48")
     click("#goBack").click()
     assert click("#board").is_visible()
     click('[data-asset="ETH"]').click()
