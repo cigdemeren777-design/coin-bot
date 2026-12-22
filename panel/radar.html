@@ -457,6 +457,10 @@ body:has(#board:not([hidden])) header>.wrap{max-width:928px}
 .mixed .delayedPrice:before{content:'';display:inline-block;width:6px;height:6px;background:var(--gold);border-radius:50%;margin-right:5px;vertical-align:2px}
 @media(max-width:600px){.boardHead #priceHead{font-size:0}.boardHead #priceHead:after{content:'USDT / 24 sa.';font-size:11px}}
  .entryCell{min-width:0;display:grid;gap:3px}
+.callCell{display:grid;justify-items:center;gap:3px;justify-self:center;text-align:center}
+.scoreLabel{font-size:11px;color:var(--sub);white-space:nowrap}
+.scoreLabel:empty,#whyWait:empty{display:none}
+#whyWait{color:var(--sub);font-size:13px;margin:8px 0 0}
 .askLabel{font-size:12px;font-weight:560;color:var(--green);overflow-wrap:anywhere}
 #selectedAsk{margin-top:12px;color:var(--green);font-size:14px}
 @media(max-width:600px){.askLabel{font-size:11px}.signalRow:has(.askLabel:not(:empty)){min-height:72px}}
@@ -522,6 +526,7 @@ body:has(#board:not([hidden])) header>.wrap{max-width:928px}
 <div id="coinView" hidden>
 <div class="row"><button id="goBack"><svg class="ico"><use href="#down"/></svg>Alım sinyalleri</button><span id="currentCall" class="signalTag"></span></div>
 <p id="selectedAsk" hidden></p>
+<p id="whyWait"></p>
 <section class="hero row">
 <div class="heroL">
 <div id="beacon" aria-hidden="true"><svg class="ico"><use id="beaconIcon" href="#time"/></svg></div>
@@ -863,6 +868,14 @@ function badgeFor(s){
  if(k==='AL'&&(state.prices[s]?.filtre!=='N1-teyit-v1'||Math.floor(Date.now()/3600000)!==Math.floor(state.stamp/3600)))return 'BEKLE';
  return state.valid&&Date.now()/1000-state.stamp<900&&['AL','BEKLE'].includes(k)?k:'—';
 }
+// BEKLE neden: yalnız AL kararı gerçekten bu puan ve eşikle veriliyorsa göster.
+function scoreFor(s){
+ const x=state.prices[s],k=state.ozet?.kural;
+ if(badgeFor(s)!=='BEKLE'||x.k!=='BEKLE'||!['ortak','rejimli','agirlikli'].includes(k?.al)||
+    !Number.isFinite(k.al_esik)||!Number.isFinite(x.sk))return null;
+ return {sk:score(x.sk),esik:score(k.al_esik),ham:x.ham==='AL'};
+}
+const score=x=>x.toLocaleString('tr-TR',{minimumFractionDigits:2,maximumFractionDigits:2}).replace('-','−');
 function markFor(s){
  if(Object.hasOwn(marks,s)){
   const img=node('img','','tokenMark');img.alt='';img.src='data:image/png;base64,'+marks[s];return img;
@@ -912,12 +925,14 @@ function renderBoard(){
   if(name&&name.toUpperCase()!==s)asset.append(node('small',name));
   const tag=node('span',call,'signalTag'+(call==='AL'?' buy':''));
   if(call==='—')tag.title='Güncel sinyal yok';
+  const callCell=node('span','','callCell'),need=scoreFor(s);
+  callCell.append(tag,node('span',need?(need.ham?'Teyit bekliyor':need.sk+' / '+need.esik):'','scoreLabel'));
   const price=node('span','','boardValue'),change=node('span','','boardChange');
   const arrow=$('goBack').querySelector('svg').cloneNode(true);
   const cell=node('span','','entryCell'),ask=node('span','','askLabel');
   const target=node('span','','targetLabel');
   cell.append(asset,ask,target);
-  button.append(cell,tag,price,change,arrow);box.append(button);
+  button.append(cell,callCell,price,change,arrow);box.append(button);
   badgeRows.set(s,{button,price,change,ask,target});
  }
  if(focus)badgeRows.get(focus)?.button.focus({preventScroll:true});
@@ -929,7 +944,8 @@ function updateBoard(){
  if(lastBoardTime!==Math.floor(Date.now()/3600000)+'|'+state.version+'|'+state.valid+'|'+(state.valid&&Date.now()/1000-state.stamp>=900)){renderBoard();return}
  const call=badgeFor(state.s);
  text('currentCall',call);$('currentCall').classList.toggle('buy',call==='AL');
- const selected=forecast(state.s);
+ const selected=forecast(state.s),need=scoreFor(state.s);
+ text('whyWait',need?'Bot puanı '+need.sk+' · AL için en az '+need.esik+(need.ham?'. Puan yeterli, N1 modeli veya piyasa teyidi eksik.':'. Puan yetse de N1 modeli ve piyasa teyidi ayrıca aranır.'):'');
  $('selectedAsk').hidden=call!=='AL';
  text('selectedAsk',selected?'Model · Alış '+selected.at+' TSİ '+selected.buy+' USDT · Ertesi gün '+selected.at+' hedef '+selected.target+' USDT · Tahmini net '+rate(selected.net):'Model tahmini yok');
  if($('board').hidden)return;

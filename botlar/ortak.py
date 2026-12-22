@@ -569,7 +569,8 @@ def para(x):
 # ---------------------------------------------------------------- coin evreni
 
 STABIL = {"USDC", "FDUSD", "TUSD", "DAI", "USDP", "BUSD", "EUR", "EURI", "AEUR", "USD1", "PYUSD", "USDE",
-          "XUSD", "BFUSD", "RLUSD", "USDS", "GBP", "TRY", "BRL", "PAXG", "WBTC", "WBETH", "BNSOL"}
+          "XUSD", "BFUSD", "RLUSD", "USDS", "U", "GBP", "TRY", "BRL", "PAXG", "WBTC", "WBETH",
+          "BNSOL"}
 
 
 EN_FAZLA_ARALIK = 0.25  # son 24 saatte en yüksek − en düşük fiyat, fiyatın %25'inden büyükse aşırı oynak: taranmaz
