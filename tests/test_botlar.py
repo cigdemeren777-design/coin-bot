@@ -432,7 +432,7 @@ class BotTestleri(unittest.TestCase):
             def tum_tickerlar(self):
                 def t(s, h, kapanis=simdi):
                     return {"symbol": s, "quoteVolume": str(h), "lastPrice": "1", "closeTime": kapanis}
-                return [t("BTCUSDT", 9e9), t("ETHUSDT", 5e9), t("SOLUSDT", 2e9), t("USDCUSDT", 8e9),
+                return [t("BTCUSDT", 9e9), t("ETHUSDT", 5e9), t("SOLUSDT", 2e9), t("USDCUSDT", 8e9), t("UUSDT", 7e9),
                         t("BTCUPUSDT", 3e9), t("ETHBTC", 9e9), t("AZUSDT", 5e5), t("ESKIUSDT", 4e9, simdi - 9e9),
                         t("DOGEUSDT", 1e9)]
         s = evren(G(1), en_az_hacim=1e6, en_fazla=3, zorunlu=("BTCUSDT", "DOGEUSDT"))
