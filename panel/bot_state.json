@@ -1,16 +1,9 @@
 {
   "version": 1,
-  "updated_at": "2027-01-02T07:13:14.034617+00:00",
+  "updated_at": "2027-01-02T14:38:17.726663+00:00",
   "mode": "paper",
-  "cash_usdt": 885.22647,
-  "positions": {
-    "ETHUSDT": {
-      "qty": 0.06660934662351822,
-      "entry_price": 1499.04,
-      "stake": 100.0,
-      "opened_at": 1797624000000
-    }
-  },
+  "cash_usdt": 986.602858,
+  "positions": {},
   "history": [
     {
       "symbol": "BTCUSDT",
@@ -78,22 +71,30 @@
       "time": 1798869600000,
       "proceeds": 99.0199,
       "pnl": -0.9801
+    },
+    {
+      "symbol": "ETHUSDT",
+      "action": "PAPER_SELL",
+      "price": 1524.24,
+      "time": 1798894800000,
+      "proceeds": 101.3764,
+      "pnl": 1.3764
     }
   ],
   "signals": {
     "BTCUSDT": {
       "signal": "EXIT",
-      "candle_time": 1798869600000,
-      "price": 46914.78,
-      "ema50": 48671.4524,
-      "ema200": 49043.4739
+      "candle_time": 1798894800000,
+      "price": 46898.2,
+      "ema50": 48261.3994,
+      "ema200": 48848.8801
     },
     "ETHUSDT": {
-      "signal": "BUY",
-      "candle_time": 1798869600000,
-      "price": 1525.48,
-      "ema50": 1583.4667,
-      "ema200": 1580.8793
+      "signal": "EXIT",
+      "candle_time": 1798894800000,
+      "price": 1524.24,
+      "ema50": 1569.288,
+      "ema200": 1573.9951
     }
   }
 }
